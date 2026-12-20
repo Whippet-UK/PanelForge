@@ -159,7 +159,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   // ComfyUI Models & Generation Settings
   const [comfySettings, setComfySettings] = useState<ComfyUiGenerationSettings>(() => loadStoredComfySettings());
   const [showModelsModal, setShowModelsModal] = useState(false);
-  const [quickSourceMode, setQuickSourceMode] = useState<'asset' | 'wan'>('asset');
   const [comfyCatalog, setComfyCatalog] = useState<ComfyUiCatalog | null>(null);
   const [comfyCatalogLoading, setComfyCatalogLoading] = useState(false);
   const [comfyStats, setComfyStats] = useState<ComfySystemStats | null>(null);
@@ -239,7 +238,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   }, [api, pushLocalLog, refreshComfyStats]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const quickFileInputRef = useRef<HTMLInputElement>(null);
   const refImageInputRef = useRef<HTMLInputElement>(null);
   const monitorStageRef = useRef<HTMLDivElement | null>(null);
   const memeDraggingRef = useRef<{ panelId: string; moved: boolean } | null>(null);
@@ -845,36 +843,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     pushLocalLog('engine', 'info', `Added ${panel.title}.`);
   };
 
-  const handleQuickExport = async (mode: 'single' | 'sequential', panelId: string | null) => {
-    const current = projectRef.current;
-    if (!current || !current.panels.length) return;
-    const selectedExists = Boolean(panelId && current.panels.some(panel => panel.id === panelId));
-    if (mode === 'single' && !selectedExists) {
-      setStatusError('Select a scene before processing a single-clip GIF.');
-      return;
-    }
-    const exportIds = mode === 'single' && panelId ? [panelId] : current.panels.map(panel => panel.id);
-    const settings = { ...(current.settings_json || {}), generation_mode: mode, export_panel_ids: exportIds };
-    const exportProject = { ...current, settings_json: settings };
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    try {
-      const saved = await flushSave(exportProject);
-      if (!saved) throw new Error('GIF Maker project settings could not be saved; export was not started.');
-      const job = await api.startExport(current.id, {
-        format: 'gif', width: current.width, height: current.height, target_size_mb: null,
-      });
-      setProject(previous => previous ? { ...previous, settings_json: settings, render_jobs: [job, ...previous.render_jobs] } : previous);
-      pushLocalLog('engine', 'info', `Queued local GIF export for ${exportIds.length} scene(s) at ${current.global_fps} FPS.`);
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Local GIF export could not be queued.';
-      setStatusError(message);
-      pushLocalLog('engine', 'error', message);
-    }
-  };
-
   const handleBatchScript = async () => {
     if (!project || !batchScript.trim()) return;
     setBusyAi(true);
@@ -1191,18 +1159,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           )}
         </div>
       </div>
-
-      <input
-        ref={quickFileInputRef}
-        type="file"
-        multiple
-        accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp,image/gif,.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp,.gif"
-        className="hidden"
-        onChange={event => {
-          if (event.target.files) void handleUploadFiles(event.target.files);
-          event.target.value = '';
-        }}
-      />
 
       <details className="mx-3 mb-3 rounded-lg border border-slate-800 bg-[#0B0F17]">
         <summary className="cursor-pointer px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
