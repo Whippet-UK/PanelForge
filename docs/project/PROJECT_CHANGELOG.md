@@ -4318,3 +4318,16 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - No files, dependencies, models, or Python environments in C:\\Gina_AI were modified.
 
 - Follow-up source cleanup: commit 12edcbf7eddfe6986096fce3ae472e29068a0e75 removes the now-unreachable hidden batch-launch branch; the Windows batch path has one unambiguous dedicated-console route.
+
+
+## v1.6.267 — 2026-12-20 — Guard Wan T2V from still-image workflows and extend FLUX wait
+
+### What changed
+- Image Studio now rejects Wan Text-to-Video (T2V) UNET models with a clear explanation instead of attempting to run them through a generic still-image KSampler/VAEDecode graph. Wan T2V requires its own video workflow, latent and VAE path.
+- FLUX workflows receive a 20-minute ComfyUI output wait window instead of the standard 10 minutes. Other image workflows retain the 10-minute window. The live feed reports the applicable wait duration.
+
+### Verification and limitations
+- Commit: c020eebdf81ec022e79c08930b2cedd03bcce5d6.
+- Based on the user's Wan 16-channel-vs-4-channel TAESD decoder traceback and FLUX request timing (approximately 10 minutes, matching the prior fixed deadline).
+- Source committed to main; no local build or Windows runtime test available. Retest Wan validation, FLUX GGUF, and the already-working Juggernaut checkpoint.
+- No Gina_AI files or ComfyUI assets/dependencies changed.
