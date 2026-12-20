@@ -47,7 +47,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   const [generating, setGenerating] = useState(false);
   const [generationProgress, setGenerationProgress] = useState<{stage:string; percent:number; message:string; engine?:string; row?:number; totalRows?:number} | null>(null);
   const [error, setError] = useState<string|null>(null);
-  const [audioDiagnostics, setAudioDiagnostics] = useState<{ok:boolean; pythonVersion?:string|null; engines?:{bark?:{ready:boolean;package?:boolean;cache?:boolean};xtts_v2?:{ready:boolean;package?:boolean;cache?:boolean}}; ffmpeg?:boolean; ffprobe?:boolean; databaseReady?:boolean; error?:string|null} | null>(null);
+  const [audioDiagnostics, setAudioDiagnostics] = useState<{ok:boolean; pythonVersion?:string|null; engines?:{bark?:{ready:boolean;package?:boolean;cache?:boolean};xtts_v2?:{ready:boolean;package?:boolean;cache?:boolean}}; ffmpeg?:boolean; ffprobe?:boolean; databaseReady?:boolean; coquiTermsAccepted?:boolean; error?:string|null} | null>(null);
   const [result, setResult] = useState<{url:string; path:string; bytes:number; seed:number; assetId?:string|null; assetVersion?:number|null; assetRegistrationError?:string|null}|null>(null);
   const [batchResults, setBatchResults] = useState<Array<{url:string;path:string;bytes:number;seed:number;assetId?:string|null;assetVersion?:number|null;assetRegistrationError?:string|null}>>([]);
   const [previewUrl, setPreviewUrl] = useState<string|null>(null);
@@ -430,7 +430,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       </div>
       {!audioDiagnostics?.ok && <p className="mt-2 text-[10px] text-amber-200/80">{audioDiagnostics?.error || 'Checking the existing local Python environment and cached model files…'} No packages or models will be installed or downloaded.</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2 text-[9px] text-slate-500">
-        <span>FFmpeg {audioDiagnostics?.ffmpeg ? 'ready' : 'missing'}</span><span>FFprobe {audioDiagnostics?.ffprobe ? 'ready' : 'missing'}</span><span>Voice DB {audioDiagnostics?.databaseReady ? 'ready' : 'unavailable'}</span>
+        <span>FFmpeg {audioDiagnostics?.ffmpeg ? 'ready' : 'missing'}</span><span>FFprobe {audioDiagnostics?.ffprobe ? 'ready' : 'missing'}</span><span>Voice DB {audioDiagnostics?.databaseReady ? 'ready' : 'unavailable'}</span><span>Coqui terms {audioDiagnostics?.coquiTermsAccepted ? 'acknowledged' : 'not acknowledged'}</span>
         <button type="button" onClick={() => void fetchDiagnostics()} className="ml-auto rounded border border-slate-700 px-2 py-1 text-slate-300 hover:border-emerald-500/60">Refresh status</button>
       </div>
     </div>
