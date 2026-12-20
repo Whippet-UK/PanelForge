@@ -1516,3 +1516,8 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - The v1.6.302 Windows run [50632141620](https://github.com/Whippet-UK/PanelForge/actions/runs/50632141620) passed its configured tests, TypeScript and production build. Audit found three new dedicated suites were missing from the workflow despite prior notes; v1.6.303 adds watchdog, Telemetry Matrix and resume-planner steps.
 - Added Express HTTP integration coverage for the read-only task-resume route, including no-store, no-auto-execution/fresh-approval/output flags and missing-job handling.
 - Fresh hosted CI pending. Continue with task-history UI for the resume plan after CI. Local Windows acceptance remains last; Video Studio stays on standby; licensing remains deferred.
+
+## v1.6.304 — Jinky task history UI (2026-12-20)
+- Added a task-history panel to Jinkymark Studio, backed by the existing local-only task list and read-only resume-plan routes.
+- The view reports task status/progress and per-node completion/failure/unconfirmed/not-started guidance. It exposes no continuation or rerun control; fresh approval remains mandatory and task outputs are not retained.
+- Hosted Windows CI pending. Next: verify the full run, address failures, then continue remaining approved Phase 23 implementation. Historical project-record restoration remains outstanding. Local Windows acceptance stays last; Phase 8 = No; Video Studio standby; licensing deferred.
