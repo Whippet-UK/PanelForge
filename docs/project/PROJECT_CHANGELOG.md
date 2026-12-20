@@ -4523,3 +4523,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Hosted Windows workflow `50610980647` passed on `dc86b140d39601bc243dd7ed3ac6f33aaae98c08`: TypeScript, Python syntax, AudioDeck and Voice Generator tests, Jinky regression suites, studio adapter tests, and production build.
 - This validates compilation and configured automated checks for the GIF Maker three-part workspace, Music Studio style-prompt/preset workflow, Voice Generator Standard/Hybrid dialogue preservation and StreamInject responsive inspector changes.
 - Windows desktop visual review and actual local Bark/XTTS/ACE-Step generation remain outstanding; hosted CI does not prove local model availability or runtime operation.
+
+
+## v1.6.275 — Voice Generator API safety regression coverage (2026-12-20)
+- Source review identified that the Voice Generator test command covered SQLite database CRUD/isolation but did not exercise its Express service routes. The Windows workflow also checked backend Python syntax, not generation API behaviour.
+- Added `tests/voice-generator-services.test.ts` covering local-only request enforcement, diagnostics with unavailable engines, server-side engine filtering, XTTS speaker/reference requirements, clone-storage traversal rejection, voice CRUD/category restrictions, and fail-closed generation when the existing engines are unavailable.
+- Expanded the `test:voice-generator` npm script so the existing Windows CI step runs both database and API safety tests.
+- No new dependencies, models, downloads, transfers or changes to `C:\\Gina_AI`. Hosted Windows validation is pending in run `50613505225`; real Bark/XTTS generation, preview, clone-duration validation and hybrid stitching remain unverified locally.
+- Affected files: `tests/voice-generator-services.test.ts`, `package.json`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`.
