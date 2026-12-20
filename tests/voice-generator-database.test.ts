@@ -19,6 +19,7 @@ test('Voice Generator database stays inside its configured PanelForge data root'
 test('Voice Generator seeds engine-tagged presets and supports local voice CRUD', async () => {
   const seeded = await database.listVoices();
   assert.ok(seeded.some(voice => voice.engine_compatibility.includes('bark')));
+  assert.ok(seeded.some(voice => voice.favorite));
   assert.ok(seeded.some(voice => voice.engine_compatibility.includes('xtts')));
   assert.ok(seeded.filter(voice => voice.engine_compatibility.includes('xtts')).every(voice => Boolean(voice.speaker_name_xtts) || Boolean(voice.xtts_embedding_path)));
 
