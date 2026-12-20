@@ -4393,3 +4393,9 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added a route-catalogue integration test for connected and missing Image Studio, Music Studio, GIF, Website Builder and Game Builder operations.
 - Commits: `be8147e`, `e3a3055`, `26cebb9`, `c96ca36`.
 
+### Jinky job selector connectivity refinements (2026-12-20)
+- Clarified specialist scopes (Image Inpaint, AudioDeck narration, cached MusicGen Small) and distinguished chat/project flows from creative task executors.
+- Added exact executor-registration indicators to both the Job / Tool selector and Creative Route Planner; capability suggestions no longer appear as proof of connectivity.
+- Recorded the chosen job mode in project history and assistant turn metadata.
+- Commits: `c27776c`, `c3128b7`, `f9ea94a`.
+
