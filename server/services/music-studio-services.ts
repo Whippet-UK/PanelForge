@@ -1,5 +1,5 @@
 import type { Express, Request } from 'express';
-import { spawn, type ChildProcess } from 'child_process';
+import { spawn, spawnSync, type ChildProcess } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -33,6 +33,20 @@ const jobs = new Map<string, MusicJob>();
 let activeJobId: string | null = null;
 let aceStepProcess: ChildProcess | null = null;
 let aceStepStartState: { state: 'idle' | 'starting' | 'started' | 'failed'; message: string; startedAt: string | null } = { state: 'idle', message: '', startedAt: null };
+let aceStepLaunchLogPath = '';
+let aceStepLaunchOutput: string[] = [];
+function appendAceStepLaunchOutput(chunk: unknown): void {
+  const lines = String(chunk || '').replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  for (const line of lines) aceStepLaunchOutput.push(line.slice(0, 800));
+  if (aceStepLaunchOutput.length > 40) aceStepLaunchOutput.splice(0, aceStepLaunchOutput.length - 40);
+  if (aceStepLaunchLogPath && lines.length) {
+    try { fs.appendFileSync(aceStepLaunchLogPath, lines.join('\n') + '\n', 'utf8'); } catch { /* launch diagnostics remain available in memory */ }
+  }
+}
+function aceStepLaunchDiagnostic(): string {
+  const tail = aceStepLaunchOutput.slice(-6).join(' · ');
+  return tail ? ` Launcher output: ${tail}` : '';
+}
 const MAX_LOG_LINES = 250;
 const MAX_UPLOAD_BYTES = 18 * 1024 * 1024;
 const AUDIO_EXTENSIONS = new Set(['.wav', '.mp3', '.flac', '.ogg', '.m4a']);
@@ -463,31 +477,52 @@ function startAceStepProcess(apiUrl: string): { message: string } {
   const configuredScript = (process.env.ACESTEP_START_SCRIPT || path.join('C:\\Gina_AI', 'scripts', 'Start_ACEStep_Singing_API.bat')).trim();
   const script = configuredScript ? path.resolve(configuredScript) : '';
   const port = new URL(apiUrl).port || (new URL(apiUrl).protocol === 'https:' ? '443' : '80');
-  let child: ChildProcess;
-  if (script && fs.existsSync(script)) {
-    child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `call "${script}"`], {
-      cwd: path.dirname(script), detached: true, stdio: 'ignore', windowsHide: true,
-      env: { ...process.env, ACESTEP_API_HOST: '127.0.0.1', ACESTEP_API_PORT: port },
-    });
-  } else if (fs.existsSync(path.join(root, 'pyproject.toml'))) {
-    child = spawn('uv', ['run', '--no-sync', 'acestep-api', '--host', '127.0.0.1', '--port', port], {
-      cwd: root, detached: true, stdio: 'ignore', windowsHide: true,
-      env: { ...process.env, ACESTEP_API_HOST: '127.0.0.1', ACESTEP_API_PORT: port },
-    });
-  } else {
+  if (!fs.existsSync(path.join(root, 'pyproject.toml')) && !(script && fs.existsSync(script))) {
     throw new Error(`ACE-Step installation was not found. Set ACESTEP_ROOT or ACESTEP_START_SCRIPT. Checked: ${root}`);
   }
+  const logDir = path.join(musicStorageRoot(), 'logs');
+  fs.mkdirSync(logDir, { recursive: true });
+  aceStepLaunchLogPath = path.join(logDir, 'ace-step-launch.log');
+  aceStepLaunchOutput = [];
+  fs.appendFileSync(aceStepLaunchLogPath, `\n--- ACE-Step launch ${new Date().toISOString()} ---\nRoot: ${root}\nAPI: ${apiUrl}\n`, 'utf8');
+  const logFd = fs.openSync(aceStepLaunchLogPath, 'a');
+  const env = { ...process.env, ACESTEP_API_HOST: '127.0.0.1', ACESTEP_API_PORT: port, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' };
+  let child: ChildProcess;
+  let launchMethod: 'batch' | 'uv';
+  if (script && fs.existsSync(script)) {
+    // The Gina launcher is rooted in the ACE-Step checkout, not its scripts directory.
+    child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `call "${script}"`], {
+      cwd: root, detached: true, stdio: ['ignore', logFd, logFd], windowsHide: true, env,
+    });
+    launchMethod = 'batch';
+  } else {
+    child = spawn('uv', ['run', '--no-sync', 'acestep-api', '--host', '127.0.0.1', '--port', port], {
+      cwd: root, detached: true, stdio: ['ignore', logFd, logFd], windowsHide: true, env,
+    });
+    launchMethod = 'uv';
+  }
+  fs.closeSync(logFd);
   aceStepProcess = child;
-  aceStepStartState = { state: 'starting', message: 'ACE-Step launch requested; waiting for the local API health check.', startedAt: new Date().toISOString() };
+  aceStepStartState = { state: 'starting', message: `ACE-Step launch requested via the existing ${launchMethod === 'batch' ? 'Gina launcher' : 'uv'} command; waiting for the local API health check.`, startedAt: new Date().toISOString() };
   child.once('error', error => {
-    aceStepStartState = { ...aceStepStartState, state: 'failed', message: error.message };
+    appendAceStepLaunchOutput(error.message);
+    aceStepStartState = { ...aceStepStartState, state: 'failed', message: `ACE-Step process could not start: ${error.message}.${aceStepLaunchDiagnostic()}` };
     aceStepProcess = null;
   });
   child.once('exit', (code, signal) => {
-    if (aceStepStartState.state === 'starting') {
-      aceStepStartState = { ...aceStepStartState, state: 'failed', message: `ACE-Step launcher exited before the API was confirmed (code ${code ?? 'none'}, signal ${signal ?? 'none'}).` };
-    }
     aceStepProcess = null;
+    if (aceStepStartState.state === 'starting') {
+      // A wrapper can exit before a child API finishes binding its port; let the
+      // normal health poll confirm success before classifying this as a failure.
+      void (async () => {
+        await new Promise(resolve => setTimeout(resolve, 1800));
+        if (aceStepStartState.state !== 'starting' || await aceStepHealthy(apiUrl)) return;
+        aceStepStartState = {
+          ...aceStepStartState, state: 'failed',
+          message: `ACE-Step ${launchMethod} launcher exited before the API was confirmed (code ${code ?? 'none'}, signal ${signal ?? 'none'}).${aceStepLaunchDiagnostic()} See the local launch log in PanelForge storage for full output.`,
+        };
+      })();
+    }
   });
   child.unref();
   return { message: aceStepStartState.message };
