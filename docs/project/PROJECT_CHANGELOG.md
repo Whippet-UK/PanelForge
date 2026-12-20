@@ -4076,3 +4076,17 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Dependencies/models/downloads/transfers:** None changed.
 - **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:jinky-studio-health` (`2/2`), `npm run test:jinky-gif-story-run-status` (`5/5`), `npm run test:jinky-audio-deck-project-index` (`5/5`), `tsc --noEmit` (`lint_applet`), Vite production build (`compile_applet`), dev server restart, and live HTTP 200 probes on `/api/jinky/studios/health`, `/api/gif-story/live/run-status`, and `/api/unified-audio-deck/projects/index` all passed. Live Windows desktop/browser acceptance and Git push/CI remain outside this container.
 - **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+
+
+## v1.6.250 — 2026-12-19 — Sync System Hub OpenAPI 3.1.0 spec & upgrade Engines tab to 8-card health grid
+
+- **What changed:**
+  - `server/services/phase24-system-hub-services.ts`: Bumped `buildOpenApiSpec()` `info.version` from `1.6.237` to `1.6.250` and added verified routes for StreamInject (`capabilities`, `projects`, `preview-filtergraph`, `render`, `jobs`, `events`, `renders/{id}/download`), GIF Story read-only (`projects/index`, `live/run-status`), AudioDeck read-only (`projects/index`, `summary`, `outline`, `recovery`, `jobs/{jobId}`), Jinky summaries (`stream-inject/summary`, `music-studio/inventory`, `blender/status`), and CUA audit (`audit`, `audit/clear`) — 44 total operations.
+  - `src/components/systemHub/SystemHubWorkspace.tsx`: Replaced the raw JSON dump on the **Engines & Pre-Warm** tab with a structured 8-card studio health grid (Render Studio, Image Studio, Music Studio, GIF Story, Blender, StreamInject, AudioDeck, Asset Registry) plus a collapsible **Raw JSON snapshot**, surfaced live ComfyUI GPU/VRAM telemetry on both Overview and Engines tabs when online (never fabricated offline), and added a version/route-count badge to the OpenAPI Explorer.
+  - `tests/phase24-system-hub.test.ts`: Added assertions for OpenAPI `1.6.250` and the newly documented StreamInject, Jinky, GIF Story, AudioDeck, and CUA audit routes.
+  - `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/history/INDEX.md`: Updated Help catalog (`phase24-system-hub`) and lightweight history index for `v1.6.250`.
+- **Why:** Reconciles System Hub's OpenAPI explorer (stale since `v1.6.237`) and brings its studio health view up to parity with Jinky's 8-card **Live local studio health** panel added in `v1.6.248`–`v1.6.249`.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:phase24` (`3/3`), `tsc --noEmit` (`lint_applet`), Vite production build (`compile_applet`), dev server restart, and live HTTP 200 probes on `/api/openapi.json` (`version 1.6.250`, `44` routes) and `/api/system-hub/status` (`gpu.available: false`, `assets: 0`) all passed. Live Windows desktop/browser acceptance and Git push/CI remain outside this container.
+- **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+

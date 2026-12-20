@@ -75,10 +75,17 @@ test('VRAMGuard Breath cooldown, Prometheus metrics, OpenAPI spec, and System Hu
 
   const spec = buildOpenApiSpec();
   assert.equal(spec.openapi, '3.1.0');
+  assert.equal(spec.info.version, '1.6.250');
   assert.ok(spec.paths['/api/creative-assets/stats']);
   assert.ok(spec.paths['/api/system-hub/status']);
   assert.ok(spec.paths['/api/metrics']);
   assert.ok(spec.paths['/api/openapi.json']);
+  assert.ok(spec.paths['/api/stream-inject/capabilities']);
+  assert.ok(spec.paths['/api/jinky/stream-inject/summary']);
+  assert.ok(spec.paths['/api/jinky/music-studio/inventory']);
+  assert.ok(spec.paths['/api/gif-story/live/run-status']);
+  assert.ok(spec.paths['/api/unified-audio-deck/projects/index']);
+  assert.ok(spec.paths['/api/jinky/cua/audit']);
   clearSystemHubEvents();
 });
 

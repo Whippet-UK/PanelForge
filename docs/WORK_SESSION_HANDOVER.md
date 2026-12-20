@@ -1796,3 +1796,18 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** Sync/push `v1.6.249` from a Git-enabled checkout and verify hosted Ubuntu/Windows CI, then run the external Windows desktop/hardware acceptance pass. Optional open items: approve `three` if 3D GLB inspection in Jinky is wanted, optionally add an avatar portrait (`/public/assets/wireframe-avatar.png` or Settings upload), and reconcile the 15 flagged branches / remove the 2 confirmed stale branch refs (`maintenance/repair-npm-lockfile`, `phase-23/jinky-gif-story-run-status-rebased`). Licensing register remains deferred and Phase 19 Video Studio remains on standby.
 
 
+## Handover update — v1.6.250 (2026-12-19) — System Hub OpenAPI sync & structured 8-card studio health grid
+
+- **Context:** User confirmed `v1.6.249` pushed and asked to continue (with ongoing request to relay what is left to do at the end of every response). No `.git` directory exists in this container.
+- **Changed:**
+  - `server/services/phase24-system-hub-services.ts`: Bumped `buildOpenApiSpec()` to `1.6.250` and added verified routes for StreamInject, GIF Story read-only, AudioDeck read-only, Jinky summaries, and CUA audit (`44` operations total).
+  - `src/components/systemHub/SystemHubWorkspace.tsx`: Replaced the raw JSON dump on **Engines & Pre-Warm** with a structured 8-card studio health grid + collapsible raw JSON snapshot, surfaced live ComfyUI GPU/VRAM telemetry on Overview and Engines tabs when online (never fabricated offline), and added a version/route-count badge in the OpenAPI Explorer.
+  - `tests/phase24-system-hub.test.ts`: Verified `1.6.250` and newly added OpenAPI routes.
+  - `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/history/INDEX.md`: Updated Help/catalogue docs and lightweight history index.
+- **Not changed:** No npm dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, Licensing implementation (deferred), or Phase 19 Video Studio (standby). No full-file archive Markdown created (`docs/history/` policy).
+- **Tested:** Node 22 strip-only check (`strip-only OK`), `npm run test:phase24` (`3/3`), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/openapi.json` (`version 1.6.250`, `44` routes) and `/api/system-hub/status` (`gpu.available: false`, `assets: 0`) all passed.
+- **Not tested / blocked:** Live Windows desktop/browser acceptance (Phase 21 checklist, ComfyUI, Forge, ACE-Step, Blender, local `llama-server.exe` + 8 GGUFs, Kokoro voice/lip-sync, StreamInject visual check, Phase 24 Assets/System Hub, CUA native drivers), Git commit/push, and hosted Ubuntu/Windows CI (no `.git` directory in container).
+- **Exact next action:** Sync/push `v1.6.250` from a Git-enabled checkout and confirm hosted Ubuntu/Windows CI, then execute the external Windows desktop/hardware acceptance pass. Optional/housekeeping items remain open (`three` GLB viewer approval, optional avatar portrait, 15 flagged branches + 2 confirmed stale refs). Licensing register remains deferred and Phase 19 Video Studio remains on standby.
+
+
+

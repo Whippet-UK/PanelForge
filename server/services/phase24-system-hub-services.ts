@@ -201,8 +201,8 @@ export function buildOpenApiSpec() {
     openapi: '3.1.0',
     info: {
       title: 'Jinkymark Studio Local API',
-      version: '1.6.237',
-      description: 'Local-only REST API powering Jinkymark Studio Creative Asset Library, System Hub, Observability, Jinky, and Studio adapters.',
+      version: '1.6.250',
+      description: 'Local-only REST API powering Jinkymark Studio Creative Asset Library, System Hub, Observability, StreamInject, AudioDeck, GIF Story, Jinky, and CUA adapters.',
     },
     servers: [{ url: 'http://127.0.0.1:3000', description: 'Local Jinkymark Studio server' }],
     paths: {
@@ -258,16 +258,84 @@ export function buildOpenApiSpec() {
         get: { summary: 'OpenAPI 3.1.0 specification for local routes', tags: ['Observability'], responses: { '200': { description: 'OpenAPI JSON document' } } },
       },
       '/api/jinky/studios/health': {
-        get: { summary: 'Unified live health snapshot across local studio services', tags: ['Jinky'], responses: { '200': { description: 'Studio health snapshot' } } },
+        get: { summary: 'Unified live health snapshot across all 7 local studios and Asset Registry', tags: ['Jinky'], responses: { '200': { description: 'Studio health snapshot' } } },
+      },
+      '/api/jinky/stream-inject/summary': {
+        get: { summary: 'Sanitized StreamInject FFmpeg readiness and bounded project summary', tags: ['Jinky'], responses: { '200': { description: 'StreamInject summary' } } },
+      },
+      '/api/jinky/music-studio/inventory': {
+        get: { summary: 'Read-only cached Music Studio engine & track inventory', tags: ['Jinky'], responses: { '200': { description: 'Music inventory snapshot' } } },
+      },
+      '/api/jinky/blender/status': {
+        get: { summary: 'Read-only local Blender executable configuration status', tags: ['Jinky'], responses: { '200': { description: 'Blender status' } } },
       },
       '/api/jinky/cua/status': {
         get: { summary: 'CUA native package, display, and vision-provider readiness', tags: ['CUA'], responses: { '200': { description: 'CUA status' } } },
+      },
+      '/api/jinky/cua/audit': {
+        get: { summary: 'Read recent redacted CUA audit log entries', tags: ['CUA'], responses: { '200': { description: 'Audit entries' } } },
+      },
+      '/api/jinky/cua/audit/clear': {
+        post: { summary: 'Clear in-memory CUA audit log entries', tags: ['CUA'], responses: { '200': { description: 'Cleared confirmation' } } },
       },
       '/api/jinky/cua/dry-run': {
         post: { summary: 'Run zero-OS-input safeguard dry-run preview', tags: ['CUA'], responses: { '200': { description: 'Dry-run summary and audit entries' } } },
       },
       '/api/jinky/cua/stop': {
         post: { summary: 'Emergency Stop active CUA session', tags: ['CUA'], responses: { '200': { description: 'Stop result' } } },
+      },
+      '/api/stream-inject/capabilities': {
+        get: { summary: 'Probe local FFmpeg encoders and filters for StreamInject rendering', tags: ['StreamInject'], responses: { '200': { description: 'FFmpeg capabilities' } } },
+      },
+      '/api/stream-inject/projects': {
+        get: { summary: 'List saved StreamInject compositor projects', tags: ['StreamInject'], responses: { '200': { description: 'Project list' } } },
+      },
+      '/api/stream-inject/projects/{id}': {
+        get: { summary: 'Read one StreamInject compositor project', tags: ['StreamInject'], responses: { '200': { description: 'Project record' } } },
+        put: { summary: 'Create or update a StreamInject compositor project', tags: ['StreamInject'], responses: { '200': { description: 'Saved project' } } },
+        delete: { summary: 'Delete a StreamInject compositor project', tags: ['StreamInject'], responses: { '200': { description: 'Deleted confirmation' } } },
+      },
+      '/api/stream-inject/preview-filtergraph': {
+        post: { summary: 'Build preview FFmpeg filtergraph and SRT subtitles without rendering', tags: ['StreamInject'], responses: { '200': { description: 'Filtergraph preview' } } },
+      },
+      '/api/stream-inject/render': {
+        post: { summary: 'Start a headless StreamInject MP4 render job', tags: ['StreamInject'], responses: { '202': { description: 'Queued render job' } } },
+      },
+      '/api/stream-inject/jobs': {
+        get: { summary: 'List StreamInject render jobs and statuses', tags: ['StreamInject'], responses: { '200': { description: 'Render job list' } } },
+      },
+      '/api/stream-inject/jobs/{id}/cancel': {
+        post: { summary: 'Cancel an active StreamInject render job', tags: ['StreamInject'], responses: { '200': { description: 'Cancellation result' } } },
+      },
+      '/api/stream-inject/events': {
+        get: { summary: 'Read StreamInject Live Action Feed events', tags: ['StreamInject'], responses: { '200': { description: 'Event list' } } },
+      },
+      '/api/stream-inject/events/clear': {
+        post: { summary: 'Clear StreamInject Live Action Feed events', tags: ['StreamInject'], responses: { '200': { description: 'Cleared confirmation' } } },
+      },
+      '/api/stream-inject/renders/{id}/download': {
+        get: { summary: 'Download a completed StreamInject MP4 render', tags: ['StreamInject'], responses: { '200': { description: 'MP4 video stream' } } },
+      },
+      '/api/gif-story/projects/index': {
+        get: { summary: 'Read-only bounded index of GIF Story projects', tags: ['GIF Story'], responses: { '200': { description: 'Project index' } } },
+      },
+      '/api/gif-story/live/run-status': {
+        get: { summary: 'Read-only bounded GIF Story live generation progress', tags: ['GIF Story'], responses: { '200': { description: 'Run progress snapshot' } } },
+      },
+      '/api/unified-audio-deck/projects/index': {
+        get: { summary: 'Read-only bounded index of AudioDeck projects (no script text)', tags: ['AudioDeck'], responses: { '200': { description: 'Project index' } } },
+      },
+      '/api/unified-audio-deck/projects/{id}/summary': {
+        get: { summary: 'Read-only AudioDeck project counts and job-state totals', tags: ['AudioDeck'], responses: { '200': { description: 'Project summary' } } },
+      },
+      '/api/unified-audio-deck/projects/{id}/outline': {
+        get: { summary: 'Read-only paginated AudioDeck scene, row-status, and speaker outline', tags: ['AudioDeck'], responses: { '200': { description: 'Project outline' } } },
+      },
+      '/api/unified-audio-deck/projects/{id}/recovery': {
+        get: { summary: 'Read-only AudioDeck backup recovery validation status', tags: ['AudioDeck'], responses: { '200': { description: 'Recovery status' } } },
+      },
+      '/api/unified-audio-deck/projects/{id}/jobs/{jobId}': {
+        get: { summary: 'Read-only AudioDeck speech-generation job metadata', tags: ['AudioDeck'], responses: { '200': { description: 'Job status' } } },
       },
       '/api/debug/logs': {
         get: { summary: 'Redacted debug log ring buffer', tags: ['Diagnostics'], responses: { '200': { description: 'Log entries and counts' } } },

@@ -2957,3 +2957,18 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Dependencies/models/downloads/transfers:** None changed.
 - **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:jinky-studio-health` (`2/2`), `npm run test:jinky-gif-story-run-status` (`5/5`), `npm run test:jinky-audio-deck-project-index` (`5/5`), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/jinky/studios/health`, `/api/gif-story/live/run-status`, and `/api/unified-audio-deck/projects/index` passed.
 - **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
+
+
+## Local Pending Batch — v1.6.250 (2026-12-19) — System Hub OpenAPI sync & structured 8-card studio health grid
+### Affected files
+- `server/services/phase24-system-hub-services.ts`
+- `src/components/systemHub/SystemHubWorkspace.tsx`
+- `tests/phase24-system-hub.test.ts`
+- `src/data/featureCatalog.ts`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:phase24` (`3/3`), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/openapi.json` (`1.6.250`, `44` routes) and `/api/system-hub/status` passed.
+- **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
+

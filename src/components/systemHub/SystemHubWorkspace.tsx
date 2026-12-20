@@ -77,9 +77,26 @@ interface OpenApiDocument {
   paths: Record<string, Record<string, { summary?: string; tags?: string[] }>>;
 }
 
+interface StudioHealthCard {
+  online: boolean;
+  summary: string;
+  detail?: string;
+}
+
 interface StudiosHealthSnapshot {
-  checkedAt?: string;
-  studios?: Record<string, unknown>;
+  checkedAt: string;
+  renderStudio: StudioHealthCard;
+  imageStudio: StudioHealthCard & {
+    gpuName?: string | null;
+    vramFreeMb?: number | null;
+    vramTotalMb?: number | null;
+  };
+  musicStudio: StudioHealthCard;
+  gifStory: StudioHealthCard;
+  blender: StudioHealthCard;
+  streamInject: StudioHealthCard;
+  audioDeck: StudioHealthCard;
+  assetRegistry: StudioHealthCard & { assetCount?: number | null };
 }
 
 export interface SystemHubWorkspaceProps {
@@ -360,7 +377,16 @@ export function SystemHubWorkspace({
               <div className="mt-3 flex flex-wrap gap-4 text-[11px] text-slate-400">
                 <span>Triggers this session: <strong className="text-slate-200">{status?.vramGuard.triggerCount ?? 0}</strong></span>
                 <span>Last triggered: <strong className="text-slate-200">{status?.vramGuard.lastTriggeredAt ? new Date(status.vramGuard.lastTriggeredAt).toLocaleTimeString() : 'Never'}</strong></span>
-                <span>Live GPU probe: <strong className="text-amber-300">Unavailable (query Engines tab)</strong></span>
+                <span>
+                  Live GPU probe:{' '}
+                  {studioHealth?.imageStudio.gpuName && studioHealth.imageStudio.vramTotalMb ? (
+                    <strong className="text-emerald-300">
+                      {studioHealth.imageStudio.gpuName} ({studioHealth.imageStudio.vramFreeMb ?? '—'} / {studioHealth.imageStudio.vramTotalMb} MB free)
+                    </strong>
+                  ) : (
+                    <strong className="text-amber-300">Unavailable (query Engines tab)</strong>
+                  )}
+                </span>
               </div>
               <p className="mt-2 text-[11px] text-slate-500">
                 {status?.gpu.note}
@@ -406,7 +432,14 @@ export function SystemHubWorkspace({
             {/* OpenAPI Explorer */}
             <div className="flex flex-col rounded-xl border border-slate-800 bg-[#0F131A] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">OpenAPI Explorer ({openApi?.openapi ?? '3.1.0'})</h3>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-semibold">OpenAPI Explorer ({openApi?.openapi ?? '3.1.0'})</h3>
+                  {openApi && (
+                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
+                      v{openApi.info.version} · {openApiRows.length} routes
+                    </span>
+                  )}
+                </div>
                 <a
                   href="/api/openapi.json"
                   target="_blank"
@@ -463,12 +496,57 @@ export function SystemHubWorkspace({
               </div>
 
               {studioHealth ? (
-                <pre className="mt-3 max-h-[380px] overflow-auto rounded-lg border border-slate-800 bg-[#080A0E] p-3 font-mono text-[10px] text-slate-200">
-                  {JSON.stringify(studioHealth, null, 2)}
-                </pre>
+                <div className="mt-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <span>Checked {new Date(studioHealth.checkedAt).toLocaleTimeString()}</span>
+                    {studioHealth.imageStudio.gpuName && studioHealth.imageStudio.vramTotalMb ? (
+                      <span className="text-emerald-300">
+                        GPU: {studioHealth.imageStudio.gpuName} · {studioHealth.imageStudio.vramFreeMb ?? '—'} / {studioHealth.imageStudio.vramTotalMb} MB free
+                      </span>
+                    ) : (
+                      <span className="text-amber-300">GPU VRAM unavailable (ComfyUI offline)</span>
+                    )}
+                  </div>
+                  <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+                    {(
+                      [
+                        ['Render Studio', studioHealth.renderStudio],
+                        ['Image Studio', studioHealth.imageStudio],
+                        ['Music Studio', studioHealth.musicStudio],
+                        ['GIF Story', studioHealth.gifStory],
+                        ['Blender', studioHealth.blender],
+                        ['StreamInject', studioHealth.streamInject],
+                        ['AudioDeck', studioHealth.audioDeck],
+                        ['Asset Registry', studioHealth.assetRegistry],
+                      ] as Array<[string, StudioHealthCard]>
+                    ).map(([label, item]) => (
+                      <div key={label} className="rounded-lg border border-slate-800 bg-[#0A0C10] p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-100">{label}</span>
+                          <span className={`text-[11px] font-medium ${item.online ? 'text-emerald-300' : 'text-amber-300'}`}>
+                            {item.summary}
+                          </span>
+                        </div>
+                        {item.detail && (
+                          <p className="mt-1 truncate text-[11px] text-slate-400" title={item.detail}>
+                            {item.detail}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <details className="rounded-lg border border-slate-800 bg-[#080A0E] p-2.5">
+                    <summary className="cursor-pointer text-[11px] text-slate-400 hover:text-slate-200">
+                      Raw JSON snapshot
+                    </summary>
+                    <pre className="mt-2 max-h-[260px] overflow-auto font-mono text-[10px] text-slate-200">
+                      {JSON.stringify(studioHealth, null, 2)}
+                    </pre>
+                  </details>
+                </div>
               ) : (
                 <p className="mt-3 rounded-lg border border-dashed border-slate-700 p-6 text-center text-xs text-slate-500">
-                  Click <strong>Check live studio health</strong> to inspect Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and the Shared Creative Asset Registry.
+                  Click <strong>Check live studio health</strong> to inspect Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, StreamInject, AudioDeck, and the Shared Creative Asset Registry.
                 </p>
               )}
             </div>
