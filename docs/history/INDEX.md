@@ -591,3 +591,5 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **v1.6.307 — GIF Maker visual style library:** PR #89 merged to `main` (`a1009eed097e0d9f914552834d61a4a3be4312ba`); Windows CI run `50647843025` passed all 84 steps including production build. Local runtime/visual acceptance remains pending.
+
+- **v1.6.308** — Image Studio now shares the expanded 175-style visual library; GIF Maker workspace simplified to remove the oversized obsolete Wan 2.1 panel and duplicate selectors, with the storyboard/program monitor visible by default. Hosted validation and local visual acceptance pending.
