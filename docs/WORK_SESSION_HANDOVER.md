@@ -2222,4 +2222,5 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Added `tests/telemetry-engine.test.ts` to verify that 100% CPU utilisation is quiet by default while critical CPU temperature alerts still work.
 - Commits: `05267c1` (CPU utilisation alert policy), `76c2815` (conversation height), `d914ef7` and `e4d9cbc` (telemetry tests).
 - **Validation:** Not yet run locally or in CI for this latest change. Do not claim runtime verification. No LHM settings or `C:\Gina_AI` files were changed.
+- Follow-up: wired `tests/telemetry-engine.test.ts` into `package.json` as `test:telemetry-engine` and added a dedicated Windows validation workflow step before production build. The earlier validation run was superseded by these CI wiring commits; check the newest run for the final result.
 
