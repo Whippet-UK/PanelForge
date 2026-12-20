@@ -434,7 +434,10 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
     pushState(true);
     const env = { ...process.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' };
     try {
-      const wantConsole = process.env.GIFSTORY_COMFY_CONSOLE === '1' && process.platform === 'win32' && paths.startBat;
+      // The configured Windows batch file starts Python directly. Keep it in a
+      // dedicated real console by default: hidden/background handles have caused
+      // ComfyUI-Manager's tqdm stderr.flush() to fail with WinError 22.
+      const wantConsole = process.platform === 'win32' && Boolean(paths.startBat);
       if (wantConsole && paths.startBat) {
         // Optional visible console (no log capture). Quote the command line ourselves - see GIF-STORY-002.
         const batDir = path.dirname(paths.startBat);
@@ -445,14 +448,9 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         });
         c.unref();
       } else if (paths.startBat && process.platform === 'win32') {
-        // Keep the ComfyUI window hidden, but inherit PanelForge's real console
-        // handles instead of assigning NUL or anonymous pipes. ComfyUI-Manager
-        // wraps stderr for tqdm; its original_stderr.flush() can raise
-        // OSError 22 when the inherited handle is not a valid console stream.
-        // PanelForge itself is launched from Start-PanelForge.bat, so inherited
-        // stdout/stderr remain attached to the parent PanelForge console.
-        // Studio progress and execution details continue over HTTP/WebSocket.
-        pushLog('service', 'info', 'Starting ComfyUI (hidden; using PanelForge console handles, studio progress via live feeds): ' + paths.startBat);
+        // Fallback for non-Windows or configurations without a batch launcher.
+        // The normal Windows batch path uses a dedicated visible console above.
+        pushLog('service', 'info', 'Starting ComfyUI with inherited PanelForge console handles: ' + paths.startBat);
         const c = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"' + '"' + paths.startBat + '"' + '"'], {
           windowsVerbatimArguments: true, windowsHide: true, cwd: path.dirname(paths.startBat), stdio: 'inherit', env,
         });
