@@ -2255,3 +2255,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Original Phase 23 telemetry matrix and `<10 tok/s` watchdog remain outstanding/partial; electricity estimator exists but its latest Windows CI validation is blocked by an unrelated test assertion. RAG panel, complete agent checkpoint store, autonomous repair loop, MCP adapter and Profile Shortcodes remain outstanding; GitHub lifecycle is partial.
 - Latest Windows CI run `50595599502`: TypeScript, AudioDeck tests and the preceding Jinky tests passed; tests/jinky-task-services.test.ts failed because the test expected `executor-unavailable` but the API correctly returned `capability-unavailable` for a plan whose capability was never registered. Subsequent tests/build were skipped. Correct the test setup/assertion and rerun CI before claiming validation.
 - Next: repair that regression test, rerun CI, then continue implementation with the pre-response intent resolver connected to the approval-gated task API. Preserve `C:\Gina_AI` untouched and keep Phase 19 Video Studio on standby.
+
+## 2026-12-20 — First pre-inference dispatcher slice
+
+- Implemented a narrow direct route for single-image creation. Auto Orchestrate now intercepts clear image-generation prompts before the model call; explicit Image Generation selection also routes directly. Unrelated explicit modes are not hijacked.
+- Editing, enhancement, image analysis/description and multi-stage requests intentionally remain on the broader planner path until their exact inputs/executors are integrated.
+- Routed chat turns mount the existing Creative Route Planner, which auto-prepares the bounded Image Studio task. The normal one-use approval gateway remains mandatory; no image generation occurs until the user approves.
+- Project history records the route and that execution has not started.
+- Added src/utils/jinky-direct-job-routing.ts, tests/jinky-direct-job-routing.test.ts, and test:jinky-direct-job-routing.
+- CI validation pending. No claim of local Windows runtime validation. No Gina_AI changes.
+- Next: extend this pre-response route only to other registered task operations with explicit input schemas; do not route to capabilities that lack executors. Then connect task results/shared asset references back into chat and add bounded multi-stage graph construction.
