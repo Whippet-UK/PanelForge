@@ -1615,7 +1615,10 @@ async function getJinkyStatus() {
     modelAlias: config.modelAlias,
     modelSizeBytes: config.modelSizeBytes,
     modelsDir: config.modelsDir,
-    availableModels: config.availableModels,
+    availableModels: config.availableModels.map((model) => ({
+      ...model,
+      hasMmprojMatch: Boolean(findMatchingMmprojForModel(model.fileName, config.availableMmprojModels)),
+    })),
     selectedModelIsQwen3: isQwen3ModelIdentifier(activeIdentifier),
     loadedModelName,
     apiUrl: `http://${config.host}:${config.port}`,
