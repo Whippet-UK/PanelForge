@@ -10,6 +10,7 @@ import {
   Moon,
   RefreshCw,
   RotateCcw,
+  Scale,
   Server,
   Shield,
   Sun,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { formatBytes, formatUptime, type ShellTheme } from '../../utils/globalShell';
+import { LicenseRegisterPanel } from './LicenseRegisterPanel';
 
 interface SystemHubStatus {
   checkedAt: string;
@@ -105,7 +107,7 @@ export interface SystemHubWorkspaceProps {
   onResetNavOrder: () => void;
 }
 
-type HubTab = 'overview' | 'observability' | 'engines' | 'shell';
+type HubTab = 'overview' | 'observability' | 'engines' | 'licenses' | 'shell';
 
 export function SystemHubWorkspace({
   theme,
@@ -271,6 +273,7 @@ export function SystemHubWorkspace({
               { id: 'overview', label: 'Overview & VRAMGuard', icon: Cpu },
               { id: 'observability', label: 'Metrics & OpenAPI', icon: FileCode2 },
               { id: 'engines', label: 'Engines & Pre-Warm', icon: Workflow },
+              { id: 'licenses', label: 'Licensing Register', icon: Scale },
               { id: 'shell', label: 'Shell & Dev Mode', icon: Server },
             ] as const
           ).map((item) => {
@@ -551,6 +554,10 @@ export function SystemHubWorkspace({
               )}
             </div>
           </div>
+        )}
+
+        {tab === 'licenses' && (
+          <LicenseRegisterPanel onMutated={() => void loadAll()} />
         )}
 
         {tab === 'shell' && (

@@ -1824,5 +1824,34 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** Sync/push `v1.6.251` from a Git-enabled checkout and confirm hosted Ubuntu/Windows CI, then execute the external Windows desktop/hardware acceptance pass (including verifying the local `/public/assets/wireframe-avatar.png` portrait in Voice Mode). Remaining optional/housekeeping items: approve `three` if 3D GLB inspection in Jinky is wanted; reconcile the 15 flagged branches and delete the 2 confirmed stale branch refs (`maintenance/repair-npm-lockfile`, `phase-23/jinky-gif-story-run-status-rebased`). Licensing register remains deferred and Phase 19 Video Studio remains on standby.
 
 
+## Handover update — v1.6.252 (2026-12-19) — Fix AudioDeck exact-version dependency scan & env-var alignment
+
+- **Context:** User confirmed `v1.6.251` pushed to GitHub and confirmed deleting the 2 stale branch refs (`maintenance/repair-npm-lockfile`, `phase-23/jinky-gif-story-run-status-rebased`). No `.git` directory exists in this container.
+- **Changed:**
+  - `server/services/creative-asset-services.ts`: Fixed `findAssetDependencies()` to check `UNIFIED_AUDIO_DECK_PROJECTS_DIR` first (falling back to legacy `PANELFORGE_AUDIODECK_DIR` and default storage) and replaced naive `raw.includes(assetId)` matching with exact `{ assetId, version }` role matching across `assets[]`, `timeline.tracks[].clips[].asset`, `speakers[].referenceAssets[]`, and `generationJobs[].outputAsset`, returning `roles`.
+  - `src/components/assets/AssetLibraryWorkspace.tsx`: Displayed matched AudioDeck roles inline (`project-asset`, `timeline`, `speaker-reference`, `generated-take`).
+  - `tests/phase24-system-hub.test.ts`: Added regression coverage for `UNIFIED_AUDIO_DECK_PROJECTS_DIR`, exact-version matching, wrong-version exclusion, and script-text mention exclusion.
+  - `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/history/INDEX.md`: Updated Help/catalogue docs and lightweight history index.
+- **Not changed:** No npm dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, Licensing implementation (deferred), or Phase 19 Video Studio (standby). No full-file archive Markdown created (`docs/history/` policy).
+- **Tested:** Full 80-file Node 22 strip-only scan (`0` errors) + post-edit `strip-only OK`, `npm run test:phase24` (`3/3`), `npm run test:audiodeck` (`19/19`), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/health` and `/api/creative-assets/stats` passed.
+- **Not tested / blocked:** Live Windows desktop/browser acceptance (Phase 21 checklist, ComfyUI, Forge, ACE-Step, Blender, local `llama-server.exe` + 8 GGUFs, Kokoro voice + local `wireframe-avatar.png` lip-sync, StreamInject visual check, Phase 24 Assets/System Hub, CUA native drivers), Git commit/push, and hosted Ubuntu/Windows CI (no `.git` directory in container).
+- **Exact next action:** Sync/push `v1.6.252` from a Git-enabled checkout and confirm hosted Ubuntu/Windows CI, then execute the external Windows desktop/hardware acceptance pass (including verifying the local `/public/assets/wireframe-avatar.png` portrait in Voice Mode). Remaining optional/housekeeping items: approve `three` if 3D GLB inspection in Jinky is wanted; reconcile the 15 flagged branches in GitHub. Licensing register remains deferred and Phase 19 Video Studio remains on standby.
+
+
+## Handover update — v1.6.253 (2026-12-19) — Interactive Licensing Register implemented in System Hub
+
+- **Context:** User explicitly approved Licensing Register implementation on 2026-12-19 ("Licensing register implementation, i will say yes to yes"). No `.git` directory exists in this container.
+- **Changed:**
+  - Created `src/types/licenseRegister.ts`, `server/services/license-register-services.ts`, `src/components/systemHub/LicenseRegisterPanel.tsx`, and `tests/license-register.test.ts`.
+  - Wired `registerLicenseRegisterServices` in `server.ts`, added **Licensing Register** tab in `src/components/systemHub/SystemHubWorkspace.tsx`, bumped OpenAPI spec to `1.6.253` (`49` routes) in `server/services/phase24-system-hub-services.ts`, added `PANELFORGE_LICENSE_REGISTER_DIR=` to `.env.example`, and wired `npm run test:license-register` into `package.json` and `.github/workflows/panelforge-validation.yml`.
+  - Updated `tests/phase24-system-hub.test.ts`, `src/data/featureCatalog.ts`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, and `docs/history/INDEX.md`.
+- **Not changed:** No npm dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, or Phase 19 Video Studio (standby). No full-file archive Markdown created (`docs/history/` policy).
+- **Tested:** Full 81-file Node 22 strip-only scan (`0` errors), `npm run test:license-register` (`3/3`), `npm run test:phase24` (`3/3`), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/license-register` (`10` baseline entries) and `/api/openapi.json` (`1.6.253`, `49` routes) all passed.
+- **Not tested / blocked:** Live Windows desktop/browser acceptance (Phase 21 checklist, ComfyUI, Forge, ACE-Step, Blender, local `llama-server.exe` + 8 GGUFs, Kokoro voice + local `wireframe-avatar.png` lip-sync, StreamInject visual check, Phase 24 Assets/System Hub/Licensing Register visual check, CUA native drivers), Git commit/push, and hosted Ubuntu/Windows CI (no `.git` directory in container).
+- **Exact next action:** Sync/push `v1.6.253` from a Git-enabled checkout and confirm hosted Ubuntu/Windows CI (including the new `test:license-register` step), then execute the external Windows desktop/hardware acceptance pass. Optional follow-ups for Licensing: audit exact local file SHA-256 hashes/revisions inside the new **Licensing Register** tab; optionally approve `three` for 3D GLB inspection in Jinky; reconcile the 15 flagged GitHub branches. Phase 19 Video Studio remains on final-stage standby.
+
+
+
+
 
 

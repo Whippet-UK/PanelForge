@@ -75,9 +75,13 @@ test('VRAMGuard Breath cooldown, Prometheus metrics, OpenAPI spec, and System Hu
 
   const spec = buildOpenApiSpec();
   assert.equal(spec.openapi, '3.1.0');
-  assert.equal(spec.info.version, '1.6.250');
+  assert.equal(spec.info.version, '1.6.253');
   assert.ok(spec.paths['/api/creative-assets/stats']);
   assert.ok(spec.paths['/api/system-hub/status']);
+  assert.ok(spec.paths['/api/license-register']);
+  assert.ok(spec.paths['/api/license-register/entries']);
+  assert.ok(spec.paths['/api/license-register/entries/{id}']);
+  assert.ok(spec.paths['/api/license-register/export']);
   assert.ok(spec.paths['/api/metrics']);
   assert.ok(spec.paths['/api/openapi.json']);
   assert.ok(spec.paths['/api/stream-inject/capabilities']);
@@ -92,10 +96,13 @@ test('VRAMGuard Breath cooldown, Prometheus metrics, OpenAPI spec, and System Hu
 test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan preserve immutable records', async () => {
   const prevDir = process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
   const prevStreamDir = process.env.PANELFORGE_STREAM_INJECT_DIR;
+  const prevDeckDir = process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR;
   const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-p24-assets-'));
   const tmpStreamDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-p24-stream-'));
+  const tmpDeckDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-p24-deck-'));
   process.env.PANELFORGE_CREATIVE_ASSETS_DIR = tmpDir;
   process.env.PANELFORGE_STREAM_INJECT_DIR = tmpStreamDir;
+  process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR = tmpDeckDir;
 
   // Minimal valid 1x1 PNG buffer
   const pngBytes = Buffer.from(
@@ -154,6 +161,35 @@ test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan pre
       'utf8',
     );
 
+    await fs.promises.writeFile(
+      path.join(tmpDeckDir, 'deck-match.json'),
+      JSON.stringify({
+        id: 'deck-match',
+        name: 'Episode 1',
+        timeline: { tracks: [{ clips: [{ asset: { assetId: parent.assetId, version: parent.version } }] }] },
+        speakers: [{ referenceAssets: [{ assetId: parent.assetId, version: parent.version }] }],
+      }),
+      'utf8',
+    );
+    await fs.promises.writeFile(
+      path.join(tmpDeckDir, 'deck-other-ver.json'),
+      JSON.stringify({
+        id: 'deck-other-ver',
+        name: 'Episode 2',
+        assets: [{ assetId: parent.assetId, version: parent.version + 1 }],
+      }),
+      'utf8',
+    );
+    await fs.promises.writeFile(
+      path.join(tmpDeckDir, 'deck-script-mention.json'),
+      JSON.stringify({
+        id: 'deck-script-mention',
+        name: 'Notes Only',
+        scriptRows: [{ text: `Mentioning ${parent.assetId} inside dialogue must not trigger a dependency.` }],
+      }),
+      'utf8',
+    );
+
     const statsRes = await fetch(`${baseUrl}/api/creative-assets/stats`);
     assert.equal(statsRes.status, 200);
     const stats = (await statsRes.json()) as { totalAssets: number; byMediaFamily: Record<string, number> };
@@ -176,10 +212,14 @@ test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan pre
     const deps = (await depsRes.json()) as {
       totalReferences: number;
       derivedAssets: Array<{ assetId: string }>;
+      audioDeckProjects: Array<{ projectId: string; title: string; roles: string[] }>;
       streamInjectProjects: Array<{ projectId: string; name: string; roles: string[] }>;
     };
-    assert.equal(deps.totalReferences, 2);
+    assert.equal(deps.totalReferences, 3);
     assert.equal(deps.derivedAssets[0].assetId, child.assetId);
+    assert.equal(deps.audioDeckProjects.length, 1);
+    assert.equal(deps.audioDeckProjects[0].projectId, 'deck-match');
+    assert.deepEqual(deps.audioDeckProjects[0].roles, ['timeline', 'speaker-reference']);
     assert.equal(deps.streamInjectProjects.length, 1);
     assert.equal(deps.streamInjectProjects[0].projectId, 'proj-match');
     assert.deepEqual(deps.streamInjectProjects[0].roles, ['layer', 'bgm-audio']);
@@ -193,7 +233,10 @@ test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan pre
     else process.env.PANELFORGE_CREATIVE_ASSETS_DIR = prevDir;
     if (prevStreamDir === undefined) delete process.env.PANELFORGE_STREAM_INJECT_DIR;
     else process.env.PANELFORGE_STREAM_INJECT_DIR = prevStreamDir;
+    if (prevDeckDir === undefined) delete process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR;
+    else process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR = prevDeckDir;
     await fs.promises.rm(tmpDir, { recursive: true, force: true });
     await fs.promises.rm(tmpStreamDir, { recursive: true, force: true });
+    await fs.promises.rm(tmpDeckDir, { recursive: true, force: true });
   }
 });

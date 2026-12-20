@@ -71,3 +71,12 @@ The shared warning panel now also covers:
 - **Font Studio:** each catalogue or uploaded font card before activation.
 
 These assets currently display **Unverified — do not assume permission** unless an exact identifier has an explicit reviewed entry. In particular, no Kokoro/Whisper/font/Forge checkpoint/LoRA/GGUF terms are being inferred from package names or general model families. Exact sources, versions, file hashes and separate asset/output terms remain to be audited.
+
+## Interactive Licensing Register — v1.6.253
+
+Following explicit user approval on 2026-12-19, PanelForge now includes a local-only **Licensing Register** tab inside **System Hub** (`src/components/systemHub/LicenseRegisterPanel.tsx`, `server/services/license-register-services.ts`) persisted atomically to `license-register.v1.json` (overridable via `PANELFORGE_LICENSE_REGISTER_DIR`).
+
+- Seeded with the 10 baseline records from the table above (1 MIT candidate, 1 CPML non-commercial-only candidate, 8 `unverified` stacks).
+- Enforces `http(s)` URL validation, 64-hex SHA-256 validation, explicit licence name + source URL requirements before marking any entry `commercial-permitted`, and deletion protection (`409`) for baseline entries.
+- Exports a dated JSON snapshot (`/api/license-register/export`) with the non-legal-advice disclaimer.
+- Does not grant legal permission, override upstream licences, or alter immutable media files.

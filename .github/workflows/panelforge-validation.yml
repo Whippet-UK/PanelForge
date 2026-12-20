@@ -153,5 +153,7 @@ jobs:
         run: npm run test:stream-inject
       - name: Test read-only StreamInject Jinky adapter
         run: npm run test:jinky-stream-inject
+      - name: Test local Licensing Register service
+        run: npm run test:license-register
       - name: Production build
         run: npm run build

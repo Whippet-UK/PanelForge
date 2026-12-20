@@ -4105,3 +4105,36 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
 
 
+## v1.6.252 — 2026-12-19 — Fix AudioDeck exact-version dependency scan & `UNIFIED_AUDIO_DECK_PROJECTS_DIR` alignment
+
+- **What changed:**
+  - `server/services/creative-asset-services.ts`: Fixed `findAssetDependencies()` to check `UNIFIED_AUDIO_DECK_PROJECTS_DIR` first (matching `unified-audio-deck-services.ts`), falling back to legacy `PANELFORGE_AUDIODECK_DIR` and the default storage path. Replaced naive `raw.includes(assetId)` matching for AudioDeck projects with exact `{ assetId, version }` role matching across `assets[]`, `timeline.tracks[].clips[].asset`, `speakers[].referenceAssets[]`, and `generationJobs[].outputAsset`, returning matched `roles` (`project-asset`, `timeline`, `speaker-reference`, `generated-take`).
+  - `src/components/assets/AssetLibraryWorkspace.tsx`: Updated `DependencyResult` and rendered matched AudioDeck roles inline alongside StreamInject roles and derived assets.
+  - `tests/phase24-system-hub.test.ts`: Added regression coverage verifying `UNIFIED_AUDIO_DECK_PROJECTS_DIR` resolution, exact-version matching (`timeline`, `speaker-reference`), version mismatch exclusion (`v2` ignored for `v1`), and dialogue/script-text mention exclusion.
+  - `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/history/INDEX.md`: Updated Help catalog (`phase24-asset-library`) and lightweight history index for `v1.6.252`.
+- **Housekeeping confirmed by user:** User confirmed `v1.6.251` was pushed to GitHub and deleted the 2 confirmed stale branch refs (`maintenance/repair-npm-lockfile`, `phase-23/jinky-gif-story-run-status-rebased`).
+- **Why:** Fixes a real env-var mismatch between AudioDeck and the Asset Library dependency scanner and eliminates false-positive dependency hits from non-matching versions or script-text mentions.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Full 80-file Node 22 strip-only scan (`0` errors) + post-edit `strip-only OK`, `npm run test:phase24` (`3/3`), `npm run test:audiodeck` (`19/19`), `tsc --noEmit` (`lint_applet`), Vite production build (`compile_applet`), dev server restart, and live HTTP 200 probes on `/api/health` and `/api/creative-assets/stats` all passed.
+- **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+
+
+## v1.6.253 — 2026-12-19 — Implement interactive Model, Engine & Asset Licensing Register in System Hub
+
+- **User approval:** Explicitly approved on 2026-12-19 ("Licensing register implementation, i will say yes to yes").
+- **What changed:**
+  - `src/types/licenseRegister.ts` (created): Shared types for entries, statuses (`commercial-permitted`, `non-commercial-only`, `restrictions-apply`, `unverified`), categories, summaries, and responses.
+  - `server/services/license-register-services.ts` (created): Local-only `no-store` Express service backed by atomic `license-register.v1.json` (overridable via `PANELFORGE_LICENSE_REGISTER_DIR`), pre-seeded with the 10 baseline entries from `docs/reference/MODEL_AND_ENGINE_LICENSES.md` (`Suno Bark` MIT, `Coqui XTTS v2` CPML, plus 8 `unverified` stacks). Enforces `http(s)` URL validation, 64-hex SHA-256 validation, mandatory explicit licence name + source URL for `commercial-permitted`, deletion protection (`409`) for baseline records, System Hub Live Action Feed logging, and JSON export (`/api/license-register/export`) with non-legal-advice disclaimer.
+  - `server.ts`: Registered `registerLicenseRegisterServices(app, { isLocalRequest })`.
+  - `server/services/phase24-system-hub-services.ts`: Bumped OpenAPI 3.1.0 spec to `1.6.253` and documented all 4 Licensing Register endpoints (`49` total operations).
+  - `src/components/systemHub/LicenseRegisterPanel.tsx` (created) & `src/components/systemHub/SystemHubWorkspace.tsx`: Added the **Licensing Register** tab with disclaimer banner, KPI summary cards, search/status/category filters, inline add/edit forms, protected baseline tags, source links, and JSON export.
+  - `tests/license-register.test.ts` (created), `tests/phase24-system-hub.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`: Added `npm run test:license-register` (`3/3`), OpenAPI assertions, and CI step.
+  - `.env.example`, `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/history/INDEX.md`: Updated config, Help catalogue, licence reference doc, and lightweight history index.
+- **Why:** Turns the static Markdown licence reference into a persistent, validated, exportable local register inside System Hub without modifying original assets or claiming legal clearance.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Full 81-file Node 22 strip-only scan (`0` errors), `npm run test:license-register` (`3/3`), `npm run test:phase24` (`3/3`), `tsc --noEmit` (`lint_applet`), Vite production build (`compile_applet`), dev server restart, and live HTTP 200 probes on `/api/license-register` (`total: 10`, `commercialPermitted: 1`, `nonCommercialOnly: 1`, `unverified: 8`) and `/api/openapi.json` (`1.6.253`, `49` routes) all passed.
+- **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+
+
+
+

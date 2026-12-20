@@ -611,3 +611,15 @@ Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, act
 ## StreamInject exact-version dependency scanning — v1.6.251
 - **Dependency scanner (`server/services/creative-asset-services.ts`):** Extended `GET /api/creative-assets/:assetId/:version/dependencies` to scan saved StreamInject project JSON files for exact `{ assetId, version }` references across `layers[].assetRef`, `audio.primaryTrack`, and `audio.bgmTrack`, returning `streamInjectProjects` with matched roles (`layer`, `primary-audio`, `bgm-audio`) and counting them in `totalReferences`.
 - **Asset Library UI (`src/components/assets/AssetLibraryWorkspace.tsx`):** Renders `StreamInject: <project> (<roles>)` lines inside the dependency inspector alongside derived assets and AudioDeck projects.
+
+
+## AudioDeck exact-version dependency scan & env-var alignment — v1.6.252
+- **Dependency scanner (`server/services/creative-asset-services.ts`):** Aligned AudioDeck project lookup to check `UNIFIED_AUDIO_DECK_PROJECTS_DIR` first (falling back to legacy `PANELFORGE_AUDIODECK_DIR` and default storage) and replaced naive `raw.includes(assetId)` matching with exact `{ assetId, version }` role matching across `assets[]`, `timeline.tracks[].clips[].asset`, `speakers[].referenceAssets[]`, and `generationJobs[].outputAsset`, eliminating false positives from different versions or script-text mentions.
+- **Asset Library UI (`src/components/assets/AssetLibraryWorkspace.tsx`):** Renders matched AudioDeck roles inline (`project-asset`, `timeline`, `speaker-reference`, `generated-take`).
+
+
+## Model, Engine & Asset Licensing Register — v1.6.253
+- **Backend & storage (`src/types/licenseRegister.ts`, `server/services/license-register-services.ts`):** Local-only, `no-store` Express API (`/api/license-register`, `/api/license-register/entries`, `/api/license-register/entries/:id`, `/api/license-register/export`) backed by atomic `license-register.v1.json` (configurable via `PANELFORGE_LICENSE_REGISTER_DIR`). Pre-seeded with 10 baseline entries matching `docs/reference/MODEL_AND_ENGINE_LICENSES.md` (`Suno Bark` MIT, `Coqui XTTS v2` CPML, plus 8 `unverified` stacks).
+- **Compliance guardrails:** Rejects non-`http(s)` URLs and malformed SHA-256 digests, blocks `commercial-permitted` without an explicit licence name and authoritative source URL, protects built-in baseline records from deletion (`409`), logs changes to the System Hub Live Action Feed, and includes a non-legal-advice disclaimer on every response and export.
+- **System Hub UI (`src/components/systemHub/LicenseRegisterPanel.tsx`, `SystemHubWorkspace.tsx`):** Adds the **Licensing Register** tab with summary KPIs, status/category/search filters, inline add/edit forms, protected baseline indicators, direct source links, and JSON export.
+- **OpenAPI sync (`server/services/phase24-system-hub-services.ts`):** Bumped OpenAPI `info.version` to `1.6.253` and documented all 4 Licensing Register endpoints.

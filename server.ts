@@ -24,6 +24,7 @@ import { runProjectTool } from './server/services/jinky-tool-runner.ts';
 import { mandatoryProjectGuidancePaths, parseWorkspaceReadPlan, MAX_PROJECT_CONTEXT_READS } from './server/services/jinky-tool-planner.ts';
 import { registerCreativeAssetServices } from './server/services/creative-asset-services.ts';
 import { registerPhase24SystemHubServices } from './server/services/phase24-system-hub-services.ts';
+import { registerLicenseRegisterServices } from './server/services/license-register-services.ts';
 import { registerStreamInjectServices } from './server/services/stream-inject-services.ts';
 import { registerUnifiedAudioDeckServices } from './server/services/unified-audio-deck-services.ts';
 import { registerAudioDeckEngineServices } from './server/services/audiodeck-engine-services.ts';
@@ -4893,6 +4894,7 @@ Write-Output $changed
     isLocalRequest,
     getDebugLogCounts: () => getDebugLogCounts(debugLogBuffer),
   });
+  registerLicenseRegisterServices(app, { isLocalRequest });
   registerStreamInjectServices(app, { isLocalRequest });
   registerJinkyProjectServices(app, { isLocalRequest });
   registerJinkyProjectToolServices(app, { isLocalRequest });

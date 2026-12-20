@@ -2987,3 +2987,35 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
 
 
+## Local Pending Batch — v1.6.252 (2026-12-19) — Fix AudioDeck exact-version dependency scan & env-var alignment
+### Affected files
+- `server/services/creative-asset-services.ts`
+- `src/components/assets/AssetLibraryWorkspace.tsx`
+- `tests/phase24-system-hub.test.ts`
+- `src/data/featureCatalog.ts`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Full 80-file Node 22 strip-only scan (`0` errors), post-edit `strip-only OK`, `npm run test:phase24` (`3/3`), `npm run test:audiodeck` (`19/19`), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/health` and `/api/creative-assets/stats` passed.
+- **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
+
+
+## Local Pending Batch — v1.6.253 (2026-12-19) — Model, Engine & Asset Licensing Register in System Hub
+### Affected files
+- `src/types/licenseRegister.ts` (created)
+- `server/services/license-register-services.ts` (created)
+- `src/components/systemHub/LicenseRegisterPanel.tsx` (created)
+- `tests/license-register.test.ts` (created)
+- `server.ts`, `server/services/phase24-system-hub-services.ts`, `src/components/systemHub/SystemHubWorkspace.tsx`, `tests/phase24-system-hub.test.ts`
+- `package.json`, `.github/workflows/panelforge-validation.yml`, `.env.example`
+- `src/data/featureCatalog.ts`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Full 81-file Node 22 strip-only scan (`0` errors), `npm run test:license-register` (`3/3`), `npm run test:phase24` (`3/3`), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/license-register` and `/api/openapi.json` (`1.6.253`, `49` routes) passed.
+- **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
+
+
+
+

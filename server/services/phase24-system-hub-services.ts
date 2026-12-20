@@ -201,8 +201,8 @@ export function buildOpenApiSpec() {
     openapi: '3.1.0',
     info: {
       title: 'Jinkymark Studio Local API',
-      version: '1.6.250',
-      description: 'Local-only REST API powering Jinkymark Studio Creative Asset Library, System Hub, Observability, StreamInject, AudioDeck, GIF Story, Jinky, and CUA adapters.',
+      version: '1.6.253',
+      description: 'Local-only REST API powering Jinkymark Studio Creative Asset Library, System Hub, Licensing Register, Observability, StreamInject, AudioDeck, GIF Story, Jinky, and CUA adapters.',
     },
     servers: [{ url: 'http://127.0.0.1:3000', description: 'Local Jinkymark Studio server' }],
     paths: {
@@ -250,6 +250,19 @@ export function buildOpenApiSpec() {
       },
       '/api/system-hub/events/clear': {
         post: { summary: 'Clear in-memory System Hub Live Action Feed events', tags: ['System Hub'], responses: { '200': { description: 'Cleared confirmation' } } },
+      },
+      '/api/license-register': {
+        get: { summary: 'List model, engine, font, and asset licensing register entries and summary', tags: ['Licensing'], responses: { '200': { description: 'Licensing register snapshot' } } },
+      },
+      '/api/license-register/entries': {
+        post: { summary: 'Add a validated entry to the local licensing register', tags: ['Licensing'], responses: { '201': { description: 'Created entry' } } },
+      },
+      '/api/license-register/entries/{id}': {
+        put: { summary: 'Update a licensing register entry after upstream verification', tags: ['Licensing'], responses: { '200': { description: 'Updated entry' } } },
+        delete: { summary: 'Delete a user-added licensing register entry (baseline entries protected)', tags: ['Licensing'], responses: { '200': { description: 'Deleted confirmation' }, '409': { description: 'Baseline protected' } } },
+      },
+      '/api/license-register/export': {
+        get: { summary: 'Download JSON snapshot of the licensing register with disclaimer', tags: ['Licensing'], responses: { '200': { description: 'JSON export' } } },
       },
       '/api/metrics': {
         get: { summary: 'Prometheus text-format measured runtime & registry metrics', tags: ['Observability'], responses: { '200': { description: 'Prometheus exposition format' } } },

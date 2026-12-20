@@ -39,7 +39,7 @@ interface DependencyResult {
   version: number;
   parent: { assetId: string; version: number } | null;
   derivedAssets: Array<{ assetId: string; version: number; name: string; studio: string; mediaFamily: string }>;
-  audioDeckProjects: Array<{ projectId: string; title: string }>;
+  audioDeckProjects: Array<{ projectId: string; title: string; roles?: Array<'project-asset' | 'timeline' | 'speaker-reference' | 'generated-take'> }>;
   streamInjectProjects?: Array<{ projectId: string; name: string; roles: Array<'layer' | 'primary-audio' | 'bgm-audio'> }>;
   totalReferences: number;
 }
@@ -781,7 +781,9 @@ export function AssetLibraryWorkspace({
                     {selectedDeps.audioDeckProjects.length > 0 && (
                       <ul className="mt-1 space-y-0.5 text-slate-400">
                         {selectedDeps.audioDeckProjects.map((p) => (
-                          <li key={p.projectId}>AudioDeck: {p.title}</li>
+                          <li key={p.projectId}>
+                            AudioDeck: {p.title}{p.roles && p.roles.length > 0 ? ` (${p.roles.join(', ')})` : ''}
+                          </li>
                         ))}
                       </ul>
                     )}

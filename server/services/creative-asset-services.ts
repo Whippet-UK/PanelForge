@@ -301,7 +301,11 @@ async function updateAnnotations<T>(fn: (doc: AnnotationStoreDocument) => Promis
 
 async function findAssetDependencies(assetId: string, version: number): Promise<{
   derivedAssets: Array<{ assetId: string; version: number; name: string; studio: string; mediaFamily: string }>;
-  audioDeckProjects: Array<{ projectId: string; title: string }>;
+  audioDeckProjects: Array<{
+    projectId: string;
+    title: string;
+    roles: Array<'project-asset' | 'timeline' | 'speaker-reference' | 'generated-take'>;
+  }>;
   streamInjectProjects: Array<{ projectId: string; name: string; roles: Array<'layer' | 'primary-audio' | 'bgm-audio'> }>;
 }> {
   const document = await readRegistry();
@@ -315,8 +319,16 @@ async function findAssetDependencies(assetId: string, version: number): Promise<
       mediaFamily: item.mediaFamily,
     }));
 
-  const audioDeckProjects: Array<{ projectId: string; title: string }> = [];
-  const deckDir = path.resolve(process.env.PANELFORGE_AUDIODECK_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'projects'));
+  const audioDeckProjects: Array<{
+    projectId: string;
+    title: string;
+    roles: Array<'project-asset' | 'timeline' | 'speaker-reference' | 'generated-take'>;
+  }> = [];
+  const deckDir = path.resolve(
+    process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR ||
+      process.env.PANELFORGE_AUDIODECK_DIR ||
+      path.join(__dirname, 'storage', 'unified-audio-deck', 'projects'),
+  );
   try {
     const entries = await fs.promises.readdir(deckDir);
     for (const entry of entries) {
@@ -324,11 +336,51 @@ async function findAssetDependencies(assetId: string, version: number): Promise<
       try {
         const raw = await fs.promises.readFile(path.join(deckDir, entry), 'utf8');
         if (!raw.includes(assetId)) continue;
-        const parsed = JSON.parse(raw) as { id?: string; title?: string; name?: string };
-        audioDeckProjects.push({
-          projectId: typeof parsed.id === 'string' ? parsed.id : entry.replace(/\.json$/i, ''),
-          title: typeof parsed.title === 'string' ? parsed.title : typeof parsed.name === 'string' ? parsed.name : entry,
-        });
+        const parsed = JSON.parse(raw) as {
+          id?: string;
+          title?: string;
+          name?: string;
+          assets?: Array<{ assetId?: string; version?: number }>;
+          speakers?: Array<{ referenceAssets?: Array<{ assetId?: string; version?: number }> }>;
+          generationJobs?: Array<{ outputAsset?: { assetId?: string; version?: number } }>;
+          timeline?: { tracks?: Array<{ clips?: Array<{ asset?: { assetId?: string; version?: number } }> }> };
+        };
+        const roles = new Set<'project-asset' | 'timeline' | 'speaker-reference' | 'generated-take'>();
+        if (Array.isArray(parsed.assets)) {
+          for (const ref of parsed.assets) {
+            if (ref?.assetId === assetId && ref.version === version) roles.add('project-asset');
+          }
+        }
+        if (Array.isArray(parsed.timeline?.tracks)) {
+          for (const track of parsed.timeline.tracks) {
+            if (!Array.isArray(track?.clips)) continue;
+            for (const clip of track.clips) {
+              if (clip?.asset?.assetId === assetId && clip.asset.version === version) roles.add('timeline');
+            }
+          }
+        }
+        if (Array.isArray(parsed.speakers)) {
+          for (const speaker of parsed.speakers) {
+            if (!Array.isArray(speaker?.referenceAssets)) continue;
+            for (const ref of speaker.referenceAssets) {
+              if (ref?.assetId === assetId && ref.version === version) roles.add('speaker-reference');
+            }
+          }
+        }
+        if (Array.isArray(parsed.generationJobs)) {
+          for (const job of parsed.generationJobs) {
+            if (job?.outputAsset?.assetId === assetId && job.outputAsset.version === version) {
+              roles.add('generated-take');
+            }
+          }
+        }
+        if (roles.size > 0) {
+          audioDeckProjects.push({
+            projectId: typeof parsed.id === 'string' ? parsed.id : entry.replace(/\.json$/i, ''),
+            title: typeof parsed.title === 'string' ? parsed.title : typeof parsed.name === 'string' ? parsed.name : entry,
+            roles: Array.from(roles),
+          });
+        }
       } catch {
         // Skip unreadable project files without failing dependency scan.
       }
