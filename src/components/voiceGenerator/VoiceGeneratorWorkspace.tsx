@@ -48,6 +48,8 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   const [generationProgress, setGenerationProgress] = useState<{stage:string; percent:number; message:string; engine?:string; row?:number; totalRows?:number} | null>(null);
   const [error, setError] = useState<string|null>(null);
   const [audioDiagnostics, setAudioDiagnostics] = useState<{ok:boolean; pythonVersion?:string|null; engines?:{bark?:{ready:boolean;package?:boolean;cache?:boolean};xtts_v2?:{ready:boolean;package?:boolean;cache?:boolean}}; ffmpeg?:boolean; ffprobe?:boolean; databaseReady?:boolean; coquiTermsAccepted?:boolean; error?:string|null} | null>(null);
+  const [startingEngine, setStartingEngine] = useState(false);
+  const [voiceStartupMessage, setVoiceStartupMessage] = useState<string | null>(null);
   const [result, setResult] = useState<{url:string; path:string; bytes:number; seed:number; assetId?:string|null; assetVersion?:number|null; assetRegistrationError?:string|null}|null>(null);
   const [batchResults, setBatchResults] = useState<Array<{url:string;path:string;bytes:number;seed:number;assetId?:string|null;assetVersion?:number|null;assetRegistrationError?:string|null}>>([]);
   const [previewUrl, setPreviewUrl] = useState<string|null>(null);
@@ -74,6 +76,29 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       setAudioDiagnostics({ ok: false, error: e?.message || 'Audio diagnostics request failed.' });
     }
   }, []);
+
+  const startVoiceEngine = async () => {
+    setStartingEngine(true);
+    setVoiceStartupMessage(null);
+    setError(null);
+    try {
+      const target = mode === 'hybrid' ? 'both' : engine;
+      const response = await fetch('/api/voice-generator/start', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ engine: target }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || `Voice engine warm-up failed (HTTP ${response.status}).`);
+      setVoiceStartupMessage(data.message || 'Voice engine startup warm-up passed.');
+      onAddLog?.('SEC', `Voice Generator startup warm-up passed: ${Array.isArray(data.warmedEngines) ? data.warmedEngines.join(' + ') : target}.`);
+      await fetchDiagnostics();
+    } catch (cause: any) {
+      setVoiceStartupMessage(cause?.message || 'Voice engine startup warm-up failed.');
+      onAddLog?.('WARN', cause?.message || 'Voice engine startup warm-up failed.');
+    } finally {
+      setStartingEngine(false);
+    }
+  };
 
   const loadVoices = useCallback(async () => {
     try {
@@ -438,7 +463,10 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       <div className="mt-2 flex flex-wrap items-center gap-2 text-[9px] text-slate-500">
         <span>FFmpeg {audioDiagnostics?.ffmpeg ? 'ready' : 'missing'}</span><span>FFprobe {audioDiagnostics?.ffprobe ? 'ready' : 'missing'}</span><span>Voice DB {audioDiagnostics?.databaseReady ? 'ready' : 'unavailable'}</span><span>Coqui terms {audioDiagnostics?.coquiTermsAccepted ? 'acknowledged' : 'not acknowledged'}</span>
         <button type="button" onClick={() => void fetchDiagnostics()} className="ml-auto rounded border border-slate-700 px-2 py-1 text-slate-300 hover:border-emerald-500/60">Refresh status</button>
+        <button type="button" onClick={() => void startVoiceEngine()} disabled={startingEngine} title="Run a short local model warm-up using the selected engine; no audio is saved and no models are downloaded." className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50">{startingEngine ? 'Starting / warming…' : mode === 'hybrid' ? 'Start Both Engines' : 'Start Voice Engine'}</button>
       </div>
+      <p className="mt-2 text-[9px] text-slate-500">Startup runs a short local warm-up and discards its test audio. Models are loaded by each generation worker and are not kept resident between jobs. No installation or model download is attempted.</p>
+      {voiceStartupMessage && <p role="status" className="mt-2 text-[10px] text-emerald-200/90">{voiceStartupMessage}</p>}
     </div>
 
     <p className="px-1 text-[9px] text-amber-300/80">Model and voice licence review is pending. Treat outputs as non-commercial until the exact model and voice terms are verified.</p>
