@@ -1930,3 +1930,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 
+
+
+## Image Studio Windows retest — 2026-12-20
+
+- **User-reported Windows results:** Image generation returned `[Errno 22] Invalid argument` in both Checkpoint and GGUF lanes. Selecting the UNET lane also selected/displayed a GGUF model. The user has not yet supplied the ComfyUI console traceback, so the generation failure's precise root cause remains unresolved.
+- **Source inspection:** On current `main` head before this note (`195ad1d7e1f9523ead4b057c684a3f6cc5cbaf0c`), inspected `src/components/imageStudio/ImageSettingsTabs.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `src/data/imageStudioStyles.ts`, `src/types/imageStudio.ts`, and `server/services/image-studio-services.ts`.
+- **Confirmed selector defect:** Initial catalogue loading in `ImageStudioWorkspace.tsx` can populate the single shared `config.unet` field with the first GGUF model (`data.ggufUnets[0] ?? data.unets[0]`). The lane switch handler in `ImageSettingsTabs.tsx` then prefers the already-populated `config.unet` for both UNET and GGUF instead of selecting from the lane-specific catalogue. This explains why clicking UNET can retain a GGUF filename. The UI also shares one model-name field across the two lanes, so the fix should choose a lane-valid model on switching and avoid silently presenting a model from the other lane.
+- **Generation failure status:** Checkpoint and GGUF both failing suggests prioritising shared workflow/request handling, but this is not proof of a single shared root cause. The backend receives ComfyUI `execution_error` WebSocket messages and logs them as `[GRAPH]`; the generation handler separately logs the caught exception as `[SERVICE]`. The short `Errno 22` message does not identify the failing node or Python call. Do not guess at a model, node or path as the root cause.
+- **Hardware telemetry:** The user-provided LHM CPU load warnings (92% and 87%) are separate telemetry warnings; they do not explain `Errno 22`.
+- **Changes made:** Documentation/handover only. No Image Studio source, model files, dependencies, local environment or `C:\Gina_AI` files changed.
+- **Validation:** GitHub source inspection only. No build, tests, Windows runtime reproduction or ComfyUI traceback inspection performed in this investigation.
+- **Next actions:** (1) Correct the lane-switch selection logic with a regression test proving UNET selects only `catalog.unets` and GGUF selects only `catalog.ggufUnets`, including empty-lane handling; (2) inspect the ComfyUI console traceback from one failed Checkpoint or GGUF generation before changing shared workflow construction; (3) run targeted tests, TypeScript and build after the source fix, then ask the user to retest through `Start-PanelForge.bat`. Preserve the known-good Image Studio functionality and do not change models or install dependencies without evidence.
