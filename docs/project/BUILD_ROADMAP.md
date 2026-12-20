@@ -1509,3 +1509,10 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - **Implemented in source, not confirmed:** `server/services/jinky-task-resume.ts` plus local-only route `GET /api/jinky/tasks/jobs/:jobId/resume-plan` (read-only; never re-runs or approves). Foundation for the checkpoint store, not the complete store.
 - **Decided, not built:** RAG panel (needs an embedding model/vector store approval; undefined), MCP adapter (needs a protocol package approval; undefined), Profile Shortcodes (undefined), Uncensored Direct (not built as a safety-removing mode; a safe minimal-scaffold "Direct" is proposed only), autonomous repair loop (conflicts with the no model-generated commands rule without a fixed-allowlist design), matrix free-form canvas (not chosen).
 - **Next within scope:** surface the resume plan in the task history UI; add an Express route test; propose output persistence for step-skipping resume for user approval.
+
+
+## v1.6.303 — Phase 23 CI coverage correction and task-resume route test (2026-12-20)
+- Reconciled the recent user uploads on `main`: v1.6.295–v1.6.301 source/docs are present, and Phase 8 is explicitly set to **No** by the latest roadmap decision commit. Do not reintroduce Phase 8.
+- The v1.6.302 Windows run [50632141620](https://github.com/Whippet-UK/PanelForge/actions/runs/50632141620) passed its configured tests, TypeScript and production build. Audit found three new dedicated suites were missing from the workflow despite prior notes; v1.6.303 adds watchdog, Telemetry Matrix and resume-planner steps.
+- Added Express HTTP integration coverage for the read-only task-resume route, including no-store, no-auto-execution/fresh-approval/output flags and missing-job handling.
+- Fresh hosted CI pending. Continue with task-history UI for the resume plan after CI. Local Windows acceptance remains last; Video Studio stays on standby; licensing remains deferred.
