@@ -4403,4 +4403,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Kept CPU utilisation readings visible in Sensors but disabled their default warning/error thresholds, since 100% CPU is expected during demanding local generation. Thermal warnings remain enabled; explicit custom sensor rules remain supported.
 - Increased Jinky's conversation viewport from 380px to a responsive 480px–820px range (70vh target).
 - Added telemetry regression tests for CPU-load suppression and retained thermal alerts.
+- Added the telemetry regression test to the Windows CI workflow so CPU alert suppression and thermal-alert retention are checked automatically.
 
