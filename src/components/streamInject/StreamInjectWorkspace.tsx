@@ -517,7 +517,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
             >
               {/* Layers */}
               {project.layers
-                .filter((l) => l.visible)
+                .filter((l) => l.visible && playheadSec >= (l.startSec ?? 0) && playheadSec <= (l.endSec ?? project.durationSec) && l.kind !== 'audio')
                 .sort((a, b) => a.zIndex - b.zIndex)
                 .map((layer) => {
                   const motion = previewMotion(
@@ -622,6 +622,20 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                   {activeCaption.text}
                 </div>
               )}
+            </div>
+
+            {/* Per-layer media timeline */}
+            <div className="mt-3 w-full max-w-[780px] space-y-1 rounded-lg border border-slate-800 bg-[#0F131A] p-3">
+              <div className="flex items-center justify-between text-[10px] text-slate-400"><span className="font-semibold uppercase tracking-wide">Media Timeline</span><span>{playheadSec.toFixed(1)}s / {project.durationSec.toFixed(1)}s</span></div>
+              {project.layers.filter((layer) => layer.track === 'media' && layer.kind !== 'text').map((layer) => {
+                const start = Math.max(0, Math.min(project.durationSec, layer.startSec ?? 0));
+                const end = Math.max(start, Math.min(project.durationSec, layer.endSec ?? project.durationSec));
+                return <button key={layer.id} type="button" onClick={() => setSelectedLayerId(layer.id)} className={`relative block h-7 w-full overflow-hidden rounded border text-left ${layer.id === selectedLayerId ? 'border-amber-400' : 'border-slate-700'} bg-[#080B10]`}>
+                  <span className="absolute inset-y-0 rounded bg-cyan-700/60" style={{ left: `${(start / project.durationSec) * 100}%`, width: `${((end - start) / project.durationSec) * 100}%` }} />
+                  <span className="relative z-10 px-2 text-[10px] text-slate-100">{layer.label} · {start.toFixed(1)}–{end.toFixed(1)}s</span>
+                </button>;
+              })}
+              {project.layers.filter((layer) => layer.track === 'media' && layer.kind !== 'text').length === 0 && <p className="text-[10px] text-slate-500">Add a Media layer to build your timeline.</p>}
             </div>
 
             {/* Playback Controls */}
