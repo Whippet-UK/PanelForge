@@ -1124,3 +1124,13 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Scope:** No Gina_AI files, ComfyUI files, models, Python packages, or dependencies were changed.
 - **Validation:** Source-only change committed to `main`; no local TypeScript/build or Windows runtime validation is available in this session. This is a second targeted mitigation, not yet confirmed fixed.
 - **Next:** Sync the latest PanelForge `main`, fully stop the existing ComfyUI process using PanelForge's normal stop control, start it again from Image Studio, and retry the same workflow. The new ComfyUI process must be launched after the update for the stdio change to take effect. If it still fails, inspect the exact contents/behaviour of the external start BAT with the user's authorization or use a PanelForge-owned Python launcher that faithfully preserves the BAT's environment and arguments; do not patch the Manager file or change Gina_AI without explicit approval.
+
+
+## IMAGE-STUDIO-MODEL-LANE-003 — UNET picker selecting GGUF catalogue entries (2026-12-20)
+
+- **User report:** UNET model selector remained broken after the separate ComfyUI stderr work.
+- **Confirmed UI defects:** `ImageSettingsTabs.tsx` fell back to the opposite lane's catalogue when the active lane was empty, and lane switching reused the shared `config.unet` value even when that model belonged to the other lane. Initial catalogue loading also preferred the first GGUF model for the shared UNET field regardless of the active lane.
+- **Fix committed:** `14bce2ce84f68eb0e6e67abddeaf40b6ca9ba993` makes the picker strictly use `catalog.unets` for UNET and `catalog.ggufUnets` for GGUF. Switching lanes keeps the current selection only if it belongs to the target lane; otherwise it selects that lane's first available model or blank when none exist.
+- **Initialisation fix:** `c69d4e658fb86f4df341705f5d1de76afa5fdc31` initialises the diffusion model selection from the configured active lane, preventing GGUF-first auto-selection from contaminating UNET.
+- **Expected behaviour:** With only UNET models present, UNET shows those models and GGUF shows the empty state; with both present, each lane shows only its own catalogue. Switching between lanes cannot carry an invalid model across.
+- **Validation:** Source changes committed to `main`; no local lint/build, component test, or Windows UI validation was run in this session. This fix is not considered runtime-verified until the user confirms the UNET dropdown shows and selects the expected models.
