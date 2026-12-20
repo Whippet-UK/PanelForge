@@ -445,15 +445,16 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         });
         c.unref();
       } else if (paths.startBat && process.platform === 'win32') {
-        // Keep ComfyUI hidden without handing it anonymous stdout/stderr pipes.
-        // ComfyUI-Manager wraps stderr for tqdm progress output; under a hidden
-        // Windows batch launch those inherited pipe handles can become invalid
-        // during sampler progress updates (OSError 22 on flush). Image Studio
-        // and GIF Story receive execution/progress details over ComfyUI's API
-        // and WebSocket, so console capture is not required for normal operation.
-        pushLog('service', 'info', 'Starting ComfyUI (hidden; progress reported through the studio live feeds): ' + paths.startBat);
+        // Keep the ComfyUI window hidden, but inherit PanelForge's real console
+        // handles instead of assigning NUL or anonymous pipes. ComfyUI-Manager
+        // wraps stderr for tqdm; its original_stderr.flush() can raise
+        // OSError 22 when the inherited handle is not a valid console stream.
+        // PanelForge itself is launched from Start-PanelForge.bat, so inherited
+        // stdout/stderr remain attached to the parent PanelForge console.
+        // Studio progress and execution details continue over HTTP/WebSocket.
+        pushLog('service', 'info', 'Starting ComfyUI (hidden; using PanelForge console handles, studio progress via live feeds): ' + paths.startBat);
         const c = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"' + '"' + paths.startBat + '"' + '"'], {
-          windowsVerbatimArguments: true, windowsHide: true, cwd: path.dirname(paths.startBat), stdio: 'ignore', env,
+          windowsVerbatimArguments: true, windowsHide: true, cwd: path.dirname(paths.startBat), stdio: 'inherit', env,
         });
         attachChild(c);
       } else if (paths.mainPy) {
