@@ -214,7 +214,7 @@ async function runPython(payload: any, onProgress?: (event: any) => void, regist
     });
     child.stderr.on('data', (chunk: string) => { stderr += chunk; });
     child.on('error', reject);
-    child.on('close', (code) => {
+    child.on('close', async (code) => {
       if (lineBuffer.trim()) {
         try {
           const event = JSON.parse(lineBuffer.trim());
