@@ -648,3 +648,4 @@ Additive record. Prior entries remain in git history.
 
 
 - **GIF Maker visual style catalogue — delivery/validation update (2026-12-20, v1.6.307):** PR #89 was merged into `main` at `a1009eed097e0d9f914552834d61a4a3be4312ba`. Replacement Windows CI run [50647843025](https://github.com/Whippet-UK/PanelForge/actions/runs/50647843025) passed all 84 steps, including TypeScript, configured regression suites and production build. The earlier tuple typing failure and correction remain part of the historical record. Live ComfyUI prompt behaviour and local visual acceptance are still unverified and remain final-stage tests.
+- **StreamInject Media layers were placeholders rather than timed media tracks (2026-12-20):** Added direct image/video/audio upload to shared asset storage, per-layer timeline range and source in-point, audio gain, active interval preview and FFmpeg timing/mixing. Hosted validation pending; final local acceptance remains last.
