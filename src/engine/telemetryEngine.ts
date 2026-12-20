@@ -44,7 +44,9 @@ export const SENSOR_DEFINITIONS: SensorDefinition[] = [
     max: 100,
     warnThreshold: 85,
     critThreshold: 97,
-    description: 'Aggregate utilization across all logical processors.',
+    // Heavy generation workloads can legitimately saturate the CPU; keep the reading visible without raising default app-error alerts.
+    disableDefaultAlerts: true,
+    description: 'Aggregate utilization across all logical processors. High load is expected during demanding local generation tasks.',
   },
   {
     id: 'cpu.core_clocks_avg',
@@ -867,10 +869,12 @@ export function extractDiscoveredBridgeSensors(payload: unknown): { definitions:
                               : unitKey === 'gb/s' || unitKey === 'gib/s' || unitKey === 'gbps' ? 20
                                 : unitKey === 'b/s' ? 100000000
                                   : 100;
+    const isCpuUtilization = category === 'CPU' && unitKey === '%' && /load|utilization|usage/i.test(pathLower);
     const shouldDisableDefaultAlerts =
-      unitKey !== 'c' &&
-      unitKey !== 'f' &&
-      !(unitKey === '%' && !/free|space|level|throughput/i.test(pathLower));
+      isCpuUtilization ||
+      (unitKey !== 'c' &&
+        unitKey !== 'f' &&
+        !(unitKey === '%' && !/free|space|level|throughput/i.test(pathLower)));
     const decimals = unitKey === 'v' ? 3 : unitKey === 'c' || unitKey === 'f' || unitKey === 'w' || unitKey === 'mhz' ? 1 : unitKey === '%' || unitKey === 'rpm' ? 0 : 2;
     const pathParts = entry.path.split(/\s*\/\s*/).filter(Boolean);
     const sectionIndex = pathParts.findIndex((part) => /^(data|throughput|temperatures|levels|factors|load)$/i.test(part));
