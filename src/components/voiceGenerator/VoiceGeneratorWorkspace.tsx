@@ -89,6 +89,8 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
     void fetchDiagnostics();
   }, [fetchDiagnostics]);
 
+  useEffect(() => { if (mode === 'hybrid' && batchMode === 'iterate_voices') setBatchMode('iterate_seeds'); }, [mode, batchMode]);
+
   // Auto-select initial voice if none or incompatible
   useEffect(() => {
     if (voices.length > 0 && (!voiceId || !voices.some(v => v.voice_id === voiceId))) {
@@ -711,10 +713,11 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
               <span className="text-xs font-mono text-emerald-300">{batchSize}</span>
               <select value={batchMode} onChange={e=>setBatchMode(e.target.value as any)} className="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[9px] text-slate-300">
                 <option value="iterate_seeds">Iterate Seeds</option>
-                <option value="iterate_voices">Iterate Voices</option>
+                <option value="iterate_voices" disabled={mode === 'hybrid'}>Iterate Voices</option>
               </select>
             </div>
           </div>
+          {mode === 'hybrid' && <p className="mt-2 text-[8px] text-slate-500">Hybrid mode keeps each row's assigned speaker; batch variations iterate seeds only.</p>}
         </div>
 
         {generationProgress && (generating || generationProgress.stage === 'COMPLETE' || generationProgress.stage === 'ERROR') && (
