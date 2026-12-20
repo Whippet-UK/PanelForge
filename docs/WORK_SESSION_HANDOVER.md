@@ -817,7 +817,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 ## 65. v1.6.184 — exclusive GPU task leases
 
-- **Branch:** `phase-23/exclusive-gpu-lease`, based on verified main after PR #21 / v1.6.183 mainline (`e39169fec655af823c842e69b2202a68fb4f5dad`).
+- **Branch:** `phase-23/exclusive-gpu-lease`, based on verified main after PR #21 / v1.6.183 mainline (`e39175fec655af823c842e69b2202a68fb4f5dad`).
 - **Implemented:** Added `acquireJinkyExclusiveGpuLease` in the existing resource scheduler. Exclusive-GPU task nodes acquire a process-wide FIFO lease before their executor is invoked and release it in `finally`.
 - **Cancellation/timeout:** Waiting nodes emit progress, use the existing abort signal to leave the queue, and time out after ten minutes with `resource-unavailable`. CPU/non-exclusive tasks bypass the queue.
 - **Tests:** Scheduler FIFO ordering, cancelled waiters, non-GPU independence and task-executor integration.
@@ -986,7 +986,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 ## Current implementation checkpoint — v1.6.196 (2026-12-18)
 
-- **Repository:** `Whippet-UK/PanelForge`; base main includes G1 merge `453e86671df922c56601b46ffd930e1a35abaad9` and documentation sequencing decision merge `f02255845904e61a0bbe728b2fd4416937e378e3`.
+- **Repository:** `Whippet-UK/PanelForge`; base main includes G1 merge `453e86671df922c56601b46ffd930e1a35abaad9` and documentation sequencing decision merge `f02255845904e61a0bbe728b2fd4417537e378e3`.
 - **Current branch:** `phase-23/jinky-git-diff-preview`.
 - **G1:** PR #35 merged and exact G1 head `526fd09b201897cb314bd3e5ea69257aad5353d5` passed Ubuntu/Windows hosted CI run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650). Desktop acceptance is deferred by user until the complete roadmap build.
 - **User sequencing decision:** No interim desktop/runtime testing. Complete the roadmap first, then run consolidated acceptance. This does not waive automated tests or Ubuntu/Windows hosted CI.
@@ -1000,7 +1000,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 ## Current implementation checkpoint — v1.6.196 (2026-12-18)
 
-- **Repository:** `Whippet-UK/PanelForge`; base main includes G1 merge `453e86671df922c56601b46ffd930e1a35abaad9` and documentation sequencing decision merge `f02255845904e61a0bbe728b2fd4416937e378e3`.
+- **Repository:** `Whippet-UK/PanelForge`; base main includes G1 merge `453e86671df922c56601b46ffd930e1a35abaad9` and documentation sequencing decision merge `f02255845904e61a0bbe728b2fd4417537e378e3`.
 - **Current branch:** `phase-23/jinky-git-diff-preview`.
 - **G1:** PR #35 merged and exact G1 head `526fd09b201897cb314bd3e5ea69257aad5353d5` passed Ubuntu/Windows hosted CI run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650). Desktop acceptance is deferred by user until the complete roadmap build.
 - **User sequencing decision:** No interim desktop/runtime testing. Complete the roadmap first, then run consolidated acceptance. This does not waive automated tests or Ubuntu/Windows hosted CI.
@@ -1014,7 +1014,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 ## Current implementation checkpoint — v1.6.197 (2026-12-18)
 
-- **Repository:** `Whippet-UK/PanelForge`; main includes G1 merge `453e86671df922c56601b46ffd930e1a35abaad9`, desktop-testing deferral `f02255845904e61a0bbe728b2fd4416937e378e3`, and G2A merge `35094c22b143062a813ce614ffff28160d5b765c`.
+- **Repository:** `Whippet-UK/PanelForge`; main includes G1 merge `453e86671df922c56601b46ffd930e1a35abaad9`, desktop-testing deferral `f02255845904e61a0bbe728b2fd4417537e378e3`, and G2A merge `35094c22b143062a813ce614ffff28160d5b765c`.
 - **Current branch:** `phase-23/jinky-git-stage-approval`.
 - **G2A merged and validated:** PR #37 merged as `35094c22b143062a813ce614ffff28160d5b765c`. Exact tested head `dde20bfee7a57d802ef995a72c00de89956d5fe3` passed Ubuntu and Windows hosted CI run [50263842649](https://github.com/Whippet-UK/PanelForge/actions/runs/50263842649), including TypeScript, all configured tests and production build.
 - **G2B implementation:** One-use, project/repository/binding-bound staging approval. User explicitly selects the previewed paths, reviews a one-line commit subject, receives a pending approval ticket, then separately approves or declines. Ticket expires no later than the two-minute diff preview and binds HEAD, index/worktree fingerprints, exact selected paths and file snapshots.
@@ -1602,7 +1602,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 ## 27. GIF Maker expanded visual style library — v1.6.306 (2026-12-20)
 - **Repository/branch:** `Whippet-UK/PanelForge`, working branch `gif-maker-style-presets`, based on `main`. Branch was created specifically for this feature; changes have been written through GitHub Contents API as sequential commits. No PR/merge yet.
 - **User approval:** User approved expanding the screenshot-based GIF Maker style selector with every style known/available so far. Scope interpreted as a broad, extensible curated catalogue, not a mathematically exhaustive claim that every possible style exists.
-- **Implementation:** added `gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx` with 169 curated named styles, grouped categories, search, multi-select, clear selection, per-style prompt description and style prompt composition. Existing screenshot styles are retained; new traditional, digital/3D, animation, graphic, material/craft, photography, lighting, colour and contemporary experimental styles are added.
+- **Implementation:** added `gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx` with 175 curated named styles, grouped categories, search, multi-select, clear selection, per-style prompt description and style prompt composition. Existing screenshot styles are retained; new traditional, digital/3D, animation, graphic, material/craft, photography, lighting, colour and contemporary experimental styles are added.
 - **Persistence:** selected style IDs are stored in existing `StoryProject.settings_json.style_ids`; no DB migration is required.
 - **Generation wiring:** `GifStoryStudio.tsx` composes the selected style into `comfy_settings.style_prompt` for prompt continuation, selected-scene generation and sequential scene generation. `ai_engine.py` appends this once to the ComfyUI positive prompt shared by still-image and video paths. The editable scene prompt is not overwritten. Imported/local assets are explicitly unaffected.
 - **Files written:** new style selector component; updated `GifMakerQuickLayout.tsx`, `GifStoryStudio.tsx`, `gif-story-maker/frontend/src/types.ts`, `gif-story-maker/backend/ai_engine.py`; project changelog, roadmap, issue register, feature catalogue, phase delivery log, history index and this handover.
