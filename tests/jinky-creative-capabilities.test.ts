@@ -216,3 +216,11 @@ test('routes StreamInject capability and project index requests to the read-only
   assert.equal(projCap.permission, 'read');
 });
 
+
+
+test('routes explicit SD WebUI Forge image generation to the Render Studio capability', () => {
+  const routes = planCreativeRequest('Create an image in Render Studio of a lighthouse at sunset');
+  assert.deepEqual(routes.map(route => route.id), ['render-studio']);
+  const render = findCreativeCapabilities('render-image').find(item => item.id === 'render-studio');
+  assert.ok(render); assert.equal(render.availability, 'partial'); assert.equal(render.permission, 'user-review');
+});

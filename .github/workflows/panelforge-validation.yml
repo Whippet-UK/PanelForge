@@ -125,6 +125,9 @@ jobs:
         run: npm run test:jinky-music-studio-inventory
       - name: Test read-only Render Studio status adapter
         run: npm run test:jinky-render-studio-status
+
+      - name: Test approval-gated Render Studio generation adapter
+        run: npm run test:jinky-render-studio-generate
       - name: Test read-only Image Studio status adapter
         run: npm run test:jinky-image-studio-status
       - name: Test read-only Creative Asset Registry inspection adapter
