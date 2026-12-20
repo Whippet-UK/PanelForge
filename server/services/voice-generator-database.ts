@@ -104,6 +104,23 @@ function getDb(): DatabaseSync {
   `);
   const voiceColumns = instance.prepare('PRAGMA table_info(voices)').all() as Array<{ name: string }>;
   if (!voiceColumns.some(column => column.name === 'speaker_name_xtts')) instance.exec('ALTER TABLE voices ADD COLUMN speaker_name_xtts TEXT');
+  instance.exec(`
+    UPDATE voices
+    SET speaker_name_xtts = CASE voice_id
+      WHEN 'shared_cinematic_trailer' THEN 'Damien Black'
+      WHEN 'shared_cyberpunk_narrator' THEN 'Claribel Dervla'
+      WHEN 'shared_podcast_host' THEN 'Royston Min'
+      WHEN 'shared_audiobook_storyteller' THEN 'Alison Dietlinde'
+      WHEN 'shared_fantasy_sage' THEN 'Craig Gutsy'
+      WHEN 'shared_tech_instructor' THEN 'Daisy Studious'
+      WHEN 'shared_asmr_whisperer' THEN 'Gracie Wise'
+      WHEN 'shared_news_anchor' THEN 'Andrew Chipper'
+      ELSE speaker_name
+    END
+    WHERE speaker_name_xtts IS NULL
+      AND category IN ('system', 'community')
+      AND engine_compatibility LIKE '%xtts%';
+  `);
   seedSystemPresets(instance);
   db = instance;
   return instance;
