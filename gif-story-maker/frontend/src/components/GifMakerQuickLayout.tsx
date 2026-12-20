@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download, Film, Plus, Play, Settings2, Trash2, Upload, Wand2 } from 'lucide-react';
+import { Download, Plus, Play, Settings2, Trash2, Upload, Wand2 } from 'lucide-react';
 import type { ComfyUiCatalog, ComfyUiGenerationSettings, StoryPanel, StoryProject } from '../types';
 
 type SourceMode = 'asset' | 'wan';
