@@ -42,7 +42,20 @@ def resolve_media_binary(configured: str, executable_name: str) -> str:
         located = shutil.which(raw)
         if located:
             return located
-    return shutil.which(executable_name) or executable_name
+    located = shutil.which(executable_name)
+    if located:
+        return located
+    if os.name == "nt":
+        search_dirs = [os.getenv("FFMPEG_HOME", "").strip(), r"C:\\ffmpeg\\bin"]
+        for directory in search_dirs:
+            if not directory:
+                continue
+            folder = Path(directory).expanduser()
+            for name in (executable, executable_name):
+                target = folder / name
+                if target.is_file():
+                    return str(target.resolve())
+    return executable_name
 
 
 FFMPEG_BIN = resolve_media_binary(os.getenv("FFMPEG_BIN", ""), "ffmpeg")
