@@ -2956,14 +2956,14 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - **Affected files:** server/services/github-research-services.ts, server/services/scraper.ts, tests/jinky-github-research.test.ts, src/data/featureCatalog.ts, docs/project/PROJECT_FEATURE_CATALOG.md, docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/WORK_SESSION_HANDOVER.md, docs/retrospective/code-archives/README.md, docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.168.md, docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.168.md.
 
 
-## v1.6.169 — 2026-12-18 — GitHub PR review merge and main verification
+## v1.6.175 — 2026-12-18 — GitHub PR review merge and main verification
 
 ### What Changed & Why
 - Closed the v1.6.168 delivery checkpoint after PR #6 was merged into main by the AI agent.
 - Verified the merge commit 90d753176fcc24f7ec88bda1753072d0f758c01f and confirmed the pull-request inspector and prompt-boundary escaping are present on main.
 - Final PR-head workflow run 50207073870 and post-merge main workflow run 50207297424 both passed on Ubuntu and Windows, including TypeScript validation, configured regression suites and production builds.
 - No local Windows desktop runtime acceptance was performed. No dependencies, models, downloads or transfers changed.
-- **Affected files:** docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/WORK_SESSION_HANDOVER.md, docs/retrospective/code-archives/README.md, docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.169.md.
+- **Affected files:** docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/WORK_SESSION_HANDOVER.md, docs/retrospective/code-archives/README.md, docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.175.md.
 
 
 ## v1.6.170 — 2026-12-18 — Jinky capability registry and measured hardware profile
@@ -3731,7 +3731,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
  
 ## v1.6.306 — Expanded GIF Maker visual style library (2026-12-20)
-- Added a searchable, category-filtered, multi-select Visual Style Library to the GIF Maker quick workspace. It contains 169 curated presets across Gina Core, Traditional Art Mediums, Digital, Classic, Alternative, Material, Photography, Lighting and Color, retaining the screenshot's established style names and adding further art movements, illustration methods, 3D/rendering, animation, craft/material, photographic and contemporary experimental directions.
+- Added a searchable, category-filtered, multi-select Visual Style Library to the GIF Maker quick workspace. It contains 175 curated presets across Gina Core, Traditional Art Mediums, Digital, Classic, Alternative, Material, Photography, Lighting and Color, retaining the screenshot's established style names and adding further art movements, illustration methods, 3D/rendering, animation, craft/material, photographic and contemporary experimental directions.
 - Each preset includes a descriptive generation instruction and short explanation; selecting styles stores their IDs in the existing project `settings_json`, so selections persist with the project without a database migration.
 - Selected style instructions are composed into a coherent style direction and sent with all three GIF Maker AI generation routes (prompt continuation, selected scene and sequential scene generation). The backend adds the direction once to the ComfyUI positive prompt used by still-image and Wan/LTX video paths. Original scene prompts remain unchanged.
 - Imported/local assets are not altered by selecting a prompt style; styles affect newly generated AI media only.
