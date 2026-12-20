@@ -1726,3 +1726,11 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Records:** changelog, issue register, roadmap, feature catalogue, handover, this delivery log and history index.
 - **Behaviour:** project-persisted style IDs are composed into style instructions for all three AI generation routes and injected into the ComfyUI positive prompt. Imported assets remain unchanged.
 - **Validation:** source write/read-back only; hosted CI pending. No local Windows testing. No dependency/model/runtime/Gina_AI changes.
+
+
+## GitHub main delivery — v1.6.307 (2026-12-20) — GIF Maker visual style library
+- **Merged:** PR #89, squash merge commit `a1009eed097e0d9f914552834d61a4a3be4312ba`.
+- **Files:** `gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx` (new); `gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx`; `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`; `gif-story-maker/frontend/src/types.ts`; `gif-story-maker/backend/ai_engine.py`; project changelog, issue register, roadmap, feature catalogue, handover, history index and delivery log.
+- **Hosted validation:** Windows Actions run [50647843025](https://github.com/Whippet-UK/PanelForge/actions/runs/50647843025) passed all 84 steps, including TypeScript, regressions and production build.
+- **Not tested:** local Windows runtime, live ComfyUI still/video generation, visual acceptance. These remain in the final testing stage.
+- No dependency/model/runtime/Gina_AI changes.
