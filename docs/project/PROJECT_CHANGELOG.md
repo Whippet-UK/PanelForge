@@ -4463,3 +4463,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Kept the program monitor and storyboard timeline as the central production workspace. Added a short explanation of the inspector and aligned the visible title, loading text, feature catalogue and project feature catalogue to the **GIF Maker** name. Internal GIF Story API/service paths remain unchanged for compatibility.
 - Commits: `584b21899bfae32b2e235c27a9e54210c603df92`, `f0ab3675abc836e6c776b98d6e6406140aa61080`, `1f4162f8f392b29e98c6eb56b2e94a0809610824`, `d0e45a14f35a3c958044d266b75523b2a9c920fc`.
 - Validation: GitHub source read-back only. Browser visual, TypeScript, build, automated tests and Windows runtime checks remain outstanding; current hosted CI must be checked after the final documentation update.
+
+
+### StreamInject and Music Studio screenshot-led layout updates (2026-12-20)
+- StreamInject inspector widened from a fixed 360px rail to a responsive panel up to 40rem, moved below the stage on narrow screens, and no longer owns a nested vertical scroll area. Layers, Brand, Audio and Render control groups now use responsive one/two-column layouts. Canvas and render behaviour were left intact.
+- Music Studio now places its creation form beside the current job and Track Library at wide widths, stacking on smaller screens. The Track Library retains import, playback, save and the existing AudioDeck handoff; this is not a full embedded Master AudioDeck mixer.
+- Added editable style/mood fields, collapsible multi-select Genre and Mood preset trays, single-select Tempo and Vocal Style trays, and lyric section quick-inserts (Verse 1, Chorus, Verse 2, Bridge, Drop, Outro). Existing request fields and engine routing are unchanged.
+- Commits: `b1bece200930ba38b179481f649c55a414bd9ec0`, `a59e1efec6f74708386030c26e2beba57df8d1f5`, `71a9f7c78fa22a3f67e9d04ede25e05903ff631a`, `8bfcbff950ff60f7d068caa46b3f80e6134844a7`, `a94d12208480660be4d954eb97c5297cc1eb086a`.
+- Validation: GitHub source read-back only; hosted CI, browser visual review and local Windows acceptance remain outstanding.
