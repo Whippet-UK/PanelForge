@@ -2038,3 +2038,18 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - No Gina_AI files or dependencies changed.
 - Validation boundary: source changes committed to `main`; no local TypeScript/build or Windows UI tests were run. Ask the user to update PanelForge and check the UNET dropdown. Verify both UNET and GGUF lanes separately, including the no-model empty state.
 - Still open separately: ComfyUI Errno 22 runtime retest after the latest stderr-handle change.
+
+
+## 2026-12-20 — Image Studio UNET/GGUF backend root cause and correction
+
+- User reported that the previous selector change did not fix anything, including the select itself. A fresh end-to-end trace was performed instead of treating the earlier UI patch as complete.
+- **Actual backend root cause found:** server/services/image-studio-services.ts combined standard UNETLoader model names and UnetLoaderGGUF model names into the same unets array. The UI's separate lists were therefore being fed contaminated data.
+- **Correction committed:** 903e366186b239856f30be864fb5aef129eb227a.
+  - unets now contains only standard UNETLoader choices.
+  - ggufUnets now contains only UnetLoaderGGUF choices.
+  - Generation now strictly follows modelLane; it does not infer GGUF from filename suffix or fall back to the other loader's catalogue.
+  - Missing loader/model conditions return lane-specific errors.
+- Earlier UI changes in commits 14bce2ce84f68eb0e6e67abddeaf40b6ca9ba993 and c69d4e658fb86f4df341705f5d1de76afa5fdc31 remain useful for lane-aware UI state, but were insufficient without the backend correction. The earlier v1.6.263 issue note should be read as an incomplete attempt, not a confirmed fix.
+- No files in C:\Gina_AI, no ComfyUI files/models, Python packages, dependencies, or environments were changed.
+- **Validation boundary:** GitHub source edits only. No local lint/build, automated service test, or Windows runtime test was possible. Do not claim fixed until the user syncs main, refreshes the Image Studio catalogue/restarts ComfyUI if needed, confirms each lane lists only its own models, and successfully generates once with each available lane.
+- Next: inspect the user's exact visible symptom after this correction. If the lane buttons/select still fail, obtain a screenshot and the Image Studio catalogue response rather than guessing another UI patch. Keep the ComfyUI stderr/Errno 22 issue separate.
