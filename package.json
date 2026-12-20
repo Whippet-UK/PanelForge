@@ -23,6 +23,7 @@
     "test:jinky-creative-capabilities": "tsx --test tests/jinky-creative-capabilities.test.ts tests/jinky-capability-registry.test.ts tests/jinky-hardware-profile.test.ts",
     "test:jinky-website-assets": "tsx --test tests/jinky-website-assets.test.ts",
     "test:jinky-tool-planner": "tsx --test tests/jinky-tool-planner.test.ts tests/jinky-task-orchestrator.test.ts",
+    "test:jinky-direct-job-routing": "tsx --test tests/jinky-direct-job-routing.test.ts",
     "test:jinky-studio-adapters": "tsx --test tests/jinky-studio-adapters.test.ts",
     "test:jinky-task-execution": "tsx --test tests/jinky-task-execution.test.ts",
     "test:jinky-image-studio-task-plan": "tsx --test tests/jinky-image-studio-task-plan.test.ts",
