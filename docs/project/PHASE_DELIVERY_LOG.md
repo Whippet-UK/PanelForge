@@ -31,3 +31,8 @@
 - **Updated:** `.github/workflows/panelforge-validation.yml` (dedicated watchdog, Telemetry Matrix and resume-planner steps); `tests/jinky-task-services.test.ts` (read-only resume-plan HTTP route integration coverage).
 - **Records:** `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/WORK_SESSION_HANDOVER.md`, this delivery log, `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/history/INDEX.md`.
 - Fresh hosted CI pending. No dependency/model/runtime/Gina_AI changes.
+
+## GitHub main delivery — v1.6.304 (2026-12-20) — Jinky task history and resume-plan UI
+- **Updated:** `src/components/jinky/JinkyTaskHistoryPanel.tsx` (new); `src/components/jinky/JinkyServiceWorkspace.tsx` (mount panel).
+- Lists recent task jobs and exposes their read-only resume plans on demand. No automatic execution, retry, approval, or task mutation.
+- **Validation:** hosted Windows CI pending; local UI/runtime acceptance remains final-stage only.
