@@ -371,6 +371,8 @@ export function MusicStudioWorkspace() {
 
     <div className="flex flex-wrap gap-2">{modes.map(item => <button key={item} type="button" onClick={() => { setMode(item); pushWorkspaceActivity({ scope: 'musicstudio', title: `Selected ${item}`, source: 'Music Studio' }); }} className={`rounded px-3 py-2 text-sm ${mode === item ? 'bg-red-700' : 'bg-slate-800 hover:bg-slate-700'}`}>{item}</button>)}</div>
 
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.85fr)]">
+      <div className="min-w-0">
     <div className="rounded-xl border border-slate-700 p-4 space-y-3">
       <div><h2 className="text-lg font-semibold">{mode}</h2><p className="mt-1 text-sm text-slate-400">{modeInfo[mode]}</p></div>
       {(mode === 'Text to Song' || mode === 'Sound Effects') && <>
@@ -443,6 +445,9 @@ export function MusicStudioWorkspace() {
       {notice && <p role="alert" className="rounded border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">{notice}</p>}
       {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator' || mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : mode === 'Sound Effects' ? 'Generate Sound Effect' : mode === 'Song Cover' ? 'Create Song Cover' : mode === 'Extend' ? 'Extend Track' : mode === 'Edit' ? 'Regenerate Selected Region' : wantsAceStep ? 'Generate Singing Track' : 'Generate Instrumental'}</button>}
     </div>
+      </div>
+      <aside className="min-w-0 space-y-4">
+
 
     {job && <div className="rounded-xl border border-slate-700 bg-slate-900/60 p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Current Job</h2><p className="text-xs text-slate-400">{job.id}</p></div><span className="text-sm">{job.state.toUpperCase()}</span></div>
@@ -454,10 +459,13 @@ export function MusicStudioWorkspace() {
       <div className="max-h-40 overflow-auto rounded bg-black/30 p-2 font-mono text-xs text-slate-400">{job.logs.length ? job.logs.map((line, index) => <p key={index}>{line}</p>) : <p>Waiting for worker output…</p>}</div>
     </div>}
 
+
     <div className="rounded-xl border border-slate-700 p-4 space-y-3">
       <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">Track Library</h2><label className="cursor-pointer rounded bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700">Import audio<input type="file" accept="audio/*,.flac" multiple className="hidden" onChange={event => { void importTracks(event.target.files); event.target.value = ''; }} /></label></div>
       {tracks.length === 0 && <p className="text-sm text-slate-500">No audio imported or generated in the local Music Studio library yet.</p>}
       {tracks.map(track => <div key={track.url} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-800 p-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{track.name}</p><p className="text-xs text-slate-500">{track.source}</p><audio controls preload="metadata" src={track.url} className="mt-2 w-full" /></div><button type="button" onClick={() => setSelectedTrack(track.url)} className={`rounded px-3 py-1.5 text-xs ${selectedTrack === track.url ? 'bg-red-700' : 'bg-slate-800'}`}>{selectedTrack === track.url ? 'Selected' : 'Select'}</button><a href={track.url} download={track.name} className="text-xs text-sky-300 underline">Save</a><button type="button" title="Open this registered audio asset in AudioDeck for narration, dialogue or multitrack production" onClick={() => window.dispatchEvent(new CustomEvent('panelforge:open-audio-deck', { detail: { assetName: track.name } }))} className="text-xs text-cyan-300 underline">Use in AudioDeck</button></div>)}
+    </div>
+      </aside>
     </div>
 
     <LiveActivityLogPanel scope="musicstudio" />
