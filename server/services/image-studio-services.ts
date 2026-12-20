@@ -358,7 +358,7 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
         const tracebackLines = Array.isArray(d.traceback)
           ? d.traceback.map((line: unknown) => String(line))
           : typeof d.traceback === 'string'
-            ? d.traceback.split(/\\r?\\n/)
+            ? d.traceback.split(/\r?\n/)
             : [];
         const maxTracebackLines = 120;
         tracebackLines.slice(0, maxTracebackLines).forEach((line: string) => {
