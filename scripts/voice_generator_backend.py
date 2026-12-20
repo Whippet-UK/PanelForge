@@ -599,7 +599,8 @@ def synthesize_row(row: dict[str, Any], global_options: dict[str, Any], workdir:
 
 def main(payload: dict[str, Any]) -> dict[str, Any]:
     engine = str(payload.get("engine") or "bark").lower().replace(" ", "_")
-    mode = str(payload.get("mode") or payload.get("pipeline_mode") or "standard").lower().replace(" ", "_")
+    raw_mode = str(payload.get("mode") or payload.get("pipeline_mode") or "standard").strip().lower()
+    mode = re.sub(r"\\s*/\\s*", "/", raw_mode).replace(" ", "_")
     output_format = str(payload.get("output_format") or "wav").lower()
     if output_format not in {"wav", "mp3", "flac"}:
         raise ValueError("output_format must be WAV, MP3 or FLAC")

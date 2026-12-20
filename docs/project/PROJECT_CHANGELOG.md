@@ -4621,3 +4621,10 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Reconciled the roadmap, Phase 21 AudioDeck plan and Phase 25 Voice Generator specification with the user's instruction that local testing is always the final project-wide stage.
 - Phase 21 local acceptance no longer blocks Phase 22 or later approved implementation. Hosted CI and automated tests continue throughout development; local model, hardware, desktop visual and end-to-end workflow acceptance are consolidated after all implementation and licensing work.
 - Documentation commit: `1ab2013b9482fe1cf76fc67911c8e64808836133`. No runtime/dependency/model changes.
+
+
+## v1.6.289 — Normalize spaced Hybrid / Stitched worker mode alias (2026-12-20)
+- Fixed a compatibility mismatch where the API accepted `hybrid / stitched` but the Python worker normalized it to an unrecognised string and fell through to Standard mode.
+- The worker now normalizes whitespace around the slash before matching the Hybrid aliases.
+- Added model-free regression coverage confirming XTTS/Bark timeline rows execute and the result mode normalizes to `hybrid/stitched`.
+- No dependencies, model downloads, Python environment changes or Gina_AI modifications. Hosted Windows CI pending.

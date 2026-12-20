@@ -1338,3 +1338,10 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Validation:** Windows CI pending on the new main commit. No Gina_AI modifications or model/dependency downloads.
 
 - **Validation update (2026-12-20):** Windows Actions run [50621586065](https://github.com/Whippet-UK/PanelForge/actions/runs/50621586065) passed all 77 steps on `74086b043137ce6092d2a7b4a4653fdf4787a39a`, including the chunked-upload test, Voice Generator API/database suite, Python worker tests, TypeScript, Jinky/studio regressions and production build. Local runtime testing is deliberately deferred until the final project-wide testing stage.
+
+
+## VOICE-GEN-MODE-002 — Spaced Hybrid / Stitched alias fell through to Standard in worker (2026-12-20)
+- **Finding:** The Express API accepted `hybrid / stitched` as a supported compatibility alias, but the worker's `replace(" ", "_")` normalization converted it to `hybrid_/_stitched`, which was absent from the Hybrid mode set. A request with this alias could enter the Standard branch.
+- **Correction:** Normalize whitespace around the slash first, then normalize remaining spaces. The worker now receives `hybrid/stitched`.
+- **Regression coverage:** Model-free worker test exercises the spaced alias with XTTS and Bark rows and asserts both row dispatch and normalized result mode.
+- **Validation:** Hosted Windows CI pending. Local runtime testing remains reserved for the final project-wide test stage. No Gina_AI or dependency/model changes.

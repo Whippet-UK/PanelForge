@@ -2532,3 +2532,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Latest code validation:** Windows workflow [50621586065](https://github.com/Whippet-UK/PanelForge/actions/runs/50621586065) passed all 77 steps for commit `74086b043137ce6092d2a7b4a4653fdf4787a39a`.
 - **Documentation commit:** `1ab2013b9482fe1cf76fc67911c8e64808836133`.
 - **Next action:** Continue Phase 25 source-level audit and remaining implementation; do not request local testing until the complete project and licensing work are finished. No Gina_AI, environment, dependency or model changes.
+
+
+## 38. Voice Generator spaced Hybrid alias normalization — v1.6.289 (2026-12-20)
+- **Audit finding:** The API intentionally accepts the legacy mode alias `hybrid / stitched`, but the Python worker replaced spaces with underscores before matching mode names. That transformed the alias to `hybrid_/_stitched`, which was not recognised as Hybrid and could incorrectly fall through to Standard.
+- **Correction:** Normalize optional whitespace around the slash before converting remaining spaces to underscores, so the accepted API alias reaches the Hybrid timeline branch.
+- **Regression coverage:** Added a model-free worker test proving `hybrid / stitched` processes the per-row XTTS/Bark timeline and reports normalized mode `hybrid/stitched`.
+- **Scope:** PanelForge Python worker and worker test only; no Gina_AI, Python environment, model, cache or dependency changes. Hosted CI pending.
+- **Next action:** Validate on hosted Windows CI, then continue Phase 25 source audit and implementation. All local runtime/desktop testing remains deferred to the final project-wide stage.

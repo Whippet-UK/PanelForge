@@ -135,6 +135,40 @@ class VoiceGeneratorWorkerTests(unittest.TestCase):
         self.assertEqual(stages[-3:], ["STITCHING", "POST-PROCESSING", "COMPLETE"])
         self.assertEqual(events[-1]["percent"], 100)
 
+    def test_hybrid_spaced_slash_mode_alias_uses_hybrid_timeline(self):
+        row_calls = []
+
+        def fake_synthesize(row, options, workdir, index, total_rows=1):
+            row_calls.append((row["engine"], row["text"]))
+            target = workdir / f"alias_row_{index}.wav"
+            target.write_bytes(b"row")
+            return target
+
+        def fake_postprocess(source, output_format, normalize, trim_silence,
+                             pitch_shift, formant_shift, speed_factor, target):
+            Path(target).write_bytes(Path(source).read_bytes())
+
+        fake_pydub = types.ModuleType("pydub")
+        fake_pydub.AudioSegment = FakeAudioSegment
+        payload = {
+            "mode": "hybrid / stitched",
+            "engine": "xtts_v2",
+            "text": "",
+            "timeline": [
+                {"engine": "xtts_v2", "text": "spoken line"},
+                {"engine": "bark", "text": "[laughter]"},
+            ],
+        }
+        with mock.patch.dict(sys.modules, {"pydub": fake_pydub}), \\
+             mock.patch.object(backend, "synthesize_row", side_effect=fake_synthesize), \\
+             mock.patch.object(backend, "apply_audio_postprocess", side_effect=fake_postprocess), \\
+             contextlib.redirect_stdout(io.StringIO()):
+            result = backend.main(payload)
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["mode"], "hybrid/stitched")
+        self.assertEqual(row_calls, [("xtts_v2", "spoken line"), ("bark", "[laughter]")])
+
     def test_hybrid_rejects_timeline_with_no_synthesizable_rows(self):
         fake_pydub = types.ModuleType("pydub")
         fake_pydub.AudioSegment = FakeAudioSegment
