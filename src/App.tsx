@@ -1,4 +1,5 @@
 import { MusicStudioWorkspace } from './components/musicStudio/MusicStudioWorkspace';
+import { VoiceGeneratorWorkspace } from './components/voiceGenerator/VoiceGeneratorWorkspace';
 import { UnifiedAudioDeckWorkspace } from './components/unifiedAudioDeck/UnifiedAudioDeckWorkspace';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Cable, ExternalLink, Gauge, HelpCircle, Layers, Layout, Moon, Sun, Type } from 'lucide-react';
@@ -1231,6 +1232,7 @@ export default function App() {
       )}
 
       {activeView === 'music-studio' && <MusicStudioWorkspace />}
+      {activeView === 'voice-generator' && <VoiceGeneratorWorkspace />}
       {activeView === 'audio-deck' && <UnifiedAudioDeckWorkspace initialAssetName={audioDeckLaunchAssetName} onInitialAssetHandled={() => setAudioDeckLaunchAssetName(null)} />}
       {activeView === 'jinky' && <JinkyServiceWorkspace />}
       {activeView === 'gifstory' && (
