@@ -473,7 +473,7 @@ def bark_generate(text: str, options: dict[str, Any], output_wav: Path, progress
             )
             if not is_valid_bark_prompt:
                 print(
-                    f"[Unified Audio] '{voice}' is not a Bark voice preset "
+                    f"[PanelForge Voice Generator] '{voice}' is not a Bark voice preset "
                     f"(it looks like an XTTS speaker name) -- falling back to v2/en_speaker_6 for this row.",
                     file=sys.stderr,
                 )
@@ -537,8 +537,7 @@ def xtts_generate(text: str, options: dict[str, Any], output_wav: Path, progress
                 if match:
                     speaker = match
                 else:
-                    print(f"[Unified Audio] Speaker '{speaker_str}' not in XTTS speakers list. Falling back to '{avail_speakers[0]}'.", file=sys.stderr)
-                    speaker = avail_speakers[0]
+                    raise ValueError("XTTS v2 voice '" + speaker_str + "' is not available in the installed model. Refresh the voice inventory and choose a supported speaker; PanelForge will not silently substitute another voice.")
             else:
                 speaker = speaker_str
     else:
