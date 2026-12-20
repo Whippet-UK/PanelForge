@@ -21,6 +21,7 @@ import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { WireframeVoiceAvatar } from '../WireframeVoiceAvatar';
 import { resolveDirectJinkyCreativeJob } from '../../utils/jinky-direct-job-routing';
 import { createTokenSpeedWatchdog, JINKY_SLOW_TOKEN_SPEED_THRESHOLD, type TokenSpeedState } from '../../utils/jinkyTokenSpeedWatchdog';
+import { JinkyTaskHistoryPanel } from './JinkyTaskHistoryPanel';
 
 interface JinkyModelOption {
   path: string;
@@ -4324,6 +4325,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
             else setNotice('Checkpoint and file inventory loaded. Start the local model, then send the prepared continuation prompt.');
           }}
         />
+
+        <JinkyTaskHistoryPanel />
       </div>
     </main>
   );
