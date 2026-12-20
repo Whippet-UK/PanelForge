@@ -4517,3 +4517,9 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 ## 2026-12-20 — Voice Generator dialogue preservation
 - Standard/Hybrid switching now carries Standard dialogue into the Hybrid XTTS speech row when initializing the default timeline, and restores XTTS dialogue into an empty Standard text box when switching back. Existing custom timelines and existing Standard text are preserved.
 - Previous Windows CI commit `b78c3381ebed583378e83c0735ffa9972558880c` passed all configured checks and production build. This follow-up awaits its own CI run and local Bark/XTTS runtime review.
+
+
+### Screenshot-led studio layouts — Windows CI passed (2026-12-20)
+- Hosted Windows workflow `50610980647` passed on `dc86b140d39601bc243dd7ed3ac6f33aaae98c08`: TypeScript, Python syntax, AudioDeck and Voice Generator tests, Jinky regression suites, studio adapter tests, and production build.
+- This validates compilation and configured automated checks for the GIF Maker three-part workspace, Music Studio style-prompt/preset workflow, Voice Generator Standard/Hybrid dialogue preservation and StreamInject responsive inspector changes.
+- Windows desktop visual review and actual local Bark/XTTS/ACE-Step generation remain outstanding; hosted CI does not prove local model availability or runtime operation.
