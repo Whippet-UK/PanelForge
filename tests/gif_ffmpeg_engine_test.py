@@ -15,9 +15,56 @@ os.environ["SQLITE_DB_PATH"] = str(TEST_STORAGE / "gif-maker-test.db")
 sys.path.insert(0, str(BACKEND_DIR))
 
 import ffmpeg_engine  # noqa: E402
+import db as gif_db  # noqa: E402
 
 
 class GifFfmpegBinaryResolutionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        gif_db.init_db()
+
+    def test_scene_seed_mode_and_previous_frame_preference_persist(self):
+        project = gif_db.create_default_project("GIF persistence regression")
+        chapter_id = project["chapters"][0]["id"]
+        project["panels"] = [{
+            "id": "scene-persistence-test",
+            "chapter_id": chapter_id,
+            "title": "Persistence test scene",
+            "prompt": "test",
+            "media_type": "video",
+            "source_path": "",
+            "source_url": "",
+            "proxy_url": "",
+            "first_frame_url": "",
+            "last_frame_url": "",
+            "duration_sec": 2.0,
+            "start_offset_sec": 0.0,
+            "speed": 1.0,
+            "motion_preset": "none",
+            "caption_text": "",
+            "caption_style": "pop_in",
+            "seed": 1234,
+            "seed_mode": "fixed",
+            "use_previous_frame": False,
+            "ref_image_url": "",
+            "fps_override": None,
+            "transition_type": "cut",
+            "transition_sec": 0.35,
+            "reversed": False,
+            "ai_provider": "",
+            "trim_start_frame": 0,
+            "trim_end_frame": 0,
+            "meme_text": "",
+            "meme_size": 36,
+            "meme_stroke": 3,
+            "meme_x_pct": 50,
+            "meme_y_pct": 88,
+            "rife_multiplier": 1,
+        }]
+        saved = gif_db.save_project_full(project["id"], project)
+        self.assertEqual(saved["panels"][0]["seed_mode"], "fixed")
+        self.assertFalse(saved["panels"][0]["use_previous_frame"])
+
     def test_bin_directory_resolves_to_executable_on_disk(self):
         bin_dir = TEST_STORAGE / "ffmpeg-bin"
         bin_dir.mkdir(parents=True, exist_ok=True)
