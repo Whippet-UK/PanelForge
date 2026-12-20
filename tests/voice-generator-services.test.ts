@@ -196,7 +196,14 @@ test('Clone upload stores a valid 3–10 second reference inside PanelForge stor
 
 
 function configureReadyDiagnostics() {
-  configureReadyDiagnostics();
+  const availableDiagnostics = {
+    ...unavailableDiagnostics,
+    ok: true,
+    modules: { bark: true, TTS: true, pydub: true, torch: true, transformers: true, numpy: true, scipy: true },
+    models: { bark: { cache_detected: true }, xtts_v2: { cache_detected: true } },
+    ffmpeg: true, ffprobe: true, coqui_terms_accepted: true,
+  };
+  writeFileSync(diagnosticsPath, `process.stdout.write(${JSON.stringify(JSON.stringify(availableDiagnostics))});`);
 }
 
 function writeFakeWorker(targetPath: string) {
@@ -227,14 +234,7 @@ test('Generation fails closed when cached engines are unavailable', async () => 
 
 
 test('Generation rejects a worker output path outside PanelForge audio storage', async () => {
-  const availableDiagnostics = {
-    ...unavailableDiagnostics,
-    ok: true,
-    modules: { bark: true, TTS: true, pydub: true, torch: true, transformers: true, numpy: true, scipy: true },
-    models: { bark: { cache_detected: true }, xtts_v2: { cache_detected: true } },
-    ffmpeg: true, ffprobe: true, coqui_terms_accepted: true,
-  };
-  writeFileSync(diagnosticsPath, `process.stdout.write(${JSON.stringify(JSON.stringify(availableDiagnostics))});`);
+  configureReadyDiagnostics();
   const outsidePath = path.join(testRoot, 'outside-voice-output.wav');
   writeFileSync(outsidePath, 'not a real audio file');
   writeFakeWorker(outsidePath);
