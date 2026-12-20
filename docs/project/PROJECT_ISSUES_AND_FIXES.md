@@ -10,3 +10,6 @@
 
 - **Project record files truncated — update (2026-12-20, v1.6.298 session):** still unresolved. The zip received had no `.git` history, so the pre-truncation content could not be restored. New entries were appended to the surviving text only.
 
+
+
+- **Jinkymark Studio startup failure — duplicate Image Studio executor (2026-12-20, v1.6.302):** Symptom: startup aborts with `An executor is already registered for image-studio:generate`, originating from `registerJinkyTaskExecutor` via `registerJinkyImageStudioTaskExecutor` and `registerJinkyTaskServices`. **Root cause confirmed:** `server.ts` separately registered the Image Studio generate executor, then `registerJinkyTaskServices` registered it again and already retained its unregister handle. **Attempted fix v1.6.302:** removed the redundant import/call from `server.ts`; central task-services registration remains the sole owner and the duplicate-registration guard remains intact. **Status:** source fix committed; hosted CI/build and local Windows startup not yet verified. Do not mark user-visible startup fixed until final local acceptance confirms it.
