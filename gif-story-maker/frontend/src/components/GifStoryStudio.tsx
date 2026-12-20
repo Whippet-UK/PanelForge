@@ -720,12 +720,13 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     pushLocalLog('engine', 'info', `Generating selected scene: ${scene.title}`);
     try {
       const index = current.panels.findIndex(panel => panel.id === scene.id);
+      const seedUsed = current.lock_seed ? current.seed : scene.seed_mode === 'fixed' ? scene.seed : Math.floor(Math.random() * 999999);
       const result = await api.continuePanel({
         prompt: promptText,
         prev_prompt: scene.prompt,
         prev_frame_url: scene.first_frame_url || scene.source_url || scene.last_frame_url || '',
         ref_image_url: current.lock_character ? current.ref_image_url : '',
-        seed: current.lock_seed ? current.seed : scene.seed_mode === 'fixed' ? scene.seed : Math.floor(Math.random() * 999999),
+        seed: seedUsed,
         panel_index: index,
         width: current.width,
         height: current.height,
@@ -742,7 +743,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         first_frame_url: generated.first_frame_url,
         last_frame_url: generated.last_frame_url,
         ai_provider: generated.ai_provider,
-        seed: generated.seed,
+        seed: generated.seed || seedUsed,
       };
       const nextPanels = current.panels.map(panel => panel.id === scene.id ? updated : panel);
       const nextProject = { ...current, panels: nextPanels };
@@ -782,12 +783,13 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       for (let index = 0; index < scenesToGenerate.length; index += 1) {
         const scene = scenesToGenerate[index];
         pushLocalLog('engine', 'info', `Generating scene ${index + 1}/${scenesToGenerate.length}: ${scene.title}`);
+        const seedUsed = baseProject.lock_seed ? baseProject.seed : scene.seed_mode === 'fixed' ? scene.seed : Math.floor(Math.random() * 999999);
         const result = await api.continuePanel({
           prompt: scene.prompt.trim(),
           prev_prompt: previousPanel?.prompt || '',
           prev_frame_url: previousPanel?.last_frame_url || previousPanel?.source_url || scene.first_frame_url || scene.source_url || '',
           ref_image_url: baseProject.lock_character ? baseProject.ref_image_url : '',
-          seed: baseProject.lock_seed ? baseProject.seed : scene.seed_mode === 'fixed' ? scene.seed : Math.floor(Math.random() * 999999),
+          seed: seedUsed,
           panel_index: index,
           width: baseProject.width,
           height: baseProject.height,
@@ -803,7 +805,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           first_frame_url: generated.first_frame_url,
           last_frame_url: generated.last_frame_url,
           ai_provider: generated.ai_provider,
-          seed: generated.seed,
+          seed: generated.seed || seedUsed,
         };
         nextPanels = nextPanels.map(panel => panel.id === scene.id ? updated : panel);
         previousPanel = updated;
