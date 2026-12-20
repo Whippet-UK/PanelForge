@@ -15,6 +15,8 @@ import {
 import JinkyAgentFlowCanvas from './JinkyAgentFlowCanvas';
 import { InfoTooltip } from '../help/InfoTooltip';
 
+type TaskRouteCatalogue = { capabilities: Array<{ id: string; operations: Array<{ id: string; executorRegistered: boolean }> }> };
+
 type PreparedTask = {
   approvalId: string;
   preview: {
@@ -146,6 +148,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [brief, setBrief] = useState(initialBrief);
   const [generationPrompts, setGenerationPrompts] = useState<string[]>([initialBrief]);
   const [routes, setRoutes] = useState<ReturnType<typeof planCreativeRequest> | null>(() => planCreativeRequest(initialBrief));
+  const [taskRouteCatalogue, setTaskRouteCatalogue] = useState<TaskRouteCatalogue | null>(null);
   const [prepared, setPrepared] = useState<PreparedTask | null>(null);
   const [taskBusy, setTaskBusy] = useState(false);
   const [taskMessage, setTaskMessage] = useState('');
@@ -159,6 +162,17 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [canCancelTask, setCanCancelTask] = useState(false);
   const [taskJobId, setTaskJobId] = useState('');
   const [taskHistory, setTaskHistory] = useState<TaskHistoryItem[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/api/jinky/tasks/catalogue', { signal: controller.signal, cache: 'no-store' })
+      .then(async response => {
+        const payload = await response.json();
+        if (!response.ok || !Array.isArray(payload?.capabilities)) throw new Error('Task route catalogue unavailable.');
+        setTaskRouteCatalogue(payload as TaskRouteCatalogue);
+      })
+      .catch(() => { if (!controller.signal.aborted) setTaskRouteCatalogue(null); });
+    return () => controller.abort();
+  }, []);
   const [studioHealth, setStudioHealth] = useState<StudiosHealthSnapshot | null>(null);
   const [studioHealthBusy, setStudioHealthBusy] = useState(false);
   const [studioHealthError, setStudioHealthError] = useState('');
@@ -1081,7 +1095,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         )}
       </section>
     )}
-    {routes && (routes.length ? <ul className="mt-2 space-y-1 text-[10px] text-slate-300">{routes.map(route => <li key={route.id} className="rounded border border-slate-700 p-2"><strong>{route.purpose}</strong> · {route.availability} · {route.resource}<p>{route.notes}</p></li>)}</ul> : <p className="mt-2 text-[10px] text-slate-400">No matching capability found. Refine the brief.</p>)}
+    {routes && (routes.length ? <ul className="mt-2 space-y-1 text-[10px] text-slate-300">{routes.map(route => { const operations = route.operations.map(operation => ({ id: operation, connected: Boolean(taskRouteCatalogue?.capabilities.find(item => item.id === route.id)?.operations.find(item => item.id === operation)?.executorRegistered) })); return <li key={route.id} className="rounded border border-slate-700 p-2"><strong>{route.purpose}</strong> · catalogue: {route.availability} · {route.resource}<p>{route.notes}</p><p className="mt-1 text-[10px]">{operations.map(item => `${item.id}: ${taskRouteCatalogue ? (item.connected ? 'executor connected' : 'no task executor') : 'connection not verified'}`).join(' · ')}</p></li>; })}</ul> : <p className="mt-2 text-[10px] text-slate-400">No matching capability found. Refine the brief.</p>)}
     {routes && hasImageStudio && <section className="mt-3 rounded border border-sky-800/60 bg-sky-950/20 p-2 space-y-2">
       <h4 className="text-xs font-semibold text-slate-100">Approval-gated Image Studio generation</h4>
       <p className="text-[10px] text-slate-300">Prepare a one-image task using the existing ComfyUI generation route. Defaults: 1024×1024, 25 steps, CFG 6.5. The adapter does not upload references, change models or purge VRAM. Generation starts only after you review and approve the exact plan.</p>
