@@ -1382,3 +1382,10 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Repaired the stale npm lockfile by adding 158 missing package records. Existing locked package versions did not change and package.json was unchanged.
 - Extended Windows CI to run the GIF Story run-status adapter, Phase 24 System Hub tests and StreamInject Studio tests.
 - Hosted Windows validation passed npm ci, TypeScript, every configured regression-test step, and the production build. Local Windows GUI/ComfyUI/GPU runtime acceptance remains outstanding; Phase 19 Video Studio remains on standby.
+
+
+### Power & Electricity monitor — user tariff defaults (2026-12-20)
+- Initial user-configured tariff: day **32.23 p/kWh**, night **14.04 p/kWh**, standing charge **52.48 p/day**.
+- These are editable user settings, not hard-coded UK defaults. Show consumption cost and standing charge separately, then their combined total.
+- Automatic day/night rate selection requires the user's exact night-rate start and end times; until supplied, allow manual tariff selection and do not assume a schedule.
+- Label CPU/GPU-derived whole-PC estimates clearly; sensor component watts are not equivalent to measured wall consumption. Keep API/cloud charges separate.
