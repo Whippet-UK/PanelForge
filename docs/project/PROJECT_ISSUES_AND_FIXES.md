@@ -1056,3 +1056,15 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Status:** Diagnosed; cleanup remains outstanding. Delete only these three reviewed refs when branch deletion is available. Do not remove other branches without equivalent content/history review.
 - **Related handover:** v1.6.244 in `docs/WORK_SESSION_HANDOVER.md`.
 
+
+
+## REPO-HOUSEKEEPING-002 — Remaining branch cleanup requires content-level audit (2026-12-20)
+
+- **Scope:** 83 branch refs (82 non-main), all closed PRs, zero open PRs.
+- **Confirmed safe candidates only:** `maintenance/repair-npm-lockfile` (#87) and `phase-23/jinky-gif-story-run-status-rebased` (#88). Both current tips exactly match merged PR heads; checked files match `main`.
+- **Risk:** Most other branch tips differ from their merged PR heads; some branches have closed-but-unmerged PRs or no PR. GitHub compare shows branch-only commits and file differences. PR state alone is insufficient to approve deletion.
+- **Priority review list:** `phase-23/approved-workspace-move`, `phase-23/audiodeck-readiness-closeout-v1.6.221`, `phase-23/comfyui-readonly-adapter`, `phase-23/git-repository-preflight`, `phase-23/hardware-aware-resource-scheduler`, `phase-23/jinky-audiodeck-approved-generation`, `phase-23/jinky-audiodeck-cancel-generation`, `phase-23/jinky-audiodeck-cancel-generation-current-main`, `phase-23/jinky-audiodeck-cancel-generation-mainline`, `phase-23/jinky-audiodeck-project-summary`, `phase-23/jinky-gif-story-run-status`, `phase-23/jinky-git-pr-merge-approval`, `phase-23/managed-workspace-file-operations`, `phase-23/verified-multi-node-image-flow`, `phase-23/workspace-quarantine-restore`.
+- **Status:** Audit in progress; no branch deletions or ref rewrites performed. The available GitHub actions do not expose branch deletion.
+- **Resolution:** Reconcile each branch's complete unique commits and file contents against current `main`; only then approve individual deletions. Keep `main` untouched.
+- **Related handover:** v1.6.245 in `docs/WORK_SESSION_HANDOVER.md`.
+
