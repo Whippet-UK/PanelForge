@@ -1711,3 +1711,10 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated:** `src/components/jinky/JinkyTaskHistoryPanel.tsx` (new); `src/components/jinky/JinkyServiceWorkspace.tsx` (mount panel).
 - Lists recent task jobs and exposes their read-only resume plans on demand. No automatic execution, retry, approval, or task mutation.
 - **Validation:** hosted Windows CI pending; local UI/runtime acceptance remains final-stage only.
+
+## GitHub main delivery — v1.6.305 (2026-12-20) — Music, Voice and GIF Maker user-test fixes
+- ACE-Step launcher now uses the ACE-Step checkout cwd, writes a PanelForge-owned launch log and allows a bounded API-bind grace period after wrapper exit.
+- Voice Generator now has explicit per-engine / both-engine startup warm-up; test audio is discarded and models are not kept resident.
+- GIF Maker now defaults to the reference two-column layout; the prior timeline/monitor/Live Action Feed and advanced generation tools remain available in collapsed sections.
+- GIF Maker local processing now supports selected-scene vs sequential export, frame trim, exact target duration, Loop/Continuous/Ping-Pong, and FFmpeg bin-directory normalization.
+- Added FFmpeg path and exact-duration regression tests plus Voice startup route coverage; Windows hosted CI pending. Local Windows runtime/visual acceptance remains the final stage.
