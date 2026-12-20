@@ -1531,7 +1531,7 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 
  
 ## v1.6.306 — GIF Maker visual style library (2026-12-20)
-- **Approved and source-implemented:** expanded 169-style searchable/multi-select library based on `screenshots/jinky-gif-maker-styles.png`, with category filtering, descriptive prompt definitions and project-persisted selections.
+- **Approved and source-implemented:** expanded 175-style searchable/multi-select library based on `screenshots/jinky-gif-maker-styles.png`, with category filtering, descriptive prompt definitions and project-persisted selections.
 - Prompt integration covers prompt continuation, selected scene and sequential scene generation; backend applies the composed style direction to ComfyUI still and video generation while preserving editable scene prompts.
 - Local/imported asset processing remains unchanged; styles only affect newly generated AI media.
 - **Validation pending:** hosted CI, TypeScript, backend tests/build and final Windows visual/AI generation acceptance. Local testing remains last. This does not change the Video Studio standby or licensing deferral.
