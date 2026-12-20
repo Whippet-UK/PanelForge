@@ -1134,3 +1134,13 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Initialisation fix:** `c69d4e658fb86f4df341705f5d1de76afa5fdc31` initialises the diffusion model selection from the configured active lane, preventing GGUF-first auto-selection from contaminating UNET.
 - **Expected behaviour:** With only UNET models present, UNET shows those models and GGUF shows the empty state; with both present, each lane shows only its own catalogue. Switching between lanes cannot carry an invalid model across.
 - **Validation:** Source changes committed to `main`; no local lint/build, component test, or Windows UI validation was run in this session. This fix is not considered runtime-verified until the user confirms the UNET dropdown shows and selects the expected models.
+
+
+## IMAGE-STUDIO-MODEL-LANE-004 — Backend catalogue mixed standard UNET and GGUF (2026-12-20)
+
+- **User retest:** The previous UI-only correction did not fix the selector. The selector remained broken, so the earlier IMAGE-STUDIO-MODEL-LANE-003 entry must not be treated as a successful fix.
+- **Confirmed root cause in backend:** server/services/image-studio-services.ts built unets using uniqSorted(stdUnets, ggufUnets). This put GGUF choices into the standard UNET catalogue. The UI could not reliably distinguish the lanes because the source data was already mixed.
+- **End-to-end correction:** The catalogue now builds unets exclusively from UNETLoader and ggufUnets exclusively from UnetLoaderGGUF. The generation endpoint now obeys the selected lane strictly: UNET uses only UNETLoader; GGUF uses only UnetLoaderGGUF. It no longer silently falls back to the opposite lane or infers GGUF solely from a .gguf filename while UNET is selected. Missing loader/model cases return a clear error instead of constructing a workflow with the wrong loader.
+- **Commit:** 903e366186b239856f30be864fb5aef129eb227a on main.
+- **Validation:** Source correction committed; no local build, automated backend test, or Windows runtime test was available. Do not mark fixed until the user confirms both lane lists and a generation test.
+- **Scope:** No files in C:\Gina_AI, no ComfyUI models, Python packages, dependencies, or environments changed.
