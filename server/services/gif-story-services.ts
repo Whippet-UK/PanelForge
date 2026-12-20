@@ -447,14 +447,6 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
           windowsVerbatimArguments: true, windowsHide: false, cwd: batDir, stdio: 'ignore', detached: true,
         });
         c.unref();
-      } else if (paths.startBat && process.platform === 'win32') {
-        // Fallback for non-Windows or configurations without a batch launcher.
-        // The normal Windows batch path uses a dedicated visible console above.
-        pushLog('service', 'info', 'Starting ComfyUI with inherited PanelForge console handles: ' + paths.startBat);
-        const c = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"' + '"' + paths.startBat + '"' + '"'], {
-          windowsVerbatimArguments: true, windowsHide: true, cwd: path.dirname(paths.startBat), stdio: 'inherit', env,
-        });
-        attachChild(c);
       } else if (paths.mainPy) {
         const embedded = path.join(paths.comfyDir || '', '..', 'python_embeded', 'python.exe');
         const py = fs.existsSync(embedded) ? embedded : resolvePythonBin();
