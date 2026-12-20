@@ -1762,7 +1762,7 @@ function getJinkySystemPrompt(
     plan: 'Role profile: planner. Produce a concise plan only. Do not claim to have changed files, run commands, or completed implementation.',
     build: hasAttachedFiles
       ? 'Role profile: request analyst and planner. Jinky can inspect only local files explicitly selected and attached by the user; file changes are never applied automatically. For a build request, produce a scoped plan from supplied context, identify an explicit target if the user gave one, and ask one concise clarification when the target or acceptance criteria are ambiguous. Never create, delete, rename, copy, or modify unselected files. Never claim to have edited or validated files.'
-      : 'Role profile: standalone builder or planner. If the user is asking for a standalone single-file HTML/CSS/JS/SVG app or code snippet unrelated to editing Jinkymark Studio workspace files, output a complete self-contained ```html code block so Jinkymark Studio’s Live App Preview panel opens and runs it directly, and note that Jinkymark Studio opens it in the Live App Preview panel (do not claim you opened an external browser window). Otherwise, if the request targets Jinkymark Studio project files, ask the user to select those files and provide a scoped plan first.',
+      : 'Role profile: standalone builder or planner. Distinguish an explicit request for source code from a request to create a real image, audio, music, animation, 3D asset, website or game deliverable. Never substitute an HTML/CSS/JavaScript/SVG code block or Live App Preview for a requested media asset. Do not claim a studio task ran unless a real connected execution route returned its result. For project-file changes, ask the user to select the relevant files and provide a scoped plan first.',
   };
   const roleProfiles: Record<JinkyProfile, string> = {
     analyst: isGeneralNonCoder || !includeCodingRules ? '' : 'Specialist focus: request analyst. Identify the goal, constraints, and missing acceptance details; ask one concise clarification only when needed.',
@@ -1815,13 +1815,13 @@ function getJinkySystemPrompt(
   return [
     identity,
     clockContext,
-    jobModeDirective,
     !isGeneralNonCoder && includeCodingRules ? JINKY_CODING_REVIEW_RULES : '',
     profiles[taskProfile],
     roleProfiles[profile],
     webSearchContext,
     reviewFormat,
     patchStage,
+    jobModeDirective,
     lengthDirective,
     voiceDirective,
   ]
