@@ -2053,3 +2053,5 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - No files in C:\Gina_AI, no ComfyUI files/models, Python packages, dependencies, or environments were changed.
 - **Validation boundary:** GitHub source edits only. No local lint/build, automated service test, or Windows runtime test was possible. Do not claim fixed until the user syncs main, refreshes the Image Studio catalogue/restarts ComfyUI if needed, confirms each lane lists only its own models, and successfully generates once with each available lane.
 - Next: inspect the user's exact visible symptom after this correction. If the lane buttons/select still fail, obtain a screenshot and the Image Studio catalogue response rather than guessing another UI patch. Keep the ComfyUI stderr/Errno 22 issue separate.
+
+- **Review follow-up:** Diff review caught duplicate ggufList/stdList declarations in the first backend update. Removed in commit bdbfccea2069d3d2c8e31d6fd3a0a07796489fa7 before asking the user to sync. Re-fetch/review current main and run lint/build when a local checkout is available; runtime validation remains outstanding.
