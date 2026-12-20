@@ -4609,3 +4609,9 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Fixed oversized chunked clone uploads: the API now stops buffering at 30 MB, discards buffered chunks, drains the request and returns HTTP 413 instead of destroying the request before a response can be sent.
 - Added regression coverage for a chunked upload without Content-Length that crosses the limit and confirms no file is stored.
 - PanelForge-only service/test change. No Gina_AI, Python environment, dependency or model changes. Windows CI pending.
+
+
+## v1.6.287 — Voice clone upload guard validated on Windows (2026-12-20)
+- Windows Actions run [50621586065](https://github.com/Whippet-UK/PanelForge/actions/runs/50621586065) passed all 77 workflow steps on commit `74086b043137ce6092d2a7b4a4653fdf4787a39a`.
+- This validates the 30 MB chunked clone-upload guard and regression test, Python worker/syntax checks, TypeScript, Voice Generator API/database tests, configured Jinky/studio regression suites and production build.
+- Local model/runtime and desktop testing is intentionally deferred until the final project-wide testing stage after all planned implementation and integration work. No Gina_AI changes or dependency/model downloads.

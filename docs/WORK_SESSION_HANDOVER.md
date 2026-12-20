@@ -2516,3 +2516,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Scope:** PanelForge service/test changes only. No model, dependency, Python environment or Gina_AI changes.
 - **Validation:** Windows CI triggered by this commit; result to be recorded after completion. Local model generation and desktop visual acceptance remain outstanding.
 - **Next action:** Check CI, continue the Voice Generator service/worker audit, then consolidate local acceptance using the existing Start-PanelForge.bat and Gina environment only.
+
+
+## 36. Voice clone upload guard — Windows CI passed; local acceptance deferred to final project stage — v1.6.287 (2026-12-20)
+- **Validated commit:** `74086b043137ce6092d2a7b4a4653fdf4787a39a`.
+- **Windows CI:** Run [50621586065](https://github.com/Whippet-UK/PanelForge/actions/runs/50621586065) completed successfully; all 77 workflow steps passed, including the chunked clone-upload regression test, Python worker/syntax checks, TypeScript, Voice Generator API/database tests, Jinky/studio regression suites and production build.
+- **Project-wide testing order:** Local testing is reserved for the final stage after all planned implementation, integrations, regression fixes, UI/documentation work and licensing tasks are complete. Do not pause feature implementation to request per-feature local testing. Keep hosted automated checks running during implementation.
+- **Scope:** PanelForge-only upload route/test/docs. No Gina_AI files, Python environments, dependencies, models or caches changed.
+- **Next action:** Continue repository audit and implementation across remaining planned PanelForge work. Keep Video Studio on standby per hardware constraint; keep the Jinky Cheat Code Database discussion-only until separately planned. Complete licenses after the rest of the build. Consolidate local acceptance at the end, using Start-PanelForge.bat and the existing Gina environment only.

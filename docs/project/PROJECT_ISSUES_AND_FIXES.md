@@ -1336,3 +1336,5 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** Once the size limit is crossed, clear buffered chunks, ignore further data and respond with HTTP 413 after the request drains. This maintains a maximum 30 MB retained body buffer even without a trustworthy Content-Length.
 - **Coverage:** Added a no-Content-Length chunked upload regression test that crosses 30 MB, expects 413 and verifies no clone file is created.
 - **Validation:** Windows CI pending on the new main commit. No Gina_AI modifications or model/dependency downloads.
+
+- **Validation update (2026-12-20):** Windows Actions run [50621586065](https://github.com/Whippet-UK/PanelForge/actions/runs/50621586065) passed all 77 steps on `74086b043137ce6092d2a7b4a4653fdf4787a39a`, including the chunked-upload test, Voice Generator API/database suite, Python worker tests, TypeScript, Jinky/studio regressions and production build. Local runtime testing is deliberately deferred until the final project-wide testing stage.
