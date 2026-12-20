@@ -5,7 +5,7 @@ import { registerJinkyTaskServices } from '../server/services/jinky-task-service
 import { registerCreativeCapability } from '../server/services/jinky-capability-registry.ts';
 import { registerJinkyTaskExecutor } from '../server/services/jinky-task-execution.ts';
 
-test('local task API requires a one-use ticket and fails closed without a registered executor', async () => {
+test('local task API requires a one-use ticket and fails closed when the plan capability is unregistered', async () => {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -37,7 +37,7 @@ test('local task API requires a one-use ticket and fails closed without a regist
     });
     assert.equal(execution.status, 503);
     const executionPayload = await execution.json() as any;
-    assert.equal(executionPayload.code, 'executor-unavailable');
+    assert.equal(executionPayload.code, 'capability-unavailable');
 
     const replay = await fetch(`${base}/api/jinky/tasks/approve`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
