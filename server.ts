@@ -3322,7 +3322,7 @@ async function startServer() {
             planner: 'json-fallback',
             reads: projectToolEvents,
           },
-        })}\\n\\n`);
+        })}\n\n`);
       }
       if (matchedScrape && scrapeOutcome) {
         res.write(`data: ${JSON.stringify({

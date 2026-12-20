@@ -1815,6 +1815,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.330` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
 - **Exact next action:** push `v1.6.330` for hosted Windows CI. Every unblocked Section E hygiene sweep (iframe confirm removal, pinned-asset unlink check, import-filter parity, top-level `InfoTooltip` coverage, workspace Live Action Feeds, and backend `path.relative()` containment) is now complete; remaining open items require user scope decisions (Phase 23 specs: `RAG panel`, `MCP adapter`, `Profile Shortcodes`, `Safe Direct mode`, `autonomous repair loop`, `freeform telemetry canvas`), remain on standby (`Phase 19 Video Studio`) or deferred (licensing review), or belong to final hosted Windows CI and local Windows acceptance.
 
+## 79. Fix `panelforge_tools` SSE framing bug in `server.ts` — v1.6.331 (2026-12-20)
+- **User instruction:** `"pushed continue"` (user confirmed `v1.6.330` pushed).
+- **Changed:** fixed literal `\\n\\n` → `\n\n` at `server.ts:3325` on the `panelforge_tools` SSE event emitted when Jinky auto-reads project files; recorded the bug and audit results in `docs/project/PROJECT_ISSUES_AND_FIXES.md`. Audited all other `res.write(...)` calls and `\\n` literals across `server.ts`, `server/services/`, and `src/` with no other runtime defects found.
+- **Verified (AI Studio Linux container):** `compile_applet`, `lint_applet` (`tsc --noEmit`), and dev-server restart passed. Zero new deps/models/downloads/`C:\Gina_AI` changes.
+- **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.331` awaits user push and hosted Windows CI. Live local Jinky project-read streaming acceptance remains final-stage.
+- **Exact next action:** push `v1.6.331` for hosted Windows CI. All unblocked code/hygiene sweeps and audited runtime fixes are complete; remaining items are decision-gated Phase 23 specs (`RAG panel`, `MCP adapter`, `Profile Shortcodes`, `Safe Direct mode`, `autonomous repair loop`, `freeform telemetry canvas`), Phase 19 Video Studio (standby), deferred licensing review, and final Windows acceptance.
+
 
 
 

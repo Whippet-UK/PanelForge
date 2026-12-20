@@ -1911,6 +1911,12 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** pre-change full suite `438/438` passed; post-change targeted suites, zero-remaining-`startsWith`-containment grep, `compile_applet`, `tsc --noEmit`, and dev-server restart verified in AI Studio Linux container. Prior `v1.6.329` reported pushed by user; `v1.6.330` ready for push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.331 (2026-12-20) — Fix `panelforge_tools` SSE framing bug
+- **Updated source:** `server.ts`.
+- **Updated records:** `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (all other `res.write` / `\\n` sites audited clean, `compile_applet`, `tsc --noEmit`, and dev-server restart passed). Prior `v1.6.330` reported pushed by user; `v1.6.331` ready for push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
 
 
 
