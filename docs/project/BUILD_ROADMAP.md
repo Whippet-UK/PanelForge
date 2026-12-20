@@ -1472,3 +1472,11 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - Hybrid timeline rows retain their independent engine and voice assignments.
 - Commit: `f3aecc2bdf8b0fa203a1795b62449be6fb43776d`. Windows CI validation on this code head pending.
 - No dependencies, models, downloads or Gina_AI changes.
+
+ 
+## v1.6.282 — Hybrid timeline empty-row handling (2026-12-20)
+- Hybrid/Stitched worker now skips blank timeline placeholders before synthesis while preserving the order of non-empty XTTS and Bark rows. XTTS rows that become empty after configured tag stripping are also skipped.
+- If no synthesizable rows remain, the worker returns a clear validation error.
+- Extended the model-free worker regression test with leading, middle and trailing empty placeholders.
+- Commits: worker `344c9c7ac090c0a2fb4341a45afb79a4b6bef0dc`; test `622c317ba4d99902c861e4f26c67212335852831`. Windows CI pending.
+- No dependency/model downloads or Gina_AI changes.
