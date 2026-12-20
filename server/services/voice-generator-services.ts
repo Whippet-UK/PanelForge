@@ -15,6 +15,8 @@ export interface VoiceGeneratorServicesDeps {
   isLocalRequest: (req: Request) => boolean;
   /** Optional deterministic probe override for isolated clone-upload tests. */
   probeAudio?: (filePath: string) => Promise<{ duration: number; hasAudio: boolean }>;
+  /** Optional registry override for deterministic asset-publication failure tests. */
+  registerAssetFile?: (...args: any[]) => Promise<any>;
 }
 
 const dataRoot = path.resolve(process.env.VOICE_GENERATOR_DATA_ROOT || path.join(process.cwd(), 'storage', 'voice-generator'));
@@ -179,7 +181,7 @@ async function enrichPayload(input: any): Promise<any> {
   return payload;
 }
 
-async function runPython(payload: any, onProgress?: (event: any) => void, registerAsset = true): Promise<any> {
+async function runPython(payload: any, onProgress?: (event: any) => void, registerAsset = true, registerAssetFile = registerCreativeAssetFile): Promise<any> {
   await fs.mkdir(audioRoot, { recursive: true });
   await fs.mkdir(path.join(dataRoot, 'tmp'), { recursive: true });
   if (!fsSync.existsSync(backendScript)) throw new Error('PanelForge offline Voice Generator backend script is missing.');
@@ -255,7 +257,7 @@ async function runPython(payload: any, onProgress?: (event: any) => void, regist
       let assetRegistrationError: string | null = null;
       if (registerAsset) {
         try {
-          asset = await registerCreativeAssetFile(target, audioRoot, {
+          asset = await registerAssetFile(target, audioRoot, {
             name: path.basename(target),
             originalFileName: path.basename(target),
             mediaFamily: 'audio',
@@ -459,7 +461,7 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
         speaker_wav: engine === 'xtts_v2' && voice ? storedClonePath(voice.xtts_embedding_path) : undefined,
         output_format: 'wav', normalize: true, trim_silence: true, temperature: 0.7,
       };
-      const result = await enqueueAudioDeckTask('Voice Generator preview', () => runPython(payload, undefined, false));
+      const result = await enqueueAudioDeckTask('Voice Generator preview', () => runPython(payload, undefined, false, deps.registerAssetFile));
       if (voice) await upsertVoice({ ...voice, preview_audio_url: result.url });
       return res.json({ ...result, voice_id: voice?.voice_id || null });
     } catch (error: any) { return res.status(503).json({ ok: false, error: error?.message || 'Voice preview failed.' }); }
@@ -479,11 +481,11 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
         res.flushHeaders?.();
         const send = (event: any) => { if (!res.writableEnded) res.write(JSON.stringify(event) + '\n'); };
         send({ type: 'progress', stage: 'QUEUED', percent: 0, message: 'Waiting for the local audio resource slot…' });
-        const result = await enqueueAudioDeckTask('Voice Generator generation', () => runPython(payload, send));
+        const result = await enqueueAudioDeckTask('Voice Generator generation', () => runPython(payload, send, true, deps.registerAssetFile));
         send({ type: 'result', ...result });
         return res.end();
       }
-      const result = await enqueueAudioDeckTask('Voice Generator generation', () => runPython(payload));
+      const result = await enqueueAudioDeckTask('Voice Generator generation', () => runPython(payload, undefined, true, deps.registerAssetFile));
       if (Boolean(payload.enable_streaming)) {
         const contentType = payload.output_format === 'mp3' ? 'audio/mpeg' : payload.output_format === 'flac' ? 'audio/flac' : 'audio/wav';
         res.setHeader('Content-Type', contentType);

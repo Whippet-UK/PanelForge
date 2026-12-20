@@ -45,6 +45,7 @@ const app = {
 registerVoiceGeneratorServices(app, {
   isLocalRequest: (req: any) => req.local === true,
   probeAudio: async () => probeResult,
+  registerAssetFile: async () => { throw new Error('Simulated Creative Asset Registry outage.'); },
 });
 
 function response() {
@@ -193,6 +194,29 @@ test('Clone upload stores a valid 3–10 second reference inside PanelForge stor
   rmSync(storedPath, { force: true });
 });
 
+
+function configureReadyDiagnostics() {
+  configureReadyDiagnostics();
+}
+
+function writeFakeWorker(targetPath: string) {
+  const worker = `
+const fs = require('node:fs');
+const path = require('node:path');
+let input = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', chunk => input += chunk);
+process.stdin.on('end', () => {
+  JSON.parse(input);
+  const target = ${JSON.stringify(targetPath)};
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, 'fake-audio-output');
+  process.stdout.write(JSON.stringify({ ok: true, path: target, engine: 'bark', mode: 'standard', format: 'wav', bytes: 17, seed: -1 }) + '\\n');
+});
+`;
+  writeFileSync(backendPath, worker);
+}
+
 test('Generation fails closed when cached engines are unavailable', async () => {
   const result = await invoke('POST /api/voice-generator/generate', {
     body: { mode: 'standard', engine: 'bark', text: 'This must not start a model.' },
@@ -213,22 +237,48 @@ test('Generation rejects a worker output path outside PanelForge audio storage',
   writeFileSync(diagnosticsPath, `process.stdout.write(${JSON.stringify(JSON.stringify(availableDiagnostics))});`);
   const outsidePath = path.join(testRoot, 'outside-voice-output.wav');
   writeFileSync(outsidePath, 'not a real audio file');
-  const worker = `
-let input = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', chunk => input += chunk);
-process.stdin.on('end', () => {
-  JSON.parse(input);
-  process.stdout.write(JSON.stringify({ ok: true, path: ${JSON.stringify(outsidePath)}, engine: 'bark', mode: 'standard', format: 'wav', bytes: 20, seed: -1 }) + '\\n');
-});
-`;
-  writeFileSync(backendPath, worker);
+  writeFakeWorker(outsidePath);
   const result = await invoke('POST /api/voice-generator/generate', {
     body: { mode: 'standard', engine: 'bark', text: 'Output confinement test' },
   });
   assert.equal(result.statusCode, 503);
   assert.match(result.body.error, /outside PanelForge storage/i);
   rmSync(outsidePath, { force: true });
+});
+
+
+test('Preview returns a playable PanelForge URL without registering a deliverable asset', async () => {
+  configureReadyDiagnostics();
+  const voices = await invoke('GET /api/voice-generator/voices', { query: { engine: 'bark' } });
+  const voice = voices.body.voices[0];
+  assert.ok(voice?.voice_id);
+  const target = path.join(testRoot, 'data', 'media', 'unified_audio', 'preview-test.wav');
+  writeFakeWorker(target);
+  const result = await invoke('POST /api/voice-generator/preview', {
+    body: { engine: 'bark', voice_id: voice.voice_id },
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.ok, true);
+  assert.equal(result.body.voice_id, voice.voice_id);
+  assert.match(result.body.url, /^\/api\/voice-generator\/storage\//);
+  assert.equal(result.body.assetId, null);
+  assert.ok(existsSync(target));
+  rmSync(target, { force: true });
+});
+
+test('Generation remains successful and reports registry failure separately', async () => {
+  configureReadyDiagnostics();
+  const target = path.join(testRoot, 'data', 'media', 'unified_audio', 'registry-failure-test.wav');
+  writeFakeWorker(target);
+  const result = await invoke('POST /api/voice-generator/generate', {
+    body: { mode: 'standard', engine: 'bark', text: 'Registry failure must not lose audio.' },
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.ok, true);
+  assert.equal(result.body.assetId, null);
+  assert.match(result.body.assetRegistrationError, /Simulated Creative Asset Registry outage/);
+  assert.ok(existsSync(target));
+  rmSync(target, { force: true });
 });
 
 test.after(() => {
