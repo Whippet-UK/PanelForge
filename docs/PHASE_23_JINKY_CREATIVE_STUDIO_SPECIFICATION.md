@@ -933,3 +933,16 @@ No dependencies, downloads, models, external transfers, or `C:\Gina_AI` changes 
 3. **Intent routing and regression coverage:** Extends the existing GIF Story read capability and planner routing without selecting generic animation/generation; adds adapter and planner tests plus the dedicated Windows CI step.
 
 No npm dependency versions changed; no model downloads, external transfers, or C:\Gina_AI changes. Hosted Windows validation passed npm ci, TypeScript, all configured regression tests (including Phase 24 and StreamInject), and the production build. Live Windows desktop/ComfyUI/GPU runtime acceptance remains a separate external check.
+
+
+## 70. Jinky vision reliability and preference continuity — v1.6.268 (2026-12-20)
+
+The following reliability defects were reported and are being corrected without replacing the existing llama.cpp inference path or modifying the external Gina_AI installation:
+
+1. **Image description must produce a usable result.** The Image Studio vision endpoint previously accepted empty model content and logged a successful zero-character description. It now extracts text from supported response shapes and rejects empty or prompt-less output. Automated parser regression tests are wired into Windows CI; real vision-model output remains subject to user runtime validation.
+2. **Vision projector discovery and matching.** Projector discovery previously examined only the top level of the configured models folder and relied on matching family tokens in filenames. It now searches up to three nested directory levels and uses conservative family-aware matching for Qwen2.5-VL, Qwen3.5, Gemma 3 and Gemma 4. A single generic projector is considered only for a supported vision family when no explicitly conflicting family is present. Runtime loading remains to be confirmed; filename matching is not proof of projector binary compatibility.
+3. **Jinky preference continuity.** Because App conditionally mounts the active workspace, Jinky's in-memory preferences reset when leaving the tab. The primary Jinky intent, role, context/history, response, web/thinking/preview and launch-profile preferences are now saved in browser local storage. This is not yet a blanket claim that every other studio setting persists; other workspace controls require their own inventory and tests.
+
+**Separate open issue:** Jinky's creative-intent routing remains cross-cutting. The existing image-only post-response planner does not yet guarantee that requests to create music, images, GIFs, audio, 3D assets or other creative outputs are handed to their real studio executors before the conversational model responds. The user specifically reported that requests can be answered with procedural HTML/audio code instead of a real creative file. This requires a universal pre-response intent router with capability/phase checks and real task execution; it is not resolved by the vision and settings changes in v1.6.268.
+
+No dependencies, models, downloads, transfers or Gina_AI files were changed.
