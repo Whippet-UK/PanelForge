@@ -395,15 +395,21 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
     if (declared > MAX_REFERENCE_BYTES) return res.status(413).json({ ok: false, error: 'Voice reference exceeds 30 MB.' });
     const chunks: Buffer[] = [];
     let received = 0;
+    let tooLarge = false;
     req.on('data', (chunk: Buffer) => {
+      if (tooLarge) return;
       received += chunk.length;
-      if (received > MAX_REFERENCE_BYTES) { req.destroy(); return; }
+      if (received > MAX_REFERENCE_BYTES) {
+        tooLarge = true;
+        chunks.length = 0;
+        return;
+      }
       chunks.push(Buffer.from(chunk));
     });
     req.on('end', async () => {
       try {
+        if (tooLarge || received > MAX_REFERENCE_BYTES) return res.status(413).json({ ok: false, error: 'Voice reference exceeds 30 MB.' });
         if (received <= 0) return res.status(400).json({ ok: false, error: 'Voice reference file is empty.' });
-        if (received > MAX_REFERENCE_BYTES) return res.status(413).json({ ok: false, error: 'Voice reference exceeds 30 MB.' });
         const original = safeFilename(decodeURIComponent(String(req.headers['x-voice-filename'] || 'voice-reference.wav')));
         const ext = path.extname(original).toLowerCase();
         if (!['.wav', '.mp3'].includes(ext)) return res.status(400).json({ ok: false, error: 'XTTS voice cloning accepts WAV or MP3.' });

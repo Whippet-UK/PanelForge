@@ -4603,3 +4603,9 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Passed offline Python syntax/worker tests, TypeScript, AudioDeck API/bundle tests, Voice Generator database/service tests, configured Jinky/studio regressions and production build.
 - Continued audit confirmed Hybrid UI readiness requires both engines; timeline rows explicitly choose Bark or XTTS v2 and use engine-compatible voices; worker skips empty placeholders and rejects all-empty timelines.
 - Hosted validation does not replace local Bark/XTTS generation or visual acceptance. No Gina_AI modifications, model downloads or dependency changes.
+
+
+## v1.6.286 — Bound chunked Voice Generator clone uploads (2026-12-20)
+- Fixed oversized chunked clone uploads: the API now stops buffering at 30 MB, discards buffered chunks, drains the request and returns HTTP 413 instead of destroying the request before a response can be sent.
+- Added regression coverage for a chunked upload without Content-Length that crosses the limit and confirms no file is stored.
+- PanelForge-only service/test change. No Gina_AI, Python environment, dependency or model changes. Windows CI pending.

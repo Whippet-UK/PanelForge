@@ -1329,3 +1329,10 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 ## VOICE-GEN-MODE-001 — Unsupported Voice Generator mode silently fell through to Standard (2026-12-20) — validation update
 - **Hosted validation:** Windows Actions run [50620930895](https://github.com/Whippet-UK/PanelForge/actions/runs/50620930895) passed all 77 workflow steps on `316d6ba0ae16129a0a90c9334913239a060dcb20`, including the new unsupported-mode API regression test and production build.
 - **Remaining acceptance:** Local Bark/XTTS model generation and Windows desktop visual acceptance remain outstanding; hosted CI does not load the user's Gina model caches.
+
+
+## VOICE-GEN-UPLOAD-001 — Oversized chunked clone upload response and buffering (2026-12-20)
+- **Finding:** The clone-upload route called `req.destroy()` after a chunked request exceeded 30 MB. That bounded the retained data but could terminate the connection before the API returned its intended 413 response; the later end handler was not dependable.
+- **Correction:** Once the size limit is crossed, clear buffered chunks, ignore further data and respond with HTTP 413 after the request drains. This maintains a maximum 30 MB retained body buffer even without a trustworthy Content-Length.
+- **Coverage:** Added a no-Content-Length chunked upload regression test that crosses 30 MB, expects 413 and verifies no clone file is created.
+- **Validation:** Windows CI pending on the new main commit. No Gina_AI modifications or model/dependency downloads.

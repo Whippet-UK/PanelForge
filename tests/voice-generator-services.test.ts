@@ -205,6 +205,26 @@ test('Clone upload rejects invalid duration and removes the rejected sample', as
   assert.deepEqual(existsSync(cloneDirectory) ? readdirSync(cloneDirectory) : [], []);
 });
 
+test('Clone upload rejects oversized chunked bodies without retaining excess data', async () => {
+  const request = new EventEmitter() as any;
+  Object.assign(request, {
+    local: true, query: {}, params: {}, body: {},
+    headers: { 'x-voice-filename': 'oversized.wav' },
+  });
+  const result = response();
+  const handler = routes.get('POST /api/voice-generator/voice-clone');
+  assert.ok(handler);
+  await handler(request, result.res, () => undefined);
+  request.emit('data', Buffer.alloc(30 * 1024 * 1024));
+  request.emit('data', Buffer.from('beyond-limit'));
+  request.emit('end');
+  await result.wait();
+  assert.equal(result.statusCode, 413);
+  assert.match(result.body.error, /exceeds 30 MB/i);
+  const cloneDirectory = path.join(testRoot, 'data', 'media', 'unified_audio', 'voices', 'clones');
+  assert.deepEqual(existsSync(cloneDirectory) ? readdirSync(cloneDirectory) : [], []);
+});
+
 test('Clone upload stores a valid 3–10 second reference inside PanelForge storage', async () => {
   probeResult = { duration: 4.5, hasAudio: true };
   const request = new EventEmitter() as any;

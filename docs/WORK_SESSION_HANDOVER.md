@@ -2507,3 +2507,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Scope:** Documentation-only follow-up. No Gina_AI files, Python environments, models, caches or local dependencies changed. No new packages or model downloads.
 - **Still outstanding:** Actual local Standard XTTS generation, Hybrid XTTS dialogue + Bark non-verbal generation, clone upload/preview with the user's cached models, and screenshot-led desktop visual acceptance. Hosted CI cannot prove those local model/runtime behaviors.
 - **Next action:** Continue API/worker audit and targeted regression coverage. Then perform one consolidated local acceptance using the existing `Start-PanelForge.bat` launcher and existing Gina environment only. Do not run repair/setup scripts or alter Gina_AI. Video Studio remains on standby; licensing remains deferred; Cheat Code Database remains discussion-only.
+
+
+## 35. Voice clone upload memory-bound guard — v1.6.286 (2026-12-20)
+- **Audit finding:** The clone-upload route destroyed the request when a chunked body exceeded 30 MB. This prevented writing the file, but did not return the intended HTTP 413 response; the post-stream size check could not reliably run after destroying the request.
+- **Correction:** The route now marks oversized uploads, drops all buffered chunks immediately, ignores subsequent chunks while the request drains, and returns HTTP 413 at end-of-stream. The 30 MB memory buffer ceiling is enforced even when Content-Length is absent or inaccurate.
+- **Regression coverage:** Added a chunked-body test with no Content-Length, crossing the limit and confirming HTTP 413 plus no stored clone file.
+- **Scope:** PanelForge service/test changes only. No model, dependency, Python environment or Gina_AI changes.
+- **Validation:** Windows CI triggered by this commit; result to be recorded after completion. Local model generation and desktop visual acceptance remain outstanding.
+- **Next action:** Check CI, continue the Voice Generator service/worker audit, then consolidate local acceptance using the existing Start-PanelForge.bat and Gina environment only.
