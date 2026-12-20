@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
 import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
+import { selectMusicStudioEngine } from '../../utils/musicStudioEngineRouter';
 
 const modes = ['Text to Song', 'Sound Effects', 'Stem Separator', 'AI Lyrics Generator', 'Song Cover', 'Extend', 'Edit', 'Track Library'] as const;
 type Mode = typeof modes[number];
@@ -220,12 +221,45 @@ export function MusicStudioWorkspace() {
     await refreshStatus();
   }, [addTrack, refreshStatus, refreshTracks]);
 
+  const hasSelectedLibraryTrack = useMemo(
+    () => tracks.some(item => item.url === selectedTrack && Boolean(item.path)),
+    [selectedTrack, tracks],
+  );
+  const availableAudioCraftModels = useMemo(
+    () => (inventory?.models ?? []).filter(item => item.available).map(item => item.id),
+    [inventory],
+  );
+  const routeDecision = useMemo(
+    () =>
+      selectMusicStudioEngine({
+        mode,
+        selectedEngine: engine,
+        preferredMusicGenModel: model === 'facebook/musicgen-medium' ? 'facebook/musicgen-medium' : 'facebook/musicgen-small',
+        prompt,
+        style,
+        mood,
+        lyrics,
+        instrumental,
+        duration,
+        editStart,
+        editEnd,
+        aceStepConnected: Boolean(status?.connected),
+        availableAudioCraftModels,
+        demucsAvailable: Boolean(inventory?.demucs.checkpointPresent),
+        hasSourceTrack: hasSelectedLibraryTrack,
+      }),
+    [availableAudioCraftModels, duration, editEnd, editStart, engine, hasSelectedLibraryTrack, instrumental, inventory?.demucs.checkpointPresent, lyrics, mode, model, mood, prompt, status?.connected, style],
+  );
+
   const startGeneration = useCallback(async () => {
     setNotice('');
-    if (mode === 'Stem Separator') {
-      const track = tracks.find(item => item.url === selectedTrack);
+    if (!routeDecision.canRun) {
+      setNotice(routeDecision.warning || routeDecision.reason);
+      return;
+    }
+    if (routeDecision.action === 'separate') {
+      const track = tracks.find(item => item.url === selectedTrack && item.path);
       if (!track?.path) { setNotice('Select a track from the persistent local library.'); return; }
-      if (!inventory?.demucs.checkpointPresent) { setNotice('Demucs checkpoint was not detected in the local Torch cache. No download will be attempted.'); return; }
       setBusy(true);
       try {
         const response = await fetch('/api/music-studio/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'separate', inputPath: track.path }) });
@@ -238,15 +272,29 @@ export function MusicStudioWorkspace() {
       finally { setBusy(false); }
       return;
     }
-    if (mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') {
+    if (routeDecision.action === 'ace-step' && routeDecision.operation && routeDecision.operation !== 'text2music') {
       const source = tracks.find(item => item.url === selectedTrack && item.path);
       if (!source?.path) { setNotice('Import and select a source track in the Track Library first.'); return; }
-      if (!status?.connected) { setNotice('ACE-Step is not connected. Start the existing local API and refresh engine status.'); return; }
-      if (mode === 'Edit' && editEnd <= editStart) { setNotice('Edit end time must be greater than its start time.'); return; }
-      const operation = mode === 'Song Cover' ? 'cover' : mode === 'Extend' ? 'complete' : 'repaint';
       setBusy(true);
       try {
-        const response = await fetch('/api/music-studio/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ace-step', operation, sourcePath: source.path, prompt, style, mood, negative, duration, vocalLanguage, coverStrength, editStart, editEnd }) });
+        const response = await fetch('/api/music-studio/jobs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'ace-step',
+            operation: routeDecision.operation,
+            sourcePath: source.path,
+            prompt,
+            style,
+            mood,
+            negative,
+            duration,
+            vocalLanguage,
+            coverStrength,
+            editStart,
+            editEnd,
+          }),
+        });
         if (!response.ok) throw new Error(await readError(response));
         const created = await response.json() as MusicJob;
         setJob(created); jobRef.current = created;
@@ -256,28 +304,15 @@ export function MusicStudioWorkspace() {
       finally { setBusy(false); }
       return;
     }
-    const useAceStep = mode === 'Text to Song' && !instrumental && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
-    const promptText = prompt.trim() || (useAceStep ? lyricTheme.trim() || style.trim() || 'Original song' : '');
-    if (!promptText) { setNotice('Enter a prompt before generating audio.'); return; }
-    if (mode === 'Text to Song' && !instrumental && engine === 'ACE-Step' && !lyrics.trim()) {
-      setNotice('ACE-Step singing requires lyrics. Enter lyrics or switch Engine to Automatic/AudioCraft for an instrumental.'); return;
-    }
-    if (useAceStep && !status?.connected) {
-      setNotice('ACE-Step is not connected. Start the existing local ACE-Step API and refresh engine status.'); return;
-    }
-    if (mode === 'Text to Song' && !useAceStep && lyrics.trim()) {
-      setNotice('MusicGen creates instrumental audio and does not sing supplied lyrics. Choose Automatic or ACE-Step to use the singing engine.'); return;
-    }
 
-    const chosenModel = mode === 'Sound Effects' ? 'facebook/audiogen-medium' : model;
-    if (!useAceStep && !inventory?.models.some(item => item.id === chosenModel && item.available)) {
-      setNotice(`The local weights for ${chosenModel} were not found. Downloads are disabled.`); return;
-    }
+    const useAceStep = routeDecision.action === 'ace-step';
+    const promptText = prompt.trim() || (useAceStep ? lyricTheme.trim() || style.trim() || 'Original song' : '');
+    const chosenModel = routeDecision.modelId || model;
     setBusy(true);
     try {
       const requestBody = useAceStep
-        ? { action: 'ace-step', prompt: promptText, lyrics, style, negative, duration, vocalLanguage }
-        : { action: 'generate', model: chosenModel, prompt, style, negative, duration, guidance, temperature };
+        ? { action: 'ace-step', operation: 'text2music', prompt: promptText, lyrics, style, mood, negative, duration, vocalLanguage }
+        : { action: 'generate', model: chosenModel, prompt: promptText, style, mood, negative, duration, guidance, temperature };
       const response = await fetch('/api/music-studio/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(requestBody),
       });
@@ -286,14 +321,14 @@ export function MusicStudioWorkspace() {
       setJob(created); jobRef.current = created;
       pushWorkspaceActivity({
         scope: 'musicstudio',
-        title: useAceStep ? 'ACE-Step singing task started' : `${chosenModel.includes('audiogen') ? 'AudioGen' : 'MusicGen'} job started`,
-        detail: useAceStep ? `${duration}s · lyrics submitted to local ACE-Step API` : `${duration}s · ${chosenModel}`,
+        title: `${routeDecision.engineLabel} job started`,
+        detail: `${duration}s · ${routeDecision.reason}`,
         source: useAceStep ? 'ACE-Step' : 'Music Studio',
       });
       await pollJob(created.id);
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start audio generation.'); }
     finally { setBusy(false); }
-  }, [duration, editEnd, editStart, engine, guidance, instrumental, inventory, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tracks, vocalLanguage, coverStrength]);
+  }, [coverStrength, duration, editEnd, editStart, guidance, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, routeDecision, selectedTrack, style, temperature, tracks, vocalLanguage]);
 
   const cancelJob = async () => {
     if (!job || job.state !== 'running' || job.canCancel === false) return;
@@ -340,15 +375,8 @@ export function MusicStudioWorkspace() {
     Edit: 'Use ACE-Step repaint mode to regenerate only a selected time range of an imported track while retaining the surrounding audio.',
     'Track Library': 'Import, audition and select local audio files. Imported tracks, generated WAVs and stems are loaded from persistent project storage and can be reused as source audio.',
   };
-  const wantsAceStep = mode === 'Text to Song' && !instrumental && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
-  const canRun = !busy && (mode === 'Stem Separator'
-    ? Boolean(inventory?.demucs.checkpointPresent && tracks.some(item => item.url === selectedTrack && item.path))
-    : mode === 'Text to Song'
-      ? Boolean(prompt.trim() || (!instrumental && lyrics.trim())) && (wantsAceStep
-        ? Boolean(status?.connected && lyrics.trim())
-        : !lyrics.trim() && (engine === 'AudioCraft' || engine === 'Automatic') && Boolean(inventory?.models.some(item => item.id === model && item.available)))
-      : mode === 'Sound Effects' && Boolean(prompt.trim()) && Boolean(inventory?.models.some(item => item.id === 'facebook/audiogen-medium' && item.available))
-        || ['Song Cover', 'Extend', 'Edit'].includes(mode) && Boolean(status?.connected && tracks.some(item => item.url === selectedTrack && item.path)) && (mode !== 'Edit' || editEnd > editStart));
+  const wantsAceStep = routeDecision.action === 'ace-step';
+  const canRun = !busy && routeDecision.canRun;
 
   return <section className="h-full overflow-auto p-6 space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -382,7 +410,7 @@ export function MusicStudioWorkspace() {
         {mode === 'Text to Song' && <div className="flex items-center gap-2"><span className="text-sm text-slate-400">Workspace</span><button type="button" aria-pressed={textToSongMode === 'Basic'} onClick={() => { setTextToSongMode('Basic'); setEngine('Automatic'); }} className={`rounded px-3 py-1.5 text-sm ${textToSongMode === 'Basic' ? 'bg-red-700' : 'bg-slate-800'}`}>Basic</button><button type="button" aria-pressed={textToSongMode === 'Expert'} onClick={() => setTextToSongMode('Expert')} className={`rounded px-3 py-1.5 text-sm ${textToSongMode === 'Expert' ? 'bg-red-700' : 'bg-slate-800'}`}>Expert</button></div>}
         {mode === 'Sound Effects' ? <p className="text-sm">Engine: AudioGen Medium (CPU-routed on the 8 GB profile)</p> : textToSongMode === 'Expert' && <label className="block text-sm">Engine
           <select className="mt-1 block rounded bg-slate-800 p-2" value={engine} onChange={event => setEngine(event.target.value as typeof engine)}>
-            <option value="Automatic">Automatic · lyrics → ACE-Step; instrumental → MusicGen</option>
+            <option value="Automatic">Automatic · lyrics/vocals → ACE-Step; SFX → AudioGen; music → MusicGen</option>
             <option value="ACE-Step">ACE-Step 1.5 · singing</option>
             <option value="AudioCraft">AudioCraft · instrumental MusicGen</option>
           </select>
@@ -457,19 +485,49 @@ export function MusicStudioWorkspace() {
         {!status?.connected && <p className="text-xs text-amber-300">ACE-Step API is offline. Start the local API and refresh engines before running this task.</p>}
       </div>}
       {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator' || mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && (
+        <div className="space-y-2 rounded-lg border border-slate-700/80 bg-slate-950/60 p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-slate-200">Selected engine: {routeDecision.engineLabel}</span>
+              <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${routeDecision.explicitOverride ? 'bg-violet-950/60 text-violet-200 border border-violet-700/60' : 'bg-sky-950/60 text-sky-200 border border-sky-700/60'}`}>
+                {routeDecision.explicitOverride ? 'Manual override' : 'Auto-selected'}
+              </span>
+            </div>
+            <span className={routeDecision.canRun ? 'text-emerald-300' : 'text-amber-300'}>
+              {routeDecision.canRun ? 'Ready' : 'Needs action'}
+            </span>
+          </div>
+          <p className="text-slate-300">{routeDecision.reason}</p>
+          {routeDecision.warning && <p className="text-amber-300">{routeDecision.warning}</p>}
+          {routeDecision.suggestedMode && routeDecision.suggestedMode !== mode && (
+            <button
+              type="button"
+              onClick={() => setMode(routeDecision.suggestedMode!)}
+              className="rounded border border-sky-700/70 bg-sky-950/40 px-2.5 py-1 text-[11px] text-sky-200 hover:bg-sky-900/50 cursor-pointer"
+            >
+              Switch to {routeDecision.suggestedMode}
+            </button>
+          )}
+        </div>
+      )}
+      {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator' || mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && (
         <ModelLicenseNotice models={[{
-          name: mode === 'Sound Effects'
-            ? 'facebook/audiogen-medium'
+          name: routeDecision.modelId
+            ? routeDecision.modelId
             : mode === 'Stem Separator'
               ? inventory?.demucs.checkpointPath || 'Demucs checkpoint (exact file not reported)'
-              : engine === 'AudioCraft' || (engine === 'Automatic' && instrumental)
-                ? model
-                : status?.health?.loadedModel || status?.inventory?.defaultModel || 'ACE-Step model (exact checkpoint not reported)',
-          role: mode === 'Sound Effects' ? 'AudioGen model' : mode === 'Stem Separator' ? 'Demucs checkpoint' : engine === 'AudioCraft' || (engine === 'Automatic' && instrumental) ? 'MusicGen model' : 'ACE-Step model / weights',
+              : status?.health?.loadedModel || status?.inventory?.defaultModel || 'ACE-Step model (exact checkpoint not reported)',
+          role: routeDecision.modelId?.includes('audiogen')
+            ? 'AudioGen model'
+            : mode === 'Stem Separator'
+              ? 'Demucs checkpoint'
+              : routeDecision.modelId?.includes('musicgen')
+                ? 'MusicGen model'
+                : 'ACE-Step model / weights',
         }]} compact />
       )}
       {notice && <p role="alert" className="rounded border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">{notice}</p>}
-      {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator' || mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : mode === 'Sound Effects' ? 'Generate Sound Effect' : mode === 'Song Cover' ? 'Create Song Cover' : mode === 'Extend' ? 'Extend Track' : mode === 'Edit' ? 'Regenerate Selected Region' : wantsAceStep ? 'Generate Singing Track' : 'Generate Instrumental'}</button>}
+      {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator' || mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : routeDecision.modelId === 'facebook/audiogen-medium' ? 'Generate Sound Effect' : mode === 'Song Cover' ? 'Create Song Cover' : mode === 'Extend' ? 'Extend Track' : mode === 'Edit' ? 'Regenerate Selected Region' : wantsAceStep ? 'Generate Singing Track' : 'Generate Instrumental'}</button>}
     </div>
       </div>
       <aside className="min-w-0 space-y-4">

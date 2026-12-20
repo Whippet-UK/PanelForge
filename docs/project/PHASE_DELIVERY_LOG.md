@@ -1812,4 +1812,13 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (Node 22 strip-types import check OK, `npx tsx --test` 17/17 across `visual-styles`/`stream-inject`/`jinky-stream-inject-adapter`, real FFmpeg timed video+audio+silent 3.0s render check OK, `tsc --noEmit` passed, production build succeeded, dev server restarted). Ready for user push on `feature/streaminject-media-timeline` / hosted Windows CI. No `.git` directory in container.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.317 (2026-12-20) — Section B: Music Studio smart ACE-Step + AudioCraft engine selection
+- **Created source:** `src/utils/musicStudioEngineRouter.ts`.
+- **Updated source:** `src/components/musicStudio/MusicStudioWorkspace.tsx`.
+- **Created tests:** `tests/music-studio-engine-router.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`npx tsx --test` 11/11 across `music-studio-engine-router`/`music-studio-cancellation`/`jinky-music-studio-generate-adapter`, `tsc --noEmit` passed, production build succeeded, dev server restarted; no server `.ts` files changed). Ready for user push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+
 

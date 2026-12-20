@@ -619,4 +619,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - **v1.6.316 — PR #91 StreamInject timed media layers & hardened upload:** added pure-Node multipart upload (`POST /api/stream-inject/upload`) with strict extension/MIME/size/magic-byte validation, FFprobe metadata probing, Creative Asset Library registration, timed overlays (`setpts`/`enable`/`eof_action=pass`, no `shortest=1`), safe silent-video handling, delayed/gain-adjusted audio mixing preserving auto-ducking, active-window preview, visual timeline bars, Timing & Audio inspector controls, and expanded tests (local pending push/Windows CI; no full-file snapshot dump). See project changelog, roadmap, delivery log and handover.
 
+- **v1.6.317 — Section B Music Studio combined ACE-Step + AudioCraft engine router:** added `src/utils/musicStudioEngineRouter.ts` wired into `MusicStudioWorkspace.tsx` (strict manual overrides, lyrics→ACE-Step without offline downgrade, vocal-cue detection, SFX→AudioGen Medium suggestion, cached MusicGen fallback, live Selected Engine card, `mood` payload forwarding) + `tests/music-studio-engine-router.test.ts`; audited Voice Generator Hybrid and AudioDeck timeline as already implemented awaiting final Windows acceptance (local pending push/Windows CI). See project changelog, roadmap, delivery log and handover.
+
+
 

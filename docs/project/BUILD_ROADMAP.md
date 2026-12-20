@@ -1589,7 +1589,7 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - [ ] Resolve the user's reported ACE-Step launcher exit (code 1 before API readiness) using the captured PanelForge-owned diagnostics; confirm configured API port/health and model initialisation on the user's existing environment.
 - [ ] Verify ACE-Step model discovery and cached checkpoint use; do not download duplicate models.
 - [ ] Verify AudioCraft MusicGen and AudioGen using the existing approved local environment/cache.
-- [ ] Implement/verify the combined intelligent ACE-Step + AudioCraft selection so the system can choose or combine the appropriate engine without misrouting explicit requests.
+- [ ] **Implemented — validation pending (`v1.6.317`, 2026-12-20):** Implement/verify the combined intelligent ACE-Step + AudioCraft selection so the system can choose or combine the appropriate engine without misrouting explicit requests. *(Added `src/utils/musicStudioEngineRouter.ts` wired into `MusicStudioWorkspace.tsx` + `mood` forwarding + live Selected Engine card; 11/11 unit tests, `tsc --noEmit`, and production build passed in container; hosted CI & local Windows acceptance pending.)*
 - [ ] Verify Demucs/Stem Separator, input/output formats, stems, cancellation and resource-queue behaviour.
 - [ ] Verify generated music/audio is registered as a versioned shared asset and reusable by AudioDeck, StreamInject, GIF/video workflows and other compatible studios.
 - [ ] Keep `C:\Gina_AI` environments and caches untouched; record any proposed transfer/dependency before acting.
