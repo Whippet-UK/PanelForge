@@ -1087,3 +1087,10 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Validation:** `npm run test:audiodeck` (`19/19`), `tsc --noEmit`, Vite build, and dev server restart passed.
 - **Status:** Attempted fix verified locally; **awaiting user retest on Windows** (click **Start Kokoro** in AudioDeck → Engines & Resources and proceed to Round 2 speech generation).
 
+## IMAGE-STUDIO-TRACEBACK-001 — Image Studio hides ComfyUI Python traceback (2026-12-20)
+
+- **Symptom:** Image Studio's Live Action Feed showed only a short `[Errno 22] Invalid argument` message after ComfyUI failed during sampling, leaving the user unable to identify the failing Python operation. ComfyUI is launched hidden by default, so there is no separate console to inspect.
+- **Root cause:** The Image Studio WebSocket handler consumed only `exception_message` from ComfyUI's `execution_error` event and discarded its `exception_type`, `node_id`, `node_type`, and `traceback` fields. The service-level catch then repeated the short error.
+- **Fix:** The WebSocket handler now logs the failing node/type and exception type/message, followed by the traceback lines (up to 120) in the Image Studio Live Action Feed. It does not log `current_inputs` or `current_outputs`, avoiding accidental disclosure of prompt/input payloads.
+- **Status:** Source change committed to `main`; awaiting TypeScript/build validation and Windows runtime confirmation that the traceback appears for a failed generation. The underlying `Errno 22` root cause remains unresolved until the traceback is captured.
+- **Scope:** No ComfyUI models, sampler defaults, workflows, dependencies, Python environments, or Gina AI files changed.
