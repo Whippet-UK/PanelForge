@@ -448,6 +448,7 @@ export function buildStreamInjectFiltergraph(
       continue;
     }
 
+    if (layer.kind === 'audio') continue;
     const filePath = resolved.layerFiles[layer.id];
     if (filePath) {
       const idx = inputIdx++;
