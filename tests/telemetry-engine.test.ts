@@ -25,7 +25,7 @@ test('discovered LHM CPU load readings stay visible but do not raise default thr
     }],
   };
   const discovered = extractDiscoveredBridgeSensors(payload);
-  const cpuLoad = discovered.definitions.find(sensor => /cpu.*load.*cpu total/i.test(sensor.id));
+  const cpuLoad = discovered.definitions.find(sensor => /cpu\.load\.cpu\.total/i.test(sensor.id));
   assert.ok(cpuLoad);
   assert.equal(discovered.values[cpuLoad.id], 99);
   assert.equal(cpuLoad.disableDefaultAlerts, true);
@@ -44,7 +44,7 @@ test('CPU temperature safety thresholds remain active', () => {
     }],
   };
   const discovered = extractDiscoveredBridgeSensors(payload);
-  const cpuTemperature = discovered.definitions.find(sensor => /cpu.*temperatures.*cpu package/i.test(sensor.id));
+  const cpuTemperature = discovered.definitions.find(sensor => /cpu\.temperatures\.cpu\.package/i.test(sensor.id));
   assert.ok(cpuTemperature);
   assert.equal(cpuTemperature.disableDefaultAlerts, undefined);
   assert.equal(evaluateSensorStatus(cpuTemperature, 96), 'critical');
