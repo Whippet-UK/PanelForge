@@ -4576,3 +4576,10 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Fixed a UI edge case where changing Standard/Hybrid mode or the Standard engine could leave the global selected voice incompatible with the newly active engine.
 - The workspace now selects a compatible voice from the local database when required. Hybrid row-level voice assignments remain independent and unchanged.
 - Commit: `f3aecc2bdf8b0fa203a1795b62449be6fb43776d`. Windows CI validation pending.
+
+ 
+## v1.6.282 — Skip empty Hybrid timeline placeholders
+- Fixed Hybrid/Stitched generation failing when an otherwise valid timeline included empty rows intended as editor placeholders.
+- Worker now filters empty rows (including XTTS rows emptied by tag stripping), keeps all remaining rows in order, and gives a clear error if nothing remains.
+- Added regression coverage with empty rows at the start, between populated rows and at the end.
+- Commits: worker `344c9c7ac090c0a2fb4341a45afb79a4b6bef0dc`; test `622c317ba4d99902c861e4f26c67212335852831`. Windows CI pending.
