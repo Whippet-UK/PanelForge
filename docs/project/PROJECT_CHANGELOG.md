@@ -4570,3 +4570,9 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added API regression tests for invalid generation and preview engine values. Hybrid row validation remains strict as before.
 - Commits: `8b81aa7c0fdc8aa6cf7e5ddb76b99546f644d750` (service), `d94e197eea216499cfd5f72dae1d817dedc67d84` (tests).
 - Hosted Actions validation pending. No dependency/model downloads or Gina_AI modifications.
+
+ 
+## v1.6.281 — Keep Voice Generator voice selection engine-compatible (2026-12-20)
+- Fixed a UI edge case where changing Standard/Hybrid mode or the Standard engine could leave the global selected voice incompatible with the newly active engine.
+- The workspace now selects a compatible voice from the local database when required. Hybrid row-level voice assignments remain independent and unchanged.
+- Commit: `f3aecc2bdf8b0fa203a1795b62449be6fb43776d`. Windows CI validation pending.
