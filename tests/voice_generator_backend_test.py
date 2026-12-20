@@ -111,9 +111,12 @@ class VoiceGeneratorWorkerTests(unittest.TestCase):
             "text": "",
             "row_gap_ms": 80,
             "timeline": [
+                {"engine": "bark", "text": ""},
                 {"engine": "xtts_v2", "text": "spoken line"},
                 {"engine": "bark", "text": "[laughter]"},
+                {"engine": "xtts_v2", "text": ""},
                 {"engine": "xtts_v2", "text": "another line"},
+                {"engine": "bark", "text": ""},
             ],
         }
         with mock.patch.dict(sys.modules, {"pydub": fake_pydub}), \
