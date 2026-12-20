@@ -4471,3 +4471,12 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added editable style/mood fields, collapsible multi-select Genre and Mood preset trays, single-select Tempo and Vocal Style trays, and lyric section quick-inserts (Verse 1, Chorus, Verse 2, Bridge, Drop, Outro). Existing request fields and engine routing are unchanged.
 - Commits: `b1bece200930ba38b179481f649c55a414bd9ec0`, `a59e1efec6f74708386030c26e2beba57df8d1f5`, `71a9f7c78fa22a3f67e9d04ede25e05903ff631a`, `8bfcbff950ff60f7d068caa46b3f80e6134844a7`, `a94d12208480660be4d954eb97c5297cc1eb086a`.
 - Validation: GitHub source read-back only; hosted CI, browser visual review and local Windows acceptance remain outstanding.
+
+
+### GIF Maker three-part generation workspace (2026-12-20)
+- Reorganised GIF Maker into the reference-led three-part layout: left Generation Controls/Scene Inspector, central program preview and storyboard timeline, and a separate right AI Processing Tray.
+- Added side-by-side Generation Mode and Scene Select controls. Generation Mode binds to the existing persisted ComfyUI video-engine settings and preserves the LTX/Wan compatibility adjustments from the full Models modal. Scene Select switches to the first storyboard panel in the selected chapter.
+- Moved the existing MonitorLiveFeed from inside the preview to the AI Processing Tray and moved the existing RenderQueuePanel from below the Advanced Render drawer into the same tray. There is one live feed and one render queue; handlers and APIs are reused, not duplicated. Advanced Render settings remain below the main workspace.
+- At narrower widths the panels stack and the workspace scrolls normally; the left settings area has no nested scroll container. The live event list retains bounded scrolling for long logs.
+- Commits: `226f87c0089c2fe10d4653b1d0963734ecfe7130`, `72968e6a13eb075a7fba53508b51e5b1bb89b80b`.
+- Validation: GitHub source read-back confirms timeline JSX, panel actions, single feed and single queue are present. Hosted CI, browser visual and local Windows runtime checks remain outstanding.
