@@ -4061,3 +4061,18 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
 
 
+## v1.6.249 — 2026-12-19 — Add AudioDeck Studio Health, project-index panel & GIF Story run-progress UI in Jinky
+
+- **What changed:**
+  - `server/services/jinky-studio-health.ts`: Added read-only `audioDeck` probe (`GET /api/unified-audio-deck/projects/index`) returning `online`, `summary`, `detail`, `projectCount`, `truncated`, and `unreadableProjectFiles` without triggering Kokoro sidecar timeouts.
+  - `src/components/jinky/JinkyCreativeRoutePlanner.tsx`:
+    - Added the **AudioDeck** card inside **Live local studio health** (now an 8-card `lg:grid-cols-4` grid covering all 7 studios plus the Shared Creative Asset Registry).
+    - Renamed **GIF Story projects** → **GIF Story status** and wired `GET /api/gif-story/live/run-status` alongside `GET /api/gif-story/projects/index` via `Promise.allSettled` to display live `stageLabel`, step counts, `still`/`animate`/`encode` states, and `queueRemaining`.
+    - Added the on-demand **AudioDeck projects** toggle/panel calling `GET /api/unified-audio-deck/projects/index` (`no-store`) with bounded project list, counts, unreadable-file warnings, truncation notices, Refresh, and error states.
+    - Updated `InfoTooltip` description.
+  - `tests/jinky-studio-health.test.ts`: Added online (`projectCount: 1`, `truncated: true`, `unreadableProjectFiles: 1`) and offline (`projectCount: null`) assertions for `audioDeck`.
+  - `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/history/INDEX.md`: Updated Help catalog and lightweight history index for `v1.6.249`.
+- **Why:** Brings AudioDeck project-index visibility and live GIF Story run progress into Jinky's Creative Route Planner so every implemented studio now has a live card in **Live local studio health** and on-demand read-only inspection panels.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:jinky-studio-health` (`2/2`), `npm run test:jinky-gif-story-run-status` (`5/5`), `npm run test:jinky-audio-deck-project-index` (`5/5`), `tsc --noEmit` (`lint_applet`), Vite production build (`compile_applet`), dev server restart, and live HTTP 200 probes on `/api/jinky/studios/health`, `/api/gif-story/live/run-status`, and `/api/unified-audio-deck/projects/index` all passed. Live Windows desktop/browser acceptance and Git push/CI remain outside this container.
+- **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).

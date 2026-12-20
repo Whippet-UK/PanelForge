@@ -596,3 +596,8 @@ Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, act
 - **Studio Health aggregation (`server/services/jinky-studio-health.ts`):** Added sanitized `streamInject` readiness probe (`GET /api/stream-inject/capabilities`) so **Check studio health** covers all 6 implemented studios plus the Shared Creative Asset Registry without leaking `notes` or binary paths.
 
 
+## AudioDeck Studio Health, project-index panel & GIF Story run-progress UI — v1.6.249
+- **Studio Health aggregation (`server/services/jinky-studio-health.ts`):** Added read-only `audioDeck` probe (`GET /api/unified-audio-deck/projects/index`) returning `online`, `summary`, `detail`, `projectCount`, `truncated`, and `unreadableProjectFiles` without triggering Kokoro sidecar timeouts. **Live local studio health** now shows an 8-card `lg:grid-cols-4` grid covering Render Studio, Image Studio, Music Studio, GIF Story, Blender, StreamInject, AudioDeck, and the Shared Creative Asset Registry.
+- **Creative Route Planner panels (`src/components/jinky/JinkyCreativeRoutePlanner.tsx`):**
+  - Renamed **GIF Story projects** → **GIF Story status** and wired `GET /api/gif-story/live/run-status` alongside `GET /api/gif-story/projects/index` (`Promise.allSettled`) to show live stage label, step counts, `still`/`animate`/`encode` states, and queued run count.
+  - Added **AudioDeck projects** toggle/panel calling `GET /api/unified-audio-deck/projects/index` (`no-store`) with bounded project summaries, counts, unreadable-file warnings, truncation notices, Refresh control, and error states.

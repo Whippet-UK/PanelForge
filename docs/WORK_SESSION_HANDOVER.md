@@ -1782,3 +1782,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** Sync `v1.6.246`–`v1.6.248` to GitHub from a Git-enabled environment, run hosted Ubuntu/Windows CI, and perform live Windows desktop acceptance across Phases 21–24 (`docs/PHASE_21_WINDOWS_ACCEPTANCE_CHECKLIST.md`, ComfyUI, Forge, Blender, StreamInject, Kokoro avatar lip-sync, and CUA).
 
 
+## Handover update — v1.6.249 (2026-12-19) — AudioDeck Studio Health, project-index panel & GIF Story run-progress UI
+
+- **Context:** User confirmed `v1.6.248` pushed and asked to continue while relaying what is left to do at the end of every response. No `.git` directory exists in this container.
+- **Changed:**
+  - `server/services/jinky-studio-health.ts`: Added read-only `audioDeck` probe (`GET /api/unified-audio-deck/projects/index`) avoiding Kokoro sidecar timeouts.
+  - `src/components/jinky/JinkyCreativeRoutePlanner.tsx`: Added **AudioDeck** card to **Live local studio health** (`lg:grid-cols-4`, 8 cards total), renamed **GIF Story projects** → **GIF Story status** with live `GET /api/gif-story/live/run-status` readout (`Promise.allSettled`), added **AudioDeck projects** toggle/panel calling `GET /api/unified-audio-deck/projects/index` (`no-store`), and updated `InfoTooltip`.
+  - `tests/jinky-studio-health.test.ts`: Added online and offline `audioDeck` assertions.
+  - `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/history/INDEX.md`: Updated Help/catalogue docs and lightweight history index.
+- **Not changed:** No npm dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, Licensing implementation (deferred), or Phase 19 Video Studio (standby). No full-file archive Markdown created (`docs/history/` policy).
+- **Tested:** Node 22 strip-only check (`strip-only OK`), `npm run test:jinky-studio-health` (`2/2`), `npm run test:jinky-gif-story-run-status` (`5/5`), `npm run test:jinky-audio-deck-project-index` (`5/5`), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/jinky/studios/health`, `/api/gif-story/live/run-status`, and `/api/unified-audio-deck/projects/index` all passed.
+- **Not tested / blocked:** Live Windows desktop/browser acceptance (Phase 21 checklist, ComfyUI, Forge, ACE-Step, Blender, local `llama-server.exe` + 8 GGUFs, Kokoro voice/lip-sync, StreamInject visual check, Phase 24 Assets/System Hub, CUA native drivers), Git commit/push, and hosted Ubuntu/Windows CI (no `.git` directory in container).
+- **Exact next action:** Sync/push `v1.6.249` from a Git-enabled checkout and verify hosted Ubuntu/Windows CI, then run the external Windows desktop/hardware acceptance pass. Optional open items: approve `three` if 3D GLB inspection in Jinky is wanted, optionally add an avatar portrait (`/public/assets/wireframe-avatar.png` or Settings upload), and reconcile the 15 flagged branches / remove the 2 confirmed stale branch refs (`maintenance/repair-npm-lockfile`, `phase-23/jinky-gif-story-run-status-rebased`). Licensing register remains deferred and Phase 19 Video Studio remains on standby.
+
+

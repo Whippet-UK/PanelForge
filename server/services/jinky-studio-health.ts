@@ -61,6 +61,7 @@ export interface AggregatedStudiosHealth {
   gifStory: SafeStudioHealthItem & { comfyUiOnline: boolean; bridgeHealthy: boolean; websocketConnected: boolean };
   blender: SafeStudioHealthItem;
   streamInject: SafeStudioHealthItem & { canRenderMp4: boolean; ffmpegVersion: string | null };
+  audioDeck: SafeStudioHealthItem & { projectCount: number | null; truncated: boolean; unreadableProjectFiles: number };
   assetRegistry: SafeStudioHealthItem & { assetCount: number | null };
 }
 
@@ -83,13 +84,14 @@ export async function inspectAllStudiosHealth(deps: StudiosHealthDeps = {}): Pro
   const inspectComfyImpl = deps.inspectComfyImpl ?? (() => inspectComfyUi({ timeoutMs: 2_500 }));
   const blenderStatusImpl = deps.blenderStatusImpl ?? blenderPresetStatus;
 
-  const [renderResult, imageResult, musicResult, gifResult, blenderResult, streamInjectResult, assetsResult] = await Promise.allSettled([
+  const [renderResult, imageResult, musicResult, gifResult, blenderResult, streamInjectResult, audioDeckResult, assetsResult] = await Promise.allSettled([
     fetchJsonBounded(`${origin}/api/local-sd/status`, fetchImpl),
     inspectComfyImpl(),
     fetchJsonBounded(`${origin}/api/music-studio/status`, fetchImpl),
     fetchJsonBounded(`${origin}/api/gif-story/services/status`, fetchImpl),
     blenderStatusImpl(),
     fetchJsonBounded(`${origin}/api/stream-inject/capabilities`, fetchImpl),
+    fetchJsonBounded(`${origin}/api/unified-audio-deck/projects/index`, fetchImpl),
     fetchJsonBounded(`${origin}/api/creative-assets`, fetchImpl),
   ]);
 
@@ -228,6 +230,32 @@ export async function inspectAllStudiosHealth(deps: StudiosHealthDeps = {}): Pro
     };
   }
 
+  let audioDeck: AggregatedStudiosHealth['audioDeck'] = {
+    online: false,
+    summary: 'Unavailable',
+    detail: 'AudioDeck project index is unavailable.',
+    projectCount: null,
+    truncated: false,
+    unreadableProjectFiles: 0,
+  };
+  if (audioDeckResult.status === 'fulfilled' && audioDeckResult.value.ok && isPlainRecord(audioDeckResult.value.data) && Array.isArray(audioDeckResult.value.data.projects)) {
+    const count = audioDeckResult.value.data.projects.length;
+    const truncated = Boolean(audioDeckResult.value.data.truncated);
+    const unreadable = typeof audioDeckResult.value.data.unreadableProjectFiles === 'number' && Number.isFinite(audioDeckResult.value.data.unreadableProjectFiles)
+      ? Math.max(0, Math.round(audioDeckResult.value.data.unreadableProjectFiles))
+      : 0;
+    audioDeck = {
+      online: true,
+      summary: `${count}${truncated ? '+' : ''} project${count === 1 && !truncated ? '' : 's'}`,
+      detail: unreadable > 0
+        ? `${unreadable} unreadable project file${unreadable === 1 ? '' : 's'}`
+        : 'Local project index online (read-only)',
+      projectCount: count,
+      truncated,
+      unreadableProjectFiles: unreadable,
+    };
+  }
+
   let assetRegistry: AggregatedStudiosHealth['assetRegistry'] = {
     online: false,
     summary: 'Unavailable',
@@ -252,6 +280,7 @@ export async function inspectAllStudiosHealth(deps: StudiosHealthDeps = {}): Pro
     gifStory,
     blender,
     streamInject,
+    audioDeck,
     assetRegistry,
   };
 }

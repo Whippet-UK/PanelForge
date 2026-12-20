@@ -39,11 +39,34 @@ type StudiosHealthSnapshot = {
   gifStory: StudioHealthStatus;
   blender: StudioHealthStatus;
   streamInject: StudioHealthStatus;
+  audioDeck: StudioHealthStatus;
   assetRegistry: StudioHealthStatus & { assetCount: number | null };
 };
 type RegistryAssetItem = { assetId: string; version: number; name: string; mediaFamily: string; sizeBytes?: number; registeredAt: string; source?: { studio?: string } };
 type VerifyOutcome = { valid: boolean; reason?: string };
 type GifStoryProjectItem = { id: string; title: string; width: number | null; height: number | null; fps: number | null; panelCount: number; totalDurationSec: number };
+type GifStoryRunStatusSnapshot = {
+  active: boolean;
+  cancelling: boolean;
+  stage: string;
+  stageLabel: string;
+  stages: { still: string; animate: string; encode: string };
+  step: number;
+  steps: number;
+  queueRemaining: number;
+};
+type AudioDeckProjectIndexItem = {
+  id: string;
+  name: string;
+  productionType: string;
+  updatedAt: string;
+  counts: { scenes: number; scriptRows: number; speakers: number; generationJobs: number };
+};
+type AudioDeckProjectIndexSnapshot = {
+  projects: AudioDeckProjectIndexItem[];
+  unreadableProjectFiles: number;
+  truncated: boolean;
+};
 type MusicInventorySnapshot = {
   checkedAt: string;
   engines: { models: Array<{ id: string; available: boolean }>; demucs: { checkpointPresent: boolean }; activeJobActive: boolean } | null;
@@ -150,6 +173,11 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [gifProjectsError, setGifProjectsError] = useState('');
   const [gifProjects, setGifProjects] = useState<GifStoryProjectItem[]>([]);
   const [gifProjectsTotal, setGifProjectsTotal] = useState(0);
+  const [gifRunStatus, setGifRunStatus] = useState<GifStoryRunStatusSnapshot | null>(null);
+  const [audioDeckOpen, setAudioDeckOpen] = useState(false);
+  const [audioDeckBusy, setAudioDeckBusy] = useState(false);
+  const [audioDeckError, setAudioDeckError] = useState('');
+  const [audioDeckIndex, setAudioDeckIndex] = useState<AudioDeckProjectIndexSnapshot | null>(null);
   const [musicInvOpen, setMusicInvOpen] = useState(false);
   const [musicInvBusy, setMusicInvBusy] = useState(false);
   const [musicInvError, setMusicInvError] = useState('');
@@ -184,7 +212,33 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     setGifProjectsBusy(true);
     setGifProjectsError('');
     try {
-      const response = await fetch('/api/gif-story/projects/index', { cache: 'no-store' });
+      const [projectsRes, runRes] = await Promise.allSettled([
+        fetch('/api/gif-story/projects/index', { cache: 'no-store' }),
+        fetch('/api/gif-story/live/run-status', { cache: 'no-store' }),
+      ]);
+      if (runRes.status === 'fulfilled' && runRes.value.ok) {
+        const runPayload = await runRes.value.json();
+        if (runPayload && typeof runPayload.active === 'boolean') {
+          setGifRunStatus({
+            active: runPayload.active,
+            cancelling: Boolean(runPayload.cancelling),
+            stage: typeof runPayload.stage === 'string' ? runPayload.stage : '',
+            stageLabel: typeof runPayload.stageLabel === 'string' ? runPayload.stageLabel : 'Idle',
+            stages: {
+              still: typeof runPayload.stages?.still === 'string' ? runPayload.stages.still : 'idle',
+              animate: typeof runPayload.stages?.animate === 'string' ? runPayload.stages.animate : 'idle',
+              encode: typeof runPayload.stages?.encode === 'string' ? runPayload.stages.encode : 'idle',
+            },
+            step: Number.isFinite(Number(runPayload.step)) ? Number(runPayload.step) : 0,
+            steps: Number.isFinite(Number(runPayload.steps)) ? Number(runPayload.steps) : 0,
+            queueRemaining: Number.isFinite(Number(runPayload.queueRemaining)) ? Number(runPayload.queueRemaining) : 0,
+          });
+        }
+      }
+      if (projectsRes.status !== 'fulfilled') {
+        throw new Error('GIF Story project index is unavailable.');
+      }
+      const response = projectsRes.value;
       const payload = await response.json();
       if (!response.ok) throw new Error(payload?.error || 'GIF Story project index is unavailable.');
       const items = Array.isArray(payload?.projects) ? payload.projects.slice(0, 20) : [];
@@ -194,6 +248,25 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       setGifProjectsError(error instanceof Error ? error.message : 'GIF Story project index is unavailable.');
     } finally {
       setGifProjectsBusy(false);
+    }
+  };
+
+  const loadAudioDeckProjects = async () => {
+    setAudioDeckBusy(true);
+    setAudioDeckError('');
+    try {
+      const response = await fetch('/api/unified-audio-deck/projects/index', { cache: 'no-store' });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'AudioDeck project index is unavailable.');
+      setAudioDeckIndex({
+        projects: Array.isArray(payload?.projects) ? payload.projects.slice(0, 50) as AudioDeckProjectIndexItem[] : [],
+        unreadableProjectFiles: Number.isFinite(Number(payload?.unreadableProjectFiles)) ? Number(payload.unreadableProjectFiles) : 0,
+        truncated: Boolean(payload?.truncated),
+      });
+    } catch (error) {
+      setAudioDeckError(error instanceof Error ? error.message : 'AudioDeck project index is unavailable.');
+    } finally {
+      setAudioDeckBusy(false);
     }
   };
 
@@ -593,8 +666,11 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       <button type="button" aria-expanded={registryOpen} onClick={() => { const next = !registryOpen; setRegistryOpen(next); if (next && !registryAssets.length) void loadRegistryAssets(); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
         {registryOpen ? 'Hide shared assets' : 'Inspect shared assets'}
       </button>
-      <button type="button" aria-expanded={gifProjectsOpen} onClick={() => { const next = !gifProjectsOpen; setGifProjectsOpen(next); if (next && !gifProjects.length) void loadGifStoryProjects(); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
-        {gifProjectsOpen ? 'Hide GIF Story projects' : 'GIF Story projects'}
+      <button type="button" aria-expanded={gifProjectsOpen} onClick={() => { const next = !gifProjectsOpen; setGifProjectsOpen(next); if (next && !gifProjects.length && !gifRunStatus) void loadGifStoryProjects(); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
+        {gifProjectsOpen ? 'Hide GIF Story' : 'GIF Story status'}
+      </button>
+      <button type="button" aria-expanded={audioDeckOpen} onClick={() => { const next = !audioDeckOpen; setAudioDeckOpen(next); if (next && !audioDeckIndex) void loadAudioDeckProjects(); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
+        {audioDeckOpen ? 'Hide AudioDeck' : 'AudioDeck projects'}
       </button>
       <button type="button" aria-expanded={musicInvOpen} onClick={() => { const next = !musicInvOpen; setMusicInvOpen(next); if (next && !musicInv) void loadMusicInventory(); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
         {musicInvOpen ? 'Hide Music inventory' : 'Music inventory'}
@@ -608,7 +684,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       </button>
       <InfoTooltip
         label="Read-Only Studio Health, Inventory & CUA Status"
-        description="Checks live local status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, StreamInject Studio, and the Shared Creative Asset Registry on demand, plus read-only GIF Story project summaries, cached Music Studio engines/tracks, StreamInject FFmpeg/project summaries, and Computer-Use Agent (CUA) safeguard/driver status. Never starts services, moves the pointer, installs native packages, loads models, creates default projects, exposes local file paths, or modifies assets."
+        description="Checks live local status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, StreamInject Studio, AudioDeck, and the Shared Creative Asset Registry on demand, plus read-only GIF Story projects and live run progress, AudioDeck project counts, cached Music Studio engines/tracks, StreamInject FFmpeg/project summaries, and Computer-Use Agent (CUA) safeguard/driver status. Never starts services, moves the pointer, installs native packages, loads models, creates default projects, exposes local file paths, or modifies assets."
       />
     </div>
     {studioHealthError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{studioHealthError}</p>}
@@ -618,7 +694,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
           <strong className="text-slate-200">Live local studio health</strong>
           <span className="text-slate-500">Checked {new Date(studioHealth.checkedAt).toLocaleTimeString()}</span>
         </div>
-        <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
           {([
             ['Render Studio', studioHealth.renderStudio],
             ['Image Studio', studioHealth.imageStudio],
@@ -626,6 +702,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
             ['GIF Story', studioHealth.gifStory],
             ['Blender', studioHealth.blender],
             ['StreamInject', studioHealth.streamInject],
+            ['AudioDeck', studioHealth.audioDeck],
             ['Asset Registry', studioHealth.assetRegistry],
           ] as Array<[string, StudioHealthStatus]>).map(([label, item]) => (
             <div key={label} className="rounded border border-slate-800 px-2 py-1 text-[10px]">
@@ -680,13 +757,29 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       </section>
     )}
     {gifProjectsOpen && (
-      <section className="mt-2 rounded border border-slate-700/80 bg-[#0B0F15] p-2 space-y-1.5" aria-label="GIF Story project index">
+      <section className="mt-2 rounded border border-slate-700/80 bg-[#0B0F15] p-2 space-y-1.5" aria-label="GIF Story run progress and project index">
         <div className="flex items-center justify-between gap-2">
-          <strong className="text-[10px] text-slate-200">GIF Story projects ({gifProjectsTotal})</strong>
+          <strong className="text-[10px] text-slate-200">GIF Story run progress &amp; projects ({gifProjectsTotal})</strong>
           <button type="button" disabled={gifProjectsBusy} onClick={() => void loadGifStoryProjects()} className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
             {gifProjectsBusy ? 'Loading…' : 'Refresh'}
           </button>
         </div>
+        {gifRunStatus && (
+          <div className="flex flex-wrap items-center gap-2 rounded border border-slate-800/90 px-2 py-1 text-[9px]">
+            <span className={gifRunStatus.active ? 'text-sky-300' : gifRunStatus.cancelling ? 'text-amber-300' : 'text-slate-300'}>
+              Run: {gifRunStatus.stageLabel}
+            </span>
+            {gifRunStatus.steps > 0 && (
+              <span className="text-slate-400">Step {gifRunStatus.step}/{gifRunStatus.steps}</span>
+            )}
+            <span className="text-slate-500">
+              still:{gifRunStatus.stages.still} · animate:{gifRunStatus.stages.animate} · encode:{gifRunStatus.stages.encode}
+            </span>
+            {gifRunStatus.queueRemaining > 0 && (
+              <span className="text-amber-300">Queue: {gifRunStatus.queueRemaining}</span>
+            )}
+          </div>
+        )}
         {gifProjectsError && <p role="alert" className="text-[10px] text-rose-300">{gifProjectsError}</p>}
         {!gifProjectsBusy && !gifProjectsError && gifProjects.length === 0 && (
           <p className="text-[10px] text-slate-500">No GIF Story projects exist yet. Read-only inspection did not create one.</p>
@@ -704,6 +797,38 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
               </li>
             ))}
           </ul>
+        )}
+      </section>
+    )}
+    {audioDeckOpen && (
+      <section className="mt-2 rounded border border-slate-700/80 bg-[#0B0F15] p-2 space-y-1.5" aria-label="AudioDeck read-only project index">
+        <div className="flex items-center justify-between gap-2">
+          <strong className="text-[10px] text-slate-200">AudioDeck projects ({audioDeckIndex?.projects.length ?? 0})</strong>
+          <button type="button" disabled={audioDeckBusy} onClick={() => void loadAudioDeckProjects()} className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+            {audioDeckBusy ? 'Loading…' : 'Refresh'}
+          </button>
+        </div>
+        {audioDeckError && <p role="alert" className="text-[10px] text-rose-300">{audioDeckError}</p>}
+        {audioDeckIndex && !audioDeckError && audioDeckIndex.projects.length === 0 && (
+          <p className="text-[10px] text-slate-500">No AudioDeck projects exist yet. Read-only inspection did not create one.</p>
+        )}
+        {audioDeckIndex && audioDeckIndex.projects.length > 0 && (
+          <ul className="max-h-40 divide-y divide-slate-800/80 overflow-y-auto rounded border border-slate-800">
+            {audioDeckIndex.projects.map(project => (
+              <li key={project.id} className="flex flex-wrap items-center justify-between gap-2 px-2 py-1 text-[10px]">
+                <span className="min-w-0 truncate font-medium text-slate-200">{project.name}</span>
+                <span className="shrink-0 text-slate-500">
+                  {project.productionType} · {project.counts.scenes} sc · {project.counts.scriptRows} rows · {project.counts.speakers} spk · {project.counts.generationJobs} jobs
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {audioDeckIndex && audioDeckIndex.unreadableProjectFiles > 0 && (
+          <p className="text-[9px] text-amber-300">{audioDeckIndex.unreadableProjectFiles} unreadable project file(s) skipped.</p>
+        )}
+        {audioDeckIndex?.truncated && (
+          <p className="text-[9px] text-slate-500">Project list truncated to the first 50 entries.</p>
         )}
       </section>
     )}
