@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 # Set critical environment variables before any ML package imports
-os.environ.setdefault("COQUI_TOS_AGREED", "1")
+# COQUI_TOS_AGREED is intentionally not set here; the user must explicitly accept the terms.
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 os.environ.setdefault("SUNO_USE_SMALL_MODELS", "True")
