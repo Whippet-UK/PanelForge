@@ -86,6 +86,7 @@ function getDb(): DatabaseSync {
     CREATE TABLE IF NOT EXISTS voices (
       voice_id TEXT PRIMARY KEY,
       speaker_name TEXT NOT NULL,
+      speaker_name_xtts TEXT,
       gender TEXT NOT NULL,
       age_group TEXT NOT NULL,
       primary_language TEXT NOT NULL,
@@ -101,6 +102,8 @@ function getDb(): DatabaseSync {
       updated_at TEXT NOT NULL
     );
   `);
+  const voiceColumns = instance.prepare('PRAGMA table_info(voices)').all() as Array<{ name: string }>;
+  if (!voiceColumns.some(column => column.name === 'speaker_name_xtts')) instance.exec('ALTER TABLE voices ADD COLUMN speaker_name_xtts TEXT');
   seedSystemPresets(instance);
   db = instance;
   return instance;
@@ -154,14 +157,14 @@ function seedSystemPresets(instance: DatabaseSync) {
     { voice_id:'shared_news_anchor', speaker_name:'Andrew Chipper (Newsroom Prime)', gender:'Male', age_group:'Middle Aged', primary_language:'en', accent_dialect:'English', tone_tags:['Authoritative','Broadcast','Steady'], engine_compatibility:['xtts','bark'], xtts_embedding_path:null, bark_prompt_path:'v2/en_speaker_4', preview_audio_url:null, category:'community', favorite:false },
     { voice_id:'shared_pure_sfx_acoustic', speaker_name:'Pure Acoustic SFX (No Vocal Bias)', gender:'Non-binary', age_group:'Young Adult', primary_language:'en', accent_dialect:'Acoustic', tone_tags:['Applause','Laughter','Pure SFX'], engine_compatibility:['bark'], xtts_embedding_path:null, bark_prompt_path:'unconditioned', preview_audio_url:null, category:'community', favorite:false },
   ];
-  const insert = instance.prepare(`INSERT OR IGNORE INTO voices (voice_id,speaker_name,gender,age_group,primary_language,accent_dialect,tone_tags,engine_compatibility,xtts_embedding_path,bark_prompt_path,preview_audio_url,category,favorite,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const insert = instance.prepare(`INSERT OR IGNORE INTO voices (voice_id,speaker_name,speaker_name_xtts,gender,age_group,primary_language,accent_dialect,tone_tags,engine_compatibility,xtts_embedding_path,bark_prompt_path,preview_audio_url,category,favorite,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const now = new Date().toISOString();
-  for (const voice of presets) insert.run(voice.voice_id,voice.speaker_name,voice.gender,voice.age_group,voice.primary_language,voice.accent_dialect,JSON.stringify(voice.tone_tags),JSON.stringify(voice.engine_compatibility),voice.xtts_embedding_path,voice.bark_prompt_path,voice.preview_audio_url,voice.category,0,now,now);
+  for (const voice of presets) insert.run(voice.voice_id,voice.speaker_name,voice.speaker_name_xtts ?? (voice.engine_compatibility.includes('xtts') ? voice.speaker_name : null),voice.gender,voice.age_group,voice.primary_language,voice.accent_dialect,JSON.stringify(voice.tone_tags),JSON.stringify(voice.engine_compatibility),voice.xtts_embedding_path,voice.bark_prompt_path,voice.preview_audio_url,voice.category,0,now,now);
 }
 
 function mapRow(row: any): VoiceRecord {
   return {
-    voice_id: String(row.voice_id), speaker_name: String(row.speaker_name), gender: row.gender,
+    voice_id: String(row.voice_id), speaker_name: String(row.speaker_name), speaker_name_xtts: row.speaker_name_xtts || null, gender: row.gender,
     age_group: row.age_group, primary_language: String(row.primary_language), accent_dialect: String(row.accent_dialect),
     tone_tags: JSON.parse(String(row.tone_tags || '[]')), engine_compatibility: JSON.parse(String(row.engine_compatibility || '[]')),
     xtts_embedding_path: row.xtts_embedding_path || null, bark_prompt_path: row.bark_prompt_path || null,
@@ -179,7 +182,7 @@ export async function listVoices(filters: { category?: string; q?: string; gende
 
 export async function upsertVoice(voice: VoiceRecord): Promise<VoiceRecord> {
   const instance = getDb(); const now = new Date().toISOString();
-  instance.prepare(`INSERT INTO voices (voice_id,speaker_name,gender,age_group,primary_language,accent_dialect,tone_tags,engine_compatibility,xtts_embedding_path,bark_prompt_path,preview_audio_url,category,favorite,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(voice_id) DO UPDATE SET speaker_name=excluded.speaker_name,gender=excluded.gender,age_group=excluded.age_group,primary_language=excluded.primary_language,accent_dialect=excluded.accent_dialect,tone_tags=excluded.tone_tags,engine_compatibility=excluded.engine_compatibility,xtts_embedding_path=excluded.xtts_embedding_path,bark_prompt_path=excluded.bark_prompt_path,preview_audio_url=excluded.preview_audio_url,category=excluded.category,updated_at=excluded.updated_at`).run(voice.voice_id,voice.speaker_name,voice.gender,voice.age_group,voice.primary_language,voice.accent_dialect,JSON.stringify(voice.tone_tags),JSON.stringify(voice.engine_compatibility),voice.xtts_embedding_path,voice.bark_prompt_path,voice.preview_audio_url,voice.category,voice.favorite ? 1 : 0,now,now);
+  instance.prepare(`INSERT INTO voices (voice_id,speaker_name,speaker_name_xtts,gender,age_group,primary_language,accent_dialect,tone_tags,engine_compatibility,xtts_embedding_path,bark_prompt_path,preview_audio_url,category,favorite,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(voice_id) DO UPDATE SET speaker_name=excluded.speaker_name,speaker_name_xtts=excluded.speaker_name_xtts,gender=excluded.gender,age_group=excluded.age_group,primary_language=excluded.primary_language,accent_dialect=excluded.accent_dialect,tone_tags=excluded.tone_tags,engine_compatibility=excluded.engine_compatibility,xtts_embedding_path=excluded.xtts_embedding_path,bark_prompt_path=excluded.bark_prompt_path,preview_audio_url=excluded.preview_audio_url,category=excluded.category,favorite=excluded.favorite,updated_at=excluded.updated_at`).run(voice.voice_id,voice.speaker_name,voice.speaker_name_xtts ?? null,voice.gender,voice.age_group,voice.primary_language,voice.accent_dialect,JSON.stringify(voice.tone_tags),JSON.stringify(voice.engine_compatibility),voice.xtts_embedding_path,voice.bark_prompt_path,voice.preview_audio_url,voice.category,voice.favorite ? 1 : 0,now,now);
   return (await listVoices({ q: voice.voice_id }))[0] || voice;
 }
 
