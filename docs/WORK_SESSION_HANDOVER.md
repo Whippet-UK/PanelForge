@@ -2107,3 +2107,39 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 ### Validation boundary
 - Source and documentation commits only; no local build, automated test, or Windows runtime validation available. The Checkpoint baseline is user-confirmed; Wan guard and FLUX extended timeout await user retest.
+
+
+## 2026-12-20 — Jinky vision and tab-preference reliability (v1.6.268)
+
+### User-reported defects
+- Image Studio Describe Image returned the misleading Live Action Feed message Image described cleanly (0 chars), including when the selected Gemma vision model was active.
+- Jinky's Local Vision Runtime warned that the selected Qwen3.5 GGUF was running without --mmproj even though the user reports one projector GGUF exists in the models folder; some model choices work and others do not.
+- Switching top-level tabs resets settings and other workspace state.
+- A separate earlier Jinky issue remains open: creative requests across audio/music/image/GIF/video/3D can be answered with code or prose instead of being routed to a real studio output. Do not mistake this reliability batch for the universal creative-intent router.
+
+### Source diagnosis
+- Image Studio server endpoint accepted empty model message content and returned success without requiring a usable prompt. It also assumed the OpenAI-compatible content was a string.
+- Projector discovery scanned only the top level of the Jinky models directory; family matching required the projector filename to contain the selected model family. A sole generically named projector or a nested projector was therefore missed.
+- App.tsx conditionally renders the active workspace, unmounting Jinky on tab changes. Several Jinky preferences were held only in component state.
+
+### Changes committed directly to GitHub main
+- Created server/services/jinky-mmproj-matching.ts and tests/jinky-mmproj-matching.test.ts. Matching covers Qwen2.5-VL, Qwen3.5, Gemma 3 and Gemma 4. A sole generic projector may be used for a supported vision model only when no explicitly conflicting family is present; ambiguous generic candidates are not guessed.
+- Updated server.ts to discover mmproj GGUF files in the models folder and up to three nested directory levels without following symlinks, use the extracted matcher, and report per-model projector match status.
+- Updated server/services/image-studio-services.ts to extract supported text response shapes and reject empty or prompt-less vision output before logging success. Created tests/image-studio-vision-description.test.ts.
+- Updated Jinky UI to display projector match diagnostics and persist intent, role, file attachment, history, response length, web search, thinking, auto-preview and model launch preferences in versioned browser local storage.
+- Added package scripts and Windows CI steps for both focused test suites. Updated the UI Help feature catalogue, project feature catalogue, Phase 23 specification, issue register, changelog, delivery log and history index.
+- No dependencies, model files, downloads, transfers, or C:\\Gina_AI files/settings were changed.
+
+### Validation status
+- GitHub main code and documentation commits completed; latest source batch head at the time of this note: 989dc884c6857f4a89c5b13a604ae012cccf5113.
+- Windows hosted CI run 50587115461 was queued/running for the latest prior main head 911e212ed24c629bd49854235869e088092985db; the Phase 23 documentation update above triggered a newer run. Re-check the latest run before declaring CI passed.
+- No local npm test, TypeScript validation, Vite build, llama.cpp runtime inspection or Windows Image Studio/Jinky runtime test was available in this session.
+- The mmproj filename/family match is a discovery heuristic, not proof of binary compatibility. User runtime validation must confirm the expected projector is listed, selected, passed as --mmproj, and accepted by llama.cpp startup.
+- Jinky preference persistence is implemented for the enumerated preference set only. Other top-level studio settings remain unverified and need a separate inventory before claiming universal tab-state retention.
+
+### Exact next actions
+1. Check the newest GitHub Actions Windows validation run after commit 989dc884c6857f4a89c5b13a604ae012cccf5113. Fix any TypeScript/test/build failure before asking the user to sync.
+2. Once CI passes, ask the user to sync main and verify Describe Image returns a useful description, Qwen3.5/Gemma projector startup is visible in the Jinky launch log, and Jinky preferences survive switching tabs.
+3. Ask for the exact mmproj filename/path shown in the Jinky selector if it still is not detected; do not change Gina_AI.
+4. Continue the separate universal creative-intent routing audit and implementation. Do not mark Phase 23 complete until actual studio handoffs and real output files are validated.
+5. Inventory settings in Image Studio, Music Studio, GIF Story, AudioDeck and other top-level workspaces; implement and test their persistence without keeping heavyweight background services running merely to preserve component state.
