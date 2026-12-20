@@ -4480,3 +4480,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - At narrower widths the panels stack and the workspace scrolls normally; the left settings area has no nested scroll container. The live event list retains bounded scrolling for long logs.
 - Commits: `226f87c0089c2fe10d4653b1d0963734ecfe7130`, `72968e6a13eb075a7fba53508b51e5b1bb89b80b`.
 - Validation: GitHub source read-back confirms timeline JSX, panel actions, single feed and single queue are present. Hosted CI, browser visual and local Windows runtime checks remain outstanding.
+
+
+### Phase 25 Voice Generator Studio specification (2026-12-20)
+- Added `docs/PHASE_25_VOICE_GENERATOR_SPEC.md` and a Phase 25 roadmap entry based on the user's two Voice Generator screenshots.
+- Defined a separate Bark + XTTS v2 Voice Generator with standard/hybrid timeline, per-row engine/speaker/language, non-verbal cues, searchable voice database, preview, hyperparameters, output formats, physical audio manipulation, batch variations and progress.
+- Recorded the strict runtime boundary: use existing Gina Python/models read-only where available; all mutable data and outputs in PanelForge storage; offline/no-download behaviour; no Gina setup/repair or file/database/cache/model changes. The existing Kokoro AudioDeck remains separate.
+- Important source audit: Gina's `check_audio_env.py` mutates site-packages and XTTS compatibility files, so it must not be run or ported. PanelForge must use its own read-only diagnostics.
+- Spec commit: `63419b2b911b5589749c2375e1555ffb88898055`. No implementation or runtime validation has been performed for Phase 25 yet.
