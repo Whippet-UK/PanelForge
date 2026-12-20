@@ -1290,7 +1290,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         </div>
       )}
 
-      {/* Three-part workspace: Generation Controls + Preview/Timeline + AI Processing Tray */}
+      {/* Main Workspace: Center NLE Monitor + Right Inspector */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:flex-row xl:overflow-auto">
         <aside className="w-full shrink-0 border-b border-slate-800/90 bg-[#10141D] p-4 space-y-4 xl:w-[min(28vw,28rem)] xl:border-b-0 xl:border-r">
 <section className="space-y-3 rounded-lg border border-slate-800 bg-[#0C1017] p-3">
@@ -2204,12 +2204,31 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                                       e.stopPropagation();
                                       handleDeletePanel(panel.id);
                                     }}
-                                    title="D            })}
+                                    title="Delete panel"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-red-400"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {chapPanels.length === 0 && (
+                          <div className="flex h-24 w-56 items-center justify-center rounded border border-dashed border-slate-800 text-[11px] text-slate-500">
+                            Drag panels here to group in {chap.title}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
 
-        {/* Right AI Processing Tray */}
+        {/* Right Panel Inspector (Simple Controls) */}
         
         <aside className="w-full shrink-0 border-t border-slate-800 bg-[#10141D] xl:w-[min(24vw,24rem)] xl:border-l xl:border-t-0">
           <div className="border-b border-slate-800 bg-[#121722] p-3"><h3 className="text-xs font-semibold text-slate-100">AI Processing Tray</h3><p className="mt-1 text-[10px] text-slate-500">{health?.ai.comfyui_online ? 'ComfyUI connected' : 'ComfyUI offline'} · {isGeneratingLive ? 'Generation active' : 'No active generation'}. Live workflow, telemetry and render jobs appear below.</p></div>
