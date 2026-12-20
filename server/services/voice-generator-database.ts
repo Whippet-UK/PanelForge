@@ -71,6 +71,10 @@ export function testDatabase(): { ok:boolean; writable:boolean; path:string; err
 
 let db: DatabaseSync | null = null;
 
+export function closeVoiceDatabase(): void {
+  if (db) { db.close(); db = null; }
+}
+
 function getDb(): DatabaseSync {
   if (db) return db;
   // node:sqlite does not create parent directories. Ensure PanelForge Voice Generator data
