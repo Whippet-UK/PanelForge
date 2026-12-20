@@ -105,7 +105,7 @@ def parse_project_settings(project: Dict[str, Any]) -> Dict[str, Any]:
 def effective_panel_duration(panel: Dict[str, Any], fps: int, global_speed: float, chapters_by_id: Optional[Dict[str, Dict[str, Any]]] = None) -> float:
     chapter = (chapters_by_id or {}).get(str(panel.get("chapter_id") or ""))
     effective_fps = int(panel.get("fps_override") or (chapter.get("batch_fps") if chapter else None) or fps)
-    speed = max(0.1, float(panel.get("speed", 1.0)) * global_speed)
+    speed = max(0.2, float(panel.get("speed", 1.0)) * global_speed)
     duration = max(0.2, float(panel.get("duration_sec", 3.0)) / speed)
     trim_start = max(0, int(panel.get("trim_start_frame", 0) or 0))
     trim_end = max(0, int(panel.get("trim_end_frame", 0) or 0))
@@ -113,6 +113,21 @@ def effective_panel_duration(panel: Dict[str, Any], fps: int, global_speed: floa
         trim_duration = max(0.2, (trim_end - trim_start) / max(1, effective_fps) / speed)
         duration = min(duration, trim_duration)
     return duration
+
+
+def resolve_export_fps(
+    panels: List[Dict[str, Any]],
+    base_fps: int,
+    chapters_by_id: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> int:
+    """Choose one output frame rate that preserves each panel's requested interpolation."""
+    required = max(1, int(base_fps))
+    for panel in panels:
+        chapter = (chapters_by_id or {}).get(str(panel.get("chapter_id") or ""))
+        panel_fps = int(panel.get("fps_override") or (chapter.get("batch_fps") if chapter else None) or base_fps)
+        multiplier = int(panel.get("rife_multiplier", 1) or 1) if str(panel.get("media_type", "image")) in ("video", "gif") else 1
+        required = max(required, panel_fps * max(1, multiplier))
+    return max(1, min(60, required))
 
 
 def build_export_sequence(
@@ -144,7 +159,7 @@ def build_export_sequence(
             take = min(duration, remaining)
             item = dict(panel)
             if take < duration - 0.001:
-                speed = max(0.1, float(item.get("speed", 1.0)) * global_speed)
+                speed = max(0.2, float(item.get("speed", 1.0)) * global_speed)
                 item["duration_sec"] = take * speed
                 chapter = (chapters_by_id or {}).get(str(item.get("chapter_id") or ""))
                 effective_fps = int(item.get("fps_override") or (chapter.get("batch_fps") if chapter else None) or fps)
@@ -739,7 +754,8 @@ class RenderQueueManager:
             colors = plan["palette_size"]
             video_kbps = plan.get("video_kbps")
 
-        total_frames = max(1, int(math.ceil(total_dur * fps)))
+        output_fps = resolve_export_fps(sequence, fps, chapters_by_id)
+        total_frames = max(1, int(math.ceil(total_dur * output_fps)))
         update_render_job(job_id, status="rendering", total_frames=total_frames, current_frame=0, progress_pct=1.0)
 
         ext = {"gif": "gif", "webp": "webp", "apng": "apng", "mp4": "mp4", "webm": "webm"}.get(fmt, "gif")
@@ -780,6 +796,7 @@ class RenderQueueManager:
                     width=width,
                     height=height,
                     fps=fps,
+                    output_fps=output_fps,
                     global_speed=global_speed,
                     vf_tail=f"palettegen=max_colors={colors}:stats_mode={stats}",
                     extra_out=["-frames:v", "1", str(palette_png)],
@@ -909,6 +926,7 @@ class RenderQueueManager:
         width: int,
         height: int,
         fps: int,
+        output_fps: int,
         global_speed: float,
         total_frames: int,
         phase_start_pct: float,
@@ -919,6 +937,7 @@ class RenderQueueManager:
         lavfi: Optional[str] = None,
         extra_out: Optional[List[str]] = None,
     ) -> None:
+        render_fps = max(1, int(output_fps or fps))
         enc_cmd: List[str] = [
             FFMPEG_BIN,
             "-y",
@@ -929,7 +948,7 @@ class RenderQueueManager:
             "-s",
             f"{width}x{height}",
             "-r",
-            str(fps),
+            str(render_fps),
             "-i",
             "pipe:0",
         ]
@@ -975,7 +994,7 @@ class RenderQueueManager:
                 if trim_end_f > trim_start_f:
                     trim_dur = max(0.2, (trim_end_f - trim_start_f) / max(1, eff_fps) / eff_speed)
                     dur = min(dur, trim_dur)
-                panel_frames = max(1, int(round(dur * fps)))
+                panel_frames = max(1, int(round(dur * render_fps)))
 
                 src = safe_storage_path(str(panel.get("source_path") or panel.get("source_url") or ""))
                 media_type = str(panel.get("media_type", "image"))
@@ -991,9 +1010,10 @@ class RenderQueueManager:
                 meme = _meme_vf(panel, width, height)
                 rife_mult = int(panel.get("rife_multiplier", 1) or 1)
                 if rife_mult > 1 and media_type in ("video", "gif"):
-                    fps_stage = f",minterpolate=fps={min(60, max(fps, eff_fps * rife_mult))}:mi_mode=mci:mc_mode=aobmc:vsbmc=1,fps={fps}"
+                    interpolation_fps = min(render_fps, max(fps, eff_fps * rife_mult))
+                    fps_stage = f",minterpolate=fps={interpolation_fps}:mi_mode=mci:mc_mode=aobmc:vsbmc=1,fps={render_fps}"
                 else:
-                    fps_stage = f",fps={eff_fps},fps={fps}" if eff_fps != fps else f",fps={fps}"
+                    fps_stage = f",fps={eff_fps},fps={render_fps}" if eff_fps != render_fps else f",fps={render_fps}"
                 vf_chain = ",".join(vf_parts) + cap + meme + fps_stage
                 if panel.get("reversed") and dur <= 30.0:
                     vf_chain = f"{vf_chain},reverse"
