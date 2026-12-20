@@ -335,8 +335,8 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
   app.post('/api/voice-generator/voices/:voiceId/category', async (req, res) => {
     if (!localOnly(deps, req, res)) return;
     try {
-      const category = String(req.body?.category || '').trim() as 'system' | 'cloned' | 'community';
-      if (!['system', 'cloned', 'community'].includes(category)) return res.status(400).json({ ok: false, error: 'Invalid voice category.' });
+      const category = String(req.body?.category || '').trim() as 'cloned' | 'community';
+      if (!['cloned', 'community'].includes(category)) return res.status(400).json({ ok: false, error: 'Only custom and shared voice categories can be changed.' });
       const voice = updateVoiceCategory(req.params.voiceId, category);
       if (!voice) return res.status(404).json({ ok: false, error: 'Voice not found.' });
       return res.json({ ok: true, voice: publicVoice(voice) });
