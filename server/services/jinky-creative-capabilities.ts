@@ -122,6 +122,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     && !(operation === 'image' && isInpaintRequest)
     && !(operation === 'image' && isRenderStudioStatusRequest)
     && !(operation === 'image' && isRenderStudioGenerationRequest)
+    && !(operation === 'generate' && isRenderStudioGenerationRequest)
     && !(operation === 'generate' && isImageStudioStatusRequest)
     && !(operation === 'image' && isImageStudioStatusRequest)
     && !(operation === 'animation' && isGifStoryStatusRequest)

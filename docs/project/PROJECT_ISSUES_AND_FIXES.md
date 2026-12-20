@@ -1,2 +1,4 @@
 undefined
 - **Route-planner validation update:** Windows Actions run [50624165628](https://github.com/Whippet-UK/PanelForge/actions/runs/50624165628) passed TypeScript but failed the creative-capability routing test because the generic Image Studio `image` rule also matched an explicitly named Render Studio request. The planner now excludes the generic Image Studio operation when the request explicitly names Render Studio/Forge, and adds a separate GIF Maker still-panel route. The Render Studio adapter-specific test was not reached in that run; fresh CI pending.
+
+- **Follow-up route correction:** The first planner filter excluded only the generic `image` operation. CI showed that the generic create-image rule is actually `generate`, so explicit Render Studio prompts still also selected Image Studio. The filter now excludes both `image` and `generate` for an explicit Forge/Render Studio request. Fresh hosted validation pending.
