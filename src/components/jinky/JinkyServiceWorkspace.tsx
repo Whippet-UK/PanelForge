@@ -1812,7 +1812,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
       };
       lastAssistantTurnIdRef.current = assistantMessage.id;
       setMessages((current) => [
-        ...current.map((message) => !patchRequested && message.buildPlan ? { ...message, buildPlan: false } : message),
+        ...current.map((message) => !options.patchRequestedOverride && message.buildPlan ? { ...message, buildPlan: false } : message),
         userMessage, assistantMessage,
       ].slice(-MAX_SAVED_MESSAGES));
       if (options.clearInput) {
