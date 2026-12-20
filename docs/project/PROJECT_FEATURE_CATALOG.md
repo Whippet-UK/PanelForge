@@ -663,3 +663,4 @@ Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, act
 
 
 - **Image Studio — shared visual-style library (v1.6.308):** The Style tab retains its original Image Studio catalogue and now also exposes the 175-style GIF Maker visual library through the same search, category, multi-select and prompt-composition flow. Selected styles are applied to Image Studio generation prompts. The catalogue remains available in GIF Maker for cross-studio reuse. Hosted CI and final local generation/visual acceptance pending.
+- **Image Studio — Gina-style visual catalogue presentation (v1.6.309):** style cards follow the supplied screenshot with compact selection cards and coloured category badges. GIF Maker RIFE interpolation is configured centrally in ComfyUI Models; duplicate per-panel RIFE selection removed.
