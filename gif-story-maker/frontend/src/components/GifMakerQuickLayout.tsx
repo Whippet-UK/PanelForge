@@ -64,8 +64,8 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
   const rifeAvailable = Boolean(comfyCatalog?.rife_models?.length);
   const rifeMultiplier = selectedPanel?.rife_multiplier || comfySettings.video_rife_multiplier || 1;
   const models = [
-    ...(comfyCatalog?.checkpoints || []).map(name => ({ id: name, kind: 'checkpoint' as const })),
-    ...(comfyCatalog?.unets || []).map(name => ({ id: name, kind: 'unet' as const })),
+    ...(comfyCatalog?.checkpoints || []).filter(name => /wan|ltx|hunyuan|video/i.test(name)).map(name => ({ id: name, kind: 'checkpoint' as const })),
+    ...(comfyCatalog?.unets || []).filter(name => /wan|ltx|hunyuan|video/i.test(name)).map(name => ({ id: name, kind: 'unet' as const })),
   ];
   const selectedModel = comfySettings.video_loader === 'unet'
     ? comfySettings.video_unet
@@ -311,7 +311,7 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
               </label>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <button type="button" disabled={!rifeAvailable} title={rifeAvailable ? 'RIFE model is available in ComfyUI.' : 'No RIFE model is currently detected. The local FFmpeg interpolation fallback remains available when a multiplier is selected.'} className="rounded-md border border-slate-800 bg-[#080B12] px-2 py-2 text-[9px] font-bold uppercase text-slate-500 disabled:opacity-100">{rifeAvailable ? 'RIFE Model Available' : 'RIFE Smooth Unavailable'}</button>
+              <div title={rifeAvailable ? 'A RIFE model is available in ComfyUI.' : 'No RIFE model is currently detected. The local FFmpeg interpolation fallback remains available when a multiplier is selected.'} className="flex items-center justify-center rounded-md border border-slate-800 bg-[#080B12] px-2 py-2 text-center text-[9px] font-bold uppercase text-slate-500">{rifeAvailable ? 'RIFE Model Available' : 'RIFE Smooth Unavailable'}</div>
               <select value={rifeMultiplier} onChange={e => { const next = Number(e.target.value) as 1 | 2 | 4; onUpdateComfySettings({ video_rife_multiplier: next }); if (selectedPanel) onUpdatePanel(selectedPanel.id, { rife_multiplier: next }); }} className={inputClass}>
                 <option value={1}>Off</option><option value={2}>2× RIFE / Motion Interpolation</option><option value={4}>4× RIFE / Motion Interpolation</option>
               </select>
