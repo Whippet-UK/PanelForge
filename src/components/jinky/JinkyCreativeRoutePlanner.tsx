@@ -5,7 +5,11 @@ import {
   AUDIO_DECK_PRODUCTION_TYPES,
   BLENDER_PRESET_MODES,
   BLENDER_PRIMITIVES,
+  createJinkyAudioDeckAddSceneTaskPlan,
+  createJinkyAudioDeckAddScriptRowTaskPlan,
+  createJinkyAudioDeckAddSpeakerTaskPlan,
   createJinkyAudioDeckCreateProjectTaskPlan,
+  createJinkyAudioDeckMarkScriptRowReadyTaskPlan,
   createJinkyBlenderPresetTaskPlan,
   createJinkyGifStoryPanelTaskPlan,
   createJinkyImageStudioInpaintTaskPlan,
@@ -75,6 +79,21 @@ type AudioDeckProjectIndexSnapshot = {
   unreadableProjectFiles: number;
   truncated: boolean;
 };
+type AudioDeckOutlineScene = { id: string; title: string; order: number };
+type AudioDeckOutlineSpeaker = { id: string; name: string; language?: string; accent?: string };
+type AudioDeckOutlineScriptRow = { id: string; sceneId: string; order: number; speakerId?: string; status: 'draft' | 'ready' };
+type AudioDeckProjectOutline = {
+  id: string;
+  name: string;
+  productionType: string;
+  updatedAt: string;
+  counts: { scenes: number; scriptRows: number; speakers: number };
+  scenes: AudioDeckOutlineScene[];
+  scriptRows: AudioDeckOutlineScriptRow[];
+  speakers: AudioDeckOutlineSpeaker[];
+  scriptRowsPage: { offset: number; limit: number; total: number; hasMore: boolean };
+};
+type AudioDeckEditAction = 'add-scene' | 'add-script-row' | 'add-speaker' | 'mark-script-row-ready';
 type MusicInventorySnapshot = {
   checkedAt: string;
   engines: { models: Array<{ id: string; available: boolean }>; demucs: { checkpointPresent: boolean }; activeJobActive: boolean } | null;
@@ -239,6 +258,21 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [gifPanelSeed, setGifPanelSeed] = useState('424242');
   const [audioDeckProjectName, setAudioDeckProjectName] = useState('');
   const [audioDeckProductionType, setAudioDeckProductionType] = useState<AudioDeckProductionType>('narration');
+  const [audioDeckSelectedProjectId, setAudioDeckSelectedProjectId] = useState('');
+  const [audioDeckOutline, setAudioDeckOutline] = useState<AudioDeckProjectOutline | null>(null);
+  const [audioDeckOutlineBusy, setAudioDeckOutlineBusy] = useState(false);
+  const [audioDeckOutlineError, setAudioDeckOutlineError] = useState('');
+  const [audioDeckEditAction, setAudioDeckEditAction] = useState<AudioDeckEditAction>('add-scene');
+  const [audioDeckSceneTitle, setAudioDeckSceneTitle] = useState('');
+  const [audioDeckSceneNotes, setAudioDeckSceneNotes] = useState('');
+  const [audioDeckTargetSceneId, setAudioDeckTargetSceneId] = useState('');
+  const [audioDeckTargetSpeakerId, setAudioDeckTargetSpeakerId] = useState('');
+  const [audioDeckScriptText, setAudioDeckScriptText] = useState('');
+  const [audioDeckSpeakerName, setAudioDeckSpeakerName] = useState('');
+  const [audioDeckSpeakerLanguage, setAudioDeckSpeakerLanguage] = useState('');
+  const [audioDeckSpeakerAccent, setAudioDeckSpeakerAccent] = useState('');
+  const [audioDeckTargetRowId, setAudioDeckTargetRowId] = useState('');
+  const audioDeckOutlineSeqRef = useRef(0);
   const taskAbortRef = useRef<AbortController | null>(null);
 
   const loadGifStoryProjects = async () => {
@@ -300,6 +334,55 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       setAudioDeckError(error instanceof Error ? error.message : 'AudioDeck project index is unavailable.');
     } finally {
       setAudioDeckBusy(false);
+    }
+  };
+
+  const loadAudioDeckOutline = async (targetProjectId: string, options?: { append?: boolean }) => {
+    const cleanId = targetProjectId.trim();
+    const requestSeq = ++audioDeckOutlineSeqRef.current;
+    if (!cleanId) {
+      setAudioDeckOutline(null);
+      setAudioDeckOutlineError('');
+      setAudioDeckTargetSceneId('');
+      setAudioDeckTargetSpeakerId('');
+      setAudioDeckTargetRowId('');
+      return;
+    }
+    const append = Boolean(options?.append && audioDeckOutline && audioDeckOutline.id === cleanId);
+    const offset = append && audioDeckOutline ? audioDeckOutline.scriptRows.length : 0;
+    setAudioDeckOutlineBusy(true);
+    setAudioDeckOutlineError('');
+    try {
+      const query = new URLSearchParams({ rowOffset: String(offset), rowLimit: '250' });
+      const response = await fetch(`/api/unified-audio-deck/projects/${encodeURIComponent(cleanId)}/outline?${query}`, { cache: 'no-store' });
+      const payload = await response.json();
+      if (requestSeq !== audioDeckOutlineSeqRef.current) return;
+      if (!response.ok || !payload?.outline) {
+        throw new Error(payload?.error || 'AudioDeck project outline is unavailable.');
+      }
+      const next = payload.outline as AudioDeckProjectOutline;
+      const mergedRows = append && audioDeckOutline
+        ? Array.from(new Map([...audioDeckOutline.scriptRows, ...next.scriptRows].map(row => [row.id, row])).values())
+        : next.scriptRows;
+      const nextOutline: AudioDeckProjectOutline = {
+        ...next,
+        scriptRows: mergedRows,
+        scriptRowsPage: {
+          ...next.scriptRowsPage,
+          hasMore: mergedRows.length < next.counts.scriptRows,
+        },
+      };
+      setAudioDeckOutline(nextOutline);
+      setAudioDeckTargetSceneId(current => (nextOutline.scenes.some(scene => scene.id === current) ? current : (nextOutline.scenes[0]?.id ?? '')));
+      setAudioDeckTargetSpeakerId(current => (nextOutline.speakers.some(speaker => speaker.id === current) ? current : ''));
+      const draftRows = nextOutline.scriptRows.filter(row => row.status === 'draft');
+      setAudioDeckTargetRowId(current => (draftRows.some(row => row.id === current) ? current : (draftRows[0]?.id ?? '')));
+    } catch (error) {
+      if (requestSeq !== audioDeckOutlineSeqRef.current) return;
+      if (!append) setAudioDeckOutline(null);
+      setAudioDeckOutlineError(error instanceof Error ? error.message : 'AudioDeck project outline is unavailable.');
+    } finally {
+      if (requestSeq === audioDeckOutlineSeqRef.current) setAudioDeckOutlineBusy(false);
     }
   };
 
@@ -571,6 +654,62 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     }
   };
 
+  const prepareAudioDeckAddSceneFromForm = async () => {
+    try {
+      const trimmedNotes = audioDeckSceneNotes.trim();
+      const plan = createJinkyAudioDeckAddSceneTaskPlan({
+        projectId: audioDeckSelectedProjectId,
+        title: audioDeckSceneTitle,
+        ...(trimmedNotes ? { notes: trimmedNotes } : {}),
+      });
+      await submitPreparedPlan(plan, 'Review the AudioDeck scene details below. No scripts, speakers, media or jobs will be changed.', 'Unable to prepare the AudioDeck add-scene task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the AudioDeck add-scene task.');
+    }
+  };
+
+  const prepareAudioDeckAddScriptRowFromForm = async () => {
+    try {
+      const plan = createJinkyAudioDeckAddScriptRowTaskPlan({
+        projectId: audioDeckSelectedProjectId,
+        sceneId: audioDeckTargetSceneId,
+        text: audioDeckScriptText,
+        ...(audioDeckTargetSpeakerId ? { speakerId: audioDeckTargetSpeakerId } : {}),
+      });
+      await submitPreparedPlan(plan, 'Review the draft AudioDeck script row below. Speech synthesis will not start.', 'Unable to prepare the AudioDeck add-script-row task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the AudioDeck add-script-row task.');
+    }
+  };
+
+  const prepareAudioDeckAddSpeakerFromForm = async () => {
+    try {
+      const trimmedLanguage = audioDeckSpeakerLanguage.trim();
+      const trimmedAccent = audioDeckSpeakerAccent.trim();
+      const plan = createJinkyAudioDeckAddSpeakerTaskPlan({
+        projectId: audioDeckSelectedProjectId,
+        name: audioDeckSpeakerName,
+        ...(trimmedLanguage ? { language: trimmedLanguage } : {}),
+        ...(trimmedAccent ? { accent: trimmedAccent } : {}),
+      });
+      await submitPreparedPlan(plan, 'Review the metadata-only AudioDeck speaker profile below. No voice samples, engine selection or synthesis will run.', 'Unable to prepare the AudioDeck add-speaker task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the AudioDeck add-speaker task.');
+    }
+  };
+
+  const prepareAudioDeckMarkRowReadyFromForm = async () => {
+    try {
+      const plan = createJinkyAudioDeckMarkScriptRowReadyTaskPlan({
+        projectId: audioDeckSelectedProjectId,
+        rowId: audioDeckTargetRowId,
+      });
+      await submitPreparedPlan(plan, 'Review the AudioDeck script row readiness change below. Speech synthesis will not start.', 'Unable to prepare the AudioDeck mark-ready task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the AudioDeck mark-ready task.');
+    }
+  };
+
   useEffect(() => {
     const task = autoPrepareTask ?? (autoPrepareImage ? 'image-generation' : null);
     if (!task || !initialBrief.trim()) return;
@@ -714,8 +853,13 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
           ? `Image Studio completed ${generatedImages.length} sequential image step(s). Each PNG is registered as a versioned shared asset.`
           : customMessage || `Task completed (${outputList.length} node result${outputList.length === 1 ? '' : 's'}).`,
       );
+      const touchedAudioDeck = prepared.preview.plan.nodes.some(node => node.capabilityId === 'audio-deck');
       setPrepared(null);
       await loadTaskHistory();
+      if (touchedAudioDeck) {
+        if (audioDeckIndex) void loadAudioDeckProjects();
+        if (audioDeckSelectedProjectId) void loadAudioDeckOutline(audioDeckSelectedProjectId);
+      }
     } catch (error) {
       const aborted = error instanceof Error && error.name === 'AbortError';
       setTaskError(aborted ? 'Cancellation requested. The server has been notified to stop the active task.' : error instanceof Error ? error.message : 'The task could not be completed.');
@@ -1300,13 +1444,13 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     </section>}
     {routes && hasAudioDeck && <section className="mt-3 rounded border border-cyan-800/60 bg-cyan-950/20 p-2 space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="text-xs font-semibold text-slate-100">Approval-gated AudioDeck empty project</h4>
+        <h4 className="text-xs font-semibold text-slate-100">Approval-gated AudioDeck actions</h4>
         <InfoTooltip
-          label="Empty AudioDeck project creation"
-          description="Creates a new empty Unified AudioDeck project (audio-deck:create-project) with only a name (1–120 chars) and production type. Does not add scenes, script rows, speakers, media, or start synthesis jobs."
+          label="AudioDeck project & outline-backed tasks"
+          description="Creates a new empty Unified AudioDeck project (audio-deck:create-project) or updates an existing project selected from the read-only outline (add-scene, add-script-row capped at 6,000 chars, metadata-only add-speaker, mark-script-row-ready). Spoken text, voice IDs, reference samples and asset paths are never read, and speech synthesis never starts automatically."
         />
       </div>
-      <p className="text-[10px] text-slate-300">Creates a blank AudioDeck project container only. Add scenes, script rows and speakers in AudioDeck before generating audio.</p>
+      <p className="text-[10px] text-slate-300">Create a blank AudioDeck project container below, or expand the outline-backed updater to add scenes, draft script rows, metadata-only speakers, or mark a draft row Ready.</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="text-[10px] text-slate-300">Project name
           <input value={audioDeckProjectName} maxLength={120} disabled={taskBusy || Boolean(prepared)} onChange={e => setAudioDeckProjectName(e.target.value)} placeholder="e.g. Chapter 1 Narration" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
@@ -1318,6 +1462,168 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         </label>
       </div>
       {!prepared && <button type="button" disabled={taskBusy || !audioDeckProjectName.trim()} onClick={() => void prepareAudioDeckCreateProjectFromForm()} className="rounded border border-cyan-700 px-2 py-1 text-[10px] text-cyan-100 disabled:opacity-40">{taskBusy ? 'Preparing…' : 'Prepare AudioDeck project for approval'}</button>}
+      <details
+        className="rounded border border-slate-700/80 bg-[#0B0F15]/60 p-2"
+        onToggle={event => {
+          if (event.currentTarget.open && !audioDeckIndex && !audioDeckBusy) void loadAudioDeckProjects();
+        }}
+      >
+        <summary className="cursor-pointer text-[10px] font-semibold text-slate-200">Update an existing AudioDeck project (scene, script row, speaker, mark ready)</summary>
+        <p className="mt-1 text-[10px] text-slate-400">Uses the read-only AudioDeck outline to populate dropdowns without typing UUIDs. Spoken text, voice IDs, reference samples and asset paths are never read.</p>
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+          <label className="min-w-[200px] flex-1 text-[10px] text-slate-300">AudioDeck project
+            <select
+              value={audioDeckSelectedProjectId}
+              disabled={taskBusy || Boolean(prepared) || audioDeckBusy}
+              onChange={e => {
+                const nextId = e.target.value;
+                setAudioDeckSelectedProjectId(nextId);
+                void loadAudioDeckOutline(nextId);
+              }}
+              className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60"
+            >
+              <option value="">Select a project…</option>
+              {(audioDeckIndex?.projects ?? []).map(project => (
+                <option key={project.id} value={project.id}>
+                  {project.name} ({project.productionType} · {project.counts.scenes} sc · {project.counts.scriptRows} rows · {project.counts.speakers} spk)
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" disabled={audioDeckBusy} onClick={() => void loadAudioDeckProjects()} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+            {audioDeckBusy ? 'Loading…' : 'Refresh projects'}
+          </button>
+          {audioDeckSelectedProjectId && (
+            <button type="button" disabled={audioDeckOutlineBusy} onClick={() => void loadAudioDeckOutline(audioDeckSelectedProjectId)} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+              {audioDeckOutlineBusy ? 'Loading outline…' : 'Refresh outline'}
+            </button>
+          )}
+        </div>
+        {audioDeckError && <p role="alert" className="mt-1.5 text-[10px] text-rose-300">{audioDeckError}</p>}
+        {audioDeckOutlineError && <p role="alert" className="mt-1.5 text-[10px] text-rose-300">{audioDeckOutlineError}</p>}
+        {audioDeckIndex && audioDeckIndex.projects.length === 0 && !audioDeckBusy && !audioDeckError && (
+          <p className="mt-1.5 text-[10px] text-slate-500">No AudioDeck projects exist yet. Create an empty project above first.</p>
+        )}
+        {audioDeckSelectedProjectId && audioDeckOutline && audioDeckOutline.id === audioDeckSelectedProjectId && (() => {
+          const sortedScenes = [...audioDeckOutline.scenes].sort((a, b) => a.order - b.order);
+          const sceneById = new Map(sortedScenes.map(scene => [scene.id, scene]));
+          const speakerById = new Map(audioDeckOutline.speakers.map(speaker => [speaker.id, speaker]));
+          const draftRows = [...audioDeckOutline.scriptRows]
+            .filter(row => row.status === 'draft')
+            .sort((a, b) => a.order - b.order);
+          return (
+            <div className="mt-2 space-y-2 border-t border-slate-800 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[9px] text-slate-400">
+                <span>
+                  Loaded: {audioDeckOutline.counts.scenes} scene{audioDeckOutline.counts.scenes === 1 ? '' : 's'} · {audioDeckOutline.scriptRows.length}/{audioDeckOutline.counts.scriptRows} script row ref{audioDeckOutline.counts.scriptRows === 1 ? '' : 's'} · {audioDeckOutline.counts.speakers} speaker{audioDeckOutline.counts.speakers === 1 ? '' : 's'}
+                </span>
+                {audioDeckOutline.scriptRowsPage.hasMore && (
+                  <button type="button" disabled={audioDeckOutlineBusy} onClick={() => void loadAudioDeckOutline(audioDeckSelectedProjectId, { append: true })} className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+                    {audioDeckOutlineBusy ? 'Loading…' : 'Load more rows'}
+                  </button>
+                )}
+              </div>
+              <label className="block text-[10px] text-slate-300">Action
+                <select
+                  value={audioDeckEditAction}
+                  disabled={taskBusy || Boolean(prepared)}
+                  onChange={e => setAudioDeckEditAction(e.target.value as AudioDeckEditAction)}
+                  className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60 sm:w-auto"
+                >
+                  <option value="add-scene">Add scene</option>
+                  <option value="add-script-row">Add draft script row</option>
+                  <option value="add-speaker">Add metadata-only speaker</option>
+                  <option value="mark-script-row-ready">Mark draft script row Ready</option>
+                </select>
+              </label>
+              {audioDeckEditAction === 'add-scene' && (
+                <div className="space-y-2">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="text-[10px] text-slate-300">Scene title
+                      <input value={audioDeckSceneTitle} maxLength={160} disabled={taskBusy || Boolean(prepared)} onChange={e => setAudioDeckSceneTitle(e.target.value)} placeholder="e.g. Opening Scene" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+                    </label>
+                    <label className="text-[10px] text-slate-300">Notes (optional)
+                      <input value={audioDeckSceneNotes} maxLength={1000} disabled={taskBusy || Boolean(prepared)} onChange={e => setAudioDeckSceneNotes(e.target.value)} placeholder="optional staging notes" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+                    </label>
+                  </div>
+                  {!prepared && <button type="button" disabled={taskBusy || !audioDeckSceneTitle.trim()} onClick={() => void prepareAudioDeckAddSceneFromForm()} className="rounded border border-cyan-700 px-2 py-1 text-[10px] text-cyan-100 disabled:opacity-40">{taskBusy ? 'Preparing…' : 'Prepare add-scene for approval'}</button>}
+                </div>
+              )}
+              {audioDeckEditAction === 'add-script-row' && (
+                <div className="space-y-2">
+                  {sortedScenes.length === 0 ? (
+                    <p className="text-[10px] text-amber-300">Add a scene first before creating a draft script row.</p>
+                  ) : (
+                    <>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label className="text-[10px] text-slate-300">Scene
+                          <select value={audioDeckTargetSceneId} disabled={taskBusy || Boolean(prepared)} onChange={e => setAudioDeckTargetSceneId(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60">
+                            {sortedScenes.map(scene => <option key={scene.id} value={scene.id}>#{scene.order + 1} · {scene.title}</option>)}
+                          </select>
+                        </label>
+                        <label className="text-[10px] text-slate-300">Speaker (optional)
+                          <select value={audioDeckTargetSpeakerId} disabled={taskBusy || Boolean(prepared)} onChange={e => setAudioDeckTargetSpeakerId(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60">
+                            <option value="">Unassigned</option>
+                            {audioDeckOutline.speakers.map(speaker => <option key={speaker.id} value={speaker.id}>{speaker.name}{speaker.language ? ` (${speaker.language})` : ''}</option>)}
+                          </select>
+                        </label>
+                      </div>
+                      <label className="block text-[10px] text-slate-300">Draft script text ({audioDeckScriptText.length}/6,000)
+                        <textarea value={audioDeckScriptText} maxLength={6000} rows={3} disabled={taskBusy || Boolean(prepared)} onChange={e => setAudioDeckScriptText(e.target.value)} placeholder="Line to append as a draft row (never synthesized automatically)" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 p-2 text-[10px] text-slate-200 disabled:opacity-60" />
+                      </label>
+                      {!prepared && <button type="button" disabled={taskBusy || !audioDeckTargetSceneId || !audioDeckScriptText.trim()} onClick={() => void prepareAudioDeckAddScriptRowFromForm()} className="rounded border border-cyan-700 px-2 py-1 text-[10px] text-cyan-100 disabled:opacity-40">{taskBusy ? 'Preparing…' : 'Prepare draft script row for approval'}</button>}
+                    </>
+                  )}
+                </div>
+              )}
+              {audioDeckEditAction === 'add-speaker' && (
+                <div className="space-y-2">
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <label className="text-[10px] text-slate-300">Speaker name
+                      <input value={audioDeckSpeakerName} maxLength={120} disabled={taskBusy || Boolean(prepared)} onChange={e => setAudioDeckSpeakerName(e.target.value)} placeholder="e.g. Narrator" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+                    </label>
+                    <label className="text-[10px] text-slate-300">Language (optional)
+                      <input value={audioDeckSpeakerLanguage} maxLength={80} disabled={taskBusy || Boolean(prepared)} onChange={e => setAudioDeckSpeakerLanguage(e.target.value)} placeholder="e.g. en-GB" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+                    </label>
+                    <label className="text-[10px] text-slate-300">Accent / notes (optional)
+                      <input value={audioDeckSpeakerAccent} maxLength={160} disabled={taskBusy || Boolean(prepared)} onChange={e => setAudioDeckSpeakerAccent(e.target.value)} placeholder="optional metadata" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+                    </label>
+                  </div>
+                  <p className="text-[9px] text-slate-400">Metadata only: does not attach reference samples, select a voice engine, or synthesize audio.</p>
+                  {!prepared && <button type="button" disabled={taskBusy || !audioDeckSpeakerName.trim()} onClick={() => void prepareAudioDeckAddSpeakerFromForm()} className="rounded border border-cyan-700 px-2 py-1 text-[10px] text-cyan-100 disabled:opacity-40">{taskBusy ? 'Preparing…' : 'Prepare add-speaker for approval'}</button>}
+                </div>
+              )}
+              {audioDeckEditAction === 'mark-script-row-ready' && (
+                <div className="space-y-2">
+                  {draftRows.length === 0 ? (
+                    <p className="text-[10px] text-amber-300">
+                      No draft script rows are in the loaded outline{audioDeckOutline.scriptRowsPage.hasMore ? ' page yet. Click Load more rows above to inspect more.' : '.'}
+                    </p>
+                  ) : (
+                    <>
+                      <label className="block text-[10px] text-slate-300">Draft script row
+                        <select value={audioDeckTargetRowId} disabled={taskBusy || Boolean(prepared)} onChange={e => setAudioDeckTargetRowId(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60">
+                          {draftRows.map(row => {
+                            const scene = sceneById.get(row.sceneId);
+                            const speaker = row.speakerId ? speakerById.get(row.speakerId) : undefined;
+                            return (
+                              <option key={row.id} value={row.id}>
+                                Row #{row.order + 1} · {scene ? scene.title : 'Scene'} · {speaker ? speaker.name : 'Unassigned'} (draft)
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </label>
+                      <p className="text-[9px] text-slate-400">Marks the selected row Ready for later review without starting speech synthesis.</p>
+                      {!prepared && <button type="button" disabled={taskBusy || !audioDeckTargetRowId} onClick={() => void prepareAudioDeckMarkRowReadyFromForm()} className="rounded border border-cyan-700 px-2 py-1 text-[10px] text-cyan-100 disabled:opacity-40">{taskBusy ? 'Preparing…' : 'Prepare mark-ready for approval'}</button>}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </details>
     </section>}
     {routes && hasBlender && <section className="mt-3 rounded border border-indigo-800/60 bg-indigo-950/20 p-2 space-y-2">
       <h4 className="text-xs font-semibold text-slate-100">Approval-gated Blender primitive preset</h4>

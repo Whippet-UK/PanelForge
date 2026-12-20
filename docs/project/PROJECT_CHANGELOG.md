@@ -3788,6 +3788,17 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation (AI Studio Linux container):** Node 22 strip-only TypeScript scan passed (exit 0); focused `npx tsx --test` across 3 suites (`jinky-studio-task-plans`, `jinky-creative-capabilities`, `jinky-task-services`) passed (`44/44`, `0` fail); `npm run lint` (`tsc --noEmit`) passed; production build succeeded; dev server restarted on port 3000. No `.git` repository is present in this container, so push/PR/hosted Windows CI (`v1.6.308`–`v1.6.311`) and local Windows runtime/visual acceptance remain pending.
 - No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
 
+## v1.6.312 — AudioDeck read-only outline picker & dropdown-driven write forms in Creative Route Planner (2026-12-20)
+- **Outline picker & forms (`src/components/jinky/JinkyCreativeRoutePlanner.tsx`):** expanded the `hasAudioDeck` section (**Approval-gated AudioDeck actions**) with a collapsible **Update an existing AudioDeck project** panel powered by the existing read-only `GET /api/unified-audio-deck/projects/:id/outline?rowOffset=…&rowLimit=250` endpoint (never reads spoken text, voice IDs, reference samples, consent records, or asset paths).
+  - Features race-protected outline fetching (sequence ref), paginated row appending (**Load more rows**), auto-refresh of the project list/outline after an AudioDeck task completes, and zero manual UUID entry.
+  - Wired all 4 `v1.6.311` inert task-plan builders (`add-scene`, `add-script-row` with live `X/6,000` counter, metadata-only `add-speaker`, and `mark-script-row-ready` filtered to `draft` rows) through `POST /api/jinky/tasks/prepare` and one-use approval execution. Updated the section heading, helper copy, and `InfoTooltip`.
+- **In-app Help (`src/data/featureCatalog.ts`):** updated `jinky-studio-task-builders` to cover empty project creation plus all four outline-backed AudioDeck dropdown forms (10 reusable plan builders total).
+- **Tests (`tests/jinky-studio-task-plans.test.ts`):** added optional-omission and max-length boundary assertions matching the Route Planner form `maxLength` attributes (`title` 160/161, `notes` 1001, speaker `name` 121, `accent` 161).
+- **Affected files:** `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-studio-task-plans.test.ts`, and project records (`docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/history/INDEX.md`).
+- **Validation (AI Studio Linux container):** focused `npx tsx --test` across 4 suites (`jinky-studio-task-plans`, `jinky-creative-capabilities`, `jinky-task-services`, `jinky-audio-deck-project-outline-adapter`) passed (`48/48`, `0` fail); `npm run lint` (`tsc --noEmit`) passed; production build succeeded; dev server restarted on port 3000. No server `.ts` files changed (strip scan not rerun). No `.git` repository is present in this container, so push/PR/hosted Windows CI (`v1.6.308`–`v1.6.312`) and local Windows runtime/visual acceptance remain pending.
+- No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
+
+
 
 
 

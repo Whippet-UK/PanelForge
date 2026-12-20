@@ -600,6 +600,9 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - **v1.6.311 — AudioDeck scene, script-row, speaker & mark-ready plan builders:** added 4 inert builders cross-validated against `validateJinkyTaskPlan` and server adapter validators (local pending push/Windows CI; no full-file snapshot dump). See project changelog, Phase 23 specification, delivery log and handover.
 
+- **v1.6.312 — AudioDeck read-only outline picker & dropdown-driven write forms:** wired the 4 `v1.6.311` builders into `JinkyCreativeRoutePlanner.tsx` using the bounded `/outline` endpoint (no UUID typing, paginated, race-protected), updated Help catalog and boundary tests (local pending push/Windows CI; no full-file snapshot dump). See project changelog, Phase 23 specification, delivery log and handover.
+
+
 
 
 

@@ -158,6 +158,16 @@ test('AudioDeck scene, script-row, speaker and mark-ready plan builders match ta
   assert.equal(validateJinkyTaskPlan(readyPlan).ok, true);
   assert.deepEqual(validateAudioDeckMarkScriptRowReadyInputs(readyPlan.nodes[0].inputs), { projectId, rowId });
   assert.throws(() => createJinkyAudioDeckMarkScriptRowReadyTaskPlan({ projectId, rowId: 'not-a-uuid' }));
+
+  const minimalScene = createJinkyAudioDeckAddSceneTaskPlan({ projectId, title: 'S'.repeat(160) });
+  assert.deepEqual(validateAudioDeckAddSceneInputs(minimalScene.nodes[0].inputs), { projectId, title: 'S'.repeat(160) });
+  assert.throws(() => createJinkyAudioDeckAddSceneTaskPlan({ projectId, title: 'S'.repeat(161) }));
+  assert.throws(() => createJinkyAudioDeckAddSceneTaskPlan({ projectId, title: 'Scene', notes: 'n'.repeat(1001) }));
+
+  const minimalSpeaker = createJinkyAudioDeckAddSpeakerTaskPlan({ projectId, name: 'Voice A' });
+  assert.deepEqual(validateAudioDeckAddSpeakerInputs(minimalSpeaker.nodes[0].inputs), { projectId, name: 'Voice A' });
+  assert.throws(() => createJinkyAudioDeckAddSpeakerTaskPlan({ projectId, name: 'V'.repeat(121) }));
+  assert.throws(() => createJinkyAudioDeckAddSpeakerTaskPlan({ projectId, name: 'Voice A', accent: 'a'.repeat(161) }));
 });
 
 

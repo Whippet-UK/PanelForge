@@ -1165,6 +1165,13 @@ No files under `C:\Gina_AI` are to be modified as part of this work. No paid ser
 - Added cross-validation tests in `tests/jinky-studio-task-plans.test.ts` verifying each builder against both `validateJinkyTaskPlan` and its exact server adapter validator. UI forms remain deferred until an AudioDeck project-outline picker exists (avoiding manual UUID entry).
 - Container verification passed (`44/44` targeted tests, `tsc --noEmit`, production build, strip scan exit 0). Hosted Windows CI and final local Windows runtime/visual acceptance remain pending.
 
+## 2026-12-20 implementation increment — AudioDeck read-only outline picker & dropdown-driven forms (v1.6.312)
+
+- Wired the four `v1.6.311` inert AudioDeck task-plan builders (`add-scene`, `add-script-row` capped at 6,000 chars, metadata-only `add-speaker`, and `mark-script-row-ready` filtered to `draft` rows) into a collapsible **Update an existing AudioDeck project** panel inside `JinkyCreativeRoutePlanner.tsx`, populated by the existing read-only `GET /api/unified-audio-deck/projects/:id/outline` endpoint (zero manual UUID typing, race-protected, paginated via **Load more rows**, auto-refreshed on task completion). Spoken text, voice IDs, reference samples, consent records, and asset paths are never read, and synthesis never starts automatically.
+- Updated `jinky-studio-task-builders` in `src/data/featureCatalog.ts` and added optional-omission and max-length boundary assertions in `tests/jinky-studio-task-plans.test.ts`.
+- Container verification passed (`48/48` targeted tests, `tsc --noEmit`, production build, dev server restarted; no server `.ts` files changed). Hosted Windows CI (`v1.6.308`–`v1.6.312`) and final local Windows runtime/visual acceptance remain pending.
+
+
 
 
 
