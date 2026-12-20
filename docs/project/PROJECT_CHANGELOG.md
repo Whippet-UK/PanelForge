@@ -4488,3 +4488,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Recorded the strict runtime boundary: use existing Gina Python/models read-only where available; all mutable data and outputs in PanelForge storage; offline/no-download behaviour; no Gina setup/repair or file/database/cache/model changes. The existing Kokoro AudioDeck remains separate.
 - Important source audit: Gina's `check_audio_env.py` mutates site-packages and XTTS compatibility files, so it must not be run or ported. PanelForge must use its own read-only diagnostics.
 - Spec commit: `63419b2b911b5589749c2375e1555ffb88898055`. No implementation or runtime validation has been performed for Phase 25 yet.
+
+
+### Voice Generator first implementation pass (2026-12-20)
+- Added a dedicated top-level Voice Generator, separate from Kokoro Unified AudioDeck, with Standard and Hybrid/Stitched UI, per-row engine/voice/language, Bark cues, voice database, previews, hyperparameters, audio manipulation and batch variations.
+- Added PanelForge-owned voice SQLite storage, local-only API routes, read-only diagnostics and an offline-only Bark/XTTS backend. The worker reuses the existing Gina Python environment/model caches read-only but writes all mutable data and outputs to PanelForge storage; external network access is blocked. No Gina repair/setup script is invoked.
+- Added clone sample validation (WAV/MP3, audio stream, 3–10 seconds, max 30 MB), server-side path confinement, shared audio resource queue and Creative Asset Registry registration with licence state `unverified`.
+- Added database CRUD tests and Python syntax validation to Windows CI. Local engine/runtime verification remains outstanding.
+- Current code head before this documentation update: `5805406555d385abdc2cb5022dad630416af4923`.
