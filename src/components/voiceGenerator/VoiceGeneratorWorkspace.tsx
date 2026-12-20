@@ -46,7 +46,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   const [generating, setGenerating] = useState(false);
   const [generationProgress, setGenerationProgress] = useState<{stage:string; percent:number; message:string; engine?:string; row?:number; totalRows?:number} | null>(null);
   const [error, setError] = useState<string|null>(null);
-  const [audioDiagnostics, setAudioDiagnostics] = useState<{ok:boolean; python?:string; databasePath?:string; imports?:string[]; error?:string} | null>(null);
+  const [audioDiagnostics, setAudioDiagnostics] = useState<{ok:boolean; pythonVersion?:string|null; engines?:{bark?:{ready:boolean;package?:boolean;cache?:boolean};xtts_v2?:{ready:boolean;package?:boolean;cache?:boolean}}; ffmpeg?:boolean; ffprobe?:boolean; databaseReady?:boolean; error?:string|null} | null>(null);
   const [result, setResult] = useState<{url:string; path:string; bytes:number; seed:number}|null>(null);
   const [batchResults, setBatchResults] = useState<Array<{url:string;path:string;bytes:number;seed:number}>>([]);
   const [previewUrl, setPreviewUrl] = useState<string|null>(null);
@@ -264,6 +264,9 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   const canGenerate = mode === 'standard'
     ? Boolean(text.trim())
     : Boolean(rows.some(r => r.text.trim()));
+  const engineReadyForCurrentMode = mode === 'hybrid'
+    ? Boolean(audioDiagnostics?.engines?.bark?.ready && audioDiagnostics?.engines?.xtts_v2?.ready)
+    : Boolean(audioDiagnostics?.engines?.[engine]?.ready);
 
   const generate = async () => {
     setGenerating(true); setError(null); setResult(null); setBatchResults([]);
@@ -434,7 +437,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[9px]">
           <div><div className="font-bold uppercase tracking-widest text-emerald-300">1 · Main voice</div><div className="text-slate-400 mt-1">XTTS v2 speaks the dialogue. Select an XTTS system voice or cloned reference recording.</div></div>
           <div><div className="font-bold uppercase tracking-widest text-sky-300">2 · Non-verbal layer</div><div className="text-slate-400 mt-1">Bark handles rows such as [sigh], [laughter], [gasp], ambience and other expressive cues.</div></div>
-          <div><div className="font-bold uppercase tracking-widest text-slate-300">3 · Stitch</div><div className="text-slate-400 mt-1">Gina renders each row with its own engine, then stitches the timeline into one output.</div></div>
+          <div><div className="font-bold uppercase tracking-widest text-slate-300">3 · Stitch</div><div className="text-slate-400 mt-1">PanelForge renders each row with its own engine, then stitches the timeline into one output.</div></div>
         </div>
       ) : (
         <div className="text-[9px] text-slate-500">
@@ -733,7 +736,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
 
         <button
           onClick={()=>void generate()}
-          disabled={generating || !canGenerate}
+          disabled={generating || !canGenerate || !engineReadyForCurrentMode}
           className="w-full py-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold uppercase tracking-widest text-[10px] disabled:opacity-30 flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >
           {generating ? <><Sparkles className="w-4 h-4 animate-pulse"/> Generating locally…</> : <><Wand2 className="w-4 h-4"/> Generate Audio</>}
