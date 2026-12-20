@@ -10,7 +10,7 @@ import type {
 const VALID_ASPECTS = new Set<StreamInjectAspect>(['16:9', '9:16']);
 const VALID_MOTIONS = new Set<StreamInjectMotionPreset>(['none', 'spring', 'drift', 'pulse', 'float', 'orbit']);
 const VALID_TRACKS = new Set(['background', 'media', 'pip', 'text']);
-const VALID_KINDS = new Set(['solid', 'image', 'video', 'pip-window', 'profile-circle', 'text']);
+const VALID_KINDS = new Set(['solid', 'image', 'video', 'audio', 'pip-window', 'profile-circle', 'text']);
 const VALID_CORNERS = new Set<StreamInjectWatermarkCorner>(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
 
 function clamp(n: number, min: number, max: number, fallback: number): number {
@@ -179,6 +179,10 @@ export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): 
       width: clamp(Number(l.width), 0.05, 1, 0.3),
       height: clamp(Number(l.height), 0.05, 1, 0.3),
       opacity: clamp(Number(l.opacity), 0.05, 1, 1),
+      startSec: clamp(Number(l.startSec), 0, durationSec, 0),
+      endSec: clamp(Number(l.endSec), 0.1, durationSec, durationSec),
+      sourceStartSec: clamp(Number(l.sourceStartSec), 0, 86400, 0),
+      volume: clamp(Number(l.volume), 0, 2, 1),
       zIndex: Math.round(clamp(Number(l.zIndex), 0, 100, idx * 10)),
       color: safeHex(l.color, '#F8FAFC'),
       backgroundColor: l.backgroundColor ? safeHex(l.backgroundColor, '#0F172A') : undefined,
@@ -447,10 +451,13 @@ export function buildStreamInjectFiltergraph(
     const filePath = resolved.layerFiles[layer.id];
     if (filePath) {
       const idx = inputIdx++;
+      const layerStart = Math.max(0, Math.min(project.durationSec, layer.startSec ?? 0));
+      const layerEnd = Math.max(layerStart + 0.05, Math.min(project.durationSec, layer.endSec ?? project.durationSec));
+      const layerDuration = Math.max(0.05, layerEnd - layerStart);
       if (layer.kind === 'image') {
-        inputs.push('-loop', '1', '-t', String(project.durationSec), '-i', filePath);
+        inputs.push('-loop', '1', '-t', String(layerDuration), '-i', filePath);
       } else {
-        inputs.push('-stream_loop', '-1', '-t', String(project.durationSec), '-i', filePath);
+        inputs.push('-ss', String(layer.sourceStartSec ?? 0), '-stream_loop', '-1', '-t', String(layerDuration), '-i', filePath);
       }
       const scaledLabel = nextLabel('layer');
       const parts: string[] = [`scale=${pxW}:${pxH}:force_original_aspect_ratio=decrease,format=rgba`];
@@ -462,7 +469,7 @@ export function buildStreamInjectFiltergraph(
       }
       chains.push(`[${idx}:v]${parts.join(',')}${scaledLabel}`);
       const overLabel = nextLabel('v');
-      chains.push(`${currentVideo}${scaledLabel}overlay=x=${xExpr}:y=${yExpr}:shortest=1${overLabel}`);
+      chains.push(`${currentVideo}${scaledLabel}overlay=x=${xExpr}:y=${yExpr}:enable='between(t\\,${layerStart.toFixed(3)}\\,${layerEnd.toFixed(3)})':shortest=0${overLabel}`);
       currentVideo = overLabel;
     } else {
       // Honest geometric placeholder box representing empty media/PiP/profile slot
@@ -507,6 +514,17 @@ export function buildStreamInjectFiltergraph(
   // Ensure standard yuv420p output format
   const finalV = '[vout]';
   chains.push(`${currentVideo}format=yuv420p${finalV}`);
+
+  // Timed audio media layers join the main mix at their configured timeline positions.
+  const timedAudioLayers = visibleLayers.filter((layer) => layer.kind === 'audio' && resolved.layerFiles[layer.id]);
+  const timedAudioInputs: Array<{ index: number; layer: StreamInjectLayer }> = [];
+  for (const layer of timedAudioLayers) {
+    const index = inputIdx++;
+    const start = Math.max(0, Math.min(project.durationSec, layer.startSec ?? 0));
+    const end = Math.max(start + 0.05, Math.min(project.durationSec, layer.endSec ?? project.durationSec));
+    inputs.push('-ss', String(layer.sourceStartSec ?? 0), '-t', String(end - start), '-i', resolved.layerFiles[layer.id]);
+    timedAudioInputs.push({ index, layer });
+  }
 
   // Audio mixdown + optional BGM auto-ducking via sidechaincompress
   let audioMap: string | null = null;
