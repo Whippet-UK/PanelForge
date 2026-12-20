@@ -1114,3 +1114,13 @@ No files under `C:\Gina_AI` are to be modified as part of this work. No paid ser
 - The returned file must use the exact PanelForge-owned `/storage/panels/pnl-xxxxxxxx.png` route and pass PNG MIME/signature/18 MB checks before publication to the shared Creative Asset Registry. Private source paths are not returned to Jinky.
 - The capability is explicitly marked partial: this executor does not implement animation, batch storyboard generation, interpolation or export. The exclusive GPU lease remains held until the bridge returns. Mid-run cancellation does not interrupt ComfyUI; if cancellation was requested, the completed panel is not registered and the task exits as cancelled after the bridge returns.
 - Added a focused adapter test suite and registered it in Windows CI. Hosted validation is pending; no local model/runtime or desktop testing was performed. No dependencies, models, downloads, Python environments, or Gina_AI files changed.
+
+
+## 2026-12-20 implementation increment — Jinky Render Studio prompt-to-image executor
+
+- Added `render-studio:render-image` as an approval-gated task operation using the existing `/api/local-sd/generate` route and fixed local SD WebUI Forge endpoint `http://127.0.0.1:7860`.
+- One txt2img image is requested per task. Inputs are allowlisted and bounded (prompt, negative prompt, 256–1024px dimensions in multiples of 8, 1–40 steps, CFG 1–20, optional seed); batch size is fixed to 1 and Hires.fix is disabled.
+- The returned data URL must be PNG, canonical base64, and no larger than the shared registry's 18 MB limit before publication as a versioned Creative Asset. Checkpoint switching, img2img/inpainting, reference prompts, face swap and arbitrary Forge URLs/settings are not exposed.
+- The capability is now marked partial, with a live health check against the existing local Render Studio status route. Mid-run cancellation is observed after the existing 240-second Forge route returns; the GPU lease remains held and no asset is published after cancellation.
+- Added explicit Render Studio intent routing and adapter/capability regression tests. Windows CI run `50623948206` failed at TypeScript validation because width/height remained typed as unknown after tuple iteration. The direct dimension guards and explicit intent rule are now corrected; fresh hosted validation pending.
+- No dependencies, models, downloads, Python environments or Gina_AI files changed. Local model/visual acceptance remains at the final project-wide test stage.

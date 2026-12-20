@@ -634,3 +634,9 @@ Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, act
 - **Task dispatcher:** Added the approval-gated `gif-story:generate-panel` operation. It invokes the existing local GIF Story bridge, generates one still-only image panel, and registers the PNG as a versioned shared Creative Asset.
 - **Bounds and safety:** Prompt length is capped at 3,000 characters; width/height are 256–768px in 64px increments (default 512×512); unknown inputs are rejected; only a strict PanelForge `/storage/panels/pnl-xxxxxxxx.png` URL is accepted; PNG content is capped at 18 MB. The operation does not accept model/workflow/path overrides, does not start animation/export, and retains its exclusive GPU lease until the bridge returns.
 - **Status:** Partial integration. Native GIF Maker animation, batch storyboard, interpolation and export remain unavailable as Jinky direct executors.
+
+
+## Jinky Render Studio prompt-to-image executor — v1.6.292
+- **Task dispatcher:** Added the approval-gated `render-studio:render-image` operation using the existing local SD WebUI Forge generation route. It sends one txt2img prompt and publishes the returned PNG as a versioned shared Creative Asset.
+- **Bounds and safety:** Prompt/negative-prompt lengths, dimensions (256–1024px, multiples of 8), steps (1–40), CFG (1–20), seed and PNG data URL/size are validated. The Forge endpoint is fixed to loopback port 7860; arbitrary base URLs, checkpoint changes, img2img, inpainting, Hires.fix and batch generation are excluded.
+- **Status:** Partial Jinky integration. The native Render Studio still exposes its wider editing and generation controls; Jinky currently supports one prompt-only image per approved task. A mid-run cancellation waits for Forge to return, retains the GPU reservation, and skips asset publication.

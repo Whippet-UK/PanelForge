@@ -3209,3 +3209,16 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Correction:** Resolved callback assignment narrowing and unknown executor result assertions; added mid-run cancellation coverage verifying the bridge response is awaited and asset registration is skipped after cancellation.
 - **Prior validation:** Windows Actions run [50623273941](https://github.com/Whippet-UK/PanelForge/actions/runs/50623273941) failed at TypeScript validation on the original test harness. Fresh CI pending.
 - **Scope:** Test-only change; no dependencies, model downloads, Python environment or Gina_AI changes.
+
+
+## GitHub main delivery — v1.6.291 (2026-12-20) — GIF Story executor validation
+- **Validated head:** `4f6dfcf1328c5384ee4a66ba2b1b69dcce099f88`.
+- **Windows Actions:** [50623465677](https://github.com/Whippet-UK/PanelForge/actions/runs/50623465677) passed all 78 workflow steps, including TypeScript, the new GIF Story generation/cancellation adapter suite, configured Jinky/studio regression tests and production build.
+- Local model/runtime and desktop visual acceptance remain for the final project-wide stage.
+
+## GitHub main delivery — v1.6.292 (2026-12-20) — Render Studio generation executor
+- **Created:** `server/services/jinky-render-studio-generate-adapter.ts`, `tests/jinky-render-studio-generate-adapter.test.ts`.
+- **Updated:** `server/services/jinky-task-services.ts`, `server/services/jinky-creative-capabilities.ts`, `tests/jinky-creative-capabilities.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`.
+- Added a one-image, prompt-only SD WebUI Forge executor, fixed loopback upstream, bounded inputs/output, shared asset registration, local health probe, explicit route-planner rule and cancellation coverage.
+- Prior Windows run [50623948206](https://github.com/Whippet-UK/PanelForge/actions/runs/50623948206) failed at TypeScript validation on the initial dimension guard. Explicit guards and missing route-planner rule are now corrected; fresh CI pending.
+- No dependencies/models/downloads or Gina_AI changes. Local testing remains final-stage only.

@@ -4645,3 +4645,16 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added a mid-run cancellation regression test: the bridge response is allowed to return so the exclusive GPU lease is not released early, but the output is not fetched or published after cancellation.
 - Windows Actions run [50623273941](https://github.com/Whippet-UK/PanelForge/actions/runs/50623273941) failed at TypeScript validation due to the original test-only type errors; no runtime test or production build was reached. Corrected test suite requires a fresh CI run.
 - No production behavior, dependencies, models, downloads, Python environments or Gina_AI files changed.
+
+
+## v1.6.291 validation update — Jinky GIF Story still-panel executor (2026-12-20)
+- Windows Actions run [50623465677](https://github.com/Whippet-UK/PanelForge/actions/runs/50623465677) passed all 78 steps on `4f6dfcf1328c5384ee4a66ba2b1b69dcce099f88`.
+- Passed TypeScript, GIF Story still-generation and cancellation adapter tests, configured Jinky/studio regression suites and production build. Local GIF Maker model/runtime and visual acceptance remain for the final project-wide test stage.
+
+## v1.6.292 — Connect Jinky to bounded Render Studio prompt-to-image generation (2026-12-20)
+- Added approval-gated `render-studio:render-image` through the existing local SD WebUI Forge route. One prompt-only txt2img image is requested per task and registered as a versioned shared Creative Asset.
+- Added bounded input and PNG validation, a local Render Studio health check, explicit Render Studio intent routing, adapter/capability regression tests, a dedicated npm test script and Windows CI registration.
+- Corrected capability metadata to partial: checkpoint switching, img2img/inpainting, reference prompts, face swap, Hires.fix and batch generation remain native Render Studio workflows without Jinky executors.
+- Windows run [50623948206](https://github.com/Whippet-UK/PanelForge/actions/runs/50623948206) failed at TypeScript validation because width/height were not narrowed after tuple iteration. The follow-up uses explicit dimension guards and includes the missing explicit Render Studio route rule. Hosted validation pending.
+- No dependencies, model downloads, Python environments, transfers or Gina_AI modifications. Local model/visual acceptance remains for the final project-wide stage.
+- **Affected files:** Created `server/services/jinky-render-studio-generate-adapter.ts`, `tests/jinky-render-studio-generate-adapter.test.ts`; modified `server/services/jinky-task-services.ts`, `server/services/jinky-creative-capabilities.ts`, `tests/jinky-creative-capabilities.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, and the project feature/phase/issue/handover/delivery records.

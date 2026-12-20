@@ -64,6 +64,7 @@ export function findCreativeCapabilities(operation: string): CreativeCapability[
 /** Keyword suggestions only; this does not execute tools or grant permission. */
 export function planCreativeRequest(request: string): CreativeCapability[] {
   const rules: Array<[RegExp, string]> = [
+    [/\b(render studio|sd webui forge|forge)\b.*\b(generate|create|make|render)\b.*\b(image|picture|illustration)\b|\b(generate|create|make|render)\b.*\b(image|picture|illustration)\b.*\b(with|using|in)\b.*\b(render studio|sd webui forge|forge)\b/i, 'render-image'],
     [/\b(render studio|sd webui forge|forge)\b.*\b(status|health|models?|checkpoints?|samplers?|loras?|inventory|available)\b|\b(check|inspect|show)\b.*\b(render studio|sd webui forge|forge)\b.*\b(status|health|models?|checkpoints?|samplers?|loras?|inventory)\b/i, 'render-studio-status'],
     [/\b(image studio|comfyui)\b.*\b(status|health|models?|checkpoints?|vram|gpu|inventory|available)\b|\b(check|inspect|show)\b.*\b(image studio|comfyui)\b.*\b(status|health|models?|checkpoints?|vram|gpu|inventory)\b/i, 'image-studio-status'],
     [/\b(verify|check|validate)\b.*\b(creative assets?|shared assets?|asset sha|asset hash|asset integrity)\b|\b(creative assets?|shared assets?)\b.*\b(verify|integrity|sha[- ]?256|checksum)\b/i, 'verify-asset'],

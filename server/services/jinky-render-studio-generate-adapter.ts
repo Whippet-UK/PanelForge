@@ -21,10 +21,11 @@ export function validateRenderStudioGenerateInputs(value: unknown): RenderStudio
   const steps = value.steps === undefined ? 6 : value.steps;
   const cfg = value.cfg === undefined ? 2 : value.cfg;
   const seed = value.seed;
-  for (const [name, dimension] of [['width', width], ['height', height]] as const) {
-    if (typeof dimension !== 'number' || !Number.isInteger(dimension) || dimension < 256 || dimension > 1024 || dimension % 8 !== 0) {
-      throw new Error(`Render Studio ${name} must be a multiple of 8 between 256 and 1024.`);
-    }
+  if (typeof width !== 'number' || !Number.isInteger(width) || width < 256 || width > 1024 || width % 8 !== 0) {
+    throw new Error('Render Studio width must be a multiple of 8 between 256 and 1024.');
+  }
+  if (typeof height !== 'number' || !Number.isInteger(height) || height < 256 || height > 1024 || height % 8 !== 0) {
+    throw new Error('Render Studio height must be a multiple of 8 between 256 and 1024.');
   }
   if (typeof steps !== 'number' || !Number.isInteger(steps) || steps < 1 || steps > 40) throw new Error('Render Studio steps must be an integer between 1 and 40.');
   if (typeof cfg !== 'number' || !Number.isFinite(cfg) || cfg < 1 || cfg > 20) throw new Error('Render Studio CFG must be between 1 and 20.');
