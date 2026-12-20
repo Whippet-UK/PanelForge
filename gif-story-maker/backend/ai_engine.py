@@ -219,9 +219,9 @@ def _render_procedural_panel(
                 text=True,
                 timeout=15,
             )
-        except PermissionError as exc:
+        except OSError as exc:
             raise RuntimeError(
-                f"FFmpeg could not be launched ({FFMPEG_BIN!r}). Set FFMPEG_BIN to the ffmpeg executable or its containing bin directory, e.g. C:\\ffmpeg\\bin."
+                f"FFmpeg could not be launched ({FFMPEG_BIN!r}). Set FFMPEG_BIN to the ffmpeg executable or its containing bin directory, e.g. C:\\ffmpeg\\bin. Windows launch error: {exc}"
             ) from exc
         if result.returncode != 0 or not out_path.is_file() or out_path.stat().st_size <= 0:
             detail = (result.stderr or result.stdout or "no FFmpeg diagnostic output").strip()[-500:]
@@ -885,7 +885,12 @@ def _encode_frames_to_mp4(
             ("libx264", ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "fast"]),
             ("mpeg4", ["-c:v", "mpeg4", "-q:v", "2", "-pix_fmt", "yuv420p"]),
         ):
-            res = subprocess.run(base_cmd + codec + [str(out_path)], capture_output=True, text=True, timeout=240)
+            try:
+                res = subprocess.run(base_cmd + codec + [str(out_path)], capture_output=True, text=True, timeout=240)
+            except OSError as exc:
+                raise AnimationError(
+                    f"FFmpeg could not be launched ({FFMPEG_BIN!r}). Check FFMPEG_BIN or set it to the ffmpeg executable / containing bin directory. Windows launch error: {exc}"
+                ) from exc
             if res.returncode == 0 and out_path.exists() and out_path.stat().st_size > 0:
                 done = True
                 used_codec = codec_name
