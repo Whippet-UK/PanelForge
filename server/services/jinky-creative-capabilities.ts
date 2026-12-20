@@ -61,6 +61,18 @@ export function findCreativeCapabilities(operation: string): CreativeCapability[
   return listRegisteredCreativeCapabilities().filter(item => item.operations.includes(key));
 }
 
+/**
+ * Generic keyword operations and the studio-specific operations that supersede them. When any listed
+ * specific operation matches the same request, the generic one is dropped so a request that names one
+ * studio cannot also select a second exclusive-GPU route through a loose keyword.
+ */
+const GENERIC_OPERATION_SUPERSEDED_BY: Readonly<Record<string, readonly string[]>> = {
+  generate: ['render-image', 'generate-panel', 'inpaint', 'upscale', 'image-studio-status', 'render-studio-status', 'gif-story-status', 'gif-story-project-index', 'gif-story-run-status'],
+  music: ['music-studio-status', 'inspect-engines', 'inspect-tracks', 'cancel-musicgen-generation'],
+  animation: ['gif-story-status', 'gif-story-project-index', 'gif-story-run-status'],
+  'video-production': ['stream-inject-status', 'stream-inject-projects'],
+};
+
 /** Keyword suggestions only; this does not execute tools or grant permission. */
 export function planCreativeRequest(request: string): CreativeCapability[] {
   const rules: Array<[RegExp, string]> = [
@@ -74,7 +86,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(music studio|ace[- ]step)\b.*\b(status|health|models?|inventory|available)\b|\b(check|inspect|show)\b.*\b(music studio|ace[- ]step)\b.*\b(status|health|models?|inventory)\b/i, 'music-studio-status'],
     [/\b(cancel|stop)\b.*\b(musicgen|music studio)\b.*\b(job|generation|worker|task)\b|\b(musicgen|music studio)\b.*\b(cancel|stop)\b.*\b(job|generation|worker|task)\b/i, 'cancel-musicgen-generation'],
     [/\b(musicgen|music studio)\b.*\b(generate|create|make|instrumental|track)\b|\b(generate|create|make)\b.*\b(musicgen|music studio)\b/i, 'generate-local'],
-    [/\b(gif maker|gif story|gif-story)\b.*\b(generate|create|make)\b.*\b(panel|still|frame|image)\b|\b(generate|create|make)\b.*\b(panel|still|frame|image)\b.*\b(for|in|with|using)\b.*\b(gif maker|gif story|gif-story)\b/i, 'generate-panel'],
+    [/\b(gif maker|gif story|gif-story)\b.*\b(generate|create|make|draw)\b.*\b(panel|still|frame|image|picture|illustration)\b|\b(generate|create|make|draw)\b.*\b(panel|still|frame|image|picture|illustration)\b.*\b(for|in|with|using)\b.*\b(gif maker|gif story|gif-story)\b/i, 'generate-panel'],
     [/\b(gif story|gif-story)\b.*\b(projects?|list|index)\b|\b(list|show|inspect|browse)\b.*\b(gif story|gif-story)\b.*\b(projects?|index)\b/i, 'gif-story-project-index'],
     [/\b(gif story|gif-story)\b.*\b(run|generation|job)\b.*\b(status|progress|stage)\b|\b(show|check|inspect)\b.*\b(gif story|gif-story)\b.*\b(progress|run status|generation status)\b/i, 'gif-story-run-status'],
     [/\b(gif story|gif-story)\b.*\b(status|health|services|connection)\b|\b(check|inspect|show)\b.*\b(gif story|gif-story)\b.*\b(status|health|services|connection)\b/i, 'gif-story-status'],
@@ -98,6 +110,10 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(audio ?deck|unified audio deck)\b.*\b(add|create)\b.*\bscene\b|\b(add|create)\b.*\bscene\b.*\b(audio ?deck|unified audio deck)\b/i, 'add-scene'],
     [/\b(audio ?deck|unified audio deck)\b.*\b(summary|status|progress)\b|\b(summary|status|progress)\b.*\b(audio ?deck|unified audio deck)\b/i, 'project-summary'],
     [/\b(mix|multitrack)\b/i, 'mix'],
+    [/\b(upscal(?:e|ing)|increase (?:the )?resolution|enlarge)\b.*\b(image|picture|photo)\b|\b(image|picture|photo)\b.*\b(upscal(?:e|ing))\b/i, 'upscale'],
+    [/\b(gauge|gauges|gauge pack|sprite[- ]?sheet)\b/i, 'gauge'],
+    [/\b(bezels?|procedural textures?|vector textures?|texture pack)\b/i, 'vector'],
+    [/\b(fonts?|typeface|typography)\b/i, 'font'],
     [/\b(create|generate|make|draw)\b.*\b(image|illustration|picture)\b|\b(image|illustration|picture)\b.*\b(create|generate|make|draw)\b/i, 'generate'],
     [/\b(3d model|glb)\b|\bblender\b(?!.*\b(status|health|available|executable|installed)\b)/i, '3d'],
     [/\b(game|platformer)\b/i, 'game'],
@@ -129,9 +145,13 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     && !(operation === 'video-production' && isStreamInjectStatusRequest)
     && pattern.test(request),
   ).map(([, operation]) => operation);
+  // A generic keyword operation (for example `generate` or `music`) must not add a second, competing
+  // capability when a studio-specific operation for the same domain already matched this request.
+  const matchedOperations = new Set(operations);
+  const specificOperations = operations.filter(operation => !GENERIC_OPERATION_SUPERSEDED_BY[operation]?.some(specific => matchedOperations.has(specific)));
   const ids = new Set<string>();
   const result: CreativeCapability[] = [];
-  for (const item of resolveCreativeCapabilities(operations, true)) {
+  for (const item of resolveCreativeCapabilities(specificOperations, true)) {
     if (!ids.has(item.id)) { ids.add(item.id); result.push(item); }
   }
   return result;

@@ -565,3 +565,9 @@ Exact historical snapshots previously stored in the repository root are retained
 - v1.6.268 — Jinky vision response validation, recursive mmproj discovery/matching, Jinky preference persistence, and regression tests
 
 - v1.6.290 — Jinky GIF Story still-panel executor, bounded PNG handoff to the shared Creative Asset Registry, capability status correction, adapter tests and Windows CI registration.
+
+- v1.6.295 — Jinky creative routing audit: generic-keyword supersession, wider GIF still-panel rule, upscale/gauge/texture/font routes and regression tests.
+
+- v1.6.296 — Jinky measured token-speed slow/stall watchdog (server-measured timings only), CI registration and tests.
+
+- v1.6.297 — Direct Auto Orchestrate image routing defers when another studio is named; tests.

@@ -232,3 +232,40 @@ test('routes explicit GIF Maker still-panel generation to the bounded GIF Story 
   const capability = findCreativeCapabilities('generate-panel').find(item => item.id === 'gif-story');
   assert.ok(capability); assert.equal(capability.availability, 'partial'); assert.equal(capability.permission, 'user-review');
 });
+
+test('GIF Maker still-panel requests phrased with "image" do not also select Image Studio', () => {
+  const routes = planCreativeRequest('Create an image for GIF Story of a whippet winking');
+  assert.deepEqual(routes.map(route => route.id), ['gif-story']);
+});
+test('Music Studio status checks select only the read-only capability, not the GPU generator', () => {
+  const routes = planCreativeRequest('Check Music Studio status');
+  assert.deepEqual(routes.map(route => route.id), ['music-studio-read']);
+});
+test('routes explicit Image Studio upscaling and the in-process design studios', () => {
+  assert.deepEqual(planCreativeRequest('Upscale this image in Image Studio').map(route => route.id), ['image-studio']);
+  assert.deepEqual(planCreativeRequest('Make a gauge pack').map(route => route.id), ['gauge-studio']);
+  assert.deepEqual(planCreativeRequest('Make a bezel texture').map(route => route.id), ['vector-textures']);
+  assert.deepEqual(planCreativeRequest('Import a font').map(route => route.id), ['font-studio']);
+});
+test('a mixed request still selects each named deliverable once', () => {
+  const routes = planCreativeRequest('Create a website with an image of a whippet generated in Render Studio');
+  assert.deepEqual(routes.map(route => route.id).sort(), ['render-studio', 'website-draft']);
+});
+test('no single-studio request selects two competing exclusive-GPU capabilities', () => {
+  const requests = [
+    'Generate an image of a whippet using Render Studio',
+    'Make a picture in Forge of a red car',
+    'Generate an image of a whippet using Image Studio',
+    'Create an image of a castle in ComfyUI',
+    'Generate a still panel in GIF Maker of a whippet',
+    'Create an image for GIF Story of a whippet winking',
+    'Make a picture for GIF Maker of a dog',
+    'Generate a track with Music Studio',
+    'Check Music Studio status',
+    'Upscale this image in Image Studio',
+  ];
+  for (const request of requests) {
+    const gpuRoutes = planCreativeRequest(request).filter(route => route.resourceDemand?.exclusiveGpu);
+    assert.ok(gpuRoutes.length <= 1, `${request} selected ${gpuRoutes.map(route => route.id).join(' + ')}`);
+  }
+});

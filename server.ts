@@ -3284,6 +3284,9 @@ async function startServer() {
         ],
         stream: true,
         stream_options: { include_usage: true },
+        // llama.cpp-specific: ask the server to attach its own measured timings to each chunk so the
+        // slow-generation watchdog can use real speed. Builds that ignore this simply report none.
+        timings_per_token: true,
         ...samplingParams,
       };
       if (voiceMode && responseLength !== 'detailed' && patchRequested !== true) {

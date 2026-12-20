@@ -1,4 +1,6 @@
-undefined
 - **Tool-specific intent routing follow-up:** Explicit SD WebUI Forge / Render Studio image requests now suppress the generic ComfyUI Image Studio suggestion, avoiding two competing GPU tools for one named target. A request for a GIF Maker still panel maps to the bounded `generate-panel` operation; general GIF creation/animation is not routed to this still-only executor.
 
 - **Routing regression correction:** The generic image-creation rule uses operation `generate` (not only `image`). Explicit Render Studio intent now excludes both generic operations, ensuring one named Render Studio task is selected rather than also suggesting ComfyUI Image Studio. Windows CI is rerunning the routing and adapter suites.
+
+- **Routing audit (v1.6.295, v1.6.297):** generic-keyword supersession in the creative-capability planner, new upscale/gauge/texture/font routes, and a guard so the direct Auto Orchestrate image path defers when another studio is named. Implemented in source; hosted CI and runtime validation pending.
+- **Token-speed watchdog (v1.6.296):** the measured `<10 tok/s` slow and stall watchdog is implemented in source using only server-reported timings. The draggable Live Telemetry Matrix remains outstanding.

@@ -20,6 +20,7 @@ import {
 import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { WireframeVoiceAvatar } from '../WireframeVoiceAvatar';
 import { resolveDirectJinkyCreativeJob } from '../../utils/jinky-direct-job-routing';
+import { createTokenSpeedWatchdog, JINKY_SLOW_TOKEN_SPEED_THRESHOLD, type TokenSpeedState } from '../../utils/jinkyTokenSpeedWatchdog';
 
 interface JinkyModelOption {
   path: string;
@@ -1904,6 +1905,21 @@ export const JinkyServiceWorkspace: React.FC = () => {
       completionTokens: null,
       totalTokens: null,
     };
+    // Slow/stalled watchdog: uses only server-measured speed and directly observed stream silence.
+    const speedWatchdog = createTokenSpeedWatchdog({ thresholdTokensPerSecond: JINKY_SLOW_TOKEN_SPEED_THRESHOLD });
+    let watchdogState: TokenSpeedState = 'waiting';
+    const reportSpeedState = () => {
+      const assessment = speedWatchdog.assess(performance.now());
+      if (assessment.state === watchdogState) return;
+      const previous = watchdogState;
+      watchdogState = assessment.state;
+      if (assessment.state === 'slow') recordActivity('Slow generation', assessment.detail, 'error');
+      else if (assessment.state === 'stalled') recordActivity('Generation stalled', assessment.detail, 'error');
+      else if ((previous === 'slow' || previous === 'stalled') && (assessment.state === 'ok' || assessment.state === 'unmeasured')) {
+        recordActivity('Generation speed recovered', assessment.detail, 'success');
+      }
+    };
+    const speedWatchdogTimer = window.setInterval(reportSpeedState, 1000);
     lastAssistantTurnIdRef.current = assistantMessage.id;
     setMessages((current) => [
       ...current.map((message) => !patchRequested && message.buildPlan ? { ...message, buildPlan: false } : message),
@@ -2027,7 +2043,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           panelforge_tools?: { planner?: string; reads?: Array<{ path?: unknown; elapsedMs?: unknown; chars?: unknown }> };
           choices?: Array<{ delta?: { content?: string; reasoning_content?: string } }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
-          timings?: { prompt_n?: number; predicted_n?: number };
+          timings?: { prompt_n?: number; predicted_n?: number; predicted_per_second?: number };
         };
         if (payload.error) throw new Error(payload.error);
         if (payload.panelforge_tools && Array.isArray(payload.panelforge_tools.reads)) {
@@ -2110,6 +2126,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         const deltaReasoning = payload.choices?.[0]?.delta?.reasoning_content;
         if (typeof deltaReasoning === 'string' && deltaReasoning.length > 0) {
           const now = performance.now();
+          speedWatchdog.noteActivity(now);
           if (firstTokenAt === null) firstTokenAt = now;
           if (thinkStartedAt === null) {
             thinkStartedAt = now;
@@ -2123,6 +2140,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         const content = payload.choices?.[0]?.delta?.content;
         if (typeof content === 'string' && content.length > 0) {
           const now = performance.now();
+          speedWatchdog.noteActivity(now);
           if (firstTokenAt === null) firstTokenAt = now;
           result += content;
           if (voiceActiveForTurn && speechQueueRef.current) {
@@ -2162,6 +2180,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
         if (typeof payload.usage?.completion_tokens === 'number') usageTotals.completionTokens = payload.usage.completion_tokens;
         else if (usageTotals.completionTokens === null && typeof payload.timings?.predicted_n === 'number') usageTotals.completionTokens = payload.timings.predicted_n;
         if (typeof payload.usage?.total_tokens === 'number') usageTotals.totalTokens = payload.usage.total_tokens;
+        speedWatchdog.observeTimings(performance.now(), payload.timings);
+        reportSpeedState();
       };
 
       while (true) {
@@ -2373,6 +2393,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         recordActivity('Generation failed', message, 'error');
       }
     } finally {
+      window.clearInterval(speedWatchdogTimer);
       if (abortRef.current === controller) abortRef.current = null;
       setGenerating(false);
       setActiveTurnLive(null);

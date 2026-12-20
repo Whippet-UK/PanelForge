@@ -9,6 +9,9 @@ export function resolveDirectJinkyCreativeJob(jobMode: JinkyDirectJobMode, promp
   const asksForImage = /\b(image|illustration|picture|artwork)\b/i.test(clean);
   const asksToCreate = /\b(create|generate|draw|make|illustrate)\b/i.test(clean);
   const isEditOrAnalysis = /\b(edit|inpaint|retouch|enhance|upscale|describe|analyse|analyze|identify|compare|remove|replace|change)\b/i.test(clean);
+  // A request that names a different studio (Render Studio/Forge, GIF Maker, Music Studio, ...) belongs to the
+  // broader planner, which routes it to that studio; the direct fast path is Image Studio only.
+  const namesAnotherStudio = /\b(render studio|sd webui forge|gif maker|gif story|gif-story|music studio|ace[- ]step|audio ?deck|stream ?inject|blender|video studio)\b|\b(?:with|using|in|via|through|on)\s+forge\b/i.test(clean);
   const isMultiStage = /\b(and then|after that|then use|turn (?:it|this) into|make .* into|combine|composite|storyboard|sequence)\b/i.test(clean);
-  return asksForImage && asksToCreate && !isEditOrAnalysis && !isMultiStage ? 'image-generation' : null;
+  return asksForImage && asksToCreate && !isEditOrAnalysis && !isMultiStage && !namesAnotherStudio ? 'image-generation' : null;
 }
