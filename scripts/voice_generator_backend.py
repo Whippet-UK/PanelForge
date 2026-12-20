@@ -456,28 +456,18 @@ def bark_generate(text: str, options: dict[str, Any], output_wav: Path, progress
         history_prompt: str | None = None
         prompt_desc = "unconditioned pure SFX"
         if not wants_unconditioned:
-            # In hybrid timelines a row can be set to Bark while inheriting a voice
-            # that was actually picked for XTTS (e.g. "Ana Florence") -- those names
-            # aren't valid Bark history prompts and Bark has no fallback of its own,
-            # it just raises. Validate before calling generate_audio() so a mismatched
-            # voice degrades to Bark's default speaker instead of failing the row.
-            if not voice.startswith("v2/") and not os.path.isfile(voice) and not voice.endswith(".npz"):
+            # The API resolves an engine-compatible voice record before the worker starts.
+            # Never silently replace an unsupported Bark preset with a different speaker.
+            if not voice.startswith("v2/") and not os.path.isfile(voice):
                 if re.match(r"^[a-z]{2}_speaker_\d+$", voice):
                     voice = f"v2/{voice}"
 
-            is_valid_bark_prompt = (
-                voice in ALLOWED_PROMPTS
-                or voice.startswith("v2/")
-                or os.path.isfile(voice)
-                or voice.endswith(".npz")
-            )
+            is_valid_bark_prompt = voice in ALLOWED_PROMPTS or os.path.isfile(voice)
             if not is_valid_bark_prompt:
-                print(
-                    f"[PanelForge Voice Generator] '{voice}' is not a Bark voice preset "
-                    f"(it looks like an XTTS speaker name) -- falling back to v2/en_speaker_6 for this row.",
-                    file=sys.stderr,
+                raise ValueError(
+                    "Bark voice preset '" + voice + "' is not supported by the installed Bark model. "
+                    "Choose a preset from the voice database or verify the custom prompt file."
                 )
-                voice = "v2/en_speaker_6"
             history_prompt = voice
             prompt_desc = voice
 
