@@ -257,7 +257,7 @@ export function MusicStudioWorkspace() {
       return;
     }
     const useAceStep = mode === 'Text to Song' && !instrumental && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
-    const promptText = prompt.trim() || (useAceStep ? lyricTheme.trim() || style.trim() || mood.trim() || 'Original song' : '');
+    const promptText = prompt.trim() || (useAceStep ? lyricTheme.trim() || style.trim() || 'Original song' : '');
     if (!promptText) { setNotice('Enter a prompt before generating audio.'); return; }
     if (mode === 'Text to Song' && !instrumental && engine === 'ACE-Step' && !lyrics.trim()) {
       setNotice('ACE-Step singing requires lyrics. Enter lyrics or switch Engine to Automatic/AudioCraft for an instrumental.'); return;
@@ -276,8 +276,8 @@ export function MusicStudioWorkspace() {
     setBusy(true);
     try {
       const requestBody = useAceStep
-        ? { action: 'ace-step', prompt: promptText, lyrics, style, mood, negative, duration, vocalLanguage }
-        : { action: 'generate', model: chosenModel, prompt, style, mood, negative, duration, guidance, temperature };
+        ? { action: 'ace-step', prompt: promptText, lyrics, style, negative, duration, vocalLanguage }
+        : { action: 'generate', model: chosenModel, prompt, style, negative, duration, guidance, temperature };
       const response = await fetch('/api/music-studio/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(requestBody),
       });

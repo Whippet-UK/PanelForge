@@ -4506,3 +4506,9 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Audited StreamInject against its reference: the existing live-stage/inspector composition and responsive settings groups already fit the intended structure; no unnecessary rewrite was made.
 - Added the later Jinky Cheat Code Database as a discussion-only follow-up in the handover. No implementation/schema decision has been made.
 - Validation: GitHub source read-back; latest hosted Windows run is pending. TypeScript, AudioDeck tests and Voice Generator database tests passed in the in-progress run before its later regression steps. No local Windows visual/runtime check and no real Bark/XTTS generation have been performed.
+
+
+## 2026-12-20 — Screenshot-led studio layout and Music Studio consistency
+- Refined GIF Maker, Music Studio, Voice Generator and StreamInject around their individual Gina reference layouts rather than forcing a shared generic form. GIF Maker pairs Generation Mode and Scene Select; Music Studio uses multi-select preset tags in the editable Style prompt; Voice Generator documents Standard and Hybrid XTTS/Bark stitching and preserves the voice database beside the workspace; StreamInject retains its stage-plus-inspector composition.
+- Corrected Music Studio so a Mood value left over from AI Lyrics Generator cannot silently become a second Text-to-Song mood parameter. The separate Mood field remains for lyric writing and source-audio operations; Text-to-Song uses the editable Style prompt tags.
+- Validation: preceding commit `62be3dce0950c00c781b65c1127bd8c696e79645` passed the complete Windows CI workflow including TypeScript, regression tests and production build. The follow-up consistency fix is awaiting its own CI run and local desktop visual/runtime review.

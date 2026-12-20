@@ -3103,3 +3103,10 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Dependencies/models/downloads/transfers:** None changed. Gina-AI files, models, caches, environment and databases remain untouched.
 - **Validation:** Source read-back completed. Hosted Windows TypeScript validation, AudioDeck tests and Voice Generator database tests passed in the run observed during this delivery; the full Jinky regression sequence and production build were not yet confirmed complete at the time of this record.
 - **Runtime:** No local Windows visual check or actual Bark/XTTS generation test. Do not mark these studios visually/runtime accepted until the user reviews the running app.
+
+
+## GitHub main delivery — 2026-12-20 — Screenshot-led studio layouts and Music Studio consistency
+- Studio-specific screenshot alignment: GIF Maker controls, Music Studio preset/style workflow, Voice Generator Standard/Hybrid workflow, and StreamInject stage/inspector layout.
+- Music Studio Text-to-Song now relies on the editable Style prompt for genre/mood/voice/tempo tags and does not inherit a stale standalone Mood value from AI Lyrics Generator. Lyric writing and source-audio operations retain their separate Mood context.
+- Preceding Windows CI run passed all configured checks and the production build. Follow-up payload consistency change is pending CI.
+- Deferred validation: Windows desktop visual review and actual local Bark/XTTS/ACE-Step generation checks.
