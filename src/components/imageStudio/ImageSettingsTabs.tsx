@@ -68,12 +68,11 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
   const samplers = catalog?.samplers?.length ? catalog.samplers : FALLBACK_SAMPLERS;
   const schedulers = catalog?.schedulers?.length ? catalog.schedulers : FALLBACK_SCHEDULERS;
   const weightDtypes = catalog?.weightDtypes?.length ? catalog.weightDtypes : FALLBACK_WEIGHT_DTYPES;
-  const allUnets = useMemo(() => {
-    if (config.modelLane === 'gguf') {
-      return catalog?.ggufUnets?.length ? catalog.ggufUnets : catalog?.unets ?? [];
-    }
-    return catalog?.unets?.length ? catalog.unets : catalog?.ggufUnets ?? [];
-  }, [catalog, config.modelLane]);
+  // Keep each lane isolated: a GGUF model is not a valid UNET choice (or vice versa).
+  const allUnets = useMemo(
+    () => (config.modelLane === 'gguf' ? catalog?.ggufUnets ?? [] : catalog?.unets ?? []),
+    [catalog, config.modelLane],
+  );
 
   const allClips = useMemo(() => {
     const merged = [...(catalog?.clips ?? []), ...(catalog?.ggufClips ?? [])];
@@ -527,10 +526,14 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
                       key={lane}
                       type="button"
                       onClick={() => {
-                        const defaultName =
+                        const laneModels =
                           lane === 'checkpoint'
-                            ? config.checkpoint || catalog?.checkpoints?.[0] || ''
-                            : config.unet || (lane === 'gguf' ? catalog?.ggufUnets?.[0] : catalog?.unets?.[0]) || '';
+                            ? catalog?.checkpoints ?? []
+                            : lane === 'gguf'
+                              ? catalog?.ggufUnets ?? []
+                              : catalog?.unets ?? [];
+                        const currentName = lane === 'checkpoint' ? config.checkpoint : config.unet;
+                        const defaultName = laneModels.includes(currentName) ? currentName : laneModels[0] ?? '';
                         handleModelSelection(defaultName, lane);
                       }}
                       className={`rounded px-2.5 py-1 text-xs font-medium uppercase tracking-wide transition-colors cursor-pointer ${
