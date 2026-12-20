@@ -506,6 +506,7 @@ function startAceStepProcess(apiUrl: string): { message: string } {
   const explicitScriptConfigured = Boolean(process.env.ACESTEP_START_SCRIPT?.trim());
   const configuredScript = (process.env.ACESTEP_START_SCRIPT || path.join('C:\\Gina_AI', 'scripts', 'Start_ACEStep_Singing_API.bat')).trim();
   const script = configuredScript ? path.resolve(configuredScript) : '';
+  const isGinaDefaultLauncher = Boolean(script && path.basename(script).toLowerCase() === 'start_acestep_singing_api.bat' && path.basename(path.dirname(script)).toLowerCase() === 'scripts');
   const port = new URL(apiUrl).port || (new URL(apiUrl).protocol === 'https:' ? '443' : '80');
   if (!fs.existsSync(path.join(root, 'pyproject.toml')) && !(script && fs.existsSync(script))) {
     throw new Error(`ACE-Step installation was not found. Set ACESTEP_ROOT or ACESTEP_START_SCRIPT. Checked: ${root}`);
@@ -539,7 +540,7 @@ function startAceStepProcess(apiUrl: string): { message: string } {
   const uvArgs = ['run', '--no-sync', 'acestep-api', '--host', '127.0.0.1', '--port', port, '--init-llm', '--lm-model-path', 'acestep-5Hz-lm-0.6B'];
   let child: ChildProcess;
   let launchMethod: 'batch' | 'uv';
-  if (explicitScriptConfigured && script && fs.existsSync(script)) {
+  if (explicitScriptConfigured && !isGinaDefaultLauncher && script && fs.existsSync(script)) {
     child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `call "${script}"`], {
       cwd: root, detached: true, stdio: ['ignore', logFd, logFd], windowsHide: true, env,
     });
