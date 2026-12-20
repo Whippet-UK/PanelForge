@@ -4629,3 +4629,12 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added model-free regression coverage confirming XTTS/Bark timeline rows execute and the result mode normalizes to `hybrid/stitched`.
 - Follow-up commit `234ae212c4ad48e49a5ede72a547d7ba4cd14510` corrected the regex literal escaping before validation.
 - No dependencies, model downloads, Python environment changes or Gina_AI modifications. Hosted Windows CI pending.
+
+
+## v1.6.290 — Connect Jinky to bounded GIF Story still-panel generation (2026-12-20)
+- Added `gif-story:generate-panel` through the existing local GIF Story bridge. It forces still-only output, bounds prompt/seed/dimensions, validates the exact PanelForge storage URL and PNG bytes, and publishes the result to the shared Creative Asset Registry.
+- Added adapter regression tests and a dedicated npm test script; registered that suite in the Windows validation workflow.
+- Corrected capability metadata from fully implemented to partial. Jinky's native GIF Story integration currently covers one still-panel operation only; batch storyboard, animation, interpolation and export remain native GIF Maker workflows without direct Jinky executors.
+- The operation retains the exclusive GPU lease until the bridge returns. Mid-run cancellation does not interrupt the shared ComfyUI queue; it is honoured after completion and prevents asset registration.
+- No dependencies, model downloads, Python environment changes, cross-project transfers or Gina_AI modifications. Hosted Windows CI pending; local runtime/visual testing remains reserved for the final project-wide stage.
+- **Affected files:** Created `server/services/jinky-gif-story-generate-panel-adapter.ts` and `tests/jinky-gif-story-generate-panel-adapter.test.ts`; modified `server/services/jinky-task-services.ts`, `server/services/jinky-creative-capabilities.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/project/PHASE_DELIVERY_LOG.md`, and `docs/history/INDEX.md`.

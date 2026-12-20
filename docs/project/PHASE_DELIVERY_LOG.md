@@ -3189,3 +3189,16 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - Windows Actions run [50616244434](https://github.com/Whippet-UK/PanelForge/actions/runs/50616244434) passed all 77 steps on `d875c4fb593bd276cbd77f908657fb5d17e38a1c`.
 - Remaining: local Gina Bark/XTTS model generation and Windows visual acceptance.
 - No new dependencies, models, downloads or Gina_AI modifications.
+
+
+## GitHub main delivery — v1.6.290 (2026-12-20) — Jinky GIF Story still-panel executor
+### Affected files
+- Created: `server/services/jinky-gif-story-generate-panel-adapter.ts`, `tests/jinky-gif-story-generate-panel-adapter.test.ts`.
+- Updated: `server/services/jinky-task-services.ts`, `server/services/jinky-creative-capabilities.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`.
+- Updated records: `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+
+### Delivery and validation
+- Added an approval-gated still-only Jinky operation using the existing GIF Story bridge and shared asset registry.
+- Bounded prompt, dimensions, seed, output URL and PNG bytes; no arbitrary ComfyUI settings, paths, animation, batch or export execution.
+- Windows CI run `50623030534` was queued for source commit `8c597fc86de48417d0e529e6edaf73674a237a14`; final result is pending. The new adapter test and production build are not yet validated.
+- No dependencies, models, downloads, Python environments or Gina_AI changes. Local runtime/visual testing remains for the final project-wide stage.

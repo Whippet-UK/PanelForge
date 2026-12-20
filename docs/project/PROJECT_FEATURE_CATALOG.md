@@ -628,3 +628,9 @@ Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, act
 ## Live ModelLicenseNotice sync & fixed reference URL — v1.6.254
 - **Exact runtime lookup (`src/utils/modelLicensing.ts`):** Fixed the fallback GitHub URL to point at `docs/reference/MODEL_AND_ENGINE_LICENSES.md` (replacing the old 404 root path), exported `canonicalModelKey`, and added strict exact-match lookup against live Licensing Register entries (preferring user-added records over baseline seeds, never inheriting across model families, and defensively downgrading unbacked `commercial-permitted` entries to `unverified`).
 - **Live refresh (`src/utils/useLicenseRegisterEntries.ts`, `ModelLicenseNotice.tsx`, `LicenseRegisterPanel.tsx`):** Shared fetch/cache hook subscribes all in-app model licence warning banners across Jinky, Image Studio, Render Studio, Music Studio, and Font Studio to `/api/license-register`, shows revision/SHA-256 prefix metadata for register matches, and refreshes live when entries change in System Hub.
+
+
+## Jinky GIF Maker still-panel generation — v1.6.290
+- **Task dispatcher:** Added the approval-gated `gif-story:generate-panel` operation. It invokes the existing local GIF Story bridge, generates one still-only image panel, and registers the PNG as a versioned shared Creative Asset.
+- **Bounds and safety:** Prompt length is capped at 3,000 characters; width/height are 256–768px in 64px increments (default 512×512); unknown inputs are rejected; only a strict PanelForge `/storage/panels/pnl-xxxxxxxx.png` URL is accepted; PNG content is capped at 18 MB. The operation does not accept model/workflow/path overrides, does not start animation/export, and retains its exclusive GPU lease until the bridge returns.
+- **Status:** Partial integration. Native GIF Maker animation, batch storyboard, interpolation and export remain unavailable as Jinky direct executors.

@@ -1,12 +1,7 @@
 import { registerCreativeAssetBuffer } from './creative-asset-services.ts';
 import { registerJinkyTaskExecutor, type JinkyTaskNodeExecutor } from './jinky-task-execution.ts';
 
-export interface GifStoryGeneratePanelInputs {
-  prompt: string;
-  width?: number;
-  height?: number;
-  seed?: number;
-}
+export interface GifStoryGeneratePanelInputs { prompt: string; width?: number; height?: number; seed?: number; }
 const INPUT_KEYS = new Set(['prompt', 'width', 'height', 'seed']);
 const MAX_RESPONSE_CHARS = 64 * 1024;
 const MAX_PNG_BYTES = 18 * 1024 * 1024;
@@ -18,7 +13,6 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
     (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null));
 }
 
-/** Jinky's first GIF Story write operation is intentionally still-only and tightly bounded. */
 export function validateGifStoryGeneratePanelInputs(value: unknown): GifStoryGeneratePanelInputs {
   if (!isPlainRecord(value) || Object.keys(value).some(key => !INPUT_KEYS.has(key)) ||
       !Object.prototype.hasOwnProperty.call(value, 'prompt')) {
@@ -51,10 +45,10 @@ function loopbackOrigin(value: string): string {
 }
 
 /**
- * Generate one bounded still panel through the existing bridge. Animation/export are deliberately
- * excluded until their long-running cancellation and job-finalization contracts are integrated.
- * The request is not aborted mid-generation: the task retains its exclusive GPU lease until the
- * bridge returns, avoiding a false release while ComfyUI may still be using VRAM.
+ * Generate one bounded still panel through the existing bridge. Animation/export are excluded
+ * until their long-running cancellation and job-finalization contracts are integrated. The
+ * exclusive GPU lease remains held until the bridge returns; mid-run cancellation is observed
+ * after that return because the existing ComfyUI interrupt route clears the shared queue.
  */
 export function createJinkyGifStoryGeneratePanelExecutor(
   baseUrl: string,
@@ -72,18 +66,17 @@ export function createJinkyGifStoryGeneratePanelExecutor(
       cache: 'no-store',
       signal: AbortSignal.timeout(2_700_000),
       body: JSON.stringify({
-        prompt: inputs.prompt,
-        prev_prompt: '',
-        prev_frame_url: '',
-        ref_image_url: '',
-        seed: inputs.seed,
-        panel_index: 0,
-        width: inputs.width,
-        height: inputs.height,
+        prompt: inputs.prompt, prev_prompt: '', prev_frame_url: '', ref_image_url: '',
+        seed: inputs.seed, panel_index: 0, width: inputs.width, height: inputs.height,
         comfy_settings: { video_engine: 'none', pre_purge_vram: false },
       }),
     });
     const raw = await response.text();
+    if (context.signal?.aborted) {
+      const error = new Error('GIF Story generation finished after cancellation was requested.');
+      error.name = 'AbortError';
+      throw error;
+    }
     if (raw.length > MAX_RESPONSE_CHARS) throw new Error('GIF Story returned a panel response larger than the task response limit.');
     let payload: unknown;
     try { payload = JSON.parse(raw); } catch { throw new Error('GIF Story returned an invalid panel response.'); }
@@ -95,8 +88,7 @@ export function createJinkyGifStoryGeneratePanelExecutor(
     const sourceUrl = payload.source_url;
     if (typeof panelId !== 'string' || !PANEL_ID.test(panelId) ||
         typeof sourceUrl !== 'string' || !STORAGE_URL.test(sourceUrl) ||
-        STORAGE_URL.exec(sourceUrl)?.[1] !== panelId ||
-        payload.media_type !== 'image') {
+        STORAGE_URL.exec(sourceUrl)?.[1] !== panelId || payload.media_type !== 'image') {
       throw new Error('GIF Story did not return a valid still-panel identifier and PanelForge-owned PNG URL.');
     }
     context.onProgress('Still panel generated. Retrieving the bounded PanelForge-owned PNG for shared asset registration.');
@@ -115,21 +107,17 @@ export function createJinkyGifStoryGeneratePanelExecutor(
       throw new Error('GIF Story returned an invalid or oversized PNG panel.');
     }
     const asset = await registerAsset(imageBytes, {
-      name: `GIF Story panel ${panelId}`,
-      originalFileName: `${panelId}.png`,
+      name: `GIF Story panel ${panelId}`, originalFileName: `${panelId}.png`,
       mediaFamily: 'image',
       source: { studio: 'gif-story', jobId: panelId, operation: 'generate-still-panel' },
-      origin: 'generated',
-      technical: { width: inputs.width, height: inputs.height },
+      origin: 'generated', technical: { width: inputs.width, height: inputs.height },
       licensing: { status: 'unverified', warning: 'The local generation model and output licence have not been independently verified.' },
     });
     context.onProgress('GIF Story still panel was registered as a versioned shared Creative Asset.');
     return {
-      panelId,
-      mediaType: 'image',
+      panelId, mediaType: 'image',
       provider: typeof payload.ai_provider === 'string' ? payload.ai_provider.slice(0, 120) : null,
-      assets: [asset],
-      assetReferences: [{ assetId: asset.assetId, version: asset.version }],
+      assets: [asset], assetReferences: [{ assetId: asset.assetId, version: asset.version }],
       message: 'Generated one still-only GIF Story panel at a bounded resolution. Animation and export are not part of this Jinky operation.',
     };
   };
@@ -141,9 +129,6 @@ export function registerJinkyGifStoryGeneratePanelExecutor(
 ): () => void {
   const parsedPort = Number(portValue || 3000);
   const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
-  return registerJinkyTaskExecutor(
-    'gif-story',
-    'generate-panel',
-    createJinkyGifStoryGeneratePanelExecutor(`http://127.0.0.1:${port}`, fetchImpl),
-  );
+  return registerJinkyTaskExecutor('gif-story', 'generate-panel',
+    createJinkyGifStoryGeneratePanelExecutor(`http://127.0.0.1:${port}`, fetchImpl));
 }

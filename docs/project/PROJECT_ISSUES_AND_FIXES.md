@@ -1346,3 +1346,11 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Regression coverage:** Model-free worker test exercises the spaced alias with XTTS and Bark rows and asserts both row dispatch and normalized result mode.
 - **Source correction:** A source read-back caught and corrected an over-escaped regex literal in follow-up commit `234ae212c4ad48e49a5ede72a547d7ba4cd14510` before validation.
 - **Validation:** Hosted Windows CI pending. Local runtime testing remains reserved for the final project-wide test stage. No Gina_AI or dependency/model changes.
+
+
+## JINKY-GIF-STORY-001 — GIF Story generation capability lacked a Jinky executor (2026-12-20)
+- **Finding:** The creative capability registry described GIF Story as implemented, but the task catalogue showed no executor for any generation operation. Existing server routes and the Python bridge did support panel generation; the missing piece was the Jinky adapter and shared-asset handoff.
+- **Correction:** Added `gif-story:generate-panel`, a narrow still-only executor using the existing local bridge route. It validates prompt/dimensions/seed, forces animation off, validates the panel ID and exact PanelForge storage URL, verifies PNG MIME/signature/size, and publishes the image to the shared Creative Asset Registry.
+- **Safety:** The capability is now marked partial rather than fully implemented. Dimensions are capped at 768px; model/workflow/path overrides are rejected; no batch/animation/export claims are made. The exclusive GPU lease is retained until the bridge call returns. A cancellation request during generation is honoured after the bridge returns, without registering the resulting panel; ComfyUI is not interrupted because its current interrupt route clears the shared queue.
+- **Coverage:** Added model-free tests for input validation, loopback-only origin, still-only request payload, shared asset publication, path traversal rejection and pre-dispatch cancellation. Added the test to Windows CI.
+- **Validation:** Hosted Windows CI pending for commit `8c597fc86de48417d0e529e6edaf73674a237a14` and its documentation/test follow-up. No dependencies, models, downloads, Python environments or Gina_AI files changed. Local testing remains reserved for the final project-wide stage.

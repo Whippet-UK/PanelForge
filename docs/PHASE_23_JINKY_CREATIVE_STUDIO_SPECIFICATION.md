@@ -1105,3 +1105,12 @@ No files under `C:\Gina_AI` are to be modified as part of this work. No paid ser
 - The chat creates a synthetic routing message and mounts the existing Creative Route Planner. The planner automatically prepares a bounded Image Studio plan and one-use approval ticket. The user still reviews/approves before execution; generation does not begin on route detection.
 - Project history records the route and that execution has not started. Added focused unit tests for direct routing and bypass cases.
 - This is the first narrow vertical slice of the pre-response dispatcher, not completion of general multi-tool orchestration. Next: add equivalent pre-inference routes only for operations with registered executors and validated inputs, then task graph planning and actual output delivery.
+
+
+## 2026-12-20 implementation increment — Jinky GIF Story still-panel executor
+
+- Added the first direct Jinky write operation for GIF Story: `gif-story:generate-panel`.
+- It calls the existing local Express bridge route `/api/gif-story/ai/continue-panel`, forces `video_engine: none`, and defaults to 512×512. Width/height are bounded to 256–768px in multiples of 64; prompt and seed are validated; unrecognized inputs are rejected.
+- The returned file must use the exact PanelForge-owned `/storage/panels/pnl-xxxxxxxx.png` route and pass PNG MIME/signature/18 MB checks before publication to the shared Creative Asset Registry. Private source paths are not returned to Jinky.
+- The capability is explicitly marked partial: this executor does not implement animation, batch storyboard generation, interpolation or export. The exclusive GPU lease remains held until the bridge returns. Mid-run cancellation does not interrupt ComfyUI; if cancellation was requested, the completed panel is not registered and the task exits as cancelled after the bridge returns.
+- Added a focused adapter test suite and registered it in Windows CI. Hosted validation is pending; no local model/runtime or desktop testing was performed. No dependencies, models, downloads, Python environments, or Gina_AI files changed.
