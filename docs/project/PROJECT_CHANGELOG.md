@@ -4159,6 +4159,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Dependencies/models/downloads/transfers:** None changed.
 - **Validation:** Docs-only update; code and tests unchanged since `v1.6.254`.
 - **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+- **Follow-up confirmed (2026-12-19):** User confirmed pushing `v1.6.255` and deleting the final 2 prototype branches (`phase-23/git-repository-preflight`, `phase-23/verified-multi-node-image-flow`); only `main` remains.
+- **Hosted Windows CI confirmed (2026-12-19, screenshot):** `PanelForge validation` (`windows-latest`) passed green on `main` through `#1339` (`09e3a21`, `v1.6.255`), `#1338` (`1686127`, `v1.6.254`), and `#1337` (`4e6d653`, `v1.6.253`).
 
 
 
