@@ -1,0 +1,84 @@
+# Phase 25 — Voice Generator Studio
+
+**Status:** User-supplied visual design and workflow requirements accepted; implementation planned. Engine/runtime integration remains unvalidated.  
+**Date:** 2026-12-20  
+**Reference:** `screenshots/gina-voice.png` and `screenshots/gina-voice-2.png`  
+**Source reference only:** `Whippet-UK/Gina-AI-Assistant` is read-only. No Gina-AI source, environment, database, cache, model or media file may be modified.
+
+## Purpose and separation from AudioDeck
+
+Add a dedicated top-level **Voice Generator** workspace matching the user's Voice Generator references. It is separate from the existing PanelForge Unified AudioDeck:
+- **Voice Generator:** Bark + XTTS v2 single-shot and hybrid/stitched speech production, voice database, sentence-block timeline, non-verbal layers, previews, physical audio post-processing and batch variations.
+- **Unified AudioDeck:** Existing Kokoro CPU project-based narration/dialogue workflow, scenes, script rows, speakers, takes and non-destructive multitrack audio timeline. Do not replace or regress it.
+
+The reference implementation in Gina-AI is `src/components/UnifiedAudioDeck.tsx`, `server/routes/audioEngineRoute.ts`, `server/audio/VoiceDatabase.ts` and `scripts/unified_audio_backend.py`. It provides a close source reference for the requested UI and Bark/XTTS hybrid pipeline. Reuse design/logic selectively in PanelForge; do not modify Gina-AI.
+
+## User-approved workspace composition
+
+1. **Engine/status header:** Bark + XTTS v2 readiness, active engine/mode and honest diagnostics.
+2. **Main voice binding:** Choose a voice from the database, set language, add/register a voice, and show the active binding.
+3. **Main text / Hybrid Timeline:** Standard mode uses a full-width text editor. Hybrid/stitched mode uses multiple sentence/audio blocks; every block has its own engine (Bark or XTTS v2), voice and language. Provide Add Row/Remove Row and insertion cues such as non-verbal Bark tags (applause, laughter, sighs, gasps, whispers, music, pauses) where supported.
+4. **Persistent right-hand Voice Database:** Search; engine filters (All/Bark/XTTS v2); category filters (All/System/Custom or Clones/Shared); voice cards with grounded metadata, preview, favourite and permitted category actions. Add Voice opens the custom voice/clone workflow.
+5. **Hyperparameters:** Temperature, repetition penalty, length penalty and seed/seed lock, with engine-supported ranges and explanations.
+6. **Output Hub:** WAV, MP3 and FLAC where the local encoder is present; normalisation, silence trimming, automatic chunking and streaming controls only when implemented.
+7. **Physical Audio Manipulation:** Pitch shift, formant shift and speed factor with bounded values and clear descriptions.
+8. **Batch Variations:** Bounded count and explicit seed/voice iteration mode; results remain individually accessible.
+9. **Generation feedback:** Real progress stages, engine/row identity, errors, generated audio playback and output paths/asset registration.
+
+At wide widths the main editor/timeline and settings occupy the broad left workspace, while the searchable Voice Database remains in a separate right column. At narrow widths, panels stack and the overall page scrolls. Avoid a narrow independently scrolling settings rail.
+
+## Runtime and data safety
+
+- Prefer the existing local Gina audio environment and cached Bark/XTTS model files; the user requires no-cost/local operation and no duplicate downloads.
+- Configure the existing interpreter/backend through explicit environment variables (documented in `.env.example`), with defaults targeting the existing Gina paths only when present:
+  - `VOICE_GENERATOR_PYTHON=C:\\Gina_AI\\g_env\\Scripts\\python.exe`
+  - `VOICE_GENERATOR_BACKEND=C:\\Gina_AI\\scripts\\unified_audio_backend.py`
+  - `VOICE_GENERATOR_DATA_DIR=<PanelForge>/storage/voice-generator`
+- **All mutable data belongs to PanelForge:** Voice SQLite database, clone/reference samples, temporary work, generated output and preview files must be under the PanelForge Voice Generator data root. Never write to Gina's `data/audio`, `media/unified_audio`, `.gina`, venv, scripts, cache or model directories.
+- The backend may be executed read-only from Gina's script path. Pass `GINA_ROOT` to the child process as the PanelForge Voice Generator data root so the existing backend writes outputs only to PanelForge.
+- Use an offline/no-download environment for generation. Missing Python packages or model caches must produce a clear unavailable status; never run pip, setup/repair scripts, model downloads or first-use downloads automatically.
+- **Do not execute Gina's `scripts/check_audio_env.py`:** source inspection shows it patches installed XTTS files, writes/removes `sitecustomize.py` and `.pth` shims in site-packages, and can alter the shared Python environment. Build a read-only PanelForge diagnostics check instead.
+- Do not copy or invoke Gina's `repair` route. No dependency repair, package installation or environment mutation is part of this phase.
+- Use PanelForge-owned voice database/output/clone storage. Seed only documented Bark presets and XTTS speakers actually reported by the installed XTTS model; never present phantom voice IDs as usable.
+- Clone references are local user uploads, not downloads. Validate type, size and duration before storage. The Gina reference uses WAV/MP3, maximum 30 MB and a 3–10 second sample; preserve validation or tighten it, never silently accept invalid samples.
+- Serialize heavy Bark/XTTS jobs and previews to avoid concurrent audio model loads. Respect the host's 8 GB VRAM profile and the existing audio resource scheduler where practical.
+- Register generated outputs in the PanelForge Creative Asset Registry so Music Studio, AudioDeck, StreamInject and other studios can reuse exact versions without copying or modifying originals.
+
+## UI and implementation constraints
+
+- No new paid services, cloud TTS, commercial APIs or new npm dependencies.
+- Use native file inputs/drag handling if needed; PanelForge does not currently depend on `react-dropzone`.
+- Do not expose inactive engine choices, fake previews, unsupported per-row parameters or inert controls. Report actual Bark/XTTS readiness and engine compatibility.
+- The existing Gina preview route demonstrates that Bark can preview supported history prompts and XTTS preview requires a valid speaker ID or reference recording. Preserve that validation.
+- Show model/voice licence status as Unverified until exact artefacts and terms are verified. Licensing implementation remains in its separately agreed later stage; do not claim commercial clearance.
+- Keep existing AudioDeck Kokoro UI, services, project data and Jinky voice path untouched.
+
+## Acceptance criteria
+
+- [ ] A top-level Voice Generator tab is present and explained in the feature catalogue/help.
+- [ ] Read-only diagnostics show configured Python, package availability, FFmpeg/ffprobe and cached-model readiness without changing Gina or installing/downloading anything.
+- [ ] Voice database persists in PanelForge storage and supports search, engine/category filters, metadata, favourites, preview and permitted custom/clone management.
+- [ ] Standard text mode and hybrid/stitched timeline both generate through the local Bark/XTTS backend.
+- [ ] Each hybrid row has independently validated engine, voice and language; non-verbal Bark tags are supported where the selected engine supports them.
+- [ ] Hyperparameters, output format, post-processing, batch variations and real progress are wired to the backend.
+- [ ] Generated/preview/clone files remain inside PanelForge storage and generated outputs are registered in the Creative Asset Registry.
+- [ ] Generation is serialized and resource-aware; missing engines/models fail clearly and never trigger downloads.
+- [ ] Tests cover database CRUD/filtering, path confinement, clone validation, preview validation, standard/hybrid payloads, stitching/progress, offline/no-download behaviour and AudioDeck non-regression.
+- [ ] Windows CI TypeScript/tests/build pass; user-side Windows runtime confirms existing Gina Python/model cache is reused without Gina file changes.
+
+## Deferred / not authorised
+
+- No new model or Python package download/installation.
+- No modifications to Gina-AI files, databases, caches, model weights, Python environment or launchers.
+- No automatic environment repair or dependency setup.
+- No claim that Bark/XTTS is ready in PanelForge until the read-only diagnostics and a real generation check confirm it.
+- No replacement of the existing Kokoro Unified AudioDeck.
+
+## Recommended implementation order
+
+1. Add the top-level workspace and feature documentation; keep the UI visibly unavailable until diagnostics confirm the existing local runtime.
+2. Add PanelForge-owned voice database/storage and a read-only environment/cache diagnostics service.
+3. Add local-only Bark/XTTS API routes using the existing backend in read-only mode, with PanelForge-only output/clone paths and offline flags.
+4. Port/adapt the reference UI and wire standard/hybrid generation, voice database, previews, progress and post-processing.
+5. Register outputs in the Creative Asset Registry and integrate serial resource scheduling.
+6. Add tests and run the full Windows CI/build/test pass; only then request the user's visual/runtime acceptance.
