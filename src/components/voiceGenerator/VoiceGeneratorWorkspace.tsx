@@ -850,7 +850,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
                 </button>
                 <button
                   title={v.engine_compatibility.includes('xtts') && !v.xtts_embedding_path && !v.speaker_name ? 'XTTS requires a speaker or reference recording' : 'Preview voice'}
-                  disabled={v.engine_compatibility.includes('xtts') && !v.xtts_embedding_path && !v.speaker_name}
+                  disabled={(v.engine_compatibility.includes('xtts') && !v.xtts_embedding_path && !v.speaker_name) || !audioDiagnostics?.engines?.[v.engine_compatibility.includes('bark') ? 'bark' : 'xtts_v2']?.ready}
                   onClick={()=>void previewVoice(v)}
                   className="p-1.5 rounded border border-slate-700 text-slate-400 hover:text-slate-200"
                 >
