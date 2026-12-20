@@ -321,7 +321,8 @@ function redactObjectStrings<T>(value: T): T {
 }
 
 function isConfinedDebugLogFile(): boolean {
-  return DEBUG_LOG_FILE.startsWith(DEBUG_LOG_DIR + path.sep);
+  const relative = path.relative(path.resolve(DEBUG_LOG_DIR), path.resolve(DEBUG_LOG_FILE));
+  return relative !== '' && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 }
 
 function enqueueDebugLogWrite(entry: DebugLogEntry) {
@@ -4681,7 +4682,8 @@ Write-Output $changed
         const safeName = baseName.replace(/[^A-Za-z0-9._-]/g, '_') || 'media.bin';
         const uploadId = `up-${createHash('sha1').update(`${Date.now()}-${safeName}-${Math.random()}`).digest('hex').slice(0, 8)}`;
         const destPath = path.resolve(gifUploadsDir, `${uploadId}-${safeName}`);
-        if (!destPath.startsWith(gifUploadsDir + path.sep)) {
+        const uploadRel = path.relative(path.resolve(gifUploadsDir), destPath);
+        if (!uploadRel || uploadRel === '..' || uploadRel.startsWith('..' + path.sep) || path.isAbsolute(uploadRel)) {
           return res.status(400).json({ error: 'Invalid upload destination.' });
         }
         fs.writeFileSync(destPath, parsed.file.data);
@@ -4724,7 +4726,8 @@ Write-Output $changed
         const safeName = baseName.replace(/[^A-Za-z0-9._-]/g, '_') || 'audio.mp3';
         const uploadId = `aud-${createHash('sha1').update(`${Date.now()}-${safeName}-${Math.random()}`).digest('hex').slice(0, 8)}`;
         const destPath = path.resolve(gifUploadsDir, `${uploadId}-${safeName}`);
-        if (!destPath.startsWith(gifUploadsDir + path.sep)) {
+        const uploadRel = path.relative(path.resolve(gifUploadsDir), destPath);
+        if (!uploadRel || uploadRel === '..' || uploadRel.startsWith('..' + path.sep) || path.isAbsolute(uploadRel)) {
           return res.status(400).json({ error: 'Invalid upload destination.' });
         }
         fs.writeFileSync(destPath, parsed.file.data);

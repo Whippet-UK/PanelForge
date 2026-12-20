@@ -3980,7 +3980,12 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation (AI Studio Linux container):** `npx tsx --test tests/stream-inject.test.ts tests/voice-generator-services.test.ts tests/voice-generator-database.test.ts tests/music-studio-cancellation.test.ts tests/music-studio-engine-router.test.ts` passed (`37/37`, `0` fail); grep confirmed zero `*Workspace.tsx` files lack a live activity feed; `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together; dev server restarted on port 3000. Hosted Windows CI and local Windows acceptance remain pending.
 - No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
 
-
-
-
-
+## v1.6.330 — 2026-12-20 — Section E: Finish backend `path.relative()` containment audit & full-suite regression check
+- **Why:** Complete the backend directory-containment sweep after a full `server.ts` / `server/` grep caught 10 remaining `startsWith` path checks (3 in `server.ts`, 3 in `music-studio-services.ts`, and 4 bare `startsWith('..')` checks in `jinky-workspace-tools.ts`), and confirm the entire automated test suite passes.
+- **Changed:**
+  - `server.ts`: replaced `startsWith(dir + path.sep)` in `isConfinedDebugLogFile()` and both GIF upload destination checks (`/api/gif-story/media/upload`, `/api/gif-story/media/stitch-audio`) with exact `path.relative()` containment checks.
+  - `server/services/music-studio-services.ts`: replaced the remaining 3 `startsWith(... + path.sep)` checks (worker `JSON_RESULT` output/stem checks and `/api/music-studio/jobs/:id/files/:name`) with `isWithinDirectory(path.resolve(...), ...)`.
+  - `server/services/jinky-workspace-tools.ts`: added `isRelativeOutside()` (`relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)`) and applied it across `contained()`, `ensureManagedHistoryDirectory()`, `createWorkspaceFolder()`, and `ensureManagedQuarantineDirectory()`.
+- **Affected files:** `server.ts`, `server/services/music-studio-services.ts`, `server/services/jinky-workspace-tools.ts`, and project records (`docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`).
+- **Validation (AI Studio Linux container):** pre-change full suite `npx tsx --test tests/*.test.ts` passed (`438/438`, `0` fail); post-change targeted suites, grep confirming zero remaining unsafe `startsWith` path-containment checks in `server.ts`/`server/`, `compile_applet`, `lint_applet` (`tsc --noEmit`), and dev-server restart verified below. Hosted Windows CI and local Windows acceptance remain pending.
+- No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.

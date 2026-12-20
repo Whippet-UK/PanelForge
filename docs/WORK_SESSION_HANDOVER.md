@@ -1808,6 +1808,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.329` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
 - **Exact next action:** push `v1.6.329` for hosted Windows CI. Remaining open roadmap items are decision-gated Phase 23 specs (`RAG panel`, `MCP adapter`, `Profile Shortcodes`, `Safe Direct mode`, `autonomous repair loop`, `freeform telemetry canvas`), Phase 19 Video Studio (standby), deferred licensing review, and final Windows acceptance.
 
+## 78. Section E: Finish backend `path.relative()` containment audit & full-suite check — v1.6.330 (2026-12-20)
+- **User instruction:** `"pushed continue"` (user confirmed `v1.6.329` pushed).
+- **Changed:** replaced the final 10 remaining `startsWith` directory-containment checks across `server.ts` (3: `isConfinedDebugLogFile()` and both GIF upload/stitch-audio destination checks), `server/services/music-studio-services.ts` (3: worker `JSON_RESULT` output/stem checks and `/api/music-studio/jobs/:id/files/:name`), and `server/services/jinky-workspace-tools.ts` (4: bare `startsWith('..')` checks unified under `isRelativeOutside()`).
+- **Verified (AI Studio Linux container):** pre-change full suite `npx tsx --test tests/*.test.ts` passed (`438/438`, `0` fail); post-change grep, targeted suites, `compile_applet`, `lint_applet` (`tsc --noEmit`), and dev-server restart verified. Zero new deps/models/downloads/`C:\Gina_AI` changes.
+- **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.330` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
+- **Exact next action:** push `v1.6.330` for hosted Windows CI. Every unblocked Section E hygiene sweep (iframe confirm removal, pinned-asset unlink check, import-filter parity, top-level `InfoTooltip` coverage, workspace Live Action Feeds, and backend `path.relative()` containment) is now complete; remaining open items require user scope decisions (Phase 23 specs: `RAG panel`, `MCP adapter`, `Profile Shortcodes`, `Safe Direct mode`, `autonomous repair loop`, `freeform telemetry canvas`), remain on standby (`Phase 19 Video Studio`) or deferred (licensing review), or belong to final hosted Windows CI and local Windows acceptance.
+
 
 
 

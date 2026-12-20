@@ -21,6 +21,10 @@ function isSensitiveWorkspaceName(value: string): boolean {
     /\.(pem|key|p12|pfx|kdbx)$/i.test(basename);
 }
 
+function isRelativeOutside(relative: string): boolean {
+  return relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative);
+}
+
 async function contained(root: string, relative: string, signal?: AbortSignal): Promise<string> {
   throwIfWorkspaceOperationAborted(signal);
   const base = await fs.realpath(root);
@@ -33,7 +37,7 @@ async function contained(root: string, relative: string, signal?: AbortSignal): 
   }
   const resolved = await fs.realpath(current);
   const rel = path.relative(base, resolved);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('Outside workspace.');
+  if (isRelativeOutside(rel)) throw new Error('Outside workspace.');
   return resolved;
 }
 
@@ -166,7 +170,7 @@ async function ensureManagedHistoryDirectory(projectDirectory: string): Promise<
     }
     const resolved = await fs.realpath(current);
     const relative = path.relative(root, resolved);
-    if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('Workspace version history escaped the managed project root.');
+    if (isRelativeOutside(relative)) throw new Error('Workspace version history escaped the managed project root.');
     current = resolved;
   }
   return current;
@@ -216,7 +220,7 @@ export async function createWorkspaceFolder(projectId: string, relative: unknown
     if (created.isSymbolicLink() || !created.isDirectory()) throw new Error('Workspace folder creation did not produce a regular directory.');
     const resolved = await fs.realpath(destination);
     const relativeToRoot = path.relative(await fs.realpath(root), resolved);
-    if (relativeToRoot.startsWith('..') || path.isAbsolute(relativeToRoot)) {
+    if (isRelativeOutside(relativeToRoot)) {
       await fs.rmdir(destination).catch(() => undefined);
       throw new Error('Created folder escaped the managed workspace.');
     }
@@ -439,7 +443,7 @@ async function ensureManagedQuarantineDirectory(projectDirectory: string): Promi
     }
     const resolved = await fs.realpath(current);
     const relative = path.relative(root, resolved);
-    if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('Workspace quarantine escaped the managed project root.');
+    if (isRelativeOutside(relative)) throw new Error('Workspace quarantine escaped the managed project root.');
     current = resolved;
   }
   return current;

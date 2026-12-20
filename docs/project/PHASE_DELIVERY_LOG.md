@@ -1905,6 +1905,12 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (`npx tsx --test` 37/37 across 5 suites, zero `*Workspace.tsx` missing live activity feeds, `compile_applet` and `tsc --noEmit` passed, dev server restarted). Prior `v1.6.328` reported pushed by user; `v1.6.329` ready for push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.330 (2026-12-20) — Section E: Finish backend `path.relative()` containment audit & full-suite check
+- **Updated source:** `server.ts`, `server/services/music-studio-services.ts`, `server/services/jinky-workspace-tools.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** pre-change full suite `438/438` passed; post-change targeted suites, zero-remaining-`startsWith`-containment grep, `compile_applet`, `tsc --noEmit`, and dev-server restart verified in AI Studio Linux container. Prior `v1.6.329` reported pushed by user; `v1.6.330` ready for push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
 
 
 

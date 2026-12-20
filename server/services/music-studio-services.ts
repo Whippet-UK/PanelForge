@@ -219,14 +219,14 @@ function runWorker(job: MusicJob, args: string[]): void {
           const result = JSON.parse(line.slice('JSON_RESULT:'.length));
           if (result.ok && result.output) {
             const file = path.resolve(result.output);
-            if (file.startsWith(musicStorageRoot() + path.sep) && fs.existsSync(file)) {
+            if (isWithinDirectory(path.resolve(musicStorageRoot()), file) && fs.existsSync(file)) {
               job.outputFiles.push({ name: path.basename(file), url: `/api/music-studio/jobs/${job.id}/files/${encodeURIComponent(path.basename(file))}` });
             }
           }
           if (result.ok && result.vocals && result.instrumental) {
             for (const fileValue of [result.vocals, result.instrumental]) {
               const file = path.resolve(fileValue);
-              if (file.startsWith(musicStorageRoot() + path.sep) && fs.existsSync(file)) {
+              if (isWithinDirectory(path.resolve(musicStorageRoot()), file) && fs.existsSync(file)) {
                 job.outputFiles.push({ name: path.basename(file), url: `/api/music-studio/jobs/${job.id}/files/${encodeURIComponent(path.basename(file))}` });
               }
             }
@@ -843,7 +843,7 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
     if (!job || job.state !== 'completed' || !job.outputFiles.some(file => file.name === name)) return res.status(404).json({ error: 'Music Studio output not found.' });
     const root = path.join(musicStorageRoot(), job.action === 'separate' ? 'stems' : 'generated', ...(job.action === 'separate' ? [job.id] : []));
     const filePath = path.resolve(root, name);
-    if (!filePath.startsWith(root + path.sep)) return res.status(403).end();
+    if (!isWithinDirectory(path.resolve(root), filePath)) return res.status(403).end();
     return res.sendFile(filePath, { headers: { 'Cache-Control': 'no-store', 'Content-Type': 'audio/wav' } });
   });
 }
