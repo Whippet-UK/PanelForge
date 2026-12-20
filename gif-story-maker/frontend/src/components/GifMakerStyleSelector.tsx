@@ -10,7 +10,7 @@ export interface GifVisualStyle {
   description: string;
 }
 
-const entries: GifVisualStyle[] = [
+const entries: Array<[string, string, string, string, string]> = [
   // Gina Core
   ['gina-v2','Gina V2','Gina Core','polished, balanced high-detail digital artwork with clean composition and natural colour','General-purpose Gina house look'],
   ['gina-enhance','Gina Enhance','Gina Core','refined detail enhancement, richer material definition, controlled contrast and clean edges','Enhanced detail and finish'],
