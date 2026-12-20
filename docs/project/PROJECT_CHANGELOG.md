@@ -4218,3 +4218,16 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - GitHub source update completed; TypeScript, tests, production build, and Windows runtime display are not yet validated in this session.
 - The original `[Errno 22] Invalid argument` cause is still unknown until a new failure exposes its traceback in the UI.
 - No model files, dependencies, sampler settings, workflow logic, or `C:\Gina_AI` files changed.
+
+## v1.6.260 — 2026-12-20 — Diagnose Image Studio Windows ComfyUI progress-flush crash
+
+### What Changed & Why
+- Recorded the confirmed cause of Image Studio's [Errno 22] failure from the user's Live Action Feed traceback: ComfyUI-Manager's tqdm progress-output wrapper calls the original stderr flush without tolerating an invalid Windows background-process console handle.
+- Identified the minimal compatibility patch: guard progress-output stdout/stderr flush calls with except (OSError, ValueError), leaving file logging and normal console output intact.
+- Added issue record IMAGE-STUDIO-ERRNO22-002 and updated the project handover. Upstream reports document the same failure path.
+
+### Validation & Remaining Work
+- Diagnosis is grounded in the user's full traceback; no sampler, model, workflow, dependency, or Python/CUDA changes are indicated.
+- The corrective file is in the shared external C:\Gina_AI ComfyUI installation, not this repository. It has not been modified; explicit user permission is required before patching it.
+- After permission and patching, retest Checkpoint and GGUF generation. The separate UNET/GGUF lane-selector defect remains open.
+- References: https://github.com/Comfy-Org/ComfyUI-Manager/issues/2458 ; https://github.com/Comfy-Org/ComfyUI/issues/13554
