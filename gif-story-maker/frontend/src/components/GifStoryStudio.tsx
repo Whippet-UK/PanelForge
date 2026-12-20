@@ -52,7 +52,6 @@ import type {
   TransitionType,
 } from '../types';
 import { AdvancedRenderDrawer } from './AdvancedRenderDrawer';
-import { GifMakerQuickLayout } from './GifMakerQuickLayout';
 import { buildGifMakerStylePrompt } from './GifMakerStyleSelector';
 import {
   COMFY_SETTINGS_STORAGE_KEY,
@@ -1193,32 +1192,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         </div>
       </div>
 
-      <GifMakerQuickLayout
-        project={project}
-        selectedPanel={selectedPanel}
-        comfySettings={comfySettings}
-        comfyCatalog={comfyCatalog}
-        busyAi={busyAi}
-        busyUpload={busyUpload}
-        sourceMode={quickSourceMode}
-        onSourceModeChange={setQuickSourceMode}
-        onSelectPanel={setSelectedPanelId}
-        onUpdateProject={updateProjectFields}
-        onUpdatePanel={updatePanelFields}
-        onUpdateComfySettings={patch => updateComfySettings({ ...comfySettings, ...patch })}
-        onUpload={() => quickFileInputRef.current?.click()}
-        onOpenModels={() => {
-          setShowModelsModal(true);
-          void refreshComfyCatalog();
-          void refreshComfyStats();
-        }}
-        onGenerateSelected={() => void handleGenerateSelectedScene()}
-        onGenerateSequence={() => void handleGenerateSceneSequence()}
-        onAddScene={handleAddScene}
-        onDuplicateScene={() => { if (selectedPanel) handleDuplicatePanel(selectedPanel, false); }}
-        onDeleteScene={() => { if (selectedPanel) handleDeletePanel(selectedPanel.id); }}
-        onStartExport={handleQuickExport}
-      />
       <input
         ref={quickFileInputRef}
         type="file"
@@ -1509,13 +1482,10 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         </div>
       )}
 
-      <details className="mx-3 mb-3 rounded-lg border border-slate-800 bg-[#0B0F17]">
-        <summary className="cursor-pointer px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
-          Advanced storyboard preview · Timeline · Live Action Feed
-        </summary>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Main Workspace: full storyboard editor, preview monitor and timeline */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-auto">
-        <aside className="w-full shrink-0 border-b border-slate-800/90 bg-[#10141D] p-4 space-y-4 lg:w-[min(35vw,36rem)] lg:border-b-0 lg:border-r">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+        <aside className="w-full shrink-0 overflow-y-auto border-b border-slate-800/90 bg-[#10141D] p-3 space-y-3 lg:w-[min(24vw,21rem)] lg:min-w-[17rem] lg:border-b-0 lg:border-r">
 <section className="space-y-3 rounded-lg border border-slate-800 bg-[#0C1017] p-3">
             <div><h3 className="text-xs font-semibold text-slate-100">Generation Controls</h3><p className="mt-1 text-[10px] text-slate-500">Choose how the selected scene is generated. These controls update the same saved ComfyUI settings used by the full Models panel.</p></div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1807,10 +1777,10 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
             <p className="text-xs text-slate-500">Select or add a panel to configure motion, captions, and timing.</p>
           )}
         </aside>
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden lg:min-h-0">
+        <div className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden">
           {/* Program Monitor (Preview + Draggable Meme Overlay + Transport + Docked Jinky LiveActionFeed) */}
           <div
-            className={`relative flex-1 min-h-52 flex flex-col bg-[#080A0E] overflow-hidden ${
+            className={`relative flex-1 min-h-0 flex flex-col bg-[#080A0E] overflow-hidden ${
               dragOverCanvas ? 'ring-2 ring-inset ring-amber-500/70' : ''
             }`}
           >
@@ -2481,7 +2451,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           </div>
         </aside>
       </div>
-      </details>
       <AdvancedRenderDrawer
         project={project}
         selectedPanel={selectedPanel}
