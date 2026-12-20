@@ -97,12 +97,18 @@ test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan pre
   const prevDir = process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
   const prevStreamDir = process.env.PANELFORGE_STREAM_INJECT_DIR;
   const prevDeckDir = process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR;
+  const prevJinkyProjectsDir = process.env.JINKY_PROJECTS_DIR;
+  const prevJinkyTaskDir = process.env.JINKY_TASK_HISTORY_DIR;
   const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-p24-assets-'));
   const tmpStreamDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-p24-stream-'));
   const tmpDeckDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-p24-deck-'));
+  const tmpJinkyProjectsDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-p24-jinky-proj-'));
+  const tmpJinkyTaskDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-p24-jinky-jobs-'));
   process.env.PANELFORGE_CREATIVE_ASSETS_DIR = tmpDir;
   process.env.PANELFORGE_STREAM_INJECT_DIR = tmpStreamDir;
   process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR = tmpDeckDir;
+  process.env.JINKY_PROJECTS_DIR = tmpJinkyProjectsDir;
+  process.env.JINKY_TASK_HISTORY_DIR = tmpJinkyTaskDir;
 
   // Minimal valid 1x1 PNG buffer
   const pngBytes = Buffer.from(
@@ -190,6 +196,71 @@ test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan pre
       'utf8',
     );
 
+    const jinkyMatchDir = path.join(tmpJinkyProjectsDir, 'jinky-match');
+    const jinkyOtherVerDir = path.join(tmpJinkyProjectsDir, 'jinky-other-ver');
+    const jinkyMentionDir = path.join(tmpJinkyProjectsDir, 'jinky-mention');
+    await fs.promises.mkdir(jinkyMatchDir, { recursive: true });
+    await fs.promises.mkdir(jinkyOtherVerDir, { recursive: true });
+    await fs.promises.mkdir(jinkyMentionDir, { recursive: true });
+    await fs.promises.writeFile(
+      path.join(jinkyMatchDir, 'project.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'jinky-match',
+        name: 'Jinky Showcase',
+        assets: [{ assetId: parent.assetId, version: parent.version }],
+      }),
+      'utf8',
+    );
+    await fs.promises.writeFile(
+      path.join(jinkyOtherVerDir, 'project.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'jinky-other-ver',
+        name: 'Jinky Different Version',
+        assets: [{ assetId: parent.assetId, version: parent.version + 1 }],
+      }),
+      'utf8',
+    );
+    await fs.promises.writeFile(
+      path.join(jinkyMentionDir, 'project.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        id: 'jinky-mention',
+        name: 'Jinky Brief Mention Only',
+        originalBrief: `Plain mention of ${parent.assetId} without asset pin.`,
+        assets: [],
+      }),
+      'utf8',
+    );
+
+    await fs.promises.writeFile(
+      path.join(tmpJinkyTaskDir, 'job-match.json'),
+      JSON.stringify({
+        id: 'job-match',
+        summary: 'Render styled frame',
+        status: 'completed',
+        nodeOutputs: {
+          'node-b': { assets: [{ assetId: parent.assetId, version: parent.version }] },
+          'node-a': { assets: [{ assetId: parent.assetId, version: parent.version }] },
+          'node-other': { assets: [{ assetId: parent.assetId, version: parent.version + 1 }] },
+        },
+      }),
+      'utf8',
+    );
+    await fs.promises.writeFile(
+      path.join(tmpJinkyTaskDir, 'job-other-ver.json'),
+      JSON.stringify({
+        id: 'job-other-ver',
+        summary: 'Different version job',
+        status: 'completed',
+        nodeOutputs: {
+          'node-a': { assets: [{ assetId: parent.assetId, version: parent.version + 1 }] },
+        },
+      }),
+      'utf8',
+    );
+
     const statsRes = await fetch(`${baseUrl}/api/creative-assets/stats`);
     assert.equal(statsRes.status, 200);
     const stats = (await statsRes.json()) as { totalAssets: number; byMediaFamily: Record<string, number> };
@@ -209,13 +280,19 @@ test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan pre
 
     const depsRes = await fetch(`${baseUrl}/api/creative-assets/${parent.assetId}/${parent.version}/dependencies`);
     assert.equal(depsRes.status, 200);
-    const deps = (await depsRes.json()) as {
+    const depsText = await depsRes.text();
+    assert.ok(!depsText.includes(tmpJinkyProjectsDir), 'must not leak JINKY_PROJECTS_DIR path');
+    assert.ok(!depsText.includes(tmpJinkyTaskDir), 'must not leak JINKY_TASK_HISTORY_DIR path');
+    assert.ok(!depsText.includes('storagePath'), 'must not leak storagePath');
+    const deps = JSON.parse(depsText) as {
       totalReferences: number;
       derivedAssets: Array<{ assetId: string }>;
       audioDeckProjects: Array<{ projectId: string; title: string; roles: string[] }>;
       streamInjectProjects: Array<{ projectId: string; name: string; roles: string[] }>;
+      jinkyProjects: Array<{ projectId: string; name: string; roles: string[] }>;
+      jinkyTaskJobs: Array<{ jobId: string; summary: string; status: string; nodeIds: string[] }>;
     };
-    assert.equal(deps.totalReferences, 3);
+    assert.equal(deps.totalReferences, 5);
     assert.equal(deps.derivedAssets[0].assetId, child.assetId);
     assert.equal(deps.audioDeckProjects.length, 1);
     assert.equal(deps.audioDeckProjects[0].projectId, 'deck-match');
@@ -223,6 +300,13 @@ test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan pre
     assert.equal(deps.streamInjectProjects.length, 1);
     assert.equal(deps.streamInjectProjects[0].projectId, 'proj-match');
     assert.deepEqual(deps.streamInjectProjects[0].roles, ['layer', 'bgm-audio']);
+    assert.equal(deps.jinkyProjects.length, 1);
+    assert.equal(deps.jinkyProjects[0].projectId, 'jinky-match');
+    assert.deepEqual(deps.jinkyProjects[0].roles, ['project-asset']);
+    assert.equal(deps.jinkyTaskJobs.length, 1);
+    assert.equal(deps.jinkyTaskJobs[0].jobId, 'job-match');
+    assert.equal(deps.jinkyTaskJobs[0].status, 'completed');
+    assert.deepEqual(deps.jinkyTaskJobs[0].nodeIds, ['node-a', 'node-b']);
 
     const metricsRes = await fetch(`${baseUrl}/api/metrics`);
     assert.equal(metricsRes.status, 200);
@@ -235,8 +319,14 @@ test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan pre
     else process.env.PANELFORGE_STREAM_INJECT_DIR = prevStreamDir;
     if (prevDeckDir === undefined) delete process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR;
     else process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR = prevDeckDir;
+    if (prevJinkyProjectsDir === undefined) delete process.env.JINKY_PROJECTS_DIR;
+    else process.env.JINKY_PROJECTS_DIR = prevJinkyProjectsDir;
+    if (prevJinkyTaskDir === undefined) delete process.env.JINKY_TASK_HISTORY_DIR;
+    else process.env.JINKY_TASK_HISTORY_DIR = prevJinkyTaskDir;
     await fs.promises.rm(tmpDir, { recursive: true, force: true });
     await fs.promises.rm(tmpStreamDir, { recursive: true, force: true });
     await fs.promises.rm(tmpDeckDir, { recursive: true, force: true });
+    await fs.promises.rm(tmpJinkyProjectsDir, { recursive: true, force: true });
+    await fs.promises.rm(tmpJinkyTaskDir, { recursive: true, force: true });
   }
 });

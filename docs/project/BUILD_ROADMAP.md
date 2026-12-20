@@ -1708,7 +1708,7 @@ These items remain visible in the master backlog so no AI loses sight of them. T
 - [ ] Complete shared Creative Asset Registry integration across all studios and task executors.
 - [ ] Ensure compatible outputs are reusable across image, audio, music, voice, GIF, StreamInject, Render Studio, AudioDeck, website/game and future Video Studio.
 - [ ] Preserve original files; conversions create derived assets with lineage, settings, provenance and exact source versions.
-- [ ] Pin exact asset versions in projects; warn before replacing/deleting referenced assets; never silently update downstream projects.
+- [ ] Pin exact asset versions in projects; warn before replacing/deleting referenced assets; never silently update downstream projects. _(Progress `v1.6.322`: `GET /api/creative-assets/:assetId/:version/dependencies` and Asset Library UI now scan exact-version Jinky projects and retained Jinky task-job `nodeOutputs` alongside derived assets, AudioDeck, and StreamInject, with a pinned-reference warning; remaining delete/replace guards in other studios remain open.)_
 - [ ] Complete authorised local file/folder import and transfer workflows, with allowlists and explicit confirmation.
 - [ ] Complete backup/restore, project switching and recovery acceptance.
 - [ ] Ensure native studio project formats remain independently editable; the Creative Project coordinates references rather than replacing them.

@@ -1851,3 +1851,11 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (`npx tsx --test` 24/24, `compile_applet` and `tsc --noEmit` passed, dev server restarted). Ready for user push / hosted Windows CI. No `.git` directory in container.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+## Local pending batch — v1.6.322 (2026-12-20) — Section E: Exact-version Jinky project & task-job asset dependency scanning
+- **Updated source:** `server/services/creative-asset-services.ts`, `src/components/assets/AssetLibraryWorkspace.tsx`, `src/data/featureCatalog.ts`.
+- **Updated tests:** `tests/phase24-system-hub.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`npx tsx --test` 18/18 across `phase24-system-hub`/`stream-inject`/`jinky-task-job-store`/`jinky-task-services`, `compile_applet` and `tsc --noEmit` passed, dev server restarted). Ready for user push / hosted Windows CI. No `.git` directory in container.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+

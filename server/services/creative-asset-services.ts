@@ -307,6 +307,8 @@ async function findAssetDependencies(assetId: string, version: number): Promise<
     roles: Array<'project-asset' | 'timeline' | 'speaker-reference' | 'generated-take'>;
   }>;
   streamInjectProjects: Array<{ projectId: string; name: string; roles: Array<'layer' | 'primary-audio' | 'bgm-audio'> }>;
+  jinkyProjects: Array<{ projectId: string; name: string; roles: Array<'project-asset'> }>;
+  jinkyTaskJobs: Array<{ jobId: string; summary: string; status: string; nodeIds: string[] }>;
 }> {
   const document = await readRegistry();
   const derivedAssets = document.assets
@@ -439,7 +441,91 @@ async function findAssetDependencies(assetId: string, version: number): Promise<
     // StreamInject projects directory may not exist yet on fresh installs.
   }
 
-  return { derivedAssets, audioDeckProjects, streamInjectProjects };
+  const jinkyProjects: Array<{ projectId: string; name: string; roles: Array<'project-asset'> }> = [];
+  const jinkyProjectsDir = path.resolve(
+    process.env.JINKY_PROJECTS_DIR || path.join(__dirname, 'storage', 'jinky-projects'),
+  );
+  try {
+    const entries = await fs.promises.readdir(jinkyProjectsDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const projectDir = path.join(jinkyProjectsDir, entry.name);
+      if (!isWithin(jinkyProjectsDir, projectDir) || projectDir === jinkyProjectsDir) continue;
+      try {
+        const raw = await fs.promises.readFile(path.join(projectDir, 'project.json'), 'utf8');
+        if (!raw.includes(assetId)) continue;
+        const parsed = JSON.parse(raw) as {
+          id?: string;
+          name?: string;
+          assets?: Array<{ assetId?: string; version?: number }>;
+        };
+        const hasMatch =
+          Array.isArray(parsed.assets) &&
+          parsed.assets.some((ref) => ref?.assetId === assetId && ref.version === version);
+        if (hasMatch) {
+          jinkyProjects.push({
+            projectId: typeof parsed.id === 'string' && parsed.id.trim() ? parsed.id.trim().slice(0, 120) : entry.name,
+            name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim().slice(0, 120) : entry.name,
+            roles: ['project-asset'],
+          });
+        }
+      } catch {
+        // Skip unreadable Jinky project metadata without failing dependency scan.
+      }
+    }
+  } catch {
+    // Jinky projects directory may not exist yet on fresh installs.
+  }
+
+  const jinkyTaskJobs: Array<{ jobId: string; summary: string; status: string; nodeIds: string[] }> = [];
+  const jinkyTaskJobsDir = path.resolve(
+    process.env.JINKY_TASK_HISTORY_DIR || path.join(__dirname, '..', 'storage', 'jinky-task-jobs'),
+  );
+  try {
+    const entries = await fs.promises.readdir(jinkyTaskJobsDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+      const jobFile = path.join(jinkyTaskJobsDir, entry.name);
+      if (!isWithin(jinkyTaskJobsDir, jobFile)) continue;
+      try {
+        const raw = await fs.promises.readFile(jobFile, 'utf8');
+        if (!raw.includes(assetId)) continue;
+        const parsed = JSON.parse(raw) as {
+          id?: string;
+          summary?: string;
+          status?: string;
+          nodeOutputs?: Record<string, { assets?: Array<{ assetId?: string; version?: number }> }>;
+        };
+        if (!parsed.nodeOutputs || typeof parsed.nodeOutputs !== 'object' || Array.isArray(parsed.nodeOutputs)) {
+          continue;
+        }
+        const matchedNodeIds: string[] = [];
+        for (const [nodeId, output] of Object.entries(parsed.nodeOutputs)) {
+          if (!output || typeof output !== 'object' || !Array.isArray(output.assets)) continue;
+          if (output.assets.some((ref) => ref?.assetId === assetId && ref.version === version)) {
+            matchedNodeIds.push(nodeId.slice(0, 80));
+          }
+        }
+        if (matchedNodeIds.length > 0) {
+          jinkyTaskJobs.push({
+            jobId:
+              typeof parsed.id === 'string' && parsed.id.trim()
+                ? parsed.id.trim().slice(0, 120)
+                : entry.name.replace(/\.json$/i, ''),
+            summary: typeof parsed.summary === 'string' ? parsed.summary.trim().slice(0, 240) : '',
+            status: typeof parsed.status === 'string' ? parsed.status.trim().slice(0, 32) : 'unknown',
+            nodeIds: matchedNodeIds.sort().slice(0, 50),
+          });
+        }
+      } catch {
+        // Skip unreadable Jinky task job records without failing dependency scan.
+      }
+    }
+  } catch {
+    // Jinky task history directory may not exist yet on fresh installs.
+  }
+
+  return { derivedAssets, audioDeckProjects, streamInjectProjects, jinkyProjects, jinkyTaskJobs };
 }
 
 export function registerCreativeAssetServices(app: Express, deps: CreativeAssetServicesDeps): void {
@@ -517,7 +603,9 @@ export function registerCreativeAssetServices(app: Express, deps: CreativeAssetS
         totalReferences:
           depsResult.derivedAssets.length +
           depsResult.audioDeckProjects.length +
-          depsResult.streamInjectProjects.length,
+          depsResult.streamInjectProjects.length +
+          depsResult.jinkyProjects.length +
+          depsResult.jinkyTaskJobs.length,
       });
     } catch (error) {
       return res.status(503).json({ error: error instanceof Error ? error.message : 'Failed to inspect asset dependencies.' });

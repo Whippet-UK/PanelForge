@@ -41,6 +41,8 @@ interface DependencyResult {
   derivedAssets: Array<{ assetId: string; version: number; name: string; studio: string; mediaFamily: string }>;
   audioDeckProjects: Array<{ projectId: string; title: string; roles?: Array<'project-asset' | 'timeline' | 'speaker-reference' | 'generated-take'> }>;
   streamInjectProjects?: Array<{ projectId: string; name: string; roles: Array<'layer' | 'primary-audio' | 'bgm-audio'> }>;
+  jinkyProjects?: Array<{ projectId: string; name: string; roles: Array<'project-asset'> }>;
+  jinkyTaskJobs?: Array<{ jobId: string; summary: string; status: string; nodeIds: string[] }>;
   totalReferences: number;
 }
 
@@ -793,6 +795,27 @@ export function AssetLibraryWorkspace({
                           <li key={p.projectId}>StreamInject: {p.name} ({p.roles.join(', ')})</li>
                         ))}
                       </ul>
+                    )}
+                    {selectedDeps.jinkyProjects && selectedDeps.jinkyProjects.length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-slate-400">
+                        {selectedDeps.jinkyProjects.map((p) => (
+                          <li key={p.projectId}>Jinky project: {p.name} ({p.roles.join(', ')})</li>
+                        ))}
+                      </ul>
+                    )}
+                    {selectedDeps.jinkyTaskJobs && selectedDeps.jinkyTaskJobs.length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-slate-400">
+                        {selectedDeps.jinkyTaskJobs.map((j) => (
+                          <li key={j.jobId}>
+                            Jinky task: {j.summary || `${j.jobId.slice(0, 8)}…`} [{j.status}] ({j.nodeIds.join(', ')})
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {selectedDeps.totalReferences > 0 && (
+                      <p className="mt-1.5 text-[10px] text-amber-300">
+                        Pinned references exist — replacing or deleting this version will not silently update downstream projects or task history.
+                      </p>
                     )}
                   </div>
                 )}
