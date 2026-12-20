@@ -1,5 +1,5 @@
 import type { Express, Request } from 'express';
-import { spawn, spawnSync, type ChildProcess } from 'child_process';
+import { spawn, type ChildProcess } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -44,8 +44,12 @@ function appendAceStepLaunchOutput(chunk: unknown): void {
   }
 }
 function aceStepLaunchDiagnostic(): string {
-  const tail = aceStepLaunchOutput.slice(-6).join(' · ');
-  return tail ? ` Launcher output: ${tail}` : '';
+  let lines = aceStepLaunchOutput;
+  if (aceStepLaunchLogPath) {
+    try { lines = fs.readFileSync(aceStepLaunchLogPath, 'utf8').split(/\\r?\\n/).map(line => line.trim()).filter(Boolean); } catch { /* use captured process errors */ }
+  }
+  const tail = lines.slice(-6).join(' · ');
+  return tail ? ` Launcher output: ${tail.slice(0, 1600)}` : '';
 }
 const MAX_LOG_LINES = 250;
 const MAX_UPLOAD_BYTES = 18 * 1024 * 1024;
