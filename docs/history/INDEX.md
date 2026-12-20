@@ -581,3 +581,5 @@ Exact historical snapshots previously stored in the repository root are retained
 - v1.6.301 — Read-only resume plan for interrupted Jinky task jobs (pure planner, local-only route, tests, CI step).
 
 - **v1.6.303** — Added hosted CI coverage for Jinky watchdog, Telemetry Matrix and resume planner; added read-only resume-plan HTTP integration test. See project changelog.
+
+- **v1.6.304** — Added Jinkymark Studio task execution history panel with on-demand read-only resume-plan inspection. See project changelog.
