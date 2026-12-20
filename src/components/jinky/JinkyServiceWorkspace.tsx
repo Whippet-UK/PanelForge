@@ -26,6 +26,7 @@ interface JinkyModelOption {
   alias: string;
   sizeBytes: number;
   isQwen3: boolean;
+  hasMmprojMatch?: boolean;
 }
 
 interface JinkyServiceStatus {
@@ -2628,7 +2629,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     const sizeText = formatGigabytes(model.sizeBytes);
                     return (
                       <option key={model.path} value={model.path}>
-                        {model.fileName}{sizeText ? ` (${sizeText})` : ''}
+                        {model.fileName}{sizeText ? ` (${sizeText})` : ''}{model.hasMmprojMatch ? ' · vision projector' : ''}
                       </option>
                     );
                   })}
@@ -2902,7 +2903,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 <span>Launch Profile &amp; Vision (<code>--mmproj</code>)</span>
                 <InfoTooltip
                   label="llama-server.exe Launch Flags"
-                  description="Tune context length, GPU offload layers, flash attention, and optional Gemma 4 / LLaVA mmproj vision projector GGUF before clicking Start Jinky (no manual .env edits required)."
+                  description="Tune context length, GPU offload layers, flash attention and the vision projector for Qwen2.5-VL, Qwen3.5, Gemma 3 or Gemma 4. Compatible projectors are detected automatically; your choices are saved when you switch tabs."
                 />
               </span>
               <span className="text-[10px] font-mono text-slate-400">
@@ -2962,6 +2963,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     </option>
                   ))}
                 </select>
+                <span className="text-[10px] text-slate-500">
+                  {status?.availableMmprojModels?.length
+                    ? `${status.availableMmprojModels.length} projector file(s) detected, including supported subfolders.`
+                    : 'No mmproj GGUF files detected in the Jinky models folder or its first three subfolder levels.'}
+                </span>
               </label>
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <label className="flex items-center gap-2 text-[11px] text-slate-300">
