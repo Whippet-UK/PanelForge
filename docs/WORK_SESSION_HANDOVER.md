@@ -1780,6 +1780,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.323`–`v1.6.325` await user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
 - **Exact next action:** push `v1.6.323`–`v1.6.325` for hosted Windows CI; remaining unblocked work includes minor Help/tooltip polish or studio-specific enhancements before final Windows acceptance, while decision-gated Phase 23 items, Video Studio standby, and licensing deferral remain paused pending user choice.
 
+## 74. Section E: Inline approval cards in JinkyWorkspaceBrowser — v1.6.326 (2026-12-20)
+- **User instruction:** `"pushed continue"` (user confirmed `v1.6.323`–`v1.6.325` pushed).
+- **Changed:** replaced all 8 `window.confirm()` calls (and escaped `\\n` literals) in `src/components/jinky/JinkyWorkspaceBrowser.tsx` with an inline accessible `role="alertdialog"` approval card with unmount cleanup, structured SHA-256/path/size details, Approve/Cancel controls, and `InfoTooltip` on the summary header. Zero server `.ts` files changed.
+- **Verified (AI Studio Linux container):** grep confirmed zero `window.confirm`/`alert`/`prompt` or escaped `\\n` in `JinkyWorkspaceBrowser.tsx`; `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together. Zero new deps/models/downloads/`C:\Gina_AI` changes.
+- **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.326` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
+- **Exact next action:** push `v1.6.326` for hosted Windows CI; remaining unblocked `window.confirm()` cleanup spots exist in `JinkyProjectManager.tsx` (2), `JinkyServiceWorkspace.tsx` (2), `VoiceGeneratorWorkspace.tsx` (1), and AudioDeck (1) if desired before final Windows acceptance.
+
+
 
 
 

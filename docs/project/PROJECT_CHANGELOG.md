@@ -3944,6 +3944,14 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation (AI Studio Linux container):** `npx tsx --test tests/jinky-resource-scheduler.test.ts tests/phase24-system-hub.test.ts` passed (`11/11`, `0` fail); `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together; dev server restarted on port 3000. Hosted Windows CI and local Windows acceptance remain pending.
 - No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
 
+## v1.6.326 — 2026-12-20 — Section E: Inline approval cards in JinkyWorkspaceBrowser (iframe-safe)
+- **Why:** All 8 workspace mutation approvals in `src/components/jinky/JinkyWorkspaceBrowser.tsx` used `window.confirm()`, which is blocked inside sandboxed iframes (and contained escaped literal `\\n` strings). Replacing them with an inline accessible `alertdialog` review card makes import, folder creation, file creation, versioned edit, copy, move, rename, quarantine, and restore work reliably everywhere while keeping the exact one-use prepare/approve server contract.
+- **Changed (`src/components/jinky/JinkyWorkspaceBrowser.tsx`):** added `requestApproval()`/`settleApproval()` with unmount cancellation cleanup, replaced all 8 `window.confirm()` calls with structured detail lists (path, size, SHA-256, non-overwrite guarantees), rendered an amber `role="alertdialog"` approval banner with Approve/Cancel buttons, and added `InfoTooltip` to the summary header.
+- **Affected files:** `src/components/jinky/JinkyWorkspaceBrowser.tsx`, and project records (`docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`).
+- **Validation (AI Studio Linux container):** grep confirmed zero `window.confirm`/`alert`/`prompt` or escaped `\\n` in `JinkyWorkspaceBrowser.tsx`; `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together. Zero server `.ts` files changed. Hosted Windows CI and local Windows acceptance remain pending.
+- No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
+
+
 
 
 

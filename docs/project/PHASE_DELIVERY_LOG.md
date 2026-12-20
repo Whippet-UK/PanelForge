@@ -1880,6 +1880,13 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (`npx tsx --test` 11/11 across `jinky-resource-scheduler`/`phase24-system-hub`, `compile_applet` and `tsc --noEmit` passed, dev server restarted). Ready for user push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.326 (2026-12-20) — Section E: Inline approval cards in JinkyWorkspaceBrowser
+- **Updated source:** `src/components/jinky/JinkyWorkspaceBrowser.tsx`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (zero `window.confirm`/escaped `\\n` confirmed, `compile_applet` and `tsc --noEmit` passed; no server `.ts` files changed). Prior `v1.6.323`–`v1.6.325` reported pushed by user; `v1.6.326` ready for push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+
 
 
 

@@ -1,4 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { InfoTooltip } from '../help/InfoTooltip';
+
+interface PendingApproval {
+  title: string;
+  details: string[];
+  approveLabel: string;
+  resolve: (approved: boolean) => void;
+}
 
 export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type: string, data: Record<string, unknown>) => Promise<void> }> = ({ projectId, record }) => {
   const [files, setFiles] = useState<Array<{ path: string; size: number }> | null>(null);
@@ -17,6 +25,31 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
   const [importPath, setImportPath] = useState('');
   const [importContent, setImportContent] = useState('');
   const [importFileName, setImportFileName] = useState('');
+  const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
+  const approvalResolverRef = useRef<((approved: boolean) => void) | null>(null);
+
+  const requestApproval = (title: string, details: string[], approveLabel = 'Approve'): Promise<boolean> =>
+    new Promise((resolve) => {
+      if (approvalResolverRef.current) approvalResolverRef.current(false);
+      approvalResolverRef.current = resolve;
+      setPendingApproval({ title, details, approveLabel, resolve });
+    });
+
+  const settleApproval = (approved: boolean) => {
+    const resolve = approvalResolverRef.current;
+    approvalResolverRef.current = null;
+    setPendingApproval(null);
+    if (resolve) resolve(approved);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (approvalResolverRef.current) {
+        approvalResolverRef.current(false);
+        approvalResolverRef.current = null;
+      }
+    };
+  }, []);
   const loadImportFile = async (file: File | null) => {
     if (!file) return;
     setError('');
@@ -46,11 +79,15 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       });
       const prepared = await preparedResponse.json();
       if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare workspace import.');
-      const approved = window.confirm(
-        'Approve this local text-file import?\\n\\nFile: ' + prepared.summary.path +
-        '\\nSize: ' + prepared.summary.bytes.toLocaleString() + ' bytes' +
-        '\\nSHA-256: ' + prepared.summary.sha256.slice(0, 16) + '…' +
-        '\\n\\nThe import creates a new file only. Existing files are never overwritten; the destination parent folder must already exist.',
+      const approved = await requestApproval(
+        'Approve local text-file import',
+        [
+          'File: ' + prepared.summary.path,
+          'Size: ' + prepared.summary.bytes.toLocaleString() + ' bytes',
+          'SHA-256: ' + prepared.summary.sha256.slice(0, 16) + '…',
+          'Creates a new file only. Existing files are never overwritten; parent folder must already exist.',
+        ],
+        'Approve import',
       );
       const response = await fetch(baseUrl + 'approve', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -118,9 +155,13 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       });
       const prepared = await preparedResponse.json();
       if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare folder creation.');
-      const approved = window.confirm(
-        'Approve creation of one workspace folder?\\n\\nFolder: ' + prepared.summary.path +
-        '\\nParent must already exist. Existing folders are not reused, and no files are created or overwritten.',
+      const approved = await requestApproval(
+        'Approve workspace folder creation',
+        [
+          'Folder: ' + prepared.summary.path,
+          'Parent must already exist. Existing folders are not reused, and no files are created or overwritten.',
+        ],
+        'Approve folder',
       );
       const response = await fetch(baseUrl + 'approve', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -150,7 +191,15 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       const preparedResponse = await fetch(baseUrl + 'prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool: 'workspace.create', input: { path: name, content } }) });
       const prepared = await preparedResponse.json();
       if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare the file creation request.');
-      const approved = window.confirm('Approve this project write?\\n\\nCreate: ' + prepared.summary.path + '\\nSize: ' + prepared.summary.bytes.toLocaleString() + ' bytes\\n\\nThis creates a new file and will not overwrite an existing file.');
+      const approved = await requestApproval(
+        'Approve project file creation',
+        [
+          'Create: ' + prepared.summary.path,
+          'Size: ' + prepared.summary.bytes.toLocaleString() + ' bytes',
+          'Creates a new file and will not overwrite an existing file.',
+        ],
+        'Approve create',
+      );
       const response = await fetch(baseUrl + 'approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: prepared.approvalId, approved }) });
       const result = await response.json();
       if (!approved) { if (!response.ok) throw new Error(result.error || 'Cancellation could not be recorded.'); try { await record('tool.approval_rejected', { tool: 'workspace.create', input: { path: name }, reason: 'User declined the confirmation dialog.' }); } catch { setError('Creation was cancelled, but the rejection could not be recorded.'); return; } setError('File creation cancelled.'); return; }
@@ -175,11 +224,15 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       });
       const prepared = await preparedResponse.json();
       if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare the file update.');
-      const approved = window.confirm(
-        'Approve this versioned project edit?\\n\\nUpdate: ' + prepared.summary.path +
-        '\\nReplacement size: ' + prepared.summary.bytes.toLocaleString() +
-        ' bytes\\nCurrent SHA-256: ' + selected.sha256.slice(0, 16) +
-        '…\\n\\nA verified copy of the previous contents will be saved before replacement. If the file changed since preview, the update will be rejected.',
+      const approved = await requestApproval(
+        'Approve versioned project edit',
+        [
+          'Update: ' + prepared.summary.path,
+          'Replacement size: ' + prepared.summary.bytes.toLocaleString() + ' bytes',
+          'Current SHA-256: ' + selected.sha256.slice(0, 16) + '…',
+          'A verified copy of the previous contents is saved before replacement. Rejected if changed since preview.',
+        ],
+        'Approve update',
       );
       const response = await fetch(baseUrl + 'approve', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -218,12 +271,16 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       });
       const prepared = await preparedResponse.json();
       if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare the file copy.');
-      const approved = window.confirm(
-        'Approve this project file copy?\\n\\nFrom: ' + prepared.summary.sourcePath +
-        '\\nTo: ' + prepared.summary.destinationPath +
-        '\\nSize: ' + prepared.summary.bytes.toLocaleString() +
-        ' bytes\\nSHA-256: ' + selected.sha256.slice(0, 16) +
-        '…\\n\\nThe source will remain unchanged. An existing destination will never be overwritten.',
+      const approved = await requestApproval(
+        'Approve project file copy',
+        [
+          'From: ' + prepared.summary.sourcePath,
+          'To: ' + prepared.summary.destinationPath,
+          'Size: ' + prepared.summary.bytes.toLocaleString() + ' bytes',
+          'SHA-256: ' + selected.sha256.slice(0, 16) + '…',
+          'Source stays unchanged. Existing destinations are never overwritten.',
+        ],
+        'Approve copy',
       );
       const response = await fetch(baseUrl + 'approve', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -260,12 +317,16 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       const prepared = await preparedResponse.json();
       if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare the file move.');
       const label = operation === 'workspace.rename' ? 'rename' : 'move';
-      const approved = window.confirm(
-        'Approve this project file ' + label + '?\\n\\nFrom: ' + prepared.summary.sourcePath +
-        '\\nTo: ' + prepared.summary.destinationPath +
-        '\\nSize: ' + prepared.summary.bytes.toLocaleString() +
-        ' bytes\\nSHA-256: ' + selected.sha256.slice(0, 16) +
-        '…\\n\\nThe destination must not exist. The source is removed only after the reviewed file version is verified.',
+      const approved = await requestApproval(
+        'Approve project file ' + label,
+        [
+          'From: ' + prepared.summary.sourcePath,
+          'To: ' + prepared.summary.destinationPath,
+          'Size: ' + prepared.summary.bytes.toLocaleString() + ' bytes',
+          'SHA-256: ' + selected.sha256.slice(0, 16) + '…',
+          'Destination must not exist. Source is removed only after the reviewed version is verified.',
+        ],
+        'Approve ' + label,
       );
       const response = await fetch(baseUrl + 'approve', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -311,11 +372,15 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       });
       const prepared = await preparedResponse.json();
       if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare quarantine.');
-      const approved = window.confirm(
-        'Move this file into recoverable quarantine?\\n\\nFile: ' + prepared.summary.path +
-        '\\nSize: ' + prepared.summary.bytes.toLocaleString() + ' bytes' +
-        '\\nSHA-256: ' + selected.sha256.slice(0, 16) +
-        '…\\n\\nThe file will disappear from the workspace but its contents will be retained for later restore. This is not permanent deletion.',
+      const approved = await requestApproval(
+        'Move file to recoverable quarantine',
+        [
+          'File: ' + prepared.summary.path,
+          'Size: ' + prepared.summary.bytes.toLocaleString() + ' bytes',
+          'SHA-256: ' + selected.sha256.slice(0, 16) + '…',
+          'Contents are retained for later restore. This is not permanent deletion.',
+        ],
+        'Approve quarantine',
       );
       const response = await fetch(baseUrl + 'approve', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -348,11 +413,15 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       });
       const prepared = await preparedResponse.json();
       if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare restore.');
-      const approved = window.confirm(
-        'Restore this quarantined file to its original path?\\n\\nFile: ' + prepared.summary.originalPath +
-        '\\nSize: ' + prepared.summary.size.toLocaleString() +
-        ' bytes\\nQuarantined: ' + prepared.summary.quarantinedAt +
-        '\\n\\nRestore will not overwrite an existing file. The quarantine record is removed only after the restored contents pass SHA-256 verification.',
+      const approved = await requestApproval(
+        'Restore quarantined file',
+        [
+          'File: ' + prepared.summary.originalPath,
+          'Size: ' + prepared.summary.size.toLocaleString() + ' bytes',
+          'Quarantined: ' + prepared.summary.quarantinedAt,
+          'Never overwrites an existing file. Quarantine record is removed only after SHA-256 verification.',
+        ],
+        'Approve restore',
       );
       const response = await fetch(baseUrl + 'approve', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -390,8 +459,40 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
     finally { setBusy(false); }
   };
   return <details className="mt-3 rounded border border-slate-700 p-2">
-    <summary className="cursor-pointer text-xs text-slate-200">Project workspace files</summary>
+    <summary className="cursor-pointer text-xs text-slate-200 flex items-center gap-1.5">
+      <span>Project workspace files</span>
+      <InfoTooltip
+        label="Project workspace files"
+        description="Browse, import, create, version-edit, copy, move, rename, quarantine, and restore UTF-8 text files inside the active project using strict allowlisted tools and inline SHA-256 approval cards."
+      />
+    </summary>
     <p className="mt-2 text-[10px] text-slate-400">Inspect the active project's managed workspace. Lists up to 500 files, five folders deep; text previews are limited to 128 KB.</p>
+    {pendingApproval && (
+      <div role="alertdialog" aria-modal="false" aria-label={pendingApproval.title} className="mt-2 rounded border border-amber-500/60 bg-amber-950/30 p-2.5 text-[11px] text-slate-100">
+        <p className="font-semibold text-amber-200">{pendingApproval.title}</p>
+        <ul className="mt-1 space-y-0.5 text-[10px] text-slate-200">
+          {pendingApproval.details.map((line, idx) => (
+            <li key={idx} className="break-all">{line}</li>
+          ))}
+        </ul>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => settleApproval(true)}
+            className="rounded border border-emerald-500/70 bg-emerald-600/30 px-2.5 py-1 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-600/50 cursor-pointer"
+          >
+            {pendingApproval.approveLabel}
+          </button>
+          <button
+            type="button"
+            onClick={() => settleApproval(false)}
+            className="rounded border border-slate-600 bg-slate-800 px-2.5 py-1 text-[10px] text-slate-200 hover:bg-slate-700 cursor-pointer"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    )}
     <button type="button" disabled={busy} onClick={() => void load()} className="mt-2 rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200">Refresh files</button>
     {error && <p role="status" className="text-xs text-amber-300">{error}</p>}
     {files && <div className="mt-2 max-h-48 overflow-auto">
