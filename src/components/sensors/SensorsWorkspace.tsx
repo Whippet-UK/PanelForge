@@ -6,6 +6,7 @@ import { InfoTooltip } from '../help/InfoTooltip';
 import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
 import { pushWorkspaceActivity } from '../../utils/liveActivityLog';
 import { PowerCostPanel } from './PowerCostPanel';
+import { TelemetryMatrix } from './TelemetryMatrix';
 
 interface SensorsWorkspaceProps {
   telemetry: TelemetrySnapshot;
@@ -368,6 +369,7 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
 
       {/* Dense Telemetry Table */}
       <div className="flex-1 overflow-auto px-6 py-4 space-y-4">
+        <TelemetryMatrix telemetry={telemetry} sensors={allSensors} />
         <PowerCostPanel telemetry={telemetry} />
         <div className="border border-slate-800 rounded-lg overflow-hidden bg-[#11151C]">
           <table className="w-full text-left border-collapse">

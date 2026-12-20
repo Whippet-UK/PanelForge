@@ -571,3 +571,7 @@ Exact historical snapshots previously stored in the repository root are retained
 - v1.6.296 — Jinky measured token-speed slow/stall watchdog (server-measured timings only), CI registration and tests.
 
 - v1.6.297 — Direct Auto Orchestrate image routing defers when another studio is named; tests.
+
+- v1.6.298 — Draggable Live Telemetry Matrix in the Sensors workspace (pure layout/freshness module, component, tests).
+
+- v1.6.299 — CI workflow: added the missing token-speed watchdog step and a matrix test step.

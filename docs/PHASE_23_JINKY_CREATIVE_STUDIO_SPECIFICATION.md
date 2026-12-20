@@ -4,3 +4,5 @@
 
 - **Routing audit (v1.6.295, v1.6.297):** generic-keyword supersession in the creative-capability planner, new upscale/gauge/texture/font routes, and a guard so the direct Auto Orchestrate image path defers when another studio is named. Implemented in source; hosted CI and runtime validation pending.
 - **Token-speed watchdog (v1.6.296):** the measured `<10 tok/s` slow and stall watchdog is implemented in source using only server-reported timings. The draggable Live Telemetry Matrix remains outstanding.
+
+- **Live Telemetry Matrix (v1.6.298):** implemented in source as an ordered, resizable, draggable tile grid in the Sensors workspace (`src/components/sensors/TelemetryMatrix.tsx`, logic in `src/utils/telemetryMatrix.ts`). Real readings only; stale (>10 s) and missing readings show no number. Free-form canvas placement and per-tile alerts are not implemented and await your decision. Hosted CI and browser validation pending.

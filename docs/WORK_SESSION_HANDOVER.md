@@ -31,7 +31,20 @@
 - **Action taken:** the stray `undefined` line was removed and all surviving text was kept; new entries for v1.6.295–v1.6.297 were appended. The lost history was NOT reconstructed.
 - **Next action:** restore the pre-truncation content of those six files from Git history (the last commit before the truncation), then re-apply the surviving entries and the v1.6.295–v1.6.297 entries on top. Until then do not treat these files as complete.
 
-## Exact next action (as of 2026-12-20, after v1.6.297)
-1. Upload the v1.6.295–v1.6.297 batch to GitHub, confirm hosted Windows CI passes (including the new "Jinky token-speed watchdog tests" step), and record the commit and CI result here.
-2. Restore the truncated record files from Git history (entry 47).
-3. Continue Phase 23 outstanding items; next candidate is the draggable Live Telemetry Matrix, and "Uncensored Direct" still needs an explicit behaviour definition from the user.
+## 48. Draggable Live Telemetry Matrix — v1.6.298 (2026-12-20)
+- **Inspected:** AGENTS.md, handover, roadmap Phase 23, changelog, `SensorsWorkspace.tsx`, `PowerCostPanel.tsx`, `globalShell.ts` persistence pattern, `liveActivityLog.ts`, CI workflow.
+- **Decided/approved basis:** the Phase 23 roadmap lists the draggable matrix as outstanding approved scope and the previous handover named it the next candidate. "Uncensored Direct" was NOT started: it still needs a behaviour definition from the user.
+- **Changed:** new `src/utils/telemetryMatrix.ts`, `tests/telemetry-matrix.test.ts`, `src/components/sensors/TelemetryMatrix.tsx`; wired into `SensorsWorkspace.tsx`; `package.json` script. See changelog v1.6.298.
+- **Not changed:** estimator, sensor engine, server, Gina_AI, dependencies, models.
+- **Status:** implemented in source, not confirmed. Evidence (Linux sandbox only; this session had no `node_modules` and no network, so `npm ci`, the project `tsc --noEmit` and `vite build` were NOT run; hosted Windows CI and local Windows runtime were NOT run): `test:telemetry-matrix` 10/10, `test:telemetry-engine` 3/3, `test:jinky-token-speed-watchdog` 9/9, `test:jinky-direct-job-routing` 6/6, `tests/jinky-creative-capabilities.test.ts` 33/33 (run alone); strict `tsc` type-check of `src/utils/telemetryMatrix.ts` clean; `TelemetryMatrix.tsx` and `SensorsWorkspace.tsx` syntax-checked only (TypeScript transpile, 0 diagnostics) because React/lucide type packages were unavailable, so their types are unverified.
+- **Open questions for the user:** (a) is an ordered, resizable grid acceptable, or do you want free x/y canvas placement? (b) should tiles support per-tile alert thresholds (the existing alert rules already exist separately)?
+
+## 49. CI workflow gap found — v1.6.299 (2026-12-20)
+- **Finding:** the received workflow file had no step for the token-speed watchdog test (entry 45 said it did). Added that step and the matrix test step. See changelog v1.6.299 and the issue register.
+- **Status:** edited locally, never run. This agent had no Git or GitHub write access; changes are delivered as one zip for upload. No branch, commit, PR, CI run or merge exists for them.
+- **Record-file truncation (entry 47):** still unresolved. No `.git` folder was in the zip, so the lost history could not be restored.
+
+## Exact next action (as of 2026-12-20, after v1.6.299)
+1. Upload the v1.6.295–v1.6.299 batch to GitHub (include `.github/workflows/panelforge-validation.yml`), confirm hosted Windows CI passes (including both new steps and `npm run lint`/`build`, which this session could not run), and record the commit and CI result here.
+2. Restore the truncated record files from Git history (entry 47): the last commit before the truncation, then re-apply the surviving entries and everything added since.
+3. Answer the two matrix questions in entry 48. Then continue Phase 23 outstanding items; "Uncensored Direct" still needs an explicit behaviour definition from the user.

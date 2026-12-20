@@ -1,0 +1,223 @@
+/**
+ * Live Telemetry Matrix — pure layout, persistence and freshness logic (Phase 23).
+ *
+ * The matrix is a user-arranged grid of tiles, each bound to one real sensor id.
+ * This module holds no React and no timers so it can be unit-tested directly.
+ *
+ * Truthful-telemetry rules (AGENTS.md):
+ *  - A tile never shows a number unless a real reading exists for its sensor.
+ *  - A reading older than MATRIX_STALE_AFTER_MS is labelled stale and its value is withheld
+ *    from the "live" presentation; it is never refreshed, interpolated or estimated.
+ *  - Sparkline points come only from the reading's recorded history. Nothing is synthesised.
+ */
+
+export type MatrixTileSize = 'compact' | 'wide';
+
+export interface MatrixTile {
+  sensorId: string;
+  size: MatrixTileSize;
+}
+
+export interface MatrixLayout {
+  version: 1;
+  tiles: MatrixTile[];
+}
+
+export const TELEMETRY_MATRIX_STORAGE_KEY = 'panelforge.telemetryMatrix.v1';
+export const MATRIX_MAX_TILES = 24;
+/** Matches the stale-reading rule already used by the Power & Electricity estimator. */
+export const MATRIX_STALE_AFTER_MS = 10_000;
+const MAX_SENSOR_ID_LENGTH = 200;
+
+/** Default tiles. Every id here must exist in SENSOR_DEFINITIONS (enforced by a unit test). */
+export const DEFAULT_MATRIX_SENSOR_IDS: readonly string[] = [
+  'cpu.package_temp',
+  'cpu.load_total',
+  'cpu.package_power',
+  'gpu.core_temp',
+  'gpu.load',
+  'gpu.vram_used',
+  'gpu.power',
+  'ram.used_pct',
+];
+
+export function createDefaultMatrixLayout(): MatrixLayout {
+  return {
+    version: 1,
+    tiles: DEFAULT_MATRIX_SENSOR_IDS.map((sensorId) => ({ sensorId, size: 'compact' as const })),
+  };
+}
+
+function isValidSensorId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_SENSOR_ID_LENGTH;
+}
+
+/**
+ * Coerces untrusted stored data into a valid layout. Unknown shapes fall back to the default
+ * layout. An explicitly empty (but well-formed) layout is kept, because a user may remove every
+ * tile on purpose. Sensor ids are NOT checked against the live catalogue: a discovered sensor
+ * may be temporarily absent, and its tile then honestly shows "unavailable".
+ */
+export function normalizeMatrixLayout(raw: unknown): MatrixLayout {
+  if (!raw || typeof raw !== 'object' || (raw as { version?: unknown }).version !== 1) {
+    return createDefaultMatrixLayout();
+  }
+  const rawTiles = (raw as { tiles?: unknown }).tiles;
+  if (!Array.isArray(rawTiles)) return createDefaultMatrixLayout();
+
+  const seen = new Set<string>();
+  const tiles: MatrixTile[] = [];
+  for (const item of rawTiles) {
+    if (tiles.length >= MATRIX_MAX_TILES) break;
+    if (!item || typeof item !== 'object') continue;
+    const { sensorId, size } = item as { sensorId?: unknown; size?: unknown };
+    if (!isValidSensorId(sensorId) || seen.has(sensorId)) continue;
+    seen.add(sensorId);
+    tiles.push({ sensorId, size: size === 'wide' ? 'wide' : 'compact' });
+  }
+  return { version: 1, tiles };
+}
+
+/** Moves a tile; indices are clamped. Returns the same object when nothing changes. */
+export function moveMatrixTile(layout: MatrixLayout, fromIndex: number, toIndex: number): MatrixLayout {
+  const count = layout.tiles.length;
+  if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex)) return layout;
+  if (fromIndex < 0 || fromIndex >= count) return layout;
+  const target = Math.max(0, Math.min(count - 1, toIndex));
+  if (target === fromIndex) return layout;
+  const tiles = layout.tiles.slice();
+  const [moved] = tiles.splice(fromIndex, 1);
+  tiles.splice(target, 0, moved);
+  return { ...layout, tiles };
+}
+
+/** Keyboard-friendly relative move (delta -1 = earlier, +1 = later). */
+export function moveMatrixTileBy(layout: MatrixLayout, sensorId: string, delta: number): MatrixLayout {
+  const index = layout.tiles.findIndex((tile) => tile.sensorId === sensorId);
+  if (index < 0) return layout;
+  return moveMatrixTile(layout, index, index + delta);
+}
+
+export function addMatrixTile(layout: MatrixLayout, sensorId: string): MatrixLayout {
+  if (!isValidSensorId(sensorId)) return layout;
+  if (layout.tiles.length >= MATRIX_MAX_TILES) return layout;
+  if (layout.tiles.some((tile) => tile.sensorId === sensorId)) return layout;
+  return { ...layout, tiles: [...layout.tiles, { sensorId, size: 'compact' }] };
+}
+
+export function removeMatrixTile(layout: MatrixLayout, sensorId: string): MatrixLayout {
+  if (!layout.tiles.some((tile) => tile.sensorId === sensorId)) return layout;
+  return { ...layout, tiles: layout.tiles.filter((tile) => tile.sensorId !== sensorId) };
+}
+
+export function setMatrixTileSize(layout: MatrixLayout, sensorId: string, size: MatrixTileSize): MatrixLayout {
+  const index = layout.tiles.findIndex((tile) => tile.sensorId === sensorId);
+  if (index < 0 || layout.tiles[index].size === size) return layout;
+  const tiles = layout.tiles.slice();
+  tiles[index] = { ...tiles[index], size };
+  return { ...layout, tiles };
+}
+
+/** True when the layout differs from the shipped default (used to enable the Reset button). */
+export function isDefaultMatrixLayout(layout: MatrixLayout): boolean {
+  const def = createDefaultMatrixLayout();
+  return (
+    layout.tiles.length === def.tiles.length &&
+    layout.tiles.every((tile, i) => tile.sensorId === def.tiles[i].sensorId && tile.size === def.tiles[i].size)
+  );
+}
+
+/** Minimal Storage surface so persistence can be tested without a browser. */
+export interface MatrixStorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+function defaultStorage(): MatrixStorageLike | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
+  } catch {
+    // Storage can be blocked; fall through to null.
+  }
+  return null;
+}
+
+export function loadMatrixLayout(storage: MatrixStorageLike | null = defaultStorage()): MatrixLayout {
+  if (!storage) return createDefaultMatrixLayout();
+  try {
+    const raw = storage.getItem(TELEMETRY_MATRIX_STORAGE_KEY);
+    if (!raw) return createDefaultMatrixLayout();
+    return normalizeMatrixLayout(JSON.parse(raw));
+  } catch {
+    return createDefaultMatrixLayout();
+  }
+}
+
+/** Returns true only when the write actually succeeded, so the UI never claims a save that failed. */
+export function saveMatrixLayout(layout: MatrixLayout, storage: MatrixStorageLike | null = defaultStorage()): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(TELEMETRY_MATRIX_STORAGE_KEY, JSON.stringify(normalizeMatrixLayout(layout)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type MatrixTileFreshness = 'live' | 'stale' | 'unavailable';
+
+export interface MatrixTileState {
+  freshness: MatrixTileFreshness;
+  /** Age of the reading in ms, or null when there is no reading. Never negative. */
+  ageMs: number | null;
+}
+
+/**
+ * Classifies a tile from a real reading. `now` should be the telemetry snapshot timestamp so the
+ * age matches what the Sensors table shows. No reading => unavailable, with no age and no value.
+ */
+export function getMatrixTileState(
+  reading: { updatedAt: number } | undefined | null,
+  now: number,
+  staleAfterMs: number = MATRIX_STALE_AFTER_MS,
+): MatrixTileState {
+  if (!reading || !Number.isFinite(reading.updatedAt) || !Number.isFinite(now)) {
+    return { freshness: 'unavailable', ageMs: null };
+  }
+  const ageMs = Math.max(0, now - reading.updatedAt);
+  return { freshness: ageMs > staleAfterMs ? 'stale' : 'live', ageMs };
+}
+
+/** Last N finite points of a reading's own recorded history. Never pads or invents points. */
+export function getMatrixSparklineValues(history: readonly number[] | undefined | null, maxPoints = 40): number[] {
+  if (!history || history.length === 0) return [];
+  const cap = Math.max(2, Math.floor(maxPoints));
+  return history.filter((v) => Number.isFinite(v)).slice(-cap);
+}
+
+/** SVG polyline `points` string for the given values, or '' when fewer than two real points exist. */
+export function buildSparklinePoints(values: readonly number[], width: number, height: number, padding = 2): string {
+  if (values.length < 2 || width <= 0 || height <= 0) return '';
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of values) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  const span = hi - lo;
+  const innerW = Math.max(1, width - padding * 2);
+  const innerH = Math.max(1, height - padding * 2);
+  return values
+    .map((v, i) => {
+      const x = padding + (i / (values.length - 1)) * innerW;
+      const y = span === 0 ? padding + innerH / 2 : padding + (1 - (v - lo) / span) * innerH;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+}
+
+/** Short human-readable age, e.g. "3.2s". */
+export function formatMatrixAge(ageMs: number | null): string {
+  if (ageMs === null || !Number.isFinite(ageMs)) return 'no reading';
+  return `${(ageMs / 1000).toFixed(1)}s`;
+}
