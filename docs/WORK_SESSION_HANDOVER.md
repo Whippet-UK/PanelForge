@@ -2081,3 +2081,5 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 ### Validation boundary and separate status
 - Source and documentation commits only; no local build, automated tests, or Windows runtime validation were available.
 - UNET/GGUF selection is a separate issue and the user has confirmed that the selector is now fixed. The remaining test here is generation.
+
+- Follow-up review commit 12edcbf7eddfe6986096fce3ae472e29068a0e75 removes the now-unreachable hidden batch-launch branch, leaving one unambiguous dedicated-console route for Windows batch startup.
