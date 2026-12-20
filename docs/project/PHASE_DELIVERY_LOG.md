@@ -3069,3 +3069,17 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 
 
 
+
+
+## GitHub main delivery — v1.6.268 (2026-12-20) — Jinky vision and preference reliability
+### Affected files
+- Created: server/services/jinky-mmproj-matching.ts; tests/jinky-mmproj-matching.test.ts; tests/image-studio-vision-description.test.ts.
+- Updated: server.ts; server/services/image-studio-services.ts; src/components/jinky/JinkyServiceWorkspace.tsx; src/data/featureCatalog.ts; package.json; .github/workflows/panelforge-validation.yml.
+- Updated records: docs/project/PROJECT_ISSUES_AND_FIXES.md; docs/project/PROJECT_FEATURE_CATALOG.md; docs/project/PROJECT_CHANGELOG.md; docs/project/PHASE_DELIVERY_LOG.md; docs/WORK_SESSION_HANDOVER.md; docs/history/INDEX.md.
+
+### Status
+- **Delivery:** All listed source and documentation updates were committed directly to GitHub main. Final commit/check results are recorded in the handover after verification.
+- **Dependencies/models/downloads/transfers:** None changed. C:\\Gina_AI remains untouched.
+- **Validation:** New focused tests are wired into the Windows validation workflow. Hosted CI is pending; no local TypeScript check, test execution, production build or Windows runtime test was available when this record was written.
+- **Runtime status:** User must verify a useful Describe Image result, actual --mmproj loading for the selected model, and Jinky preference retention after switching tabs.
+- **Scope boundary:** Jinky preferences are covered; other top-level workspaces still require a separate persistence audit.
