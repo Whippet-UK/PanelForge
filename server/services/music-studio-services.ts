@@ -46,7 +46,7 @@ function appendAceStepLaunchOutput(chunk: unknown): void {
 function aceStepLaunchDiagnostic(): string {
   let lines = aceStepLaunchOutput;
   if (aceStepLaunchLogPath) {
-    try { lines = fs.readFileSync(aceStepLaunchLogPath, 'utf8').split(/\\r?\\n/).map(line => line.trim()).filter(Boolean); } catch { /* use captured process errors */ }
+    try { lines = fs.readFileSync(aceStepLaunchLogPath, 'utf8').split(/\r?\n/).map(line => line.trim()).filter(Boolean); } catch { /* use captured process errors */ }
   }
   const tail = lines.slice(-6).join(' · ');
   return tail ? ` Launcher output: ${tail.slice(0, 1600)}` : '';
