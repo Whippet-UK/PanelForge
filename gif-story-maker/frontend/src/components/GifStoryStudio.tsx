@@ -732,7 +732,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         height: current.height,
         comfy_settings: comfySettings,
       });
-      const generated = makePanelObject(result, scene.chapter_id, scene.sort_order);
+      const generated = makePanelObject({ ...result, seed: (result as Partial<StoryPanel>).seed ?? seedUsed }, scene.chapter_id, scene.sort_order);
       const updated: StoryPanel = {
         ...scene,
         prompt: promptText,
@@ -795,7 +795,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           height: baseProject.height,
           comfy_settings: comfySettings,
         });
-        const generated = makePanelObject(result, scene.chapter_id, scene.sort_order);
+        const generated = makePanelObject({ ...result, seed: (result as Partial<StoryPanel>).seed ?? seedUsed }, scene.chapter_id, scene.sort_order);
         const updated: StoryPanel = {
           ...scene,
           media_type: generated.media_type,
