@@ -1669,3 +1669,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 
+
+
+## 62. Consolidated master remaining-build roadmap — v1.6.313 (2026-12-20)
+- **User instruction:** add everything that still needs doing to the build roadmap so any AI agent can see the total remaining build scope. The user then clarified to include the complete outstanding list rather than limiting it to a subset of selected items.
+- **Inspected:** `AI_START_HERE.md`, `AGENTS.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md), and current GitHub metadata for PR #90 and PR #91.
+- **Changed:** appended the consolidated **Master remaining-build register** to `docs/project/BUILD_ROADMAP.md). It covers immediate PR delivery gates; every known studio backlog (Image, GIF, Music, Voice, AudioDeck, StreamInject, Render Studio, Blender, Video standby); Jinky orchestration/modes/decision-gated Phase 23 scope; website/game builder; modular Web Studio; CUA; telemetry/energy; shared Creative Asset ecosystem; deferred licensing; and the final validation checklist. Added matching v1.6.313 documentation records.
+- **Current repository evidence:** PR #90 (Image Studio styles/GIF Maker layout) is open on `fix/gif-maker-workspace-and-image-styles`; PR #91 (StreamInject timed media layers) is open on `feature/streaminject-media-timeline`. Both remain delivery gates; do not treat either as merged or accepted. Their current checks must be re-read before the next merge decision.
+- **Not changed:** no application source, tests, dependency manifests, models, downloads, Python environments, local Windows setup or `C:\Gina_AI` files. No local Windows testing performed.
+- **Validation:** documentation-only source read-back and PR metadata inspection. No CI, test suite, build or runtime validation performed.
+- **Constraints preserved:** final comprehensive local Windows/model/GPU/visual testing remains last; Video Studio stays on standby; licensing stays deferred until implementation is complete; `Start-PanelForge.bat` remains the normal launcher; preserve existing No/Maybe later decisions and require explicit decisions for undefined Phase 23 scope/dependencies.
+- **Exact next action:** continue from the master register, beginning with a fresh audit of PR #90/#91 heads and required checks; fix any CI failures and audit StreamInject upload/duration/persistence completeness before merging. Then proceed through the remaining approved implementation backlog. Keep the full local acceptance pass until all implementation is finished.
