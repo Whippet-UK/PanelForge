@@ -4280,3 +4280,19 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 ### Verification and limitations
 - Commits: `14bce2ce84f68eb0e6e67abddeaf40b6ca9ba993`, `c69d4e658fb86f4df341705f5d1de76afa5fdc31`.
 - Source-level correction committed directly to `main`. No local lint/build or Windows runtime verification was available; user confirmation is still required.
+
+
+## v1.6.264 — 2026-12-20 — Isolate Image Studio UNET and GGUF catalogues end to end
+
+### What changed
+- Corrected the backend catalogue: standard unets now comes only from ComfyUI's UNETLoader; ggufUnets comes only from UnetLoaderGGUF.
+- Corrected generation routing so the selected lane determines the loader. UNET cannot silently load a GGUF model, and GGUF cannot silently fall back to a standard UNET.
+- Missing lane loaders/models now produce explicit errors rather than cross-lane fallback.
+
+### Affected files
+- server/services/image-studio-services.ts
+
+### Verification and limitations
+- Commit: 903e366186b239856f30be864fb5aef129eb227a.
+- This supersedes the incomplete UI-only attempt recorded in v1.6.263. No local build, automated backend test, or Windows runtime verification was available.
+- No Gina AI files, ComfyUI models, Python packages, dependencies, or environments were changed.
