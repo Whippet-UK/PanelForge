@@ -105,7 +105,9 @@ def init_db() -> None:
                 meme_stroke INTEGER NOT NULL DEFAULT 3,
                 meme_x_pct INTEGER NOT NULL DEFAULT 50,
                 meme_y_pct INTEGER NOT NULL DEFAULT 88,
-                rife_multiplier INTEGER NOT NULL DEFAULT 1
+                rife_multiplier INTEGER NOT NULL DEFAULT 1,
+                seed_mode TEXT NOT NULL DEFAULT 'random',
+                use_previous_frame INTEGER NOT NULL DEFAULT 1
             );
 
             CREATE TABLE IF NOT EXISTS snapshots (
@@ -162,6 +164,8 @@ def init_db() -> None:
             ("meme_x_pct", "INTEGER NOT NULL DEFAULT 50"),
             ("meme_y_pct", "INTEGER NOT NULL DEFAULT 88"),
             ("rife_multiplier", "INTEGER NOT NULL DEFAULT 1"),
+            ("seed_mode", "TEXT NOT NULL DEFAULT 'random'"),
+            ("use_previous_frame", "INTEGER NOT NULL DEFAULT 1"),
         ]
         for col_name, col_def in migrations:
             if col_name not in existing_cols:
@@ -265,6 +269,8 @@ def get_project_full(project_id: str) -> Optional[Dict[str, Any]]:
                 "meme_x_pct": int(panel["meme_x_pct"] if panel["meme_x_pct"] is not None else 50),
                 "meme_y_pct": int(panel["meme_y_pct"] if panel["meme_y_pct"] is not None else 88),
                 "rife_multiplier": int(panel["rife_multiplier"] or 1),
+                "seed_mode": str(panel["seed_mode"] or "random"),
+                "use_previous_frame": bool(panel["use_previous_frame"]),
             }
             for panel in panels
         ]
@@ -353,8 +359,9 @@ def save_project_full(project_id: str, payload: Dict[str, Any]) -> Dict[str, Any
                         caption_text, caption_style, seed, ref_image_url, fps_override,
                         transition_type, transition_sec, reversed, ai_provider,
                         trim_start_frame, trim_end_frame, meme_text, meme_size,
-                        meme_stroke, meme_x_pct, meme_y_pct, rife_multiplier
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        meme_stroke, meme_x_pct, meme_y_pct, rife_multiplier,
+                        seed_mode, use_previous_frame
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         pid,
@@ -390,6 +397,8 @@ def save_project_full(project_id: str, payload: Dict[str, Any]) -> Dict[str, Any
                         max(0, min(100, int(pnl.get("meme_x_pct", 50) if pnl.get("meme_x_pct") is not None else 50))),
                         max(0, min(100, int(pnl.get("meme_y_pct", 88) if pnl.get("meme_y_pct") is not None else 88))),
                         int(pnl.get("rife_multiplier", 1) or 1),
+                        str(pnl.get("seed_mode", "random") if pnl.get("seed_mode", "random") in ("random", "fixed") else "random"),
+                        1 if pnl.get("use_previous_frame", True) else 0,
                     ),
                 )
 
