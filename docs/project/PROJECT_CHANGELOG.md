@@ -4316,3 +4316,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Commit: 2cd6f6272cd8183c69f3e6b61a17fc296fc361ea.
 - Source change committed to main; no local TypeScript build or Windows runtime test was available. The Errno 22 issue is not marked resolved until the user retests and confirms an image is generated.
 - No files, dependencies, models, or Python environments in C:\\Gina_AI were modified.
+
+- Follow-up source cleanup: commit 12edcbf7eddfe6986096fce3ae472e29068a0e75 removes the now-unreachable hidden batch-launch branch; the Windows batch path has one unambiguous dedicated-console route.
