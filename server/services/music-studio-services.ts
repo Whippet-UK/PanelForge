@@ -503,6 +503,7 @@ function startAceStepProcess(apiUrl: string): { message: string } {
     return { message: 'PanelForge has already launched ACE-Step; waiting for its API to become ready.' };
   }
   const root = path.resolve(process.env.ACESTEP_ROOT || path.join('C:\\Gina_AI', 'third_party', 'ACE-Step-1.5'));
+  const explicitScriptConfigured = Boolean(process.env.ACESTEP_START_SCRIPT?.trim());
   const configuredScript = (process.env.ACESTEP_START_SCRIPT || path.join('C:\\Gina_AI', 'scripts', 'Start_ACEStep_Singing_API.bat')).trim();
   const script = configuredScript ? path.resolve(configuredScript) : '';
   const port = new URL(apiUrl).port || (new URL(apiUrl).protocol === 'https:' ? '443' : '80');
@@ -538,7 +539,12 @@ function startAceStepProcess(apiUrl: string): { message: string } {
   const uvArgs = ['run', '--no-sync', 'acestep-api', '--host', '127.0.0.1', '--port', port, '--init-llm', '--lm-model-path', 'acestep-5Hz-lm-0.6B'];
   let child: ChildProcess;
   let launchMethod: 'batch' | 'uv';
-  if (uvExecutable) {
+  if (explicitScriptConfigured && script && fs.existsSync(script)) {
+    child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `call "${script}"`], {
+      cwd: root, detached: true, stdio: ['ignore', logFd, logFd], windowsHide: true, env,
+    });
+    launchMethod = 'batch';
+  } else if (uvExecutable) {
     child = spawn(uvExecutable, uvArgs, {
       cwd: root, detached: true, stdio: ['ignore', logFd, logFd], windowsHide: true, env,
     });
