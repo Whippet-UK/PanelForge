@@ -4496,3 +4496,13 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added clone sample validation (WAV/MP3, audio stream, 3–10 seconds, max 30 MB), server-side path confinement, shared audio resource queue and Creative Asset Registry registration with licence state `unverified`.
 - Added database CRUD tests and Python syntax validation to Windows CI. Local engine/runtime verification remains outstanding.
 - Current code head before this documentation update: `5805406555d385abdc2cb5022dad630416af4923`.
+
+
+### Voice Generator hybrid clarification and studio layout refinements (2026-12-20)
+- Confirmed from `screenshots/gina-voice-2.png` that Hybrid/Stitched means XTTS v2 for the primary spoken voice, Bark for non-verbal vocalisations/reactions, and ordered timeline stitching. Standard remains a single-engine full-text workflow; selecting Hybrid reveals the sentence timeline. The implementation already supports this split and retains a separate right-side searchable voice database.
+- Voice Generator's main workspace/database two-column breakpoint was brought down to `lg`, with natural single-column stacking on smaller screens.
+- GIF Maker's Generation Mode and Scene Select are presented side by side; the settings panel is wider than the former narrow rail, while the program monitor/timeline remains central.
+- Music Studio's Genre, Mood, Voice/Delivery and Tempo preset trays now toggle tags in the single editable Text to Song Style prompt. Removed the duplicate Text to Song Mood input; AI Lyrics Generator retains its separate Mood field. Updated feature help.
+- Audited StreamInject against its reference: the existing live-stage/inspector composition and responsive settings groups already fit the intended structure; no unnecessary rewrite was made.
+- Added the later Jinky Cheat Code Database as a discussion-only follow-up in the handover. No implementation/schema decision has been made.
+- Validation: GitHub source read-back; latest hosted Windows run is pending. TypeScript, AudioDeck tests and Voice Generator database tests passed in the in-progress run before its later regression steps. No local Windows visual/runtime check and no real Bark/XTTS generation have been performed.
