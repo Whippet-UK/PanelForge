@@ -1157,3 +1157,19 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Status:** PanelForge source correction committed directly to main. The exact Windows runtime cause is not proven until retest; this is a targeted fix based on the supplied batch and repeated stderr-flush traceback. No local build or Windows runtime test was available here.
 - **Retest:** Sync PanelForge main; fully stop the existing ComfyUI process; start ComfyUI from Image Studio; confirm the dedicated ComfyUI console appears; retry the same 1024×1024 / 25-step Checkpoint workflow. Verify generation completes and an output image is saved. Keep the UNET/GGUF selector issue separate (user has confirmed selection is now fixed).
 - **Scope:** No changes to C:\\Gina_AI\\Start_ComfyUI.bat, ComfyUI, ComfyUI-Manager, models, Python packages, dependencies, or the g_env environment.
+
+
+## IMAGE-STUDIO-MODEL-FAMILY-001 — Reject Wan T2V in still-image workflow (2026-12-20)
+
+- **User retest:** Juggernaut checkpoint generation now succeeds after the dedicated-console ComfyUI launch correction. A Wan2_1-T2V-1_3B_fp8_e4m3fn.safetensors attempt reaches sampling and then fails in VAEDecode: the decoder's TAESD convolution expects 4 latent channels but receives 16.
+- **Diagnosis:** The selected file is explicitly a Wan Text-to-Video (T2V) model, but Image Studio constructs a still-image KSampler → VAEDecode → SaveImage graph. This is a model-family/workflow mismatch, not a checkpoint regression or a reason to change the working Juggernaut path. A Wan video workflow needs its matching Wan video latent/VAE and video nodes; it must not be forced through the generic still-image graph.
+- **Correction:** Commit c020eebdf81ec022e79c08930b2cedd03bcce5d6 adds an explicit server-side rejection for Wan T2V model names in Image Studio, with a clear explanation to use a Wan video workflow. It does not alter the model files or ComfyUI installation.
+- **Status:** Source committed to main; no local build or Windows runtime test available. Verify the selection returns the clear validation message and that Juggernaut still generates.
+
+## IMAGE-STUDIO-FLUX-TIMEOUT-001 — Extend FLUX generation wait on low-VRAM hardware (2026-12-20)
+
+- **User retest:** FLUX GGUF Q4 at 1024×1024 / 16 steps reached the Sampling image stage but Image Studio returned Timed out waiting for ComfyUI output. The request started at 04:28:38 and timed out at 04:38:39, matching the service's fixed 600,000 ms (10-minute) generation deadline.
+- **Correction:** Commit c020eebdf81ec022e79c08930b2cedd03bcce5d6 raises the wait window to 20 minutes for FLUX workflows. Other image workflows retain the existing 10-minute limit. The live feed now states the active wait window.
+- **Interpretation:** The log proves the PanelForge deadline expired; it does not prove whether ComfyUI was still sampling, stalled, or had encountered a GPU/runtime issue. The longer window is a targeted allowance for slow FLUX inference on the user's RTX 3070 Ti, not a claim that the model will necessarily complete.
+- **Retest:** Try FLUX GGUF again at a conservative resolution/step count first, then the desired settings if it completes. If it still times out at 20 minutes, capture the ComfyUI console output and live feed; investigate VRAM/offload or a stalled sampler separately.
+- **Scope:** No changes to C:\\Gina_AI, ComfyUI, models, Python packages, dependencies, or environment.
