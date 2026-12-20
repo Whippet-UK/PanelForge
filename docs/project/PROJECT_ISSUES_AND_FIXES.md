@@ -1278,3 +1278,12 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Guardrails:** no assumed supplier schedule switching; readings older than 10 seconds and sample gaps longer than 30 seconds are excluded. UI explains that CPU/GPU component power is not whole-system wall draw and excludes other components/PSU losses.
 - **Remaining:** hosted CI/build verification; Windows visual/runtime acceptance; smart-plug or wall-meter integration; per-studio electricity attribution; broader historical billing/report export.
 \n- **CI issue and correction (2026-12-20):** initial validation failed on a literal escaped newline before `DEFAULT_SETTINGS` in `PowerCostPanel.tsx` (TS1005/TS1109). Fixed in commit `6aac7f1`; fresh hosted Windows CI run `50595558217` must confirm typecheck, tests and build.
+
+
+## JINKY-PHASE23-STATUS-001 — Phase 23 roadmap incorrectly remained proposed exploration (2026-12-20)
+
+- **Symptom:** The Phase 23 roadmap still described the workspace/agent upgrade as “Proposed for 1-by-1 exploration” even though the user had approved the implementation extensions and has now explicitly confirmed that it is implementation time.
+- **Correction:** Phase 23 is now recorded as **Active implementation — In Progress**. The newer Job / Tool selector supersedes the original five-mode menu UI, but the original functional scope is retained through an explicit crosswalk.
+- **Outstanding scope:** Uncensored Direct behaviour; full Coding Workbench and App Builder workflows; draggable live telemetry matrix; measured `<10 tok/s` stall watchdog; local RAG panel; complete resumable agent checkpoint store; autonomous lint/build repair loop; MCP adapter; complete GitHub lifecycle workflow; Profile Shortcodes.
+- **CI note:** Windows run `50595599502` failed at tests/jinky-task-services.test.ts: the test expected `executor-unavailable` but got `capability-unavailable` because the test plan's capability was not registered. TypeScript and all earlier tests passed; later tests and production build were skipped. Fix test semantics/setup and rerun before reporting success.
+- **Status:** Documentation correction underway; Phase 23 implementation remains active and incomplete.
