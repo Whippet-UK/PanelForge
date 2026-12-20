@@ -37,6 +37,7 @@ const database = await import('../server/services/voice-generator-database.ts');
 const { registerVoiceGeneratorServices } = await import('../server/services/voice-generator-services.ts');
 
 const routes = new Map<string, Function>();
+const voiceWarmupCalls: string[] = [];
 const app = {
   use: () => undefined,
   get: (route: string, handler: Function) => routes.set('GET ' + route, handler),
@@ -47,6 +48,7 @@ registerVoiceGeneratorServices(app, {
   isLocalRequest: (req: any) => req.local === true,
   probeAudio: async () => probeResult,
   registerAssetFile: async () => { throw new Error('Simulated Creative Asset Registry outage.'); },
+  warmupEngine: async engine => { voiceWarmupCalls.push(engine); },
 });
 
 
@@ -124,6 +126,32 @@ test('Voice Generator diagnostics report unavailable engines without attempting 
   assert.equal(result.body.engines.xtts_v2.ready, false);
   assert.equal(result.body.ok, false);
   assert.equal(result.body.error, null);
+});
+
+test('Voice Generator startup warms selected engines without saving audio or downloading models', async () => {
+  configureReadyDiagnostics();
+  voiceWarmupCalls.length = 0;
+  const result = await invoke('POST /api/voice-generator/start', { body: { engine: 'both' } });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.ok, true);
+  assert.deepEqual(result.body.warmedEngines, ['bark', 'xtts_v2']);
+  assert.deepEqual(voiceWarmupCalls, ['bark', 'xtts_v2']);
+  assert.equal(result.body.outputSaved, false);
+  assert.equal(result.body.modelsRemainLoaded, false);
+  assert.match(result.body.message, /test audio was discarded/i);
+  writeFileSync(diagnosticsPath, `process.stdout.write(${JSON.stringify(JSON.stringify(unavailableDiagnostics))});`);
+});
+
+test('Voice Generator startup is local-only and rejects unknown engine selections', async () => {
+  const handler = routes.get('POST /api/voice-generator/start');
+  assert.ok(handler);
+  const forbidden = response();
+  await handler({ local: false, body: { engine: 'both' } }, forbidden.res);
+  await forbidden.wait();
+  assert.equal(forbidden.statusCode, 403);
+  const invalid = await invoke('POST /api/voice-generator/start', { body: { engine: 'unknown' } });
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(invalid.body.ok, false);
 });
 
 test('Voice list filters are applied by engine on the server', async () => {
