@@ -162,7 +162,11 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
                   {[20, 22, 25].map(steps => <button type="button" key={steps} onClick={() => onUpdateComfySettings({ video_steps: steps, video_cfg: 3.5 })} className={`flex-1 rounded border px-2 py-2 text-[9px] font-semibold ${comfySettings.video_steps === steps ? 'border-emerald-500 bg-emerald-500/15 text-emerald-200' : 'border-slate-700 bg-[#080B12] text-slate-400'}`}>{steps} steps</button>)}
                 </div>
                 <input type="range" min={4} max={30} step={1} value={comfySettings.video_steps} onChange={e => onUpdateComfySettings({ video_steps: Number(e.target.value) })} className="mt-2 w-full accent-emerald-500" />
-                <span className="mt-1 block text-right font-mono text-[9px] text-emerald-300">{comfySettings.video_steps} steps · CFG {comfySettings.video_cfg.toFixed(1)}</span>
+                <span className="mt-1 block text-right font-mono text-[9px] text-emerald-300">{comfySettings.video_steps} steps</span>
+              </label>
+              <label className={labelClass}>CFG Scale
+                <input type="range" min={1} max={10} step={0.1} value={comfySettings.video_cfg} onChange={e => onUpdateComfySettings({ video_cfg: Number(e.target.value) })} className="mt-2 w-full accent-emerald-500" />
+                <span className="mt-1 block text-right font-mono text-[9px] text-emerald-300">{comfySettings.video_cfg.toFixed(1)}</span>
               </label>
               <label className={labelClass}>Sampler
                 <select value={comfySettings.video_sampler} onChange={e => onUpdateComfySettings({ video_sampler: e.target.value })} className={inputClass + ' mt-1'}>{samplers.map(value => <option key={value}>{value}</option>)}</select>
