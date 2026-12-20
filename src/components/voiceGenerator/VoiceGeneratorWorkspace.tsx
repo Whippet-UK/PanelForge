@@ -431,6 +431,8 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       </div>
     </div>
 
+    <p className="px-1 text-[9px] text-amber-300/80">Model and voice licence review is pending. Treat outputs as non-commercial until the exact model and voice terms are verified.</p>
+
     {/* Mode Description */}
     <div className={`rounded-lg border p-3 ${mode === 'hybrid' ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-slate-800 bg-slate-900/50'}`}>
       {mode === 'hybrid' ? (
@@ -1043,7 +1045,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
 
             {(newVoiceEngine === 'xtts' || newVoiceEngine === 'both') && (
               <div>
-                <label className="block text-[9px] uppercase font-bold text-emerald-400 mb-1">XTTS Reference WAV Path or Speaker ID</label>
+                <label className="block text-[9px] uppercase font-bold text-emerald-400 mb-1">XTTS Reference Sample (uploaded above)</label>
                 <input
                   type="text"
                   value={newVoiceEmbeddingPath}
