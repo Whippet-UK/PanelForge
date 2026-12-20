@@ -870,9 +870,13 @@ export function extractDiscoveredBridgeSensors(payload: unknown): { definitions:
                                 : unitKey === 'b/s' ? 100000000
                                   : 100;
     const isCpuUtilization = category === 'CPU' && unitKey === '%' && /load|utilization|usage/i.test(pathLower);
+    const isCpuTemperature = category === 'CPU' && unitKey === 'c' && /temp|tctl|tdie/i.test(pathLower);
+    const cpuTemperatureWarn = /package|tctl|tdie/i.test(pathLower) ? 80 : 82;
+    const cpuTemperatureCritical = /package|tctl|tdie/i.test(pathLower) ? 93 : 95;
     const shouldDisableDefaultAlerts =
       isCpuUtilization ||
-      (unitKey !== 'c' &&
+      (!isCpuTemperature &&
+        unitKey !== 'c' &&
         unitKey !== 'f' &&
         !(unitKey === '%' && !/free|space|level|throughput/i.test(pathLower)));
     const decimals = unitKey === 'v' ? 3 : unitKey === 'c' || unitKey === 'f' || unitKey === 'w' || unitKey === 'mhz' ? 1 : unitKey === '%' || unitKey === 'rpm' ? 0 : 2;
@@ -891,8 +895,8 @@ export function extractDiscoveredBridgeSensors(payload: unknown): { definitions:
       decimals,
       min: 0,
       max,
-      warnThreshold: max * 0.85,
-      critThreshold: max * 0.97,
+      warnThreshold: isCpuTemperature ? cpuTemperatureWarn : max * 0.85,
+      critThreshold: isCpuTemperature ? cpuTemperatureCritical : max * 0.97,
       ...(shouldDisableDefaultAlerts ? { disableDefaultAlerts: true } : {}),
       description: `Live LibreHardwareMonitor reading from ${entry.path}${entry.occurrence > 1 ? ` [instance ${entry.occurrence}]` : ''}.`,
     });
