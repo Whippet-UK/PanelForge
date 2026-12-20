@@ -9,6 +9,7 @@ import {
   testDatabase, type VoiceRecord,
 } from './voice-generator-database.ts';
 import { enqueueAudioDeckTask } from './audiodeck-resource-manager.ts';
+import { registerCreativeAssetFile } from './creative-asset-services.ts';
 
 export interface VoiceGeneratorServicesDeps {
   isLocalRequest: (req: Request) => boolean;
@@ -167,7 +168,7 @@ async function enrichPayload(input: any): Promise<any> {
   return payload;
 }
 
-async function runPython(payload: any, onProgress?: (event: any) => void): Promise<any> {
+async function runPython(payload: any, onProgress?: (event: any) => void, registerAsset = true): Promise<any> {
   await fs.mkdir(audioRoot, { recursive: true });
   await fs.mkdir(path.join(dataRoot, 'tmp'), { recursive: true });
   if (!fsSync.existsSync(backendScript)) throw new Error('PanelForge offline Voice Generator backend script is missing.');
@@ -239,9 +240,27 @@ async function runPython(payload: any, onProgress?: (event: any) => void): Promi
         reject(new Error('Voice Generator backend returned an output outside PanelForge storage or the file is missing.'));
         return;
       }
+      let asset: any = null;
+      let assetRegistrationError: string | null = null;
+      if (registerAsset) {
+        try {
+          asset = await registerCreativeAssetFile(target, audioRoot, {
+            name: path.basename(target),
+            originalFileName: path.basename(target),
+            mediaFamily: 'audio',
+            source: { studio: 'voice-generator', operation: String(payload.mode || 'standard') },
+            origin: 'generated',
+            technical: { engine: String(parsed.engine || payload.engine || 'hybrid'), mode: String(parsed.mode || payload.mode || 'standard'), format: String(parsed.format || payload.output_format || 'wav'), seed: Number(parsed.seed ?? -1) },
+            licensing: { status: 'unverified', engineId: String(parsed.engine || payload.engine || 'bark+xtts_v2'), warning: 'Exact Bark/XTTS model and voice rights have not yet been reviewed. Verify before redistribution or commercial use.' },
+          });
+        } catch (error: any) {
+          assetRegistrationError = error?.message || 'Creative Asset Registry registration failed.';
+        }
+      }
       resolve({
         ok: true, engine: parsed.engine, mode: parsed.mode, format: parsed.format,
         path: path.basename(target), url: publicUrl(target), bytes: Number(parsed.bytes || 0), seed: Number(parsed.seed ?? -1),
+        assetId: asset?.assetId || null, assetVersion: asset?.version || null, assetRegistrationError,
       });
     });
     child.stdin.end(JSON.stringify(payload));
@@ -412,7 +431,7 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
         speaker_wav: engine === 'xtts_v2' && voice ? storedClonePath(voice.xtts_embedding_path) : undefined,
         output_format: 'wav', normalize: true, trim_silence: true, temperature: 0.7,
       };
-      const result = await enqueueAudioDeckTask('Voice Generator preview', () => runPython(payload));
+      const result = await enqueueAudioDeckTask('Voice Generator preview', () => runPython(payload, undefined, false));
       if (voice) await upsertVoice({ ...voice, preview_audio_url: result.url });
       return res.json({ ...result, voice_id: voice?.voice_id || null });
     } catch (error: any) { return res.status(503).json({ ok: false, error: error?.message || 'Voice preview failed.' }); }
