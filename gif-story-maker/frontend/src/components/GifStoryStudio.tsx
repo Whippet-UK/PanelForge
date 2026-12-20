@@ -2228,7 +2228,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           </div>
         </div>
 
-        {/* Right Panel Inspector (Simple Controls) */}
+        {/* Right AI Processing Tray */}
         
         <aside className="w-full shrink-0 border-t border-slate-800 bg-[#10141D] xl:w-[min(24vw,24rem)] xl:border-l xl:border-t-0">
           <div className="border-b border-slate-800 bg-[#121722] p-3"><h3 className="text-xs font-semibold text-slate-100">AI Processing Tray</h3><p className="mt-1 text-[10px] text-slate-500">{health?.ai.comfyui_online ? 'ComfyUI connected' : 'ComfyUI offline'} · {isGeneratingLive ? 'Generation active' : 'No active generation'}. Live workflow, telemetry and render jobs appear below.</p></div>
