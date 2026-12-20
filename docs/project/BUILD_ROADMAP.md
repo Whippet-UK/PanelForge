@@ -1674,7 +1674,7 @@ These items remain visible in the master backlog so no AI loses sight of them. T
 - [ ] Complete website generation, responsive layouts, local asset selection, media resolution and preview.
 - [ ] Support a website recreation/design request from a supplied URL with local assets, user instructions and permitted site inspection.
 - [ ] Support GitHub repository inspection as an input to website/app tasks.
-- [ ] Extend Game Builder beyond fixed starter templates to useful project creation, editing, iteration and preview.
+- [ ] Extend Game Builder beyond fixed starter templates to useful project creation, editing, iteration and preview. _(Progress `v1.6.323`: expanded offline Game Builder starter to 3 playable HTML5 Canvas templates — Platformer, Arena Dodger, Brick Breaker — with palette/difficulty/speed/objective controls, session save/restore, desktop/compact sandboxed preview, and ZIP export; `buildPlatformer()` preserved. AI-driven game code editing and asset binding remain open.)_
 - [ ] Ensure automatic tool/agent selection and asset reuse across website/game workflows.
 
 ### Modular Jinky Web Studio

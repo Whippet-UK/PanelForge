@@ -1859,3 +1859,11 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (`npx tsx --test` 18/18 across `phase24-system-hub`/`stream-inject`/`jinky-task-job-store`/`jinky-task-services`, `compile_applet` and `tsc --noEmit` passed, dev server restarted). Ready for user push / hosted Windows CI. No `.git` directory in container.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.323 (2026-12-20) — Section C: Customizable 3-template offline Game Builder starter
+- **Updated source:** `server/services/jinky-game-starter.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyGameStarter.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `src/data/featureCatalog.ts`.
+- **Updated tests:** `tests/jinky-game-starter.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`npx tsx --test` 6/6 across `jinky-game-starter`/`jinky-website-builder`, `compile_applet` and `tsc --noEmit` passed, dev server restarted). Ready for user push / hosted Windows CI. Prior `v1.6.308`–`v1.6.322` reported pushed by user.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+

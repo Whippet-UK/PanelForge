@@ -1,6 +1,6 @@
 import { runProjectTool } from './jinky-tool-runner.ts';
 import { blenderPresetStatus, createBlenderPreset } from './jinky-blender-presets.ts';
-import { buildPlatformer } from './jinky-game-starter.ts';
+import { buildGameStarter, sanitizeGameStarterConfig } from './jinky-game-starter.ts';
 import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText, workspaceRelativePath, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
 import { buildWebsite, type WebsiteDraft } from './jinky-website-builder.ts';
 import { readWebsiteAssetPlan, acceptsWebsiteAsset } from './jinky-website-assets.ts';
@@ -837,12 +837,13 @@ export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyPro
     if (typeof req.body?.title !== 'string' || !req.body.title.trim() || req.body.title.length > 100) return res.status(400).json({ error: 'Enter a title up to 100 characters.' });
     try {
       await getJinkyProjectRecord(req.params.projectId);
-      const entries: ZipEntry[] = Object.entries(buildPlatformer(req.body.title)).map(([name, text]) => {
+      const config = sanitizeGameStarterConfig(req.body);
+      const entries: ZipEntry[] = Object.entries(buildGameStarter(config)).map(([name, text]) => {
         const buffer = Buffer.from(text, 'utf8');
         return { name, buffer, size: buffer.length, crc: crc32Buffer(buffer), offset: 0 };
       });
       res.setHeader('Content-Type', 'application/zip');
-      res.setHeader('Content-Disposition', 'attachment; filename="platformer.zip"');
+      res.setHeader('Content-Disposition', `attachment; filename="${config.template}.zip"`);
       res.setHeader('Cache-Control', 'no-store');
       await writeStoredZip(res, entries);
     } catch (error) {
