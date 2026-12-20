@@ -145,7 +145,7 @@ type CuaRuntimeStatus = {
 export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string }> = ({ initialBrief, projectId }) => {
   const [brief, setBrief] = useState(initialBrief);
   const [generationPrompts, setGenerationPrompts] = useState<string[]>([initialBrief]);
-  const [routes, setRoutes] = useState<ReturnType<typeof planCreativeRequest> | null>(null);
+  const [routes, setRoutes] = useState<ReturnType<typeof planCreativeRequest> | null>(() => planCreativeRequest(initialBrief));
   const [prepared, setPrepared] = useState<PreparedTask | null>(null);
   const [taskBusy, setTaskBusy] = useState(false);
   const [taskMessage, setTaskMessage] = useState('');
@@ -205,7 +205,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [musicStyle, setMusicStyle] = useState('');
   const [musicMood, setMusicMood] = useState('');
   const [musicTempo, setMusicTempo] = useState('');
-  const [musicDuration, setMusicDuration] = useState(15);
+  const [musicDuration, setMusicDuration] = useState(() => { const match = initialBrief.match(/\b(\d{1,2})\s*(?:-\s*)?(?:seconds?|secs?|s)\b/i); return match ? Math.max(1, Math.min(30, Number(match[1]))) : 15; });
   const taskAbortRef = useRef<AbortController | null>(null);
 
   const loadGifStoryProjects = async () => {
@@ -652,7 +652,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const hasMusicStudio = Boolean(routes?.some(route => route.id === 'music-studio'));
   const hasApprovalWorkflow = hasImageStudio || hasBlender || hasMusicStudio;
 
-  return <details className="mt-3 rounded border border-slate-700 p-2">
+  return <details open={Boolean(routes)} className="mt-3 rounded border border-slate-700 p-2">
     <summary className="cursor-pointer text-xs text-slate-200">Creative route planner</summary>
     <p className="mt-2 text-[10px] text-slate-400">Suggest compatible studio capabilities for a mixed-media brief. Suggestions do not start engines or modify files. Availability describes implementation state, not live engine health.</p>
     <label className="mt-2 block text-[10px] text-slate-400">Creative brief
