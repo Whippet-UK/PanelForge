@@ -110,6 +110,22 @@ test('approval stream emits real preflight, node progress and completed task out
     assert.ok(historyPayload.job.events.some((event: any) => event.stage === 'preflight'));
     assert.ok(historyPayload.job.events.some((event: any) => event.stage === 'running'));
     assert.doesNotMatch(JSON.stringify(historyPayload.job), /data:image|base64/i);
+
+    const resumeResponse = await fetch(`${base}/api/jinky/tasks/jobs/${completedPayload.jobId}/resume-plan`);
+    assert.equal(resumeResponse.status, 200);
+    assert.match(resumeResponse.headers.get('cache-control') || '', /no-store/);
+    const resumePayload = await resumeResponse.json() as any;
+    assert.equal(resumePayload.resumePlan.jobId, completedPayload.jobId);
+    assert.equal(resumePayload.resumePlan.jobStatus, 'completed');
+    assert.equal(resumePayload.resumePlan.resumable, false);
+    assert.equal(resumePayload.resumePlan.autoExecutes, false);
+    assert.equal(resumePayload.resumePlan.requiresFreshApproval, true);
+    assert.equal(resumePayload.resumePlan.outputsRetained, false);
+    assert.deepEqual(resumePayload.resumePlan.nodes.map((node: any) => node.state), ['completed']);
+
+    const missingResume = await fetch(`${base}/api/jinky/tasks/jobs/not-a-real-job/resume-plan`);
+    assert.equal(missingResume.status, 404);
+
     const historyList = await fetch(`${base}/api/jinky/tasks/jobs?limit=5`);
     assert.equal(historyList.status, 200);
     const listedJobs = (await historyList.json() as any).jobs;
