@@ -129,6 +129,8 @@ async function enrichPayload(input: any): Promise<any> {
   const payload = { ...(input || {}) };
   delete payload.voiceClonePath;
   delete payload.speaker_wav;
+  delete payload.speaker;
+  delete payload.voice_preset;
   const diagnostics = await getDiagnostics();
   const mode = String(payload.mode || 'standard').toLowerCase();
   if (mode === 'hybrid' || mode.includes('stitched')) {
@@ -138,6 +140,10 @@ async function enrichPayload(input: any): Promise<any> {
     if (!timeline.length) throw new Error('Hybrid / Stitched mode requires at least one timeline row.');
     payload.timeline = await Promise.all(timeline.map(async (source: any) => {
       const row = { ...source };
+      delete row.speaker_wav;
+      delete row.speaker;
+      delete row.voice_preset;
+      delete row.voiceClonePath;
       const engine = row.engine === 'bark' ? 'bark' : row.engine === 'xtts_v2' ? 'xtts_v2' : null;
       if (!engine) throw new Error('Each hybrid timeline row must select Bark or XTTS v2.');
       assertEngineReady(diagnostics, engine);
