@@ -461,6 +461,10 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
         res.setHeader('Content-Type', contentType);
         res.setHeader('Content-Length', String(result.bytes));
         res.setHeader('Content-Disposition', 'inline; filename="' + path.basename(result.path) + '"');
+        res.setHeader('Access-Control-Expose-Headers', 'X-Creative-Asset-Id, X-Creative-Asset-Version, X-Creative-Asset-Registration-Error');
+        if (result.assetId) res.setHeader('X-Creative-Asset-Id', result.assetId);
+        if (result.assetVersion) res.setHeader('X-Creative-Asset-Version', String(result.assetVersion));
+        if (result.assetRegistrationError) res.setHeader('X-Creative-Asset-Registration-Error', result.assetRegistrationError);
         return fsSync.createReadStream(path.join(audioRoot, result.path)).on('error', error => { if (!res.headersSent) res.status(500); res.end(String(error)); }).pipe(res);
       }
       return res.json(result);
