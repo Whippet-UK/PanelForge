@@ -414,10 +414,7 @@ export function MusicStudioWorkspace() {
             </div>
           </div>}
           <div className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm">Style / genre tags<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="Pop, Synthwave, Cinematic…" /></label>
-              <label className="block text-sm">Mood tags<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={mood} onChange={event => setMood(event.target.value)} placeholder="Dreamy, Hopeful, Epic…" /></label>
-            </div>
+            <label className="block text-sm">Style prompt · genre, mood, voice and tempo tags<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="Pop, Dreamy, Female Soul Lead, Mid-tempo…" /></label>
             <div className="grid gap-3 sm:grid-cols-2">
               <details className="rounded border border-slate-800 bg-slate-950/60 p-2">
                 <summary className="cursor-pointer text-xs font-medium text-slate-300">Genre presets · multi-select</summary>
