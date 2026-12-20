@@ -56,8 +56,19 @@
 - **Status:** implemented in source, not confirmed. Evidence (Linux sandbox only; no `node_modules`/network, so `npm ci`, project `tsc --noEmit`, `vite build` and Express route tests were NOT run; hosted Windows CI and local runtime NOT run): `test:jinky-task-resume` 7/7, `test:jinky-task-job-store` 2/2, `test:telemetry-matrix` 11/11; strict `tsc` of `server/services/jinky-task-resume.ts` clean; `jinky-task-services.ts` syntax-checked only. The new HTTP route has no automated test yet.
 - **Not changed:** task execution, approvals, studio adapters, UI. No UI shows the resume plan yet.
 
-## Exact next action (as of 2026-12-20, after v1.6.301)
-1. Upload the v1.6.295–v1.6.301 batch to GitHub (include `.github/workflows/panelforge-validation.yml`), confirm hosted Windows CI passes (new steps for watchdog, matrix and resume planner, plus `npm run lint`/`build`, which this agent could not run), and record the commit and CI result here.
-2. Restore the truncated record files from Git history (entry 47), then re-apply the entries added since.
-3. Next candidate work within scope: surface the resume plan in the Jinky task history UI (needs type-checked build), add an Express test for the resume-plan route (needs installed dependencies), then design output persistence for true step-skipping resume (needs the user's approval because it stores generated results).
-4. Anything needing a dependency, model download, deferred phase, or a weakened safety boundary still requires explicit user approval.
+
+
+## 52. Jinkymark Studio duplicate executor startup fix — v1.6.302 (2026-12-20)
+- **User-reported error:** `Failed to start Jinkymark Studio server: An executor is already registered for image-studio:generate`, with stack through `registerJinkyTaskExecutor`, `registerJinkyImageStudioTaskExecutor`, `registerJinkyTaskServices`, and `startServer`.
+- **Inspected:** `server.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-task-execution.ts`, and `server/services/jinky-image-studio-task-adapter.ts` on `main`.
+- **Root cause confirmed:** `server.ts` called `registerJinkyImageStudioTaskExecutor(PORT)` directly; shortly afterwards `registerJinkyTaskServices` registered the same `image-studio:generate` key and retained its unregister callback. The dispatcher correctly rejected the duplicate.
+- **Changed:** removed the redundant import and direct call from `server.ts`. The central task-services registration remains authoritative; duplicate protection in the dispatcher was not weakened and no active executor is silently overwritten.
+- **Not changed:** Image Studio generation route/adapter, model configuration, Gina_AI, dependencies, or other studio executors.
+- **Validation:** repository source inspection confirmed both original registration sites; corrective change committed to `main`. Hosted CI/build and local Windows startup not yet verified. Local testing remains the last project stage, not a blocker to further implementation.
+- **Next:** inspect latest hosted validation for this commit; continue Phase 23 within approved scope (surface read-only resume plan in task history and add route test), then continue remaining planned feature/documentation work. Preserve Video Studio standby and deferred licensing stage.
+
+## Exact next action (as of 2026-12-20, after v1.6.302)
+1. Check hosted validation for the v1.6.302 fix; record the actual run and result. Do not perform local Windows testing yet.
+2. Continue Phase 23: expose the read-only resume plan in Jinky task history and add an automated HTTP route test; preserve fresh approval and no-auto-execution guarantees.
+3. Continue remaining approved implementation, integrations, UI explanations, project records and deferred licensing stage in the established sequence. Keep Video Studio on standby.
+4. Local Windows runtime/visual acceptance is the final project-wide testing stage, after all planned implementation is complete.
