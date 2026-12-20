@@ -936,7 +936,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/90 bg-[#10141D] px-4 py-2.5 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <span className="text-sm font-bold tracking-tight text-slate-100 whitespace-nowrap" style={{ fontFamily: 'var(--font-display)' }}>
-            GIF Story Maker
+            GIF Maker
           </span>
           <span className="text-slate-600" aria-hidden="true">·</span>
           <input
