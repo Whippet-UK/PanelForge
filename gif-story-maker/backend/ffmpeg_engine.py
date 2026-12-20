@@ -966,12 +966,15 @@ class RenderQueueManager:
         if extra_out:
             enc_cmd.extend(extra_out)
 
-        encoder = subprocess.Popen(
-            enc_cmd,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
+        try:
+            encoder = subprocess.Popen(
+                enc_cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+        except OSError as exc:
+            raise RuntimeError(f"GIF export encoder could not start FFmpeg ({FFMPEG_BIN!r}): {exc}") from exc
         with self._lock:
             self._processes[job_id] = encoder
 
@@ -1036,7 +1039,10 @@ class RenderQueueManager:
                     dec_cmd.extend(["-f", "lavfi", "-i", f"color=c=#111622:s={width}x{height}:d={dur:.3f}:r={fps}"])
 
                 dec_cmd.extend(["-vf", vf_chain, "-t", f"{dur:.3f}", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
-                decoder = subprocess.Popen(dec_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                try:
+                    decoder = subprocess.Popen(dec_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                except OSError as exc:
+                    raise RuntimeError(f"GIF export decoder could not start FFmpeg ({FFMPEG_BIN!r}): {exc}") from exc
 
                 try:
                     assert decoder.stdout is not None
