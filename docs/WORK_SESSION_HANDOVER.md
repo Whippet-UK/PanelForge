@@ -2466,3 +2466,10 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Tests:** Added API tests for invalid Standard generation and invalid preview engine values. Existing UI contract was checked in `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`; it submits only `bark` and `xtts_v2`.
 - **Validation status:** Changes committed directly to `main`. Hosted Actions validation is pending; do not call this runtime-verified until the workflow passes. No Gina_AI files, Python environments, models, caches, or dependencies were changed.
 - **Next action:** Check the Actions run for the latest commit. If green, continue auditing the Voice Generator UI/worker edge cases, then complete the consolidated Windows visual/runtime acceptance using the normal `Start-PanelForge.bat` launcher and existing Gina environment only. Video Studio remains on standby; licensing remains deferred until the build is complete.
+
+## 30. Voice Generator mode-switch voice compatibility — v1.6.281 (2026-12-20)
+- **Code commit:** `f3aecc2bdf8b0fa203a1795b62449be6fb43776d`.
+- **Audit finding:** The selected voice auto-selection effect previously checked only whether the voice still existed. Switching from Standard Bark to Hybrid (or Standard XTTS to Bark) could leave a selected voice that did not support the newly active engine. The backend correctly rejected incompatible voice/engine combinations, but the UI could reach that avoidable error state.
+- **Correction:** The workspace now checks the selected voice's engine compatibility whenever the engine or mode changes and selects the first compatible database voice if needed. It does not alter timeline-row voice assignments; each timeline row continues to own its engine and voice selection.
+- **Validation:** TypeScript and full Windows CI must be checked on the latest commit. No Gina_AI changes, model downloads, dependency changes or local environment modifications.
+- **Next action:** Verify Actions for the latest code commit, then continue Phase 25 UI/runtime audit and consolidated Windows acceptance with the existing Gina environment and normal launcher.
