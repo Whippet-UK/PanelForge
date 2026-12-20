@@ -2149,3 +2149,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Windows workflow run 50587212476 on c0c664a289dc668fff884b3fa1d59622fc0cbaa3 completed with failure at TypeScript validation. Exact compiler errors: server/services/image-studio-services.ts(1490,36) TS1127 invalid character and (1506,1) TS1160 unterminated template literal.
 - Cause: escaped backticks remained around the new success-log template literal. Corrected in commit 3957dc83712055eaf29dfc983610309bfe7dd500.
 - The initial failed run is not a pass. Documentation records the failure and correction. The next action is to wait for the newest Windows CI run after the documentation commits, inspect its TypeScript/tests/build results, and fix any further failures before asking the user to sync.
+
+
+### Creative prompt routing follow-up (2026-12-20)
+- User asked to fix Jinky returning HTML/Web Audio code when asked to create a short dubstep song.
+- Source investigation confirmed the existing planner was only mounted after an assistant response for image-related prompts, and its details panel started closed with no route suggestions selected. The MusicGen task path itself is approval-gated and supports cached MusicGen Small only; this does not establish ACE-Step generation from chat.
+- Committed a first bounded improvement: include music/audio/song/soundtrack/dubstep and GIF/animation creation prompts in planner visibility; precompute routes from the brief, open the panel when routes exist, and parse an explicit duration such as 10 seconds into the 1–30 second MusicGen control.
+- Commits: `60ef2fe7b68258f49d4af380269c6ca4f6fcaddc` (planner defaults) and `c0fd5ec703e564036b411e000a83e0b514d6dac5` (chat visibility).
+- **Not complete:** the assistant still produces its normal response before the planner appears; user must prepare and approve MusicGen. A true pre-response router, execution result returned as a chat asset, image/GIF/audio route coverage, and rejection of code-only fallbacks remain open. Do not describe the issue as fully fixed.
+- Validation: no local Windows checkout/runtime is available in this session; TypeScript, unit tests, production build and actual generation are not yet run. Next action: add tested pre-response routing with capability/phase gating and chat asset result handling, then run Windows CI before asking the user to sync.
