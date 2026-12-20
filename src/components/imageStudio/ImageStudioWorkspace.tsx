@@ -42,6 +42,7 @@ import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
 import { ImageInpaintCanvas } from './ImageInpaintCanvas';
 import { ImageInputDeck } from './ImageInputDeck';
 import { ImageSettingsTabs } from './ImageSettingsTabs';
+import { GIF_VISUAL_STYLES } from '../../../gif-story-maker/frontend/src/components/GifMakerStyleSelector';
 
 interface ImageStudioWorkspaceProps {
   onAddLayerToDesigner?: (dataUrl: string, name: string) => void;
@@ -479,7 +480,7 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
 
     // Compose positive & negative prompts with active Intent Profile and selected styles
     const intent = IMAGE_INTENT_PROFILES.find((p) => p.id === config.intentProfile) ?? IMAGE_INTENT_PROFILES[0];
-    const selectedStyles = IMAGE_STUDIO_STYLES.filter((s) => config.selectedStyleIds.includes(s.id));
+    const selectedStyles = [...IMAGE_STUDIO_STYLES, ...GIF_VISUAL_STYLES].filter((s) => config.selectedStyleIds.includes(s.id));
 
     const positiveParts = [trimmedPrompt];
     for (const st of selectedStyles) positiveParts.push(st.prompt);
@@ -489,7 +490,7 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     const negativeParts: string[] = [];
     if (config.negativePrompt.trim()) negativeParts.push(config.negativePrompt.trim());
     for (const st of selectedStyles) {
-      if (st.negative) negativeParts.push(st.negative);
+      if ('negative' in st && st.negative) negativeParts.push(st.negative);
     }
     if (intent.negativeAdd) negativeParts.push(intent.negativeAdd);
     const composedNegative = negativeParts.join(', ');
