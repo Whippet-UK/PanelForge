@@ -56,6 +56,12 @@ interface SystemHubStatus {
     triggerCount: number;
     hardwareProfile: string;
   };
+  gpuQueue?: {
+    exclusiveGpuActive: boolean;
+    exclusiveGpuQueueDepth: number;
+    queueTimeoutMs: number;
+    note: string;
+  };
   assetRegistry: {
     totalAssets: number;
     totalBytes: number;
@@ -390,6 +396,13 @@ export function SystemHubWorkspace({
                   ) : (
                     <strong className="text-amber-300">Unavailable (query Engines tab)</strong>
                   )}
+                </span>
+                <span>
+                  GPU lease queue:{' '}
+                  <strong className={status?.gpuQueue?.exclusiveGpuActive ? 'text-amber-300' : 'text-emerald-300'}>
+                    {status?.gpuQueue ? (status.gpuQueue.exclusiveGpuActive ? 'Busy' : 'Idle') : '—'}
+                  </strong>
+                  {status?.gpuQueue ? ` (${status.gpuQueue.exclusiveGpuQueueDepth} waiting)` : ''}
                 </span>
               </div>
               <p className="mt-2 text-[11px] text-slate-500">

@@ -171,3 +171,21 @@ export async function acquireJinkyExclusiveGpuLease(
     if (signal?.aborted) onAbort();
   });
 }
+
+/**
+ * Truthful in-process snapshot of the FIFO exclusive GPU lease queue.
+ * Never reports GPU hardware headroom or cross-process lock state.
+ */
+export function getJinkyResourceSchedulerSnapshot(): {
+  exclusiveGpuActive: boolean;
+  exclusiveGpuQueueDepth: number;
+  queueTimeoutMs: number;
+  note: string;
+} {
+  return {
+    exclusiveGpuActive,
+    exclusiveGpuQueueDepth: exclusiveGpuQueue.length,
+    queueTimeoutMs: EXCLUSIVE_GPU_QUEUE_TIMEOUT_MS,
+    note: 'Process-wide FIFO lease state for exclusive GPU task plans inside this server process.',
+  };
+}

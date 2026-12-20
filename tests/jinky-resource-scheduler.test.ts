@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acquireJinkyExclusiveGpuLease, assessJinkyTaskResources } from '../server/services/jinky-resource-scheduler.ts';
+import {
+  acquireJinkyExclusiveGpuLease,
+  assessJinkyTaskResources,
+  getJinkyResourceSchedulerSnapshot,
+} from '../server/services/jinky-resource-scheduler.ts';
 import type { JinkyHardwareProfile } from '../server/services/jinky-hardware-profile.ts';
 
 const profile = (overrides: Partial<JinkyHardwareProfile> = {}): JinkyHardwareProfile => ({
@@ -103,8 +107,16 @@ test('exclusive GPU queue supports cancellation without releasing the active tas
 });
 
 test('non-GPU tasks do not wait for or occupy the exclusive GPU lease', async () => {
+  const before = getJinkyResourceSchedulerSnapshot();
+  assert.equal(before.exclusiveGpuActive, false);
+  assert.equal(before.exclusiveGpuQueueDepth, 0);
   const releaseGpu = await acquireJinkyExclusiveGpuLease(demand);
+  assert.equal(getJinkyResourceSchedulerSnapshot().exclusiveGpuActive, true);
   const releaseCpu = await acquireJinkyExclusiveGpuLease({ exclusiveGpu: false });
+  assert.equal(getJinkyResourceSchedulerSnapshot().exclusiveGpuQueueDepth, 0);
   releaseCpu();
   releaseGpu();
+  const after = getJinkyResourceSchedulerSnapshot();
+  assert.equal(after.exclusiveGpuActive, false);
+  assert.equal(after.exclusiveGpuQueueDepth, 0);
 });

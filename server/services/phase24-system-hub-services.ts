@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import type { Express, Request } from 'express';
 import { getCreativeAssetRegistryStats } from './creative-asset-services.ts';
+import { getJinkyResourceSchedulerSnapshot } from './jinky-resource-scheduler.ts';
 
 export interface SystemHubEvent {
   id: string;
@@ -127,6 +128,7 @@ export async function collectSystemHubStatus() {
       note: 'Live GPU VRAM is reported only when a local engine probe (e.g., ComfyUI /system_stats) responds. Run Check studio health to query engines truthfully.',
     },
     vramGuard: getVramGuardSnapshot(),
+    gpuQueue: getJinkyResourceSchedulerSnapshot(),
     assetRegistry: assetStats,
   };
 }
@@ -166,6 +168,12 @@ export async function buildPrometheusMetrics(
     '# HELP panelforge_vram_guard_triggers_total Total VRAMGuard Breath cooldown triggers since server start.',
     '# TYPE panelforge_vram_guard_triggers_total counter',
     `panelforge_vram_guard_triggers_total ${status.vramGuard.triggerCount}`,
+    '# HELP panelforge_exclusive_gpu_lease_active Whether the in-process exclusive GPU task lease is currently held (0 or 1).',
+    '# TYPE panelforge_exclusive_gpu_lease_active gauge',
+    `panelforge_exclusive_gpu_lease_active ${status.gpuQueue.exclusiveGpuActive ? 1 : 0}`,
+    '# HELP panelforge_exclusive_gpu_queue_depth Number of approved task plans waiting for the exclusive GPU lease.',
+    '# TYPE panelforge_exclusive_gpu_queue_depth gauge',
+    `panelforge_exclusive_gpu_queue_depth ${status.gpuQueue.exclusiveGpuQueueDepth}`,
   ];
 
   if (status.assetRegistry) {
@@ -201,7 +209,7 @@ export function buildOpenApiSpec() {
     openapi: '3.1.0',
     info: {
       title: 'Jinkymark Studio Local API',
-      version: '1.6.253',
+      version: '1.6.325',
       description: 'Local-only REST API powering Jinkymark Studio Creative Asset Library, System Hub, Licensing Register, Observability, StreamInject, AudioDeck, GIF Story, Jinky, and CUA adapters.',
     },
     servers: [{ url: 'http://127.0.0.1:3000', description: 'Local Jinkymark Studio server' }],
@@ -234,7 +242,7 @@ export function buildOpenApiSpec() {
         get: { summary: 'Verify asset SHA-256 integrity', tags: ['Asset Library'], responses: { '200': { description: 'Integrity valid' }, '409': { description: 'Mismatch or missing' } } },
       },
       '/api/creative-assets/{assetId}/{version}/dependencies': {
-        get: { summary: 'Inspect downstream derived assets and AudioDeck project references', tags: ['Asset Library'], responses: { '200': { description: 'Dependency graph slice' } } },
+        get: { summary: 'Inspect downstream derived assets and exact-version AudioDeck, StreamInject, Jinky project, and Jinky task-job references', tags: ['Asset Library'], responses: { '200': { description: 'Dependency graph slice' } } },
       },
       '/api/creative-assets/{assetId}/{version}/content': {
         get: { summary: 'Stream exact immutable asset bytes', tags: ['Asset Library'], responses: { '200': { description: 'Binary media content' } } },
@@ -355,6 +363,15 @@ export function buildOpenApiSpec() {
       },
       '/api/debug/support-bundle': {
         get: { summary: 'Download redacted diagnostics support bundle', tags: ['Diagnostics'], responses: { '200': { description: 'JSON bundle' } } },
+      },
+      '/api/jinky/tasks/catalogue': {
+        get: { summary: 'List registered Jinky task executors and capability readiness', tags: ['Jinky'], responses: { '200': { description: 'Executor catalogue' } } },
+      },
+      '/api/jinky/tasks/jobs/{baseJobId}/compare/{candidateJobId}': {
+        get: { summary: 'Read-only side-by-side comparison of two persisted Jinky task job runs', tags: ['Jinky'], responses: { '200': { description: 'Run comparison delta' }, '404': { description: 'Job not found' } } },
+      },
+      '/api/stream-inject/upload': {
+        post: { summary: 'Validated multipart media/audio upload registered as a pinned Creative Asset', tags: ['StreamInject'], responses: { '200': { description: 'Registered upload metadata' } } },
       },
     },
   };

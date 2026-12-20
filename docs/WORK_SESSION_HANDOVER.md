@@ -1773,5 +1773,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.323`–`v1.6.324` await user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
 - **Exact next action:** push `v1.6.323`–`v1.6.324` for hosted Windows CI, or continue with remaining unblocked software items (e.g., cross-studio Help/tooltip audit, asset/resource-scheduler checks, or keeping decision-gated Phase 23 items, Video Studio standby, licensing deferral, and final Windows acceptance unchanged).
 
+## 73. Section D/E: Live exclusive GPU lease queue telemetry & OpenAPI sync — v1.6.325 (2026-12-20)
+- **User instruction:** `"go"` (advancing `BUILD_ROADMAP.md` line 1701 resource scheduling observability and keeping OpenAPI/Help aligned).
+- **Changed:** added `getJinkyResourceSchedulerSnapshot()` to `server/services/jinky-resource-scheduler.ts`; wired `gpuQueue`, Prometheus gauges (`panelforge_exclusive_gpu_lease_active`, `panelforge_exclusive_gpu_queue_depth`), and OpenAPI 3.1.0 `v1.6.325` route docs in `server/services/phase24-system-hub-services.ts`; added live **GPU lease queue** readout in `src/components/systemHub/SystemHubWorkspace.tsx`; updated `phase24-system-hub` in `src/data/featureCatalog.ts`; expanded `tests/jinky-resource-scheduler.test.ts` and `tests/phase24-system-hub.test.ts`.
+- **Verified (AI Studio Linux container):** `npx tsx --test tests/jinky-resource-scheduler.test.ts tests/phase24-system-hub.test.ts` passed (`11/11`, `0` fail); `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together; dev server restarted on port 3000. Zero new deps/models/downloads/`C:\Gina_AI` changes.
+- **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.323`–`v1.6.325` await user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
+- **Exact next action:** push `v1.6.323`–`v1.6.325` for hosted Windows CI; remaining unblocked work includes minor Help/tooltip polish or studio-specific enhancements before final Windows acceptance, while decision-gated Phase 23 items, Video Studio standby, and licensing deferral remain paused pending user choice.
+
+
 
 

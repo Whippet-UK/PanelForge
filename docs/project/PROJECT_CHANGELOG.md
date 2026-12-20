@@ -3935,5 +3935,15 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation (AI Studio Linux container):** `npx tsx --test tests/jinky-website-builder.test.ts tests/jinky-game-starter.test.ts` passed (`9/9`, `0` fail); `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together; dev server restarted on port 3000. Hosted Windows CI and local Windows acceptance remain pending.
 - No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
 
+## v1.6.325 — 2026-12-20 — Section D/E: Live exclusive GPU lease queue telemetry & OpenAPI sync
+- **Why:** Surface real in-process FIFO scheduler state (`docs/project/BUILD_ROADMAP.md`, line 1701) alongside VRAMGuard and bring System Hub's OpenAPI 3.1.0 spec and Help text up to date with recent local routes.
+- **Scheduler (`server/services/jinky-resource-scheduler.ts`):** added `getJinkyResourceSchedulerSnapshot()` reporting only real in-process `exclusiveGpuActive`, `exclusiveGpuQueueDepth`, `queueTimeoutMs`, and scope note (no fabricated VRAM or cross-process claims).
+- **Observability & UI (`server/services/phase24-system-hub-services.ts`, `src/components/systemHub/SystemHubWorkspace.tsx`, `src/data/featureCatalog.ts`):** added `gpuQueue` to `/api/system-hub/status`; exposed `panelforge_exclusive_gpu_lease_active` and `panelforge_exclusive_gpu_queue_depth` Prometheus gauges on `/api/metrics`; displayed live `GPU lease queue: Busy/Idle (N waiting)` inside System Hub Overview; bumped OpenAPI 3.1.0 to `1.6.325`, updated `/api/creative-assets/{assetId}/{version}/dependencies` summary, and documented `/api/jinky/tasks/catalogue`, `/api/jinky/tasks/jobs/{baseJobId}/compare/{candidateJobId}`, and `/api/stream-inject/upload`; updated `phase24-system-hub` Help entry.
+- **Tests (`tests/jinky-resource-scheduler.test.ts`, `tests/phase24-system-hub.test.ts`):** verified live snapshot active/queue transitions across acquire/release, Prometheus gauges, and OpenAPI `1.6.325` route entries.
+- **Affected files:** `server/services/jinky-resource-scheduler.ts`, `server/services/phase24-system-hub-services.ts`, `src/components/systemHub/SystemHubWorkspace.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-resource-scheduler.test.ts`, `tests/phase24-system-hub.test.ts`, and project records (`docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`).
+- **Validation (AI Studio Linux container):** `npx tsx --test tests/jinky-resource-scheduler.test.ts tests/phase24-system-hub.test.ts` passed (`11/11`, `0` fail); `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together; dev server restarted on port 3000. Hosted Windows CI and local Windows acceptance remain pending.
+- No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
+
+
 
 

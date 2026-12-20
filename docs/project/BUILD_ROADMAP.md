@@ -1698,7 +1698,7 @@ These items remain visible in the master backlog so no AI loses sight of them. T
 - [ ] Verify stale/missing sensor handling, per-tile alert display, rule editing and real-data-only behaviour.
 - [ ] Decide whether freeform x/y canvas positioning is needed; current bounded tile layout must not be described as freeform.
 - [ ] Verify llama-server token timing, time-to-first-token and the real `<10 tok/s` stall watchdog; no fabricated token, cost or background activity metrics.
-- [ ] Complete local resource scheduling across model engines, audio/video jobs, GPU/VRAM/RAM and cancellation/recovery.
+- [ ] Complete local resource scheduling across model engines, audio/video jobs, GPU/VRAM/RAM and cancellation/recovery. _(Progress `v1.6.325`: surfaced truthful in-process exclusive GPU FIFO lease state and waiting depth in `/api/system-hub/status`, System Hub Overview UI, and Prometheus `/api/metrics`, plus synced OpenAPI 3.1.0 to `v1.6.325`; cross-process/hardware scheduling remains open.)_
 - [ ] Improve electricity reporting only with clearly labelled measured vs estimated values: CPU/GPU estimates, tariff schedules, standing charge and history are existing foundations, not whole-PC measurement.
 - [ ] Decide/implement whole-PC power measurement only through a supported real source such as an approved smart plug; do not infer wall power from CPU/GPU estimates.
 - [ ] Decide/implement smart-plug integration and per-studio energy attribution if approved and technically supported.

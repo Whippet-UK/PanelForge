@@ -1873,5 +1873,13 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (`npx tsx --test` 9/9 across `jinky-website-builder`/`jinky-game-starter`, `compile_applet` and `tsc --noEmit` passed, dev server restarted). Ready for user push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.325 (2026-12-20) — Section D/E: Live exclusive GPU lease queue telemetry & OpenAPI sync
+- **Updated source:** `server/services/jinky-resource-scheduler.ts`, `server/services/phase24-system-hub-services.ts`, `src/components/systemHub/SystemHubWorkspace.tsx`, `src/data/featureCatalog.ts`.
+- **Updated tests:** `tests/jinky-resource-scheduler.test.ts`, `tests/phase24-system-hub.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`npx tsx --test` 11/11 across `jinky-resource-scheduler`/`phase24-system-hub`, `compile_applet` and `tsc --noEmit` passed, dev server restarted). Ready for user push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+
 
 
