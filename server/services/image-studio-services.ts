@@ -1487,7 +1487,7 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
       const rawContent = extractVisionTextContent(payload?.choices?.[0]?.message?.content);
       const parsed = parseVisionDescription(rawContent);
 
-      pushLog('vision', 'success', \`Image described cleanly (\${parsed.description.length} chars) via \${jinky.activeModel}.\`);
+      pushLog('vision', 'success', `Image described cleanly (${parsed.description.length} chars) via ${jinky.activeModel}.`);
       return res.json({
         ok: true,
         description: parsed.description,
