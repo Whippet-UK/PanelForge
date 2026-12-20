@@ -67,6 +67,30 @@ test('sanitizeStreamInjectProject enforces dimensions, bounds, and safe IDs', ()
   assert.equal(vertical.captions.length, 1);
 });
 
+test('StreamInject media layers preserve timeline ranges and render timed image, video and audio', () => {
+  const project = createDefaultStreamInjectProject('timed-media', 'Timed Media');
+  project.durationSec = 12;
+  project.layers = [
+    { ...project.layers[0], id: 'image-layer', kind: 'image', startSec: 2, endSec: 7, sourceStartSec: 0 },
+    { ...project.layers[0], id: 'video-layer', kind: 'video', startSec: 4, endSec: 10, sourceStartSec: 1.5 },
+    { ...project.layers[0], id: 'audio-layer', kind: 'audio', startSec: 3, endSec: 8, sourceStartSec: 2, volume: 0.7 },
+  ];
+  const sanitized = sanitizeStreamInjectProject(project);
+  assert.equal(sanitized.layers[0].startSec, 2);
+  assert.equal(sanitized.layers[0].endSec, 7);
+  assert.equal(sanitized.layers[2].kind, 'audio');
+  const graph = buildStreamInjectFiltergraph(sanitized, {
+    layerFiles: { 'image-layer': '/tmp/image.png', 'video-layer': '/tmp/video.mp4', 'audio-layer': '/tmp/audio.wav' },
+    supportsDrawtext: true, supportsSubtitles: true, supportsSidechain: true,
+  });
+  assert.match(graph.inputs.join(' '), /-t 5 -i \/tmp\/image\.png/);
+  assert.match(graph.inputs.join(' '), /-ss 1\.5 -stream_loop -1 -t 6 -i \/tmp\/video\.mp4/);
+  assert.match(graph.filterComplex, /between\(t\\,2\.000\\,7\.000\)/);
+  assert.match(graph.inputs.join(' '), /-ss 2 -t 5 -i \/tmp\/audio\.wav/);
+  assert.match(graph.filterComplex, /adelay=3000\|3000/);
+  assert.match(graph.filterComplex, /volume=0\.70/);
+});
+
 test('computeMotionOffset returns deterministic offsets for all 6 presets', () => {
   assert.deepEqual(computeMotionOffset('none', 1.25, 10, 1), { dx: 0, dy: 0, scale: 1 });
   const presets = ['none', 'spring', 'drift', 'pulse', 'float', 'orbit'] as const;
