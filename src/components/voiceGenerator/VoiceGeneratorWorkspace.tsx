@@ -27,6 +27,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   const [customBarkPreset, setCustomBarkPreset] = useState('');
   const [language, setLanguage] = useState('en');
   const [clonePath, setClonePath] = useState<string|null>(null);
+  const [uploadedCloneVoiceId, setUploadedCloneVoiceId] = useState<string|null>(null);
   const [temperature, setTemperature] = useState(0.7);
   const [repetitionPenalty, setRepetitionPenalty] = useState(2);
   const [lengthPenalty, setLengthPenalty] = useState(0);
@@ -152,7 +153,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       if (file.size > 30 * 1024 * 1024) throw new Error('Voice sample is limited to 30 MB.');
       const r = await fetch('/api/voice-generator/voice-clone', { method:'POST', headers:{'Content-Type':file.type || 'application/octet-stream','X-Voice-Filename':encodeURIComponent(file.name)}, body:await file.arrayBuffer() });
       const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || `Upload failed (HTTP ${r.status})`);
-      setClonePath(d.path); setNewVoiceEmbeddingPath(d.path); setVoiceId(d.voice?.voice_id || ''); setVoiceCategory('cloned'); setEngine('xtts_v2');
+      setClonePath(d.path); setNewVoiceEmbeddingPath(d.path); setVoiceId(d.voice?.voice_id || ''); setUploadedCloneVoiceId(d.voice?.voice_id || null); setNewVoiceName(prev => prev.trim() ? prev : file.name.replace(/\\.[^.]+$/, '')); setVoiceCategory('cloned'); setEngine('xtts_v2');
       await loadVoices();
       onAddLog?.('INFO', `XTTS voice reference '${file.name}' is stored locally and ready for cloning.`);
     } catch (e:any) { setError(e?.message || 'Voice sample upload failed.'); }
@@ -204,7 +205,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       if (newVoiceEngine === 'xtts' || newVoiceEngine === 'both') compat.push('xtts');
 
       const payload = {
-        voice_id: `custom_${Date.now()}_${newVoiceName.toLowerCase().replace(/[^a-z0-9]/g, '_')}`,
+        voice_id: clonePath && uploadedCloneVoiceId && uploadedCloneVoiceId === voiceId ? uploadedCloneVoiceId : `custom_${Date.now()}_${newVoiceName.toLowerCase().replace(/[^a-z0-9]/g, '_')}`,
         speaker_name: newVoiceName.trim(),
         gender: newVoiceGender,
         age_group: newVoiceAge,
