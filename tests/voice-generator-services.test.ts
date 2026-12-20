@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { EventEmitter } from 'node:events';
+import { readdirSync, existsSync } from 'node:fs';
 
 const previous = {
   dataRoot: process.env.VOICE_GENERATOR_DATA_ROOT,
@@ -12,10 +14,12 @@ const previous = {
 };
 const testRoot = mkdtempSync(path.join(tmpdir(), 'panelforge-voice-api-'));
 const diagnosticsPath = path.join(testRoot, 'diagnostics.js');
+const backendPath = path.join(testRoot, 'backend-do-not-run.js');
+let probeResult = { duration: 2, hasAudio: true };
 process.env.VOICE_GENERATOR_DATA_ROOT = path.join(testRoot, 'data');
 process.env.VOICE_GENERATOR_PYTHON = process.execPath;
 process.env.VOICE_GENERATOR_DIAGNOSTICS = diagnosticsPath;
-process.env.VOICE_GENERATOR_BACKEND = path.join(testRoot, 'backend-do-not-run.js');
+process.env.VOICE_GENERATOR_BACKEND = backendPath;
 
 const unavailableDiagnostics = {
   ok: false,
@@ -38,7 +42,10 @@ const app = {
   post: (route: string, handler: Function) => routes.set('POST ' + route, handler),
   delete: (route: string, handler: Function) => routes.set('DELETE ' + route, handler),
 } as any;
-registerVoiceGeneratorServices(app, { isLocalRequest: (req: any) => req.local === true });
+registerVoiceGeneratorServices(app, {
+  isLocalRequest: (req: any) => req.local === true,
+  probeAudio: async () => probeResult,
+});
 
 function response() {
   let statusCode = 200;
@@ -144,12 +151,84 @@ test('Voice CRUD routes create, favourite, categorize and delete custom voices',
   assert.equal(deleted.statusCode, 200);
 });
 
+test('Clone upload rejects invalid duration and removes the rejected sample', async () => {
+  const request = new EventEmitter() as any;
+  const content = Buffer.from('fake audio reference');
+  Object.assign(request, {
+    local: true, query: {}, params: {}, body: {},
+    headers: { 'content-length': String(content.length), 'x-voice-filename': 'too-short.wav' },
+  });
+  const result = response();
+  const handler = routes.get('POST /api/voice-generator/voice-clone');
+  assert.ok(handler);
+  await handler(request, result.res, () => undefined);
+  request.emit('data', content);
+  request.emit('end');
+  await result.wait();
+  assert.equal(result.statusCode, 400);
+  assert.match(result.body.error, /3–10 seconds/i);
+  const cloneDirectory = path.join(testRoot, 'data', 'media', 'unified_audio', 'voices', 'clones');
+  assert.deepEqual(existsSync(cloneDirectory) ? readdirSync(cloneDirectory) : [], []);
+});
+
+test('Clone upload stores a valid 3–10 second reference inside PanelForge storage', async () => {
+  probeResult = { duration: 4.5, hasAudio: true };
+  const request = new EventEmitter() as any;
+  const content = Buffer.from('fake valid audio reference');
+  Object.assign(request, {
+    local: true, query: {}, params: {}, body: {},
+    headers: { 'content-length': String(content.length), 'x-voice-filename': 'valid-reference.wav' },
+  });
+  const result = response();
+  const handler = routes.get('POST /api/voice-generator/voice-clone');
+  assert.ok(handler);
+  await handler(request, result.res, () => undefined);
+  request.emit('data', content);
+  request.emit('end');
+  await result.wait();
+  assert.equal(result.statusCode, 201);
+  assert.match(result.body.path, /^voices[\\/]clones[\\/]/);
+  const storedPath = path.join(testRoot, 'data', 'media', 'unified_audio', result.body.path);
+  assert.ok(existsSync(storedPath));
+  rmSync(storedPath, { force: true });
+});
+
 test('Generation fails closed when cached engines are unavailable', async () => {
   const result = await invoke('POST /api/voice-generator/generate', {
     body: { mode: 'standard', engine: 'bark', text: 'This must not start a model.' },
   });
   assert.equal(result.statusCode, 503);
   assert.match(result.body.error, /not ready|will not download/i);
+});
+
+
+test('Generation rejects a worker output path outside PanelForge audio storage', async () => {
+  const availableDiagnostics = {
+    ...unavailableDiagnostics,
+    ok: true,
+    modules: { bark: true, TTS: true, pydub: true, torch: true, transformers: true, numpy: true, scipy: true },
+    models: { bark: { cache_detected: true }, xtts_v2: { cache_detected: true } },
+    ffmpeg: true, ffprobe: true, coqui_terms_accepted: true,
+  };
+  writeFileSync(diagnosticsPath, `process.stdout.write(${JSON.stringify(JSON.stringify(availableDiagnostics))});`);
+  const outsidePath = path.join(testRoot, 'outside-voice-output.wav');
+  writeFileSync(outsidePath, 'not a real audio file');
+  const worker = `
+let input = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', chunk => input += chunk);
+process.stdin.on('end', () => {
+  JSON.parse(input);
+  process.stdout.write(JSON.stringify({ ok: true, path: ${JSON.stringify(outsidePath)}, engine: 'bark', mode: 'standard', format: 'wav', bytes: 20, seed: -1 }) + '\\n');
+});
+`;
+  writeFileSync(backendPath, worker);
+  const result = await invoke('POST /api/voice-generator/generate', {
+    body: { mode: 'standard', engine: 'bark', text: 'Output confinement test' },
+  });
+  assert.equal(result.statusCode, 503);
+  assert.match(result.body.error, /outside PanelForge storage/i);
+  rmSync(outsidePath, { force: true });
 });
 
 test.after(() => {

@@ -13,6 +13,8 @@ import { registerCreativeAssetFile } from './creative-asset-services.ts';
 
 export interface VoiceGeneratorServicesDeps {
   isLocalRequest: (req: Request) => boolean;
+  /** Optional deterministic probe override for isolated clone-upload tests. */
+  probeAudio?: (filePath: string) => Promise<{ duration: number; hasAudio: boolean }>;
 }
 
 const dataRoot = path.resolve(process.env.VOICE_GENERATOR_DATA_ROOT || path.join(process.cwd(), 'storage', 'voice-generator'));
@@ -405,10 +407,18 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
         const target = path.join(cloneRoot, filename);
         await fs.writeFile(target, Buffer.concat(chunks), { flag: 'wx' });
         try {
-          const probe = await execFileAsync(process.env.FFPROBE_PATH || 'ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type', '-of', 'json', target], { windowsHide: true, timeout: 15000, maxBuffer: 1024 * 1024 });
-          const probeData = JSON.parse(String(probe.stdout || '{}'));
-          const duration = Number(probeData?.format?.duration);
-          const hasAudio = Array.isArray(probeData?.streams) && probeData.streams.some((stream: any) => stream.codec_type === 'audio');
+          let duration: number;
+          let hasAudio: boolean;
+          if (deps.probeAudio) {
+            const probeData = await deps.probeAudio(target);
+            duration = Number(probeData.duration);
+            hasAudio = Boolean(probeData.hasAudio);
+          } else {
+            const probe = await execFileAsync(process.env.FFPROBE_PATH || 'ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type', '-of', 'json', target], { windowsHide: true, timeout: 15000, maxBuffer: 1024 * 1024 });
+            const probeData = JSON.parse(String(probe.stdout || '{}'));
+            duration = Number(probeData?.format?.duration);
+            hasAudio = Array.isArray(probeData?.streams) && probeData.streams.some((stream: any) => stream.codec_type === 'audio');
+          }
           if (!hasAudio || !Number.isFinite(duration) || duration < 3 || duration > 10) {
             await fs.rm(target, { force: true });
             return res.status(400).json({ ok: false, error: 'XTTS voice reference must contain audio and be 3–10 seconds; received ' + (Number.isFinite(duration) ? duration.toFixed(2) : 'an unreadable') + ' seconds.' });
