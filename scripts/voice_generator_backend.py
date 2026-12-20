@@ -628,6 +628,18 @@ def main(payload: dict[str, Any]) -> dict[str, Any]:
         if mode in {"hybrid", "stitched", "hybrid_stitched", "hybrid/stitched"}:
             if not timeline:
                 raise ValueError("Hybrid/Stitched mode requires at least one timeline row.")
+            # Empty timeline rows are editor placeholders, not synthesis jobs.
+            # Also skip XTTS rows containing only tags when tag stripping leaves no speech.
+            timeline = [
+                row for row in timeline
+                if clean_text(
+                    row.get("text", ""),
+                    str(row.get("engine") or engine).lower().replace(" ", "_"),
+                    bool(options.get("strip_tags_on_xtts", True)),
+                )
+            ]
+            if not timeline:
+                raise ValueError("Hybrid / Stitched mode requires at least one non-empty timeline row.")
             total_rows = len(timeline)
             for index, row in enumerate(timeline):
                 emit_progress("TIMELINE", int(index * 100 / total_rows), f"Processing timeline row {index + 1} of {total_rows}…", engine=str(row.get("engine") or engine), row=index + 1, total_rows=total_rows)
