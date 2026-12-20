@@ -3085,3 +3085,21 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Validation:** New focused tests are wired into the Windows validation workflow. Hosted CI is pending; no local TypeScript check, test execution, production build or Windows runtime test was available when this record was written.
 - **Runtime status:** User must verify a useful Describe Image result, actual --mmproj loading for the selected model, and Jinky preference retention after switching tabs.
 - **Scope boundary:** Jinky preferences are covered; other top-level workspaces still require a separate persistence audit.
+
+
+## GitHub main delivery — 2026-12-20 — Voice Generator hybrid clarification and per-studio layout refinement
+### Affected files
+- Updated: `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `src/components/musicStudio/MusicStudioWorkspace.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `src/data/featureCatalog.ts`.
+- Updated records: `docs/WORK_SESSION_HANDOVER.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`.
+
+### Delivery
+- Voice Generator Standard/Hybrid behaviour is documented against the second Gina reference screenshot: Standard uses one engine for the full text; Hybrid exposes the timeline and combines XTTS speech with Bark non-verbal rows before stitching. Main voice database remains a persistent right-hand column at desktop widths.
+- GIF Maker settings now use a wider control area with Generation Mode and Scene Select paired in a two-column grid; the central preview/timeline remains distinct.
+- Music Studio preset trays (Genre/Mood/Voice/Tempo) now append/remove tags in the editable Style prompt; lyric quick inserts remain. The separate Mood input is retained only in AI Lyrics Generator.
+- StreamInject source review found its stage/inspector composition already aligned; no change made.
+- Jinky Cheat Code Database is recorded as a later design discussion only; no schema or implementation was started.
+
+### Status and validation
+- **Dependencies/models/downloads/transfers:** None changed. Gina-AI files, models, caches, environment and databases remain untouched.
+- **Validation:** Source read-back completed. Hosted Windows TypeScript validation, AudioDeck tests and Voice Generator database tests passed in the run observed during this delivery; the full Jinky regression sequence and production build were not yet confirmed complete at the time of this record.
+- **Runtime:** No local Windows visual check or actual Bark/XTTS generation test. Do not mark these studios visually/runtime accepted until the user reviews the running app.
