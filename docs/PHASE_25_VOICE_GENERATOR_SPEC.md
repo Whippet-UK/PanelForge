@@ -96,3 +96,9 @@ At wide widths the main editor/timeline and settings occupy the broad left works
 
 ## Local testing sequence clarification — 2026-12-20
 Phase 25 local model/runtime and desktop visual acceptance is part of the final project-wide test stage, not a prerequisite for continuing other approved implementation phases. Hosted CI and automated source-level tests remain in use throughout development. Consolidate all local model generation, UI review, hardware/resource checks and cross-studio workflows after all planned implementation and licensing work is complete.
+
+## Explicit engine startup / warm-up control — 2026-12-20 (v1.6.305)
+- Added a visible Start Voice Engine action for the selected standard engine and Start Both Engines in Hybrid mode.
+- The local-only start route verifies readiness, then warms Bark and/or XTTS v2 sequentially through the existing audio resource queue using a short test phrase. It deletes the temporary audio and does not register it as a Creative Asset.
+- The action does not install dependencies, download models, modify Gina files or keep model weights resident after the worker exits. The UI states that generation workers load the selected model when each job runs.
+- API route tests use an injected warm-up executor; real model startup/warm-up remains part of final local Windows acceptance.
