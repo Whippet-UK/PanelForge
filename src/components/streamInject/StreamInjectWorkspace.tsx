@@ -716,10 +716,10 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
             })}
           </div>
 
-          <div className="flex-1 p-3.5 space-y-3 text-xs">
+          <div className="flex-1 p-3.5 text-xs">
             {tab === 'layers' && (
-              <>
-                <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                <div className="flex flex-wrap gap-1.5 xl:col-span-2">
                   <button type="button" onClick={() => addLayer('image')} className="flex items-center gap-1 rounded border border-slate-700 bg-[#141A24] px-2 py-1 text-[11px] hover:bg-slate-800 cursor-pointer"><Plus className="h-3 w-3" />Media</button>
                   <button type="button" onClick={() => addLayer('pip-window')} className="flex items-center gap-1 rounded border border-slate-700 bg-[#141A24] px-2 py-1 text-[11px] hover:bg-slate-800 cursor-pointer"><Plus className="h-3 w-3" />PiP</button>
                   <button type="button" onClick={() => addLayer('profile-circle')} className="flex items-center gap-1 rounded border border-slate-700 bg-[#141A24] px-2 py-1 text-[11px] hover:bg-slate-800 cursor-pointer"><Plus className="h-3 w-3" />Profile</button>
@@ -893,11 +893,11 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                     )}
                   </div>
                 )}
-              </>
+              </div>
             )}
 
             {tab === 'captions' && (
-              <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                 <div className="space-y-2 rounded-lg border border-slate-800 bg-[#121721] p-3">
                   <label className="flex items-center gap-2 font-semibold text-slate-200">
                     <input
@@ -1007,7 +1007,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
             )}
 
             {tab === 'audio' && (
-              <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                 <div className="space-y-2 rounded-lg border border-slate-800 bg-[#121721] p-3">
                   <label className="block text-[10px] text-slate-400">
                     Primary voice / narration track
@@ -1105,7 +1105,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
             )}
 
             {tab === 'render' && (
-              <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                 <div className="rounded-lg border border-slate-800 bg-[#121721] p-3 space-y-2">
                   <div className="flex items-center justify-between">
                     <p className="font-semibold text-slate-200">Scene Output</p>
