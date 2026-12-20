@@ -183,6 +183,7 @@ async function runPython(payload: any, onProgress?: (event: any) => void, regist
   if (!fsSync.existsSync(backendScript)) throw new Error('PanelForge offline Voice Generator backend script is missing.');
   const python = pythonPath();
   if (!python || !fsSync.existsSync(python)) throw new Error('The existing Gina Python interpreter is unavailable. No Python installation or repair will be attempted.');
+  const ttsHome = process.env.VOICE_GENERATOR_TTS_HOME || process.env.TTS_HOME;
   const env = {
     ...process.env,
     GINA_ROOT: dataRoot,
@@ -198,8 +199,8 @@ async function runPython(payload: any, onProgress?: (event: any) => void, regist
     SUNO_USE_SMALL_MODELS: 'True',
     SUNO_OFFLOAD_CPU: 'True',
     VOICE_GENERATOR_TTS_HOME: process.env.VOICE_GENERATOR_TTS_HOME || process.env.TTS_HOME || '',
-    TTS_HOME: process.env.VOICE_GENERATOR_TTS_HOME || process.env.TTS_HOME || '',
     VOICE_GENERATOR_BARK_CACHE_DIR: process.env.VOICE_GENERATOR_BARK_CACHE_DIR || '',
+    ...(ttsHome ? { TTS_HOME: ttsHome } : {}),
   };
   return new Promise((resolve, reject) => {
     const child = spawn(python, [backendScript], { cwd: process.cwd(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env });
