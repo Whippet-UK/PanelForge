@@ -9,7 +9,7 @@
 - Explicit Render Studio/Forge generation requests now suppress both generic Image Studio `image` and `generate` routes. This corrects the exact overlap found by Windows run [50624165628](https://github.com/Whippet-UK/PanelForge/actions/runs/50624165628), which passed TypeScript but failed one route assertion because both studios were selected.
 - Hosted rerun pending. No dependency/model/Gina_AI changes.
 
-## Pending GitHub upload batch — v1.6.295–v1.6.301 (prepared 2026-12-20; NOT yet confirmed uploaded)
+## GitHub main delivery — v1.6.295–v1.6.301 (uploaded by user 2026-12-20)
 - **Phase 23 (Jinky) — routing audit and token-speed watchdog.**
 - **Updated:** `server/services/jinky-creative-capabilities.ts`, `tests/jinky-creative-capabilities.test.ts`, `src/utils/jinky-direct-job-routing.ts`, `tests/jinky-direct-job-routing.test.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `server.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`.
 - **New:** `src/utils/jinkyTokenSpeedWatchdog.ts`, `tests/jinky-token-speed-watchdog.test.ts`.
@@ -25,3 +25,9 @@
   - **Updated:** `server/services/jinky-task-services.ts`, `package.json` (script `test:jinky-task-resume`), `.github/workflows/panelforge-validation.yml` (resume planner step).
   - **Records:** changelog, handover, feature catalogue, roadmap, Phase 23 specification, history index (same files as above).
   - No downloaded, runtime or model files; no dependency changes.
+
+
+## GitHub main delivery — v1.6.303 (2026-12-20) — Phase 23 CI coverage and resume-route test
+- **Updated:** `.github/workflows/panelforge-validation.yml` (dedicated watchdog, Telemetry Matrix and resume-planner steps); `tests/jinky-task-services.test.ts` (read-only resume-plan HTTP route integration coverage).
+- **Records:** `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/WORK_SESSION_HANDOVER.md`, this delivery log, `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/history/INDEX.md`.
+- Fresh hosted CI pending. No dependency/model/runtime/Gina_AI changes.
