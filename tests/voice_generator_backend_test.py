@@ -135,6 +135,23 @@ class VoiceGeneratorWorkerTests(unittest.TestCase):
         self.assertEqual(stages[-3:], ["STITCHING", "POST-PROCESSING", "COMPLETE"])
         self.assertEqual(events[-1]["percent"], 100)
 
+    def test_hybrid_rejects_timeline_with_no_synthesizable_rows(self):
+        fake_pydub = types.ModuleType("pydub")
+        fake_pydub.AudioSegment = FakeAudioSegment
+        payload = {
+            "mode": "hybrid",
+            "engine": "xtts_v2",
+            "text": "",
+            "timeline": [
+                {"engine": "bark", "text": ""},
+                {"engine": "xtts_v2", "text": "[laughter]"},
+            ],
+        }
+        with mock.patch.dict(sys.modules, {"pydub": fake_pydub}), \
+             contextlib.redirect_stdout(io.StringIO()), \
+             self.assertRaisesRegex(ValueError, "at least one non-empty timeline row"):
+            backend.main(payload)
+
     def test_external_network_is_rejected_but_loopback_is_allowed(self):
         class DummySocket:
             pass
