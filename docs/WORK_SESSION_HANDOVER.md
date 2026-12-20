@@ -2524,3 +2524,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Project-wide testing order:** Local testing is reserved for the final stage after all planned implementation, integrations, regression fixes, UI/documentation work and licensing tasks are complete. Do not pause feature implementation to request per-feature local testing. Keep hosted automated checks running during implementation.
 - **Scope:** PanelForge-only upload route/test/docs. No Gina_AI files, Python environments, dependencies, models or caches changed.
 - **Next action:** Continue repository audit and implementation across remaining planned PanelForge work. Keep Video Studio on standby per hardware constraint; keep the Jinky Cheat Code Database discussion-only until separately planned. Complete licenses after the rest of the build. Consolidate local acceptance at the end, using Start-PanelForge.bat and the existing Gina environment only.
+
+
+## 37. Local testing moved to final project-wide stage — v1.6.288 (2026-12-20)
+- **User clarification:** Local testing is always last on the list, after all planned features are implemented. It must not be used as a gate between phases.
+- **Documentation correction:** Updated `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md` and `docs/PHASE_25_VOICE_GENERATOR_SPEC.md` so local model/runtime, desktop visual, hardware and cross-studio acceptance is consolidated into the final project-wide test stage. Hosted CI and automated tests continue during implementation.
+- **Latest code validation:** Windows workflow [50621586065](https://github.com/Whippet-UK/PanelForge/actions/runs/50621586065) passed all 77 steps for commit `74086b043137ce6092d2a7b4a4653fdf4787a39a`.
+- **Documentation commit:** `1ab2013b9482fe1cf76fc67911c8e64808836133`.
+- **Next action:** Continue Phase 25 source-level audit and remaining implementation; do not request local testing until the complete project and licensing work are finished. No Gina_AI, environment, dependency or model changes.

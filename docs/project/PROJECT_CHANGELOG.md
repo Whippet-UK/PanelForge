@@ -4615,3 +4615,9 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Windows Actions run [50621586065](https://github.com/Whippet-UK/PanelForge/actions/runs/50621586065) passed all 77 workflow steps on commit `74086b043137ce6092d2a7b4a4653fdf4787a39a`.
 - This validates the 30 MB chunked clone-upload guard and regression test, Python worker/syntax checks, TypeScript, Voice Generator API/database tests, configured Jinky/studio regression suites and production build.
 - Local model/runtime and desktop testing is intentionally deferred until the final project-wide testing stage after all planned implementation and integration work. No Gina_AI changes or dependency/model downloads.
+
+
+## v1.6.288 — Defer all local testing to the final project-wide stage (2026-12-20)
+- Reconciled the roadmap, Phase 21 AudioDeck plan and Phase 25 Voice Generator specification with the user's instruction that local testing is always the final project-wide stage.
+- Phase 21 local acceptance no longer blocks Phase 22 or later approved implementation. Hosted CI and automated tests continue throughout development; local model, hardware, desktop visual and end-to-end workflow acceptance are consolidated after all implementation and licensing work.
+- Documentation commit: `1ab2013b9482fe1cf76fc67911c8e64808836133`. No runtime/dependency/model changes.
