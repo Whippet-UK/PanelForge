@@ -1734,3 +1734,10 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Hosted validation:** Windows Actions run [50647843025](https://github.com/Whippet-UK/PanelForge/actions/runs/50647843025) passed all 84 steps, including TypeScript, regressions and production build.
 - **Not tested:** local Windows runtime, live ComfyUI still/video generation, visual acceptance. These remain in the final testing stage.
 - No dependency/model/runtime/Gina_AI changes.
+
+
+## v1.6.308 — Image Studio visual-style parity and GIF Maker workspace correction (2026-12-20)
+- **Updated:** `src/components/imageStudio/ImageSettingsTabs.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`.
+- **Image Studio:** merged the GIF Maker 175-style catalogue into the existing Style tab; existing image styles remain available, and selected shared styles are composed into image-generation prompts.
+- **GIF Maker:** removed the active `GifMakerQuickLayout` rendering (including the oversized Wan 2.1 panel), removed duplicate engine and I2V/RIFE toolbar controls, renamed Generate Panel to Generate, uncollapsed the storyboard/preview workspace, and narrowed the inspector column.
+- **Validation:** GitHub source writes/read-back only. Hosted CI pending. No local Windows tests or Gina_AI/environment changes. Local testing remains the final stage.
