@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Clock3, PoundSterling, Zap } from 'lucide-react';
 import type { TelemetrySnapshot } from '../../types/telemetry';
 
-type NightSchedule = '0030-0730' | '2230-0530';
+type NightSchedule = '0030-0730' | '2230-0530' | 'unselected';
 interface TariffSettings {
   dayRatePence: number;
   nightRatePence: number;
   standingChargePence: number;
   nightSchedule: NightSchedule;
 }
-interface DailyUsage { date: string; kwh: number; dayKwh: number; nightKwh: number; }
+interface DailyUsage { date: string; kwh: number; dayKwh: number; nightKwh: number; unpricedKwh: number; }
 interface UsageStore { days: DailyUsage[]; }
 const SETTINGS_KEY = 'panelforge.power-cost.settings.v1';
 const USAGE_KEY = 'panelforge.power-cost.usage.v1';
@@ -17,7 +17,7 @@ const USAGE_KEY = 'panelforge.power-cost.usage.v1';
   dayRatePence: 32.23,
   nightRatePence: 14.04,
   standingChargePence: 52.48,
-  nightSchedule: '0030-0730',
+  nightSchedule: 'unselected',
 };
 
 function readJson<T extends object>(key: string, fallback: T): T {
@@ -75,7 +75,8 @@ export function PowerCostPanel({ telemetry }: { telemetry: TelemetrySnapshot }) 
     if (!Number.isFinite(kwh) || kwh <= 0) return;
     const midpoint = new Date(prev.at + elapsedMs / 2);
     const date = localDateKey(midpoint);
-    const night = isNightRate(midpoint, settings.nightSchedule);
+    const scheduleSelected = settings.nightSchedule !== 'unselected';
+    const night = scheduleSelected && isNightRate(midpoint, settings.nightSchedule as Exclude<NightSchedule, 'unselected'>);
     setUsage((current) => {
       const existing = current.days.find((item) => item.date === date);
       const next: DailyUsage = {
@@ -83,6 +84,7 @@ export function PowerCostPanel({ telemetry }: { telemetry: TelemetrySnapshot }) 
         kwh: (existing?.kwh ?? 0) + kwh,
         dayKwh: (existing?.dayKwh ?? 0) + (night ? 0 : kwh),
         nightKwh: (existing?.nightKwh ?? 0) + (night ? kwh : 0),
+        unpricedKwh: (existing?.unpricedKwh ?? 0) + (scheduleSelected ? 0 : kwh),
       };
       return { days: [...current.days.filter((item) => item.date !== date), next].sort((a, b) => a.date.localeCompare(b.date)).slice(-31) };
     });
@@ -91,7 +93,9 @@ export function PowerCostPanel({ telemetry }: { telemetry: TelemetrySnapshot }) 
   const today = usage.days.find((item) => item.date === localDateKey(new Date()));
   const dayKwh = today?.dayKwh ?? 0;
   const nightKwh = today?.nightKwh ?? 0;
+  const unpricedKwh = today?.unpricedKwh ?? 0;
   const usageCostPence = dayKwh * settings.dayRatePence + nightKwh * settings.nightRatePence;
+  const tariffReady = settings.nightSchedule !== 'unselected' && unpricedKwh < 0.0000001;
   const totalCostPence = usageCostPence + settings.standingChargePence;
   const last30 = useMemo(() => usage.days.reduce((sum, item) => sum + item.kwh, 0), [usage.days]);
 
@@ -125,13 +129,13 @@ export function PowerCostPanel({ telemetry }: { telemetry: TelemetrySnapshot }) 
         </div>
         <div className="rounded-lg border border-slate-800 bg-[#0A0C10] p-3">
           <div className="text-[11px] text-slate-400">Usage cost today</div>
-          <div className="mt-1 text-xl font-semibold font-mono text-slate-100">{money(usageCostPence)}</div>
-          <div className="text-[10px] text-slate-500">Excludes standing charge</div>
+          <div className="mt-1 text-xl font-semibold font-mono text-slate-100">{unpricedKwh > 0 ? 'Partial' : money(usageCostPence)}</div>
+          <div className="text-[10px] text-slate-500">{unpricedKwh > 0 ? 'Select schedule; some energy is unpriced' : 'Excludes standing charge'}</div>
         </div>
         <div className="rounded-lg border border-slate-800 bg-[#0A0C10] p-3">
           <div className="text-[11px] text-slate-400">Estimated total today</div>
-          <div className="mt-1 text-xl font-semibold font-mono text-emerald-300">{money(totalCostPence)}</div>
-          <div className="text-[10px] text-slate-500">Usage + daily standing charge</div>
+          <div className="mt-1 text-xl font-semibold font-mono text-emerald-300">{tariffReady ? money(totalCostPence) : '—'}</div>
+          <div className="text-[10px] text-slate-500">{tariffReady ? 'Usage + daily standing charge' : 'Select schedule to calculate total'}</div>
         </div>
       </div>
 
@@ -145,6 +149,7 @@ export function PowerCostPanel({ telemetry }: { telemetry: TelemetrySnapshot }) 
           </div>
           <label className="block text-[10px] text-slate-400">Night-rate schedule
             <select value={settings.nightSchedule} onChange={(e) => setSettings((current) => ({ ...current, nightSchedule: e.target.value as NightSchedule }))} className="mt-1 w-full rounded border border-slate-700 bg-[#0A0C10] px-2 py-1.5 text-xs text-slate-100">
+              <option value="unselected">Choose your active night-rate window…</option>
               <option value="0030-0730">00:30 – 07:30</option>
               <option value="2230-0530">22:30 – 05:30</option>
             </select>
@@ -154,9 +159,10 @@ export function PowerCostPanel({ telemetry }: { telemetry: TelemetrySnapshot }) 
           <div className="text-xs font-semibold text-slate-200 flex items-center gap-2"><Clock3 className="w-3.5 h-3.5" /> Usage breakdown</div>
           <div className="flex justify-between text-xs"><span className="text-slate-400">Day-rate energy</span><span className="font-mono text-slate-200">{dayKwh.toFixed(4)} kWh · {money(dayKwh * settings.dayRatePence)}</span></div>
           <div className="flex justify-between text-xs"><span className="text-slate-400">Night-rate energy</span><span className="font-mono text-slate-200">{nightKwh.toFixed(4)} kWh · {money(nightKwh * settings.nightRatePence)}</span></div>
+          {unpricedKwh > 0 && <div className="flex justify-between text-xs"><span className="text-amber-300">Energy awaiting schedule selection</span><span className="font-mono text-amber-300">{unpricedKwh.toFixed(4)} kWh</span></div>}
           <div className="flex justify-between text-xs"><span className="text-slate-400">Standing charge</span><span className="font-mono text-slate-200">{money(settings.standingChargePence)}</span></div>
           <div className="border-t border-slate-800 pt-2 flex justify-between text-xs"><span className="text-slate-400">Tracked energy (last 31 days)</span><span className="font-mono text-slate-200">{last30.toFixed(3)} kWh</span></div>
-          <p className="text-[10px] text-slate-500">Usage is integrated from live CPU/GPU component wattage. It is not whole-PC wall-meter data; other components and PSU conversion losses are excluded. Sampling gaps over 30 seconds are ignored. History is stored locally in this browser.</p>
+          <p className="text-[10px] text-slate-500">Choose the night-rate window that currently applies. Energy observed before selecting a schedule remains unpriced. Usage is integrated from live CPU/GPU component wattage. It is not whole-PC wall-meter data; other components and PSU conversion losses are excluded. Sampling gaps over 30 seconds are ignored. History is stored locally in this browser.</p>
         </div>
       </div>
       <div className="flex items-start gap-2 text-[10px] text-slate-500"><Activity className="w-3.5 h-3.5 shrink-0 mt-0.5" /> Cost estimates are based only on time observed while PanelForge is open and sensors are reporting. They are not a replacement for your electricity meter or supplier bill.</div>
