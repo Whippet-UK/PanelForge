@@ -53,7 +53,6 @@ export function MusicStudioWorkspace() {
   const [prompt, setPrompt] = useState('');
   const [lyrics, setLyrics] = useState('');
   const [instrumental, setInstrumental] = useState(false);
-  const [vocalType, setVocalType] = useState('Surprise Me');
   const [vocalLanguage, setVocalLanguage] = useState('en');
   const [lyricTheme, setLyricTheme] = useState('');
   const [writingLyrics, setWritingLyrics] = useState(false);
@@ -278,7 +277,7 @@ export function MusicStudioWorkspace() {
     setBusy(true);
     try {
       const requestBody = useAceStep
-        ? { action: 'ace-step', prompt: promptText, lyrics, style, mood, tempo, negative, duration, vocalLanguage, vocalType: vocalType === 'Surprise Me' ? '' : vocalType }
+        ? { action: 'ace-step', prompt: promptText, lyrics, style, mood, tempo, negative, duration, vocalLanguage }
         : { action: 'generate', model: chosenModel, prompt, style, mood, tempo, negative, duration, guidance, temperature };
       const response = await fetch('/api/music-studio/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(requestBody),
@@ -295,7 +294,7 @@ export function MusicStudioWorkspace() {
       await pollJob(created.id);
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start audio generation.'); }
     finally { setBusy(false); }
-  }, [duration, editEnd, editStart, engine, guidance, instrumental, inventory, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage, vocalType, coverStrength]);
+  }, [duration, editEnd, editStart, engine, guidance, instrumental, inventory, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage, coverStrength]);
 
   const cancelJob = async () => {
     if (!job || job.state !== 'running' || job.canCancel === false) return;
@@ -406,9 +405,9 @@ export function MusicStudioWorkspace() {
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <p className="text-sm">Voice style · choose one supported preset</p>
+                  <p className="text-sm">Voice / delivery tags · multi-select (added to the editable style prompt)</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {['Surprise Me', ...vocalPresets].map(value => <button key={value} type="button" aria-pressed={vocalType === value} onClick={() => setVocalType(value)} className={`rounded border px-2 py-1 text-[11px] ${vocalType === value ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>)}
+                    {vocalPresets.map(value => { const selected = style.split(',').map(item => item.trim()).includes(value); return <button key={value} type="button" aria-pressed={selected} onClick={() => setStyle(current => togglePresetText(current, value))} className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>; })}
                   </div>
                 </div>
                 <label className="block text-sm">Vocal language<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
