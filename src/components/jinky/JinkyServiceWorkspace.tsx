@@ -3447,9 +3447,9 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   <option value="auto-orchestrate">Auto Orchestrate (single or multi-job)</option>
                   <option value="general-chat">General Chat</option>
                   <option value="image-generation">Image Generation</option>
-                  <option value="image-editing">Image Edit / Enhance</option>
-                  <option value="audio-generation">Audio / Voice Generation</option>
-                  <option value="music-generation">Music Generation</option>
+                  <option value="image-editing">Image Inpaint / Masked Edit</option>
+                  <option value="audio-generation">Audio / Voice (AudioDeck)</option>
+                  <option value="music-generation">Music Generation (MusicGen Small)</option>
                   <option value="gif-animation">GIF / Animation</option>
                   <option value="3d-assets">3D Assets (Blender presets)</option>
                   <option value="website-builder">Website Builder (limited)</option>
@@ -3468,10 +3468,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     '3d-assets': ['blender', 'create-primitive-preset'],
                     'website-builder': ['website-builder', 'web-app'],
                     'game-builder': ['game-builder', 'game'],
-                    'project-builder': ['project-workspace', 'coding'],
-                    research: ['github-research', 'repository-research'],
                   };
                   if (jobMode === 'general-chat') return <span className="text-[10px] text-slate-400">No creative tools will be started.</span>;
+                  if (jobMode === 'project-builder') return <span className="text-[10px] text-slate-400">Uses the separate reviewed project patch workflow.</span>;
+                  if (jobMode === 'research') return <span className="text-[10px] text-slate-400">Uses the chat research route, not the creative task dispatcher.</span>;
                   if (jobMode === 'auto-orchestrate') return <span className="text-[10px] text-slate-400">{routeCatalogue.registeredExecutorCount} exact task operations registered · multi-stage dispatch still being integrated.</span>;
                   const target = requiredRoute[jobMode];
                   if (!target) return null;
