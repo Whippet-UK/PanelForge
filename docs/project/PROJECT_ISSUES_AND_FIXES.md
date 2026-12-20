@@ -1254,3 +1254,9 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Important:** Executor registration is not live engine health, nor proof of end-to-end task success. The executor/health/output pipeline must all pass before a job is called ready.
 - Added `tests/jinky-task-services.test.ts` coverage. Hosted Windows validation run `50592328602` pending. No local build/runtime validation; no `C:\Gina_AI` changes.
 
+## 2026-12-20 — Route selector and planner status accuracy
+- Added exact executor status to the Jinky Job / Tool selector and Creative Route Planner. Each operation is reported as connected, missing, or not yet verified, independently of capability metadata.
+- Narrowed selector wording to match the implemented route: Image Inpaint/Masked Edit, AudioDeck voice/narration, cached MusicGen Small. Research and project patching use separate routes and are not misreported as task-executor failures.
+- Job mode now persists into project turn history and assistant metadata.
+- Current route catalogue test covers Image Studio generate/inpaint and MusicGen connected; GIF generation, Website Builder and Game Builder task operations missing. The latter two capabilities have separate partial/starter implementations; their Jinky task orchestration remains unconnected.
+
