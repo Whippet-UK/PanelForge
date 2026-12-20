@@ -623,3 +623,4 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 
+- **v1.6.318 — GIF Maker UI cleanup:** collapsed Visual Style Library by default (retaining count & active chips), removed obsolete Generation Controls panel and duplicate Storyboard Timeline strip, wired `Add Chapter` + chapter labels into `Scenes & Chapters`, and expanded `tests/visual-styles.test.ts` (local pending push/Windows CI). See project changelog, delivery log and handover.

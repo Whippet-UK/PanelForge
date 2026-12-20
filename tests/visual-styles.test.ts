@@ -69,4 +69,15 @@ test('GIF Maker workspace removes obsolete Wan 2.1 panel and shows storyboard op
     'utf8',
   );
   assert.match(studioSrc, /<details\s+open[\s\S]*Storyboard preview/);
+  assert.doesNotMatch(studioSrc, />Generation Controls<\/h3>/);
+  assert.doesNotMatch(studioSrc, />Storyboard Timeline<\/span>/);
+  assert.match(studioSrc, /onAddChapter=\{handleAddChapter\}/);
+  assert.match(quickSrc, /Add Chapter/);
+
+  const styleSelectorSrc = fs.readFileSync(
+    path.resolve('gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx'),
+    'utf8',
+  );
+  assert.match(styleSelectorSrc, /aria-expanded=\{expanded\}/);
+  assert.match(styleSelectorSrc, /useState\(false\)/);
 });

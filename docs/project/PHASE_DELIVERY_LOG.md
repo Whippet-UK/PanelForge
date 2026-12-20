@@ -1822,3 +1822,10 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 
 
 
+
+## Local pending batch — v1.6.318 (2026-12-20) — GIF Maker UI cleanup (collapsible styles, remove redundant controls & timeline)
+- **Updated source:** `gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx`, `gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`.
+- **Updated tests:** `tests/visual-styles.test.ts`.
+- **Updated records:** `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`tests/visual-styles.test.ts` 4/4, `tsc --noEmit` passed, production build succeeded, dev server restarted; 0 errors in modified GIF Maker files under `gif-story-maker/frontend/tsconfig.json`). Ready for user push / hosted Windows CI. No `.git` directory in container.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.

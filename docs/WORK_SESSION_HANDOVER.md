@@ -1719,3 +1719,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 
+
+## 66. GIF Maker UI cleanup — v1.6.318 (2026-12-20)
+- **User instruction:** based on attached screenshot (`/public/assets/aistudio/image_4b852084.png`), make three GIF Maker edits: (1) collapse Visual Style Library, (2) remove obsolete Generation Controls panel (already have model select and scene select), and (3) remove Storyboard Timeline strip (already have scenes/chapters and add scenes/chapters).
+- **Changed:**
+  - `gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx`: added collapsible header toggle (`aria-expanded`, defaults to `false`), keeping count badge and removable active-style chips visible when collapsed and preserving full 175-style catalog when expanded.
+  - `gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx`: renamed card to `Scenes & Chapters`, added optional `onAddChapter` button beside `Add Scene`, and displayed each scene's chapter label inline on its card.
+  - `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`: removed redundant `Generation Controls` section and bottom `Storyboard Timeline` strip, updated collapsible summary text to `Storyboard preview · Program monitor · Live Action Feed`, wired `onAddChapter={handleAddChapter}`, and cleaned unused `draggedPanelId` state and icon imports.
+  - `tests/visual-styles.test.ts`: added regression checks for all three edits plus `Add Chapter` wiring.
+- **Verified (AI Studio Linux container):** `npx tsx --test tests/visual-styles.test.ts` (`4/4` pass, `0` fail); `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together; `gif-story-maker/frontend/tsconfig.json` reported 0 errors in modified files (2 pre-existing errors in untouched `main.tsx`); dev server restarted on port 3000.
+- **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.308`–`v1.6.318` remain local pending user push and hosted Windows CI; visual acceptance on the user's Windows host remains final-stage.
+- **Exact next action:** review the updated GIF Maker preview; push `v1.6.308`–`v1.6.318` when ready, or continue Section B (remaining approved GIF Maker export formats or Blender task adapters).

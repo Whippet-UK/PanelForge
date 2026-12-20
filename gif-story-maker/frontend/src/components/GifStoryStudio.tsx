@@ -3,14 +3,10 @@ import {
   Ban,
   Camera,
   Check,
-  ChevronDown,
-  ChevronRight,
-  Copy,
   Download,
   Eye,
   Film,
   Flame,
-  FolderPlus,
   History,
   Image as ImageIcon,
   Loader2,
@@ -19,7 +15,6 @@ import {
   Pause,
   Play,
   Plus,
-  Repeat,
   RotateCcw,
   Scissors,
   SkipBack,
@@ -151,7 +146,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   const [busyAi, setBusyAi] = useState(false);
   const [busyUpload, setBusyUpload] = useState(false);
   const [dragOverCanvas, setDragOverCanvas] = useState(false);
-  const [draggedPanelId, setDraggedPanelId] = useState<string | null>(null);
 
   // Compression comparison & jobs
   const [compressionPreview, setCompressionPreview] = useState<CompressionPreviewResult | null>(null);
@@ -1215,6 +1209,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         onGenerateSelected={() => void handleGenerateSelectedScene()}
         onGenerateSequence={() => void handleGenerateSceneSequence()}
         onAddScene={handleAddScene}
+        onAddChapter={handleAddChapter}
         onDuplicateScene={() => { if (selectedPanel) handleDuplicatePanel(selectedPanel, false); }}
         onDeleteScene={() => { if (selectedPanel) handleDeletePanel(selectedPanel.id); }}
         onStartExport={handleQuickExport}
@@ -1476,26 +1471,11 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
 
       <details open className="mx-3 mb-3 rounded-lg border border-slate-800 bg-[#0B0F17]">
         <summary className="cursor-pointer px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
-          Storyboard preview · Program monitor · Timeline · Live Action Feed
+          Storyboard preview · Program monitor · Live Action Feed
         </summary>
-      {/* Main Workspace: full storyboard editor, preview monitor and timeline */}
+      {/* Main Workspace: full storyboard editor and preview monitor */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-auto">
         <aside className="w-full shrink-0 border-b border-slate-800/90 bg-[#10141D] p-4 space-y-4 lg:w-[min(35vw,36rem)] lg:border-b-0 lg:border-r">
-<section className="space-y-3 rounded-lg border border-slate-800 bg-[#0C1017] p-3">
-            <div><h3 className="text-xs font-semibold text-slate-100">Generation Controls</h3><p className="mt-1 text-[10px] text-slate-500">Choose how the selected scene is generated. These controls update the same saved ComfyUI settings used by the full Models panel.</p></div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="block text-[10px] text-slate-400">Generation Mode
-                <select className="mt-1 w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-100" value={comfySettings.video_engine} onChange={e => { const nextEngine = e.target.value as ComfyUiGenerationSettings['video_engine']; const patch: Partial<ComfyUiGenerationSettings> = { video_engine: nextEngine }; if (nextEngine === 'wan_i2v' || nextEngine === 'wan_t2v') { if (comfySettings.video_clip_type === 'ltxv') patch.video_clip_type = 'wan'; if (comfySettings.video_shift === 0) patch.video_shift = 8; } else if (nextEngine === 'ltxv' || nextEngine === 'auto') { if (comfySettings.video_clip_type === 'wan') patch.video_clip_type = 'ltxv'; } updateComfySettings({ ...comfySettings, ...patch }); }}>
-                  <option value="auto">Auto · LTX-Video I2V</option><option value="ltxv">LTX-Video · Image-to-Video</option><option value="wan_i2v">Wan · Image-to-Video</option><option value="wan_t2v">Wan · Text-to-Video</option><option value="none">Still image only</option>
-                </select>
-              </label>
-              <label className="block text-[10px] text-slate-400">Scene Select
-                <select className="mt-1 w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-100" value={selectedPanel?.chapter_id ?? project.chapters.find(chapter => project.panels.some(panel => panel.chapter_id === chapter.id))?.id ?? ''} onChange={e => { const panel = project.panels.find(item => item.chapter_id === e.target.value); setSelectedPanelId(panel?.id ?? null); }}>
-                  {project.chapters.filter(chapter => project.panels.some(panel => panel.chapter_id === chapter.id)).map(chapter => <option key={chapter.id} value={chapter.id}>{cleanChapterTitle(chapter.title)}</option>)}
-                </select>
-              </label>
-            </div>
-          </section>
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <div><h3 className="text-xs font-semibold text-slate-200">Scene / Panel Inspector</h3><p className="mt-1 text-[10px] text-slate-500">Edit the selected storyboard panel. Related settings pair horizontally; prompts and text editors use the full available width.</p></div>
             {selectedPanel && (
@@ -2179,240 +2159,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
             </div>
 
 
-          </div>
-
-          {/* Storyboard Chapters & Timeline Strip */}
-          <div className="h-64 shrink-0 border-t border-slate-800/90 bg-[#0D1017] flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-1.5 text-xs">
-              <div className="flex items-center gap-3">
-                <span className="font-semibold text-slate-200">Storyboard Timeline</span>
-                <span className="text-slate-500 font-mono tabular-nums">
-                  {project.panels.length} panels · Max 3,600s (1h) · Space Play · J/K/L Shuttle · C Split · Ctrl+D Duplicate
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleAddChapter}
-                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
-                >
-                  <FolderPlus className="w-3 h-3" />
-                  <span>Add Chapter</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const blank = makePanelObject({ title: `Panel ${project.panels.length + 1}` }, project.chapters[0]?.id ?? null, project.panels.length);
-                    mutateProject((prev) => ({ ...prev, panels: [...prev.panels, blank] }));
-                    setSelectedPanelId(blank.id);
-                  }}
-                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>Blank Panel</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto px-4 py-2 space-y-2.5">
-              {(project.chapters.length > 0 ? project.chapters : [{ id: '__all', title: 'Storyboard', sort_order: 0, collapsed: false, batch_fps: null, batch_filter: '' }]).map((chap) => {
-                const chapPanels = project.panels.filter((p) =>
-                  chap.id === '__all' ? true : p.chapter_id === chap.id || (!p.chapter_id && chap.sort_order === 0),
-                );
-                return (
-                  <div key={chap.id} className="space-y-1.5">
-                    {chap.id !== '__all' && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/60 pb-1 text-xs">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            mutateProject((prev) => ({
-                              ...prev,
-                              chapters: prev.chapters.map((c) => (c.id === chap.id ? { ...c, collapsed: !c.collapsed } : c)),
-                            }))
-                          }
-                          className="inline-flex items-center gap-1.5 font-medium text-slate-300 hover:text-white"
-                        >
-                          {chap.collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                          <span>{cleanChapterTitle(chap.title)}</span>
-                          <span className="text-[11px] text-slate-500 tabular-nums">({chapPanels.length})</span>
-                        </button>
-                        <div className="flex items-center gap-2 text-[11px]">
-                          <input
-                            type="number"
-                            min={1}
-                            max={60}
-                            placeholder="Batch FPS"
-                            value={chap.batch_fps ?? ''}
-                            onChange={(e) => {
-                              const v = e.target.value.trim();
-                              mutateProject((prev) => ({
-                                ...prev,
-                                chapters: prev.chapters.map((c) => (c.id === chap.id ? { ...c, batch_fps: v ? Number(v) : null } : c)),
-                              }));
-                            }}
-                            className="w-20 rounded border border-slate-800 bg-[#0B0D12] px-1.5 py-0.5 font-mono tabular-nums text-slate-300"
-                          />
-                          <input
-                            type="text"
-                            placeholder="FFmpeg filter (e.g. hue=s=0)"
-                            value={chap.batch_filter}
-                            onChange={(e) =>
-                              mutateProject((prev) => ({
-                                ...prev,
-                                chapters: prev.chapters.map((c) => (c.id === chap.id ? { ...c, batch_filter: e.target.value } : c)),
-                              }))
-                            }
-                            className="w-40 rounded border border-slate-800 bg-[#0B0D12] px-1.5 py-0.5 font-mono text-slate-300"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {!chap.collapsed && (
-                      <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1">
-                        {chapPanels.map((panel) => {
-                          const selected = panel.id === selectedPanel?.id;
-                          const seg = timelineMeta.segments.find((s) => s.panel.id === panel.id);
-                          return (
-                            <div
-                              key={panel.id}
-                              draggable
-                              onDragStart={() => setDraggedPanelId(panel.id)}
-                              onDragOver={(e) => e.preventDefault()}
-                              onDrop={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                if (!draggedPanelId || draggedPanelId === panel.id) return;
-                                mutateProject((prev) => {
-                                  const from = prev.panels.findIndex((p) => p.id === draggedPanelId);
-                                  const to = prev.panels.findIndex((p) => p.id === panel.id);
-                                  if (from < 0 || to < 0) return prev;
-                                  const copy = [...prev.panels];
-                                  const [moved] = copy.splice(from, 1);
-                                  moved.chapter_id = chap.id === '__all' ? moved.chapter_id : chap.id;
-                                  copy.splice(to, 0, moved);
-                                  return { ...prev, panels: copy };
-                                });
-                                setDraggedPanelId(null);
-                              }}
-                              onClick={() => {
-                                setSelectedPanelId(panel.id);
-                                if (seg) setPlayheadSec(seg.start);
-                              }}
-                              className={`group flex w-48 shrink-0 cursor-pointer flex-col rounded-md border p-2 transition-colors ${
-                                selected
-                                  ? 'border-amber-500 bg-[#171D2B]'
-                                  : 'border-slate-800 bg-[#121620] hover:border-slate-700'
-                              }`}
-                            >
-                              <div className="relative h-20 w-full overflow-hidden rounded bg-[#07090D]">
-                                {panel.proxy_url || panel.first_frame_url || panel.source_url ? (
-                                  <img
-                                    src={panel.proxy_url || panel.first_frame_url || panel.source_url}
-                                    alt={panel.title}
-                                    referrerPolicy="no-referrer"
-                                    className="h-full w-full object-cover"
-                                  />
-                                ) : (
-                                  <div className="flex h-full items-center justify-center text-[11px] text-slate-600">
-                                    Empty Frame
-                                  </div>
-                                )}
-                                <span
-                                  className={`absolute left-1.5 top-1 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
-                                    panel.media_type === 'video'
-                                      ? 'bg-cyan-500/85 text-slate-950'
-                                      : panel.media_type === 'gif'
-                                        ? 'bg-emerald-500/85 text-slate-950'
-                                        : 'bg-slate-900/85 text-slate-300'
-                                  }`}
-                                >
-                                  {panel.media_type === 'video'
-                                    ? panel.ai_provider.includes('wan-i2v')
-                                      ? 'WAN I2V'
-                                      : panel.ai_provider.includes('wan-t2v')
-                                        ? 'WAN T2V'
-                                        : panel.ai_provider.includes('ltx')
-                                          ? 'LTX MP4'
-                                          : 'MP4'
-                                    : panel.media_type === 'gif'
-                                      ? 'GIF'
-                                      : 'STILL'}
-                                </span>
-                                <span className="absolute right-1.5 bottom-1 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-200">
-                                  {panel.duration_sec.toFixed(1)}s{panel.reversed ? ' REV' : ''}
-                                </span>
-                              </div>
-
-                              <div className="mt-1.5 flex items-center justify-between gap-1">
-                                <span className="truncate text-xs font-medium text-slate-200">{panel.title}</span>
-                              </div>
-
-                              <div className="mt-1.5 flex items-center justify-between gap-1">
-                                <button
-                                  type="button"
-                                  disabled={busyAi}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    void handleGenerateFromPrompt(panel);
-                                  }}
-                                  title="Continue Story from this panel's prompt & final frame"
-                                  className="inline-flex items-center gap-1 rounded bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-500/25"
-                                >
-                                  <Wand2 className="w-2.5 h-2.5" />
-                                  <span>Continue</span>
-                                </button>
-                                <div className="flex items-center gap-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleDuplicatePanel(panel, true);
-                                    }}
-                                    title="Duplicate & Reverse"
-                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-amber-300"
-                                  >
-                                    <Repeat className="w-3 h-3" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleDuplicatePanel(panel, false);
-                                    }}
-                                    title="Duplicate (Ctrl+D)"
-                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-                                  >
-                                    <Copy className="w-3 h-3" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleDeletePanel(panel.id);
-                                    }}
-                                    title="Delete panel"
-                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-red-400"
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                        {chapPanels.length === 0 && (
-                          <div className="flex h-24 w-56 items-center justify-center rounded border border-dashed border-slate-800 text-[11px] text-slate-500">
-                            Drag panels here to group in {chap.title}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
           </div>
         </div>
 

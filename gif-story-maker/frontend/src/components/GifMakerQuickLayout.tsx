@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download, Plus, Play, SlidersHorizontal, Trash2, Upload, Wand2 } from 'lucide-react';
+import { Download, FolderPlus, Plus, Play, SlidersHorizontal, Trash2, Upload, Wand2 } from 'lucide-react';
 import type { ComfyUiCatalog, ComfyUiGenerationSettings, StoryPanel, StoryProject } from '../types';
 import { GifMakerStyleSelector } from './GifMakerStyleSelector';
 
@@ -24,6 +24,7 @@ interface Props {
   onGenerateSelected: () => void;
   onGenerateSequence: () => void;
   onAddScene: () => void;
+  onAddChapter?: () => void;
   onDuplicateScene: () => void;
   onDeleteScene: () => void;
   onStartExport: (mode: GenerationMode, selectedPanelId: string | null) => void;
@@ -82,6 +83,7 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
     onGenerateSelected,
     onGenerateSequence,
     onAddScene,
+    onAddChapter,
     onDuplicateScene,
     onDeleteScene,
     onStartExport,
@@ -209,38 +211,53 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
           <GifMakerStyleSelector project={project} onUpdateProject={onUpdateProject} />
 
           <section className={cardClass}>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-[10px] font-bold uppercase tracking-widest text-fuchsia-300">Scenes</h3>
-                <p className="text-[9px] text-slate-500">Select and edit each scene in the sequence.</p>
+                <h3 className="text-[10px] font-bold uppercase tracking-widest text-fuchsia-300">
+                  Scenes &amp; Chapters
+                </h3>
+                <p className="text-[9px] text-slate-500">Select and edit each scene or chapter in the sequence.</p>
               </div>
-              <button type="button" onClick={onAddScene} className={greenButton}>
-                <Plus className="mr-1 inline h-3 w-3" /> Add Scene
-              </button>
+              <div className="flex items-center gap-1.5">
+                {onAddChapter && (
+                  <button type="button" onClick={onAddChapter} className={smallButton}>
+                    <FolderPlus className="mr-1 inline h-3 w-3" /> Add Chapter
+                  </button>
+                )}
+                <button type="button" onClick={onAddScene} className={greenButton}>
+                  <Plus className="mr-1 inline h-3 w-3" /> Add Scene
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-              {scenes.map((panel, index) => (
-                <button
-                  type="button"
-                  key={panel.id}
-                  onClick={() => onSelectPanel(panel.id)}
-                  className={`w-full rounded-md border p-2 text-left transition-colors ${
-                    selectedPanel?.id === panel.id
-                      ? 'border-fuchsia-500/60 bg-fuchsia-500/10'
-                      : 'border-slate-800 bg-[#080B12] hover:border-slate-600'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[9px] font-bold uppercase tracking-wider text-slate-200">
-                      {String(index + 1).padStart(2, '0')} · {panel.title || `Scene ${index + 1}`}
-                    </span>
-                    <span className="shrink-0 font-mono text-[9px] text-slate-400">
-                      {sceneDuration(panel).toFixed(1)}s · {panel.transition_type}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 truncate text-[9px] text-slate-500">{panel.prompt || 'No prompt yet'}</p>
-                </button>
-              ))}
+              {scenes.map((panel, index) => {
+                const chapter = project.chapters.find((c) => c.id === panel.chapter_id);
+                return (
+                  <button
+                    type="button"
+                    key={panel.id}
+                    onClick={() => onSelectPanel(panel.id)}
+                    className={`w-full rounded-md border p-2 text-left transition-colors ${
+                      selectedPanel?.id === panel.id
+                        ? 'border-fuchsia-500/60 bg-fuchsia-500/10'
+                        : 'border-slate-800 bg-[#080B12] hover:border-slate-600'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[9px] font-bold uppercase tracking-wider text-slate-200">
+                        {String(index + 1).padStart(2, '0')} · {panel.title || `Scene ${index + 1}`}
+                      </span>
+                      <span className="shrink-0 font-mono text-[9px] text-slate-400">
+                        {sceneDuration(panel).toFixed(1)}s · {panel.transition_type}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[9px] text-slate-500">
+                      {chapter ? `${chapter.title.replace(/Â·/g, '·')} · ` : ''}
+                      {panel.prompt || 'No prompt yet'}
+                    </p>
+                  </button>
+                );
+              })}
               {scenes.length === 0 && (
                 <p className="col-span-full rounded border border-dashed border-slate-700 p-3 text-center text-[10px] text-slate-500">
                   Import media or add a scene to begin.

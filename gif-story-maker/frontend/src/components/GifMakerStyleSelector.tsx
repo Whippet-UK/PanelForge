@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Search, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import {
   DEFAULT_VISUAL_STYLE_ID,
   SHARED_VISUAL_STYLES,
@@ -24,6 +24,7 @@ interface Props {
 }
 
 export const GifMakerStyleSelector: React.FC<Props> = ({ project, onUpdateProject }) => {
+  const [expanded, setExpanded] = useState(false);
   const [category, setCategory] = useState<'All' | VisualStyle['category']>('All');
   const [search, setSearch] = useState('');
   const selected = project.settings_json?.style_ids || [];
@@ -50,58 +51,96 @@ export const GifMakerStyleSelector: React.FC<Props> = ({ project, onUpdateProjec
 
   return (
     <section className="rounded-xl border border-[#3A2424] bg-[#090B10] p-2.5">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-[10px] font-bold uppercase tracking-widest text-fuchsia-300">
-            Visual Style Library
-          </h3>
-          <p className="mt-0.5 text-[9px] text-slate-500">
-            Shared with Image Studio. Optional multi-select styles apply only at generation time.
-          </p>
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        aria-expanded={expanded}
+        className="flex w-full flex-wrap items-center justify-between gap-2 text-left"
+      >
+        <div className="flex items-start gap-1.5">
+          {expanded ? (
+            <ChevronDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
+          ) : (
+            <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
+          )}
+          <div>
+            <h3 className="text-[10px] font-bold uppercase tracking-widest text-fuchsia-300">
+              Visual Style Library
+            </h3>
+            <p className="mt-0.5 text-[9px] text-slate-500">
+              {expanded
+                ? 'Shared with Image Studio. Optional multi-select styles apply only at generation time.'
+                : `Click to browse ${GIF_VISUAL_STYLES.length} shared visual styles. Optional multi-select applies only at generation time.`}
+            </p>
+          </div>
         </div>
         <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[9px] font-bold text-emerald-200 tabular-nums">
           {selected.length} selected · {GIF_VISUAL_STYLES.length}
         </span>
-      </div>
+      </button>
 
-      <div className="flex flex-wrap items-center gap-1.5">
-        <div className="relative min-w-0 flex-1">
-          <Search className="absolute left-2 top-2 h-3 w-3 text-slate-500" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Search ${GIF_VISUAL_STYLES.length} visual styles…`}
-            className="w-full rounded-md border border-[#3A2424] bg-[#070A10] py-1.5 pl-7 pr-2 text-[10px] text-slate-100 outline-none focus:border-sky-500/70"
-          />
+      {!expanded && selected.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {selected
+            .map((id) => GIF_VISUAL_STYLES.find((style) => style.id === id))
+            .filter((style): style is GifVisualStyle => Boolean(style))
+            .map((style) => {
+              const meta = VISUAL_STYLE_CATEGORY_META[style.category];
+              return (
+                <button
+                  type="button"
+                  key={style.id}
+                  onClick={() => toggle(style.id)}
+                  title={style.description}
+                  className={`rounded border px-1.5 py-0.5 text-[8px] font-medium ${meta.badgeClass}`}
+                >
+                  {style.name} <X className="ml-0.5 inline h-2.5 w-2.5" />
+                </button>
+              );
+            })}
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            const isOnlyDefault =
-              selected.length === 1 && selected[0] === DEFAULT_VISUAL_STYLE_ID;
-            onUpdateProject({
-              settings_json: {
-                ...(project.settings_json || {}),
-                style_ids: isOnlyDefault ? [] : [DEFAULT_VISUAL_STYLE_ID],
-              },
-            });
-          }}
-          className="rounded-md border border-emerald-500/45 bg-emerald-500/10 px-2 py-1.5 text-[9px] font-semibold text-emerald-200 hover:bg-emerald-500/20 whitespace-nowrap"
-        >
-          Default (Gina V2)
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onUpdateProject({ settings_json: { ...(project.settings_json || {}), style_ids: [] } });
-          }}
-          disabled={!selected.length}
-          className="rounded-md border border-slate-700 px-2 py-1.5 text-[9px] text-slate-400 disabled:opacity-40 whitespace-nowrap"
-        >
-          <X className="mr-0.5 inline h-3 w-3" />
-          Clear
-        </button>
-      </div>
+      )}
+
+      {expanded && (
+        <div className="mt-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-2 top-2 h-3 w-3 text-slate-500" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={`Search ${GIF_VISUAL_STYLES.length} visual styles…`}
+                className="w-full rounded-md border border-[#3A2424] bg-[#070A10] py-1.5 pl-7 pr-2 text-[10px] text-slate-100 outline-none focus:border-sky-500/70"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const isOnlyDefault =
+                  selected.length === 1 && selected[0] === DEFAULT_VISUAL_STYLE_ID;
+                onUpdateProject({
+                  settings_json: {
+                    ...(project.settings_json || {}),
+                    style_ids: isOnlyDefault ? [] : [DEFAULT_VISUAL_STYLE_ID],
+                  },
+                });
+              }}
+              className="rounded-md border border-emerald-500/45 bg-emerald-500/10 px-2 py-1.5 text-[9px] font-semibold text-emerald-200 hover:bg-emerald-500/20 whitespace-nowrap"
+            >
+              Default (Gina V2)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onUpdateProject({ settings_json: { ...(project.settings_json || {}), style_ids: [] } });
+              }}
+              disabled={!selected.length}
+              className="rounded-md border border-slate-700 px-2 py-1.5 text-[9px] text-slate-400 disabled:opacity-40 whitespace-nowrap"
+            >
+              <X className="mr-0.5 inline h-3 w-3" />
+              Clear
+            </button>
+          </div>
 
       <div className="my-2 flex flex-wrap gap-1">
         <button
@@ -211,6 +250,8 @@ export const GifMakerStyleSelector: React.FC<Props> = ({ project, onUpdateProjec
       <p className="mt-1.5 text-[8px] text-slate-500">
         Styles affect newly generated AI media. Imported assets are not altered.
       </p>
+        </div>
+      )}
     </section>
   );
 };
