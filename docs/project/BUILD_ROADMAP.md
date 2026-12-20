@@ -1535,3 +1535,9 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - Prompt integration covers prompt continuation, selected scene and sequential scene generation; backend applies the composed style direction to ComfyUI still and video generation while preserving editable scene prompts.
 - Local/imported asset processing remains unchanged; styles only affect newly generated AI media.
 - **Validation pending:** hosted CI, TypeScript, backend tests/build and final Windows visual/AI generation acceptance. Local testing remains last. This does not change the Video Studio standby or licensing deferral.
+
+
+### v1.6.307 delivery update — GIF Maker visual style library (2026-12-20)
+- PR #89 is merged into `main` at `a1009eed097e0d9f914552834d61a4a3be4312ba`.
+- The 175-style selector, project persistence and three-route prompt integration are included. Windows CI run [50647843025](https://github.com/Whippet-UK/PanelForge/actions/runs/50647843025) passed all 84 steps, including production build.
+- This is a feature delivery, not completion of Phase 23. Live local ComfyUI generation and visual acceptance remain part of the final testing stage. Continue the outstanding Phase 23 crosswalk in the specification; preserve all deferred/excluded phase boundaries.
