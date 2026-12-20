@@ -1204,3 +1204,13 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 ### Validation follow-up — escaped success-log template literal (2026-12-20)
 - The first hosted Windows TypeScript run (50587212476, commit c0c664a289dc668fff884b3fa1d59622fc0cbaa3) failed at server/services/image-studio-services.ts because the success-log template literal retained escaped backticks from the GitHub source edit.
 - Corrected the literal in commit 3957dc83712055eaf29dfc983610309bfe7dd500. This was a source syntax failure, not a runtime vision-model failure. Re-run the full Windows validation workflow before requesting user sync; earlier run is failed and must not be reported as passing.
+
+
+## JINKY-CREATIVE-ROUTING-001 — Creative generation prompts fall back to code-only answers (2026-12-20)
+- **Symptom:** A request such as “create a 10 second dubstep song” can produce HTML/Web Audio code instead of an audio asset.
+- **Cause:** The chat path did not route general creative-generation intent before inference. The planner was only rendered after the assistant response for image-related prompts, its details panel was closed, and route suggestions were not precomputed.
+- **Incremental fix:** Planner now appears after assistant responses to explicit creation briefs mentioning music/audio/song/soundtrack/dubstep or GIF/animation, initializes suggestions from the brief, opens when suggestions exist, and parses an explicit 1–30 second duration into the MusicGen control.
+- **Commits:** `60ef2fe7b68258f49d4af380269c6ca4f6fcaddc`; `c0fd5ec703e564036b411e000a83e0b514d6dac5`.
+- **Status:** Partial. This makes the existing MusicGen approval path discoverable but does not prevent the initial code-only response or return a generated asset into chat. The user still has to prepare and explicitly approve generation. Universal pre-response orchestration remains open.
+- **Validation:** Not yet run in Windows; source-level change only. TypeScript/tests/build and real MusicGen generation are pending.
+- **Safety/constraints:** No changes to `C:\\Gina_AI`, model caches, dependency versions or downloads.
