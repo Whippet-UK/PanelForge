@@ -1218,7 +1218,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         ref={quickFileInputRef}
         type="file"
         multiple
-        accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp,image/gif,.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp,.gif"
+        accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp,image/gif,image/avif,image/jxl,image/svg+xml,.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp,.gif,.avif,.jxl,.svg"
         className="hidden"
         onChange={event => {
           if (event.target.files) void handleUploadFiles(event.target.files);
@@ -1407,7 +1407,14 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
               onClick={() => {
                 const completedOutput =
                   project.render_jobs.find(
-                    (j) => j.status === 'completed' && j.output_url && (j.format === 'mp4' || j.format === 'webm' || j.format === 'gif'),
+                    (j) =>
+                      j.status === 'completed' &&
+                      j.output_url &&
+                      (j.format === 'mp4' ||
+                        j.format === 'whatsapp' ||
+                        j.format === 'mov' ||
+                        j.format === 'webm' ||
+                        j.format === 'gif'),
                   )?.output_url ||
                   monitorPanel?.source_url ||
                   '';
@@ -2204,6 +2211,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         onUpdatePanel={updatePanelFields}
         onCalculateTarget={api.calculateTargetSize}
         onStartExport={(fmt, targetMb) => void handleStartExport(fmt, targetMb)}
+        ffmpegCapabilities={health?.capabilities}
       />
 
       {/* ComfyUI Models, Encoders, VAE & Video Engine Settings Modal */}

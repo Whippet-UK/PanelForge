@@ -5,7 +5,13 @@ export type CaptionStyle = 'typewriter' | 'pop_in' | 'slide_up' | 'glitch';
 export type PaletteMode = 'global' | 'per_scene';
 export type DitherMode = 'floyd_steinberg' | 'ordered' | 'none';
 export type TransitionType = 'cut' | 'crossfade' | 'ease_loop';
-export type ExportFormat = 'gif' | 'webp' | 'apng' | 'mp4' | 'webm';
+export type ExportFormat = 'gif' | 'webp' | 'apng' | 'mp4' | 'webm' | 'mov' | 'whatsapp' | 'avif' | 'jxl';
+
+export interface FfmpegFormatCapability {
+  supported: boolean;
+  encoder?: string | null;
+  reason?: string | null;
+}
 
 export interface StoryChapter {
   id: string;
@@ -142,6 +148,7 @@ export interface BackendHealth {
   ok: boolean;
   ffmpeg: string;
   storage_dir: string;
+  capabilities?: Record<string, FfmpegFormatCapability>;
   ai: LocalAiHealth;
 }
 

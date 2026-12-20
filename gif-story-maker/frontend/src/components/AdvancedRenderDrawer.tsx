@@ -4,6 +4,7 @@ import type {
   CompressionPreviewResult,
   DitherMode,
   ExportFormat,
+  FfmpegFormatCapability,
   PaletteMode,
   StoryPanel,
   StoryProject,
@@ -31,7 +32,20 @@ interface AdvancedRenderDrawerProps {
     colors: number;
   }) => Promise<TargetSizePlan>;
   onStartExport: (format: ExportFormat, targetMb: number | null) => void;
+  ffmpegCapabilities?: Record<string, FfmpegFormatCapability>;
 }
+
+const EXPORT_FORMAT_OPTIONS: Array<{ value: ExportFormat; label: string }> = [
+  { value: 'gif', label: '.GIF (Two-Pass Palette)' },
+  { value: 'webp', label: 'Animated .WebP (Recommended >90s)' },
+  { value: 'apng', label: 'Animated .APNG' },
+  { value: 'mp4', label: 'Looping .MP4 (H.264)' },
+  { value: 'webm', label: 'Looping .WebM (VP9)' },
+  { value: 'mov', label: 'QuickTime .MOV (H.264)' },
+  { value: 'whatsapp', label: 'WhatsApp .MP4 (<=720p Baseline)' },
+  { value: 'avif', label: 'Animated .AVIF (AV1)' },
+  { value: 'jxl', label: 'Animated .JXL (JPEG XL)' },
+];
 
 export const AdvancedRenderDrawer: React.FC<AdvancedRenderDrawerProps> = ({
   project,
@@ -44,6 +58,7 @@ export const AdvancedRenderDrawer: React.FC<AdvancedRenderDrawerProps> = ({
   onUpdatePanel,
   onCalculateTarget,
   onStartExport,
+  ffmpegCapabilities,
 }) => {
   const [open, setOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('gif');
@@ -95,11 +110,15 @@ export const AdvancedRenderDrawer: React.FC<AdvancedRenderDrawerProps> = ({
             aria-label="Export file format"
             className="rounded-md border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-xs text-slate-200"
           >
-            <option value="gif">.GIF (Two-Pass Palette)</option>
-            <option value="webp">Animated .WebP (Recommended &gt;90s)</option>
-            <option value="apng">Animated .APNG</option>
-            <option value="mp4">Looping .MP4 (H.264)</option>
-            <option value="webm">Looping .WebM (VP9)</option>
+            {EXPORT_FORMAT_OPTIONS.map((opt) => {
+              const cap = ffmpegCapabilities?.[opt.value];
+              const unavailable = cap ? !cap.supported : false;
+              return (
+                <option key={opt.value} value={opt.value}>
+                  {unavailable ? `${opt.label} — Unavailable` : opt.label}
+                </option>
+              );
+            })}
           </select>
 
           <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
@@ -126,14 +145,22 @@ export const AdvancedRenderDrawer: React.FC<AdvancedRenderDrawerProps> = ({
 
           <button
             type="button"
+            disabled={ffmpegCapabilities?.[exportFormat] ? !ffmpegCapabilities[exportFormat].supported : false}
             onClick={() => onStartExport(exportFormat, useTargetSize ? targetSizeMb : null)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:hover:bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Queue Render</span>
           </button>
         </div>
       </div>
+
+      {ffmpegCapabilities?.[exportFormat] && !ffmpegCapabilities[exportFormat].supported && (
+        <div className="mx-4 mb-2.5 rounded-md border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-200">
+          {ffmpegCapabilities[exportFormat].reason ||
+            `.${exportFormat.toUpperCase()} export is not supported by the installed FFmpeg build.`}
+        </div>
+      )}
 
       {recommendModernFormat && (
         <div className="mx-4 mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">

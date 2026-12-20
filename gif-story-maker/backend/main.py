@@ -30,11 +30,13 @@ from db import (
 from ffmpeg_engine import (
     FFMPEG_BIN,
     STORAGE_DIR,
+    SUPPORTED_EXPORT_FORMATS,
     build_compression_preview,
     calculate_target_size_plan,
     ensure_storage_dirs,
     generate_proxy_strip,
     mux_audio_track,
+    probe_ffmpeg_capabilities,
     probe_media,
     render_queue,
     safe_storage_path,
@@ -124,6 +126,7 @@ def api_health() -> Dict[str, Any]:
         "ok": True,
         "ffmpeg": FFMPEG_BIN,
         "storage_dir": str(STORAGE_DIR),
+        "capabilities": probe_ffmpeg_capabilities(),
         "ai": ai,
     }
 
@@ -184,6 +187,13 @@ async def api_upload_media(
     orig_name = Path(file.filename or "media.bin").name
     safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", orig_name)
     ext = Path(safe_name).suffix.lower()
+    if ext == ".svg":
+        svg_cap = probe_ffmpeg_capabilities().get("svg_input") or {}
+        if not svg_cap.get("supported"):
+            raise HTTPException(
+                status_code=400,
+                detail=str(svg_cap.get("reason") or "SVG input is not supported by the installed FFmpeg build."),
+            )
     asset_id = f"up-{uuid.uuid4().hex[:8]}"
     dest = (STORAGE_DIR / "uploads" / f"{asset_id}-{safe_name}").resolve()
     if not str(dest).startswith(str(STORAGE_DIR)):
@@ -341,6 +351,15 @@ def api_calculate_target(body: TargetSizeCalcBody) -> Dict[str, Any]:
 
 @app.post("/api/projects/{project_id}/export")
 def api_start_export(project_id: str, body: ExportRequestBody) -> Dict[str, Any]:
+    fmt = str(body.format or "gif").lower().strip()
+    if fmt not in SUPPORTED_EXPORT_FORMATS:
+        raise HTTPException(status_code=400, detail=f"Unsupported export format: {fmt}")
+    fmt_cap = probe_ffmpeg_capabilities().get(fmt) or {}
+    if not fmt_cap.get("supported"):
+        raise HTTPException(
+            status_code=400,
+            detail=str(fmt_cap.get("reason") or f"Installed FFmpeg does not support .{fmt.upper()} export."),
+        )
     proj = get_project_full(project_id)
     if not proj:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -348,8 +367,8 @@ def api_start_export(project_id: str, body: ExportRequestBody) -> Dict[str, Any]
     fps = int(proj.get("global_fps", 15))
     dur = sum(float(p.get("duration_sec", 3.0)) / max(0.1, float(p.get("speed", 1.0))) for p in panels)
     est_frames = max(1, int(dur * fps))
-    job = create_render_job(project_id, body.format, est_frames, body.target_size_mb)
-    render_queue.start_job(job["id"], proj, body.format, body.width, body.height, body.target_size_mb)
+    job = create_render_job(project_id, fmt, est_frames, body.target_size_mb)
+    render_queue.start_job(job["id"], proj, fmt, body.width, body.height, body.target_size_mb)
     return job
 
 

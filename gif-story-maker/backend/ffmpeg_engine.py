@@ -61,6 +61,110 @@ def resolve_media_binary(configured: str, executable_name: str) -> str:
 FFMPEG_BIN = resolve_media_binary(os.getenv("FFMPEG_BIN", ""), "ffmpeg")
 FFPROBE_BIN = resolve_media_binary(os.getenv("FFPROBE_BIN", ""), "ffprobe")
 
+SUPPORTED_EXPORT_FORMATS = ("gif", "webp", "apng", "mp4", "webm", "mov", "whatsapp", "avif", "jxl")
+EXPORT_FORMAT_EXTENSIONS: Dict[str, str] = {
+    "gif": "gif",
+    "webp": "webp",
+    "apng": "apng",
+    "mp4": "mp4",
+    "webm": "webm",
+    "mov": "mov",
+    "whatsapp": "mp4",
+    "avif": "avif",
+    "jxl": "jxl",
+}
+
+_CAPABILITY_CACHE: Optional[Dict[str, Dict[str, Any]]] = None
+
+
+def resolve_export_extension(fmt: str) -> str:
+    return EXPORT_FORMAT_EXTENSIONS.get(str(fmt or "").lower().strip(), "gif")
+
+
+def _probe_ffmpeg_list(flag: str) -> set[str]:
+    try:
+        res = subprocess.run(
+            [FFMPEG_BIN, "-hide_banner", flag],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if res.returncode != 0:
+            return set()
+        found: set[str] = set()
+        in_table = False
+        for line in (res.stdout or "").splitlines():
+            stripped = line.strip()
+            if not in_table:
+                if stripped and set(stripped) == {"-"}:
+                    in_table = True
+                continue
+            parts = stripped.split()
+            if len(parts) >= 2 and re.match(r"^[A-Z.]{1,6}$", parts[0]):
+                found.add(parts[1].lower())
+        return found
+    except Exception:
+        return set()
+
+
+def probe_ffmpeg_capabilities(force_refresh: bool = False) -> Dict[str, Dict[str, Any]]:
+    """Inspect the installed FFmpeg build truthfully without faking unsupported codecs."""
+    global _CAPABILITY_CACHE
+    if _CAPABILITY_CACHE is not None and not force_refresh:
+        return _CAPABILITY_CACHE
+
+    encoders = _probe_ffmpeg_list("-encoders")
+    decoders = _probe_ffmpeg_list("-decoders")
+    muxers = _probe_ffmpeg_list("-muxers")
+
+    def entry(supported: bool, encoder: Optional[str] = None, reason: Optional[str] = None) -> Dict[str, Any]:
+        return {"supported": supported, "encoder": encoder, "reason": reason}
+
+    avif_encoder = "libaom-av1" if "libaom-av1" in encoders else ("libsvtav1" if "libsvtav1" in encoders else None)
+    avif_ok = bool(avif_encoder and "avif" in muxers)
+    jxl_ok = "libjxl" in encoders and ("jxl_anim" in muxers or "jxl" in muxers)
+    has_x264 = "libx264" in encoders
+
+    caps: Dict[str, Dict[str, Any]] = {
+        "gif": entry(True, "gif"),
+        "webp": entry("libwebp_anim" in encoders, "libwebp_anim", None if "libwebp_anim" in encoders else "Installed FFmpeg lacks the libwebp_anim encoder."),
+        "apng": entry("apng" in encoders and "apng" in muxers, "apng", None if ("apng" in encoders and "apng" in muxers) else "Installed FFmpeg lacks the APNG encoder/muxer."),
+        "mp4": entry(has_x264 and "mp4" in muxers, "libx264", None if (has_x264 and "mp4" in muxers) else "Installed FFmpeg lacks libx264 or MP4 muxer."),
+        "webm": entry("libvpx-vp9" in encoders and "webm" in muxers, "libvpx-vp9", None if ("libvpx-vp9" in encoders and "webm" in muxers) else "Installed FFmpeg lacks libvpx-vp9 or WebM muxer."),
+        "mov": entry(has_x264 and "mov" in muxers, "libx264", None if (has_x264 and "mov" in muxers) else "Installed FFmpeg lacks libx264 or MOV muxer."),
+        "whatsapp": entry(has_x264 and "mp4" in muxers, "libx264", None if (has_x264 and "mp4" in muxers) else "Installed FFmpeg lacks libx264 or MP4 muxer for WhatsApp-compatible output."),
+        "avif": entry(
+            avif_ok,
+            avif_encoder,
+            None if avif_ok else (
+                "Installed FFmpeg lacks the AVIF muxer (required for animated .avif output)."
+                if avif_encoder
+                else "Installed FFmpeg lacks an AV1 encoder (libaom-av1 or libsvtav1) and/or AVIF muxer."
+            ),
+        ),
+        "jxl": entry(
+            jxl_ok,
+            "libjxl" if "libjxl" in encoders else None,
+            None if jxl_ok else "Installed FFmpeg lacks libjxl encoder/muxer support for animated .jxl output.",
+        ),
+        "svg_input": entry(
+            "librsvg" in decoders,
+            "librsvg" if "librsvg" in decoders else None,
+            None if "librsvg" in decoders else "Installed FFmpeg lacks the librsvg decoder required for SVG rasterization.",
+        ),
+    }
+    _CAPABILITY_CACHE = caps
+    return caps
+
+
+def clamp_whatsapp_dimensions(width: int, height: int, fps: int, max_dim: int = 720, max_fps: int = 30) -> Tuple[int, int, int]:
+    w = max(160, int(width))
+    h = max(120, int(height))
+    scale = min(1.0, float(max_dim) / float(max(w, h)))
+    out_w = max(160, int(round(w * scale / 2.0) * 2))
+    out_h = max(120, int(round(h * scale / 2.0) * 2))
+    return out_w, out_h, max(1, min(max_fps, int(fps)))
+
 
 def _log_ffmpeg(level: str, text: str) -> None:
     live_url = os.getenv("PANELFORGE_LIVE_URL", "").strip()
@@ -252,7 +356,8 @@ def generate_proxy_strip(source_path: Path, panel_id: str, duration_sec: float, 
             capture_output=True,
             timeout=20,
         )
-        shutil.copyfile(first_frame, last_frame)
+        if first_frame.exists():
+            shutil.copyfile(first_frame, last_frame)
     else:
         extract_frame(source_path, 0.0, first_frame, width=720)
         extract_frame(source_path, max(0.0, duration_sec - 0.1), last_frame, width=720)
@@ -607,13 +712,23 @@ def calculate_target_size_plan(
     dur = max(0.5, total_duration_sec)
     aspect = height / max(1, width)
 
-    if requested_format in ("mp4", "webm"):
+    if requested_format in ("mp4", "webm", "mov", "whatsapp"):
+        if requested_format == "whatsapp":
+            effective_mb = min(float(target_mb or 15.0), 15.0)
+            target_bytes = max(100_000, int(effective_mb * 1024 * 1024))
+            width, height, fps = clamp_whatsapp_dimensions(width, height, fps)
         kbps = max(150, int((target_bytes * 8) / dur / 1000 * 0.92))
         rec_w = width if kbps >= 1200 else min(width, 960 if kbps >= 600 else 640)
         rec_h = int(round(rec_w * aspect / 2) * 2)
+        if requested_format == "whatsapp":
+            rec_w, rec_h, fps = clamp_whatsapp_dimensions(rec_w, rec_h, fps)
         return {
             "recommended_format": requested_format,
-            "format_advisory": None,
+            "format_advisory": (
+                "WhatsApp preset clamps resolution to <=720p, <=30 FPS, H.264 Baseline yuv420p, and <=15 MB."
+                if requested_format == "whatsapp"
+                else None
+            ),
             "width": rec_w,
             "height": rec_h,
             "fps": min(fps, 30 if dur > 60 else fps),
@@ -643,6 +758,10 @@ def calculate_target_size_plan(
                     bpp *= 0.28
                 elif requested_format == "apng":
                     bpp *= 0.72
+                elif requested_format == "avif":
+                    bpp *= 0.16
+                elif requested_format == "jxl":
+                    bpp *= 0.22
                 est = step_w * step_h * step_fps * dur * bpp
                 cand_w, cand_fps, cand_colors = step_w, step_fps, step_c
                 if est <= target_bytes * 0.95:
@@ -758,6 +877,25 @@ class RenderQueueManager:
             panels, fps, global_speed, loop_mode, duration_mode, target_duration_sec, chapters_by_id
         )
 
+        fmt = str(fmt or "gif").lower().strip()
+        if fmt not in SUPPORTED_EXPORT_FORMATS:
+            update_render_job(job_id, status="failed", error_message=f"Unsupported export format: {fmt}")
+            return
+
+        caps = probe_ffmpeg_capabilities()
+        fmt_cap = caps.get(fmt) or {"supported": False, "reason": f"Format {fmt} is unavailable."}
+        if not fmt_cap.get("supported"):
+            update_render_job(
+                job_id,
+                status="failed",
+                error_message=str(fmt_cap.get("reason") or f"Installed FFmpeg does not support .{fmt.upper()} export."),
+            )
+            return
+
+        if fmt == "whatsapp":
+            width, height, fps = clamp_whatsapp_dimensions(width, height, fps)
+            target_size_mb = min(float(target_size_mb), 15.0) if target_size_mb else 15.0
+
         video_kbps: Optional[int] = None
         if target_size_mb:
             plan = calculate_target_size_plan(total_dur, target_size_mb, fmt, width, height, fps, colors)
@@ -768,10 +906,12 @@ class RenderQueueManager:
             video_kbps = plan.get("video_kbps")
 
         output_fps = resolve_export_fps(sequence, fps, chapters_by_id)
+        if fmt == "whatsapp":
+            output_fps = min(output_fps, 30)
         total_frames = max(1, int(math.ceil(total_dur * output_fps)))
         update_render_job(job_id, status="rendering", total_frames=total_frames, current_frame=0, progress_pct=1.0)
 
-        ext = {"gif": "gif", "webp": "webp", "apng": "apng", "mp4": "mp4", "webm": "webm"}.get(fmt, "gif")
+        ext = resolve_export_extension(fmt)
         export_dir = STORAGE_DIR / "exports"
         export_dir.mkdir(parents=True, exist_ok=True)
         out_file = export_dir / f"{project['id']}-{job_id}.{ext}"
@@ -886,6 +1026,87 @@ class RenderQueueManager:
                     output_fps=output_fps,
                     global_speed=global_speed,
                     extra_out=["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", *rate_args, str(out_file)],
+                    total_frames=total_frames,
+                    phase_start_pct=5.0,
+                    phase_end_pct=99.0,
+                    preview_thumb=preview_thumb,
+                )
+            elif fmt == "mov":
+                rate_args = ["-b:v", f"{video_kbps}k"] if video_kbps else ["-crf", "19"]
+                self._pipe_sequence_to_ffmpeg(
+                    job_id=job_id,
+                    sequence=sequence,
+                    chapters_by_id=chapters_by_id,
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    output_fps=output_fps,
+                    global_speed=global_speed,
+                    extra_out=["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", *rate_args, "-f", "mov", str(out_file)],
+                    total_frames=total_frames,
+                    phase_start_pct=5.0,
+                    phase_end_pct=99.0,
+                    preview_thumb=preview_thumb,
+                )
+            elif fmt == "whatsapp":
+                max_kbps = min(video_kbps or 1800, 2200)
+                self._pipe_sequence_to_ffmpeg(
+                    job_id=job_id,
+                    sequence=sequence,
+                    chapters_by_id=chapters_by_id,
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    output_fps=output_fps,
+                    global_speed=global_speed,
+                    extra_out=[
+                        "-c:v", "libx264",
+                        "-profile:v", "baseline",
+                        "-level", "3.1",
+                        "-pix_fmt", "yuv420p",
+                        "-b:v", f"{max_kbps}k",
+                        "-maxrate", f"{max_kbps}k",
+                        "-bufsize", f"{max_kbps * 2}k",
+                        "-movflags", "+faststart",
+                        "-f", "mp4",
+                        str(out_file),
+                    ],
+                    total_frames=total_frames,
+                    phase_start_pct=5.0,
+                    phase_end_pct=99.0,
+                    preview_thumb=preview_thumb,
+                )
+            elif fmt == "avif":
+                av1_encoder = str(fmt_cap.get("encoder") or "libaom-av1")
+                enc_args = ["-c:v", av1_encoder, "-pix_fmt", "yuv420p", "-crf", "32", "-still-picture", "0"]
+                if av1_encoder == "libaom-av1":
+                    enc_args.extend(["-cpu-used", "6", "-b:v", "0"])
+                self._pipe_sequence_to_ffmpeg(
+                    job_id=job_id,
+                    sequence=sequence,
+                    chapters_by_id=chapters_by_id,
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    output_fps=output_fps,
+                    global_speed=global_speed,
+                    extra_out=[*enc_args, "-f", "avif", str(out_file)],
+                    total_frames=total_frames,
+                    phase_start_pct=5.0,
+                    phase_end_pct=99.0,
+                    preview_thumb=preview_thumb,
+                )
+            elif fmt == "jxl":
+                self._pipe_sequence_to_ffmpeg(
+                    job_id=job_id,
+                    sequence=sequence,
+                    chapters_by_id=chapters_by_id,
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    output_fps=output_fps,
+                    global_speed=global_speed,
+                    extra_out=["-c:v", "libjxl", "-distance", "1.5", str(out_file)],
                     total_frames=total_frames,
                     phase_start_pct=5.0,
                     phase_end_pct=99.0,

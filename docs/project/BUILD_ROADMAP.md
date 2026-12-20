@@ -1581,7 +1581,7 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - [ ] Verify Single Clip and Sequential Story semantics, selected-scene export and ordered multi-scene output.
 - [ ] Verify Wan/I2V and supported still/video generation, scene prompt editing, per-scene duration/transitions, seed modes and previous-frame continuity.
 - [ ] Verify interpolation, source/frame trimming, FPS/frame delay, exact target duration, Loop/Continuous/Ping-Pong and FFmpeg/FFprobe path resolution.
-- [ ] Complete and verify Video-to-GIF, screen recording, GIF analysis, imported media and supported GIF conversion/export formats (MP4, WebM, MOV, WhatsApp-compatible output, WebP, APNG, AVIF, JXL and SVG input where supported).
+- [ ] **Implemented — validation pending (`v1.6.319`, 2026-12-20):** Complete and verify Video-to-GIF, screen recording, GIF analysis, imported media and supported GIF conversion/export formats (MP4, WebM, MOV, WhatsApp-compatible output, WebP, APNG, AVIF, JXL and SVG input where supported). *(Added MOV, WhatsApp H.264 Baseline `<=720p`/`<=30fps`/`<=15MB` MP4, capability-gated AVIF/JXL, SVG input via `librsvg`, and runtime FFmpeg capability probe in `/api/health` + `AdvancedRenderDrawer`; `6/6` tests, real FFmpeg MOV/WhatsApp/SVG smoke checks, `tsc --noEmit`, and production build passed in container; `avif`/`jxl` truthfully report unavailable on container FFmpeg build; hosted CI & Windows acceptance pending.)*
 - [ ] Verify the 175-style catalogue, category filters, multi-selection persistence and style propagation across all intended ComfyUI still/video generation routes.
 - [ ] Verify project save/reload, cancellation, errors and shared-asset registration.
 
