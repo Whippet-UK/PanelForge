@@ -1917,6 +1917,12 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (all other `res.write` / `\\n` sites audited clean, `compile_applet`, `tsc --noEmit`, and dev-server restart passed). Prior `v1.6.330` reported pushed by user; `v1.6.331` ready for push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.332 (2026-12-20) — Section B: StreamInject live render cancellation UI & HTTP 409 hardening
+- **Updated source:** `server/services/stream-inject-services.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `tests/stream-inject.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`tests/stream-inject.test.ts`, `compile_applet`, `tsc --noEmit`, and dev-server restart passed). Prior `v1.6.331` reported pushed by user; `v1.6.332` ready for push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
 
 
 

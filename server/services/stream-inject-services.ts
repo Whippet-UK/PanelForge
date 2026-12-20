@@ -653,13 +653,11 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
 export function cancelStreamInjectJob(jobId: string): boolean {
   const job = jobs.find((j) => j.id === jobId);
   if (!job || job.status !== 'running') return false;
-  job.status = 'cancelled';
   const child = activeProcesses.get(jobId);
-  if (child) {
-    child.kill('SIGTERM');
-    return true;
-  }
-  return false;
+  if (!child) return false;
+  job.status = 'cancelled';
+  child.kill('SIGTERM');
+  return true;
 }
 
 export function registerStreamInjectServices(app: Express, deps: StreamInjectServicesDeps): void {
@@ -878,7 +876,7 @@ export function registerStreamInjectServices(app: Express, deps: StreamInjectSer
       const project = sanitizeStreamInjectProject(req.body);
       const job = await runStreamInjectRender(project);
       res.setHeader('Cache-Control', 'no-store');
-      return res.status(job.status === 'completed' ? 200 : 500).json({ job });
+      return res.status(job.status === 'completed' ? 200 : job.status === 'cancelled' ? 409 : 500).json({ job });
     } catch (err) {
       return res.status(503).json({ error: err instanceof Error ? err.message : 'Unable to start render.' });
     }

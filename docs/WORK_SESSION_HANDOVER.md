@@ -1822,6 +1822,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.331` awaits user push and hosted Windows CI. Live local Jinky project-read streaming acceptance remains final-stage.
 - **Exact next action:** push `v1.6.331` for hosted Windows CI. All unblocked code/hygiene sweeps and audited runtime fixes are complete; remaining items are decision-gated Phase 23 specs (`RAG panel`, `MCP adapter`, `Profile Shortcodes`, `Safe Direct mode`, `autonomous repair loop`, `freeform telemetry canvas`), Phase 19 Video Studio (standby), deferred licensing review, and final Windows acceptance.
 
+## 80. Section B: StreamInject live render cancellation UI & HTTP 409 hardening — v1.6.332 (2026-12-20)
+- **User instruction:** `"pushed continue"` (user confirmed `v1.6.331` pushed).
+- **Changed:** guarded `cancelStreamInjectJob()` against missing active child processes and returned HTTP `409` on cancelled renders in `server/services/stream-inject-services.ts`; added active-render job polling (`400ms`), `cancelRenderJob()`, cancelled notice copy, and header/row Cancel buttons in `src/components/streamInject/StreamInjectWorkspace.tsx`; added live FFmpeg cancellation & partial-file cleanup test in `tests/stream-inject.test.ts`.
+- **Verified (AI Studio Linux container):** `npx tsx --test tests/stream-inject.test.ts`, `compile_applet`, `lint_applet` (`tsc --noEmit`), and dev-server restart passed. Zero new deps/models/downloads/`C:\Gina_AI` changes.
+- **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.332` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
+- **Exact next action:** push `v1.6.332` for hosted Windows CI. Remaining open items are decision-gated Phase 23 specs (`RAG panel`, `MCP adapter`, `Profile Shortcodes`, `Safe Direct mode`, `autonomous repair loop`, `freeform telemetry canvas`), Phase 19 Video Studio (standby), deferred licensing review, and final Windows acceptance.
+
 
 
 

@@ -1617,7 +1617,7 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - [ ] Verify per-layer source selection, source in-point, timeline start/end, duration, audio gain and preview active interval.
 - [ ] Verify timed image/video overlays and delayed/gain-adjusted audio mixing in FFmpeg output.
 - [ ] Verify project persistence/reload and compatibility with existing primary audio, BGM, PiP, profile, text and captions.
-- [ ] Verify output registration, errors, cancellation and render recovery.
+- [ ] Verify output registration, errors, cancellation and render recovery. _(Progress `v1.6.332`: wired live render-job polling and Cancel buttons in `StreamInjectWorkspace.tsx` header & Recent Renders list, guarded `cancelStreamInjectJob()` against missing active child processes, returned HTTP `409` on cancelled renders, and added a live FFmpeg cancellation + partial-output cleanup test in `tests/stream-inject.test.ts`; Windows local acceptance remains final-stage.)_
 
 ### Jinkymark Render Studio
 - [ ] Verify SD WebUI Forge connectivity, readiness, model discovery and generation workflows.

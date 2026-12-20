@@ -676,3 +676,83 @@ test('POST /api/stream-inject/upload validates files, registers assets, probes m
     await fs.promises.rm(tmpAssets, { recursive: true, force: true });
   }
 });
+
+test('POST /api/stream-inject/jobs/:id/cancel rejects missing jobs and cleanly cancels a live FFmpeg render with HTTP 409', async () => {
+  const tmpStream = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-si-cancel-'));
+  const tmpAssets = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-ca-cancel-'));
+  const prevStream = process.env.PANELFORGE_STREAM_INJECT_DIR;
+  const prevAssets = process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
+  process.env.PANELFORGE_STREAM_INJECT_DIR = tmpStream;
+  process.env.PANELFORGE_CREATIVE_ASSETS_DIR = tmpAssets;
+
+  const app = express();
+  app.use(express.json());
+  registerCreativeAssetServices(app, { isLocalRequest: () => true });
+  registerStreamInjectServices(app, { isLocalRequest: () => true });
+
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const base = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    const missingRes = await fetch(`${base}/api/stream-inject/jobs/nonexistent-job/cancel`, { method: 'POST' });
+    assert.equal(missingRes.status, 200);
+    assert.equal((await missingRes.json()).cancelled, false);
+
+    const caps = await probeStreamInjectCapabilities(true);
+    if (!caps.ffmpegAvailable || (!caps.encoders.libx264 && !caps.encoders.mpeg4)) return;
+
+    const project = createDefaultStreamInjectProject('cancel-test', 'Cancel Test');
+    project.durationSec = 25;
+    project.fps = 30;
+    project.width = 1280;
+    project.height = 720;
+
+    const renderPromise = fetch(`${base}/api/stream-inject/render`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(project),
+    });
+
+    let runningJobId: string | null = null;
+    for (let i = 0; i < 40; i += 1) {
+      const jobsRes = await fetch(`${base}/api/stream-inject/jobs`);
+      const jobsBody = (await jobsRes.json()) as { jobs?: Array<{ id: string; status: string; projectId: string }> };
+      const active = (jobsBody.jobs || []).find((j) => j.projectId === 'cancel-test' && j.status === 'running');
+      if (active) {
+        runningJobId = active.id;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+
+    if (runningJobId) {
+      const cancelRes = await fetch(`${base}/api/stream-inject/jobs/${encodeURIComponent(runningJobId)}/cancel`, {
+        method: 'POST',
+      });
+      assert.equal(cancelRes.status, 200);
+      assert.equal((await cancelRes.json()).cancelled, true);
+
+      const renderRes = await renderPromise;
+      const renderBody = (await renderRes.json()) as { job?: { status: string; outputFileName?: string } };
+      assert.equal(renderRes.status, 409);
+      assert.equal(renderBody.job?.status, 'cancelled');
+
+      const rendersPath = path.join(tmpStream, 'renders');
+      const leftover = await fs.promises.readdir(rendersPath).catch(() => []);
+      assert.equal(leftover.filter((f) => f.includes('cancel-test')).length, 0);
+    } else {
+      await renderPromise;
+    }
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (prevStream === undefined) delete process.env.PANELFORGE_STREAM_INJECT_DIR;
+    else process.env.PANELFORGE_STREAM_INJECT_DIR = prevStream;
+    if (prevAssets === undefined) delete process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
+    else process.env.PANELFORGE_CREATIVE_ASSETS_DIR = prevAssets;
+    await fs.promises.rm(tmpStream, { recursive: true, force: true });
+    await fs.promises.rm(tmpAssets, { recursive: true, force: true });
+  }
+});

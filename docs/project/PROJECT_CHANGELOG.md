@@ -3996,3 +3996,13 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Affected files:** `server.ts` and project records (`docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`).
 - **Validation (AI Studio Linux container):** `res.write` and `\\n` greps clean; `compile_applet`, `lint_applet` (`tsc --noEmit`), and dev-server restart verified. Hosted Windows CI and live local Jinky project-read streaming acceptance remain pending.
 - No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
+
+## v1.6.332 — 2026-12-20 — Section B: StreamInject live render cancellation UI & HTTP 409 hardening
+- **Why:** Complete the missing UI side of StreamInject cancellation (`docs/project/BUILD_ROADMAP.md`, line 1620): `POST /api/stream-inject/jobs/:id/cancel` existed on the server, but `StreamInjectWorkspace.tsx` did not poll active jobs or expose a Cancel control, `cancelStreamInjectJob()` mutated status before checking `activeProcesses`, and cancelled renders returned HTTP `500`.
+- **Changed:**
+  - `server/services/stream-inject-services.ts`: guarded `cancelStreamInjectJob()` so it only sets `status = 'cancelled'` when a live child process is tracked in `activeProcesses`; changed `POST /api/stream-inject/render` to return HTTP `409` for `cancelled` jobs (`200` completed, `500` failed).
+  - `src/components/streamInject/StreamInjectWorkspace.tsx`: added `400ms` active-render job polling while `busyRender`, `cancelRenderJob()`, clear cancelled notice copy, and Cancel buttons in both the top toolbar (when a render is running) and running rows of Recent Renders, plus distinct styling for `running` vs `cancelled`.
+  - `tests/stream-inject.test.ts`: added HTTP test verifying missing-job rejection and real FFmpeg render cancellation returning HTTP `409`, `job.status === 'cancelled'`, and zero leftover partial MP4 files.
+- **Affected files:** `server/services/stream-inject-services.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `tests/stream-inject.test.ts`, and project records (`docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`).
+- **Validation (AI Studio Linux container):** `npx tsx --test tests/stream-inject.test.ts`, `compile_applet`, `lint_applet` (`tsc --noEmit`), and dev-server restart verified. Hosted Windows CI and local Windows acceptance remain pending.
+- No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.

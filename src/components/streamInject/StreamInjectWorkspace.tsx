@@ -195,6 +195,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
   const [playheadSec, setPlayheadSec] = useState(0);
   const [busySave, setBusySave] = useState(false);
   const [busyRender, setBusyRender] = useState(false);
+  const [cancellingJobId, setCancellingJobId] = useState<string | null>(null);
   const [busyUpload, setBusyUpload] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [feedOpen, setFeedOpen] = useState(true);
@@ -399,6 +400,31 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
     if (tab === 'render' && project) void generateFiltergraphPreview();
   }, [tab, project, generateFiltergraphPreview]);
 
+  useEffect(() => {
+    if (!busyRender) return;
+    const timer = window.setInterval(() => {
+      void refreshEventsAndJobs();
+    }, 400);
+    return () => window.clearInterval(timer);
+  }, [busyRender, refreshEventsAndJobs]);
+
+  const cancelRenderJob = useCallback(async (jobId: string) => {
+    setCancellingJobId(jobId);
+    try {
+      const res = await fetch(`/api/stream-inject/jobs/${encodeURIComponent(jobId)}/cancel`, {
+        method: 'POST',
+      });
+      const body = (await res.json().catch(() => ({}))) as { cancelled?: boolean; error?: string };
+      if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+      setNotice(body.cancelled ? 'Cancellation requested — stopping FFmpeg and cleaning up partial output…' : 'That render job is no longer running.');
+      await refreshEventsAndJobs();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Unable to cancel render job.');
+    } finally {
+      setCancellingJobId((curr) => (curr === jobId ? null : curr));
+    }
+  }, [refreshEventsAndJobs]);
+
   const triggerRender = useCallback(async () => {
     if (!project) return;
     setBusyRender(true);
@@ -414,6 +440,8 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
       if (!res.ok && !body.job) throw new Error(body.error || `HTTP ${res.status}`);
       if (body.job?.status === 'completed') {
         setNotice(`Rendered ${body.job.outputFileName} (${Math.round((body.job.outputSizeBytes ?? 0) / 1024)} KB). Registered in Assets.`);
+      } else if (body.job?.status === 'cancelled') {
+        setNotice('Render cancelled; partial output was removed.');
       } else {
         setNotice(body.job?.error || 'Render did not complete.');
       }
@@ -643,6 +671,21 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
               <Film className="h-3.5 w-3.5" />
               {busyRender ? 'Rendering…' : 'Render MP4'}
             </button>
+            {(() => {
+              const runningJob = jobs.find((j) => j.status === 'running');
+              if (!runningJob) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => void cancelRenderJob(runningJob.id)}
+                  disabled={cancellingJobId === runningJob.id}
+                  title="Stop the active FFmpeg render and remove any partial MP4 output"
+                  className="flex items-center gap-1.5 rounded-md border border-amber-500/60 bg-amber-950/50 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-900/50 disabled:opacity-50 cursor-pointer"
+                >
+                  {cancellingJobId === runningJob.id ? 'Cancelling…' : 'Cancel'}
+                </button>
+              );
+            })()}
           </div>
         </div>
         {notice && (
@@ -1585,9 +1628,21 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                       <div key={job.id} className="space-y-1 rounded border border-slate-800 bg-[#0A0C10] p-2 text-[11px]">
                         <div className="flex items-center justify-between gap-2">
                           <span className="truncate font-medium">{job.projectName}</span>
-                          <span className={job.status === 'completed' ? 'text-emerald-300' : job.status === 'failed' ? 'text-red-300' : 'text-amber-300'}>
-                            {job.status}
-                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {job.status === 'running' && (
+                              <button
+                                type="button"
+                                onClick={() => void cancelRenderJob(job.id)}
+                                disabled={cancellingJobId === job.id}
+                                className="rounded border border-amber-500/60 bg-amber-950/40 px-1.5 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-900/40 disabled:opacity-50 cursor-pointer"
+                              >
+                                {cancellingJobId === job.id ? 'Cancelling…' : 'Cancel'}
+                              </button>
+                            )}
+                            <span className={job.status === 'completed' ? 'text-emerald-300' : job.status === 'failed' ? 'text-red-300' : job.status === 'cancelled' ? 'text-amber-300' : 'text-sky-300'}>
+                              {job.status}
+                            </span>
+                          </div>
                         </div>
                         {job.status === 'completed' && (
                           <div className="flex items-center justify-between text-[10px] text-slate-400">
