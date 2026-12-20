@@ -186,6 +186,7 @@ type TurnActionSummary = {
   thoughtMs?: number;
   intent: JinkyIntent;
   profile: string;
+  jobMode?: JinkyJobMode;
   modelName?: string;
   filesRead?: Array<{ path: string; detail: string }>;
   webSearch?: { query?: string; count: number; sources?: WebSource[] };
@@ -1941,6 +1942,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           prompt: promptText,
           intent: route.intent,
           profile,
+          jobMode,
           patchRequested,
           attachedFiles: filesReadSummary.map(file => file.path),
         });
@@ -2217,6 +2219,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         ...(measuredThoughtMs !== undefined && cleanReasoning ? { thoughtMs: measuredThoughtMs } : {}),
         intent: route.intent,
         profile,
+        jobMode,
         modelName: status?.loadedModelName ?? status?.modelName,
         ...(filesReadSummary.length > 0 ? { filesRead: filesReadSummary } : {}),
         ...(recordedWebSearch ? { webSearch: recordedWebSearch } : {}),
@@ -2250,6 +2253,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           await persistProjectEvent('turn.completed', {
             intent: route.intent,
             profile,
+            jobMode,
             patchCheck: recordedPatchCheck ?? null,
             filesRead: filesReadSummary.map(file => file.path),
           });
