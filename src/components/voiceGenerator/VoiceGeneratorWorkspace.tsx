@@ -410,7 +410,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
                 {id:'row_bark_post',text:'',engine:'bark',voiceId:'bark_en_speaker_3',language}
               ] : prev);
             } else if (mode==='hybrid' && !text.trim()) {
-              const dialogue = rows.filter(row => row.engine === 'xtts_v2' && row.text.trim()).map(row => row.text.trim()).join('\\n');
+              const dialogue = rows.filter(row => row.engine === 'xtts_v2' && row.text.trim()).map(row => row.text.trim()).join('\n');
               if (dialogue) setText(dialogue);
             }
             setMode(next);
