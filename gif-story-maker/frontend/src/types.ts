@@ -38,6 +38,7 @@ export interface StoryPanel {
   caption_style: CaptionStyle;
   seed: number;
   seed_mode?: 'random' | 'fixed';
+  use_previous_frame?: boolean;
   ref_image_url: string;
   fps_override: number | null;
   transition_type: TransitionType;
