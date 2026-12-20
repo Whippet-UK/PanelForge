@@ -232,7 +232,7 @@ def choose_device(torch_module: Any) -> str:
         return "cpu"
     try:
         free, total = torch_module.cuda.mem_get_info()
-        # Keep a conservative reserve for the 8GB Gina VRAM cage and ComfyUI/LLM coexistence.
+        # Keep a conservative reserve for the host's 8GB VRAM budget and ComfyUI/LLM coexistence.
         if free >= 2.4 * 1024**3 and total >= 6 * 1024**3:
             return "cuda"
     except Exception:
@@ -386,7 +386,7 @@ def apply_audio_postprocess(wav_path: Path, output_format: str, normalize: bool,
 
 
 def bark_generate(text: str, options: dict[str, Any], output_wav: Path, progress_base: int = 0, progress_span: int = 100, row_index: int | None = None, total_rows: int | None = None) -> None:
-    # Suno's official package supports small-model mode, important on Gina's 8GB GPU.
+    # Suno's official package supports small-model mode, important on the configured 8GB GPU.
     os.environ.setdefault("SUNO_USE_SMALL_MODELS", "True")
     os.environ.setdefault("SUNO_OFFLOAD_CPU", "True")
     import numpy as np
@@ -397,7 +397,7 @@ def bark_generate(text: str, options: dict[str, Any], output_wav: Path, progress
     # types) that require the legacy unpickler. Bark is only used here with
     # its trusted official Suno checkpoints, so explicitly opt out of the
     # safe default for this one-shot Bark process rather than weakening
-    # torch.load globally for the rest of Gina.
+    # torch.load globally for the rest of this one-shot PanelForge worker.
     original_torch_load = torch.load
 
     def bark_torch_load(*args: Any, **kwargs: Any):
