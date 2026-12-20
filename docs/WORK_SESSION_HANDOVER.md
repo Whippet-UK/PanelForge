@@ -67,8 +67,19 @@
 - **Validation:** repository source inspection confirmed both original registration sites; corrective change committed to `main`. Hosted CI/build and local Windows startup not yet verified. Local testing remains the last project stage, not a blocker to further implementation.
 - **Next:** inspect latest hosted validation for this commit; continue Phase 23 within approved scope (surface read-only resume plan in task history and add route test), then continue remaining planned feature/documentation work. Preserve Video Studio standby and deferred licensing stage.
 
-## Exact next action (as of 2026-12-20, after v1.6.302)
-1. Check hosted validation for the v1.6.302 fix; record the actual run and result. Do not perform local Windows testing yet.
-2. Continue Phase 23: expose the read-only resume plan in Jinky task history and add an automated HTTP route test; preserve fresh approval and no-auto-execution guarantees.
-3. Continue remaining approved implementation, integrations, UI explanations, project records and deferred licensing stage in the established sequence. Keep Video Studio on standby.
-4. Local Windows runtime/visual acceptance is the final project-wide testing stage, after all planned implementation is complete.
+
+
+## 53. Phase 23 CI coverage correction and resume-route test — v1.6.303 (2026-12-20)
+- **Reconciled user uploads:** checked the three recent GitHub "Add files via upload" commits and their changed-file lists. They contain the v1.6.295–v1.6.301 Phase 23 source/docs, including the Live Telemetry Matrix and per-tile alerts, token-speed watchdog/routing, and read-only task-resume foundation. Also checked the subsequent roadmap decision commit: Phase 8 is explicitly **No**. These changes are now present on `main`; the previous delivery-log label incorrectly still called the batch pending.
+- **v1.6.302 hosted validation:** Windows Actions run [50632141620](https://github.com/Whippet-UK/PanelForge/actions/runs/50632141620) completed successfully, including TypeScript validation, configured regression suites and production build. It ran against the v1.6.302 head. It did not test the local Windows Jinkymark startup itself.
+- **Finding:** inspection of the workflow and run steps showed that the dedicated watchdog, Telemetry Matrix and resume-planner suites were not present in CI, contrary to earlier notes. Added all three steps.
+- **Changed:** extended `tests/jinky-task-services.test.ts` with a real Express HTTP integration assertion for the read-only resume-plan route (completed task, no-store header, completed-state result, non-resumable completed job, autoExecutes=false, requiresFreshApproval=true, outputsRetained=false, and missing-job 404). Added the corresponding workflow steps for `test:jinky-task-resume`, `test:jinky-token-speed-watchdog`, and `test:telemetry-matrix`; the existing task-services test step runs the new route assertion.
+- **Files:** `.github/workflows/panelforge-validation.yml`, `tests/jinky-task-services.test.ts`, changelog, issue register, handover, phase delivery log, roadmap, Phase 23 specification, feature catalogue, history index.
+- **Status:** committed to `main`; fresh v1.6.303 hosted CI pending. The successful v1.6.302 run must not be misrepresented as validating the newly added steps. No local testing performed; local acceptance remains last.
+- **Next:** wait for the v1.6.303 hosted run and fix any failures; then add the resume-plan view to Jinky task history UI. Preserve Phase 8 = No, Video Studio standby, and deferred licensing implementation.
+
+## Exact next action (as of 2026-12-20, after v1.6.303)
+1. Verify the fresh hosted Windows run for v1.6.303 executes and passes the new resume-planner, watchdog and Telemetry Matrix steps plus the task-resume HTTP route assertion.
+2. Add the read-only resume-plan view to Jinky task history UI; do not add automatic reruns, reuse approvals, or imply stored step outputs.
+3. Continue approved implementation and UI explanation/documentation work; Phase 8 remains No, Video Studio remains on standby, and licensing implementation remains deferred to its agreed later stage.
+4. Keep local Windows runtime/visual acceptance as the final project-wide testing stage after implementation is complete.
