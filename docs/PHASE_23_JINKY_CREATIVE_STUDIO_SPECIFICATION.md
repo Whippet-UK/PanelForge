@@ -1159,5 +1159,12 @@ No files under `C:\Gina_AI` are to be modified as part of this work. No paid ser
 - Reconciled 4 missing in-app Help entries in `src/data/featureCatalog.ts` (`jinky-token-speed-watchdog`, `sensors-telemetry-matrix`, `jinky-task-history-resume`, `voice-generator-warmup`) and updated `jinky-studio-task-builders` to document all 6 approval-gated plan builders/forms.
 - Added validation & bounds test in `tests/jinky-studio-task-plans.test.ts`. Container checks passed (`51/51` targeted tests, `tsc --noEmit`, production build, strip scan exit 0). Hosted Windows CI and final local Windows runtime/visual acceptance remain pending.
 
+## 2026-12-20 implementation increment — AudioDeck scene, script-row, speaker & mark-ready plan builders (v1.6.311)
+
+- Added inert task-plan builders in `server/services/jinky-studio-task-plans.ts` for `audio-deck:add-scene`, `audio-deck:add-script-row` (capped at 6,000 chars to satisfy the task orchestrator's field limit), `audio-deck:add-speaker` (metadata-only), and `audio-deck:mark-script-row-ready` (no synthesis).
+- Added cross-validation tests in `tests/jinky-studio-task-plans.test.ts` verifying each builder against both `validateJinkyTaskPlan` and its exact server adapter validator. UI forms remain deferred until an AudioDeck project-outline picker exists (avoiding manual UUID entry).
+- Container verification passed (`44/44` targeted tests, `tsc --noEmit`, production build, strip scan exit 0). Hosted Windows CI and final local Windows runtime/visual acceptance remain pending.
+
+
 
 

@@ -120,4 +120,45 @@ test('AudioDeck create-project plan builder validates cleanly and enforces adapt
   assert.throws(() => createJinkyAudioDeckCreateProjectTaskPlan({ name: 'Invalid type', productionType: 'podcast' as 'narration' }));
 });
 
+test('AudioDeck scene, script-row, speaker and mark-ready plan builders match task orchestrator and server adapters', async () => {
+  const {
+    createJinkyAudioDeckAddSceneTaskPlan,
+    createJinkyAudioDeckAddScriptRowTaskPlan,
+    createJinkyAudioDeckAddSpeakerTaskPlan,
+    createJinkyAudioDeckMarkScriptRowReadyTaskPlan,
+  } = await import('../server/services/jinky-studio-task-plans.ts');
+  const { validateAudioDeckAddSceneInputs } = await import('../server/services/jinky-audio-deck-add-scene-adapter.ts');
+  const { validateAudioDeckAddScriptRowInputs } = await import('../server/services/jinky-audio-deck-add-script-row-adapter.ts');
+  const { validateAudioDeckAddSpeakerInputs } = await import('../server/services/jinky-audio-deck-add-speaker-adapter.ts');
+  const { validateAudioDeckMarkScriptRowReadyInputs } = await import('../server/services/jinky-audio-deck-mark-script-row-ready-adapter.ts');
+
+  const projectId = '11111111-1111-4111-8111-111111111111';
+  const sceneId = '22222222-2222-4222-8222-222222222222';
+  const speakerId = '33333333-3333-4333-8333-333333333333';
+  const rowId = '44444444-4444-4444-8444-444444444444';
+
+  const scenePlan = createJinkyAudioDeckAddSceneTaskPlan({ projectId, title: 'Opening', notes: 'Rainy street ambience' });
+  assert.equal(validateJinkyTaskPlan(scenePlan).ok, true);
+  assert.deepEqual(validateAudioDeckAddSceneInputs(scenePlan.nodes[0].inputs), { projectId, title: 'Opening', notes: 'Rainy street ambience' });
+  assert.throws(() => createJinkyAudioDeckAddSceneTaskPlan({ projectId: 'bad', title: 'Opening' }));
+  assert.throws(() => createJinkyAudioDeckAddSceneTaskPlan({ projectId, title: '   ' }));
+
+  const rowPlan = createJinkyAudioDeckAddScriptRowTaskPlan({ projectId, sceneId, text: 'Hello world.\nSecond line.', speakerId });
+  assert.equal(validateJinkyTaskPlan(rowPlan).ok, true);
+  assert.deepEqual(validateAudioDeckAddScriptRowInputs(rowPlan.nodes[0].inputs), { projectId, sceneId, text: 'Hello world.\nSecond line.', speakerId });
+  assert.throws(() => createJinkyAudioDeckAddScriptRowTaskPlan({ projectId, sceneId, text: 'x'.repeat(6001) }));
+  assert.throws(() => createJinkyAudioDeckAddScriptRowTaskPlan({ projectId, sceneId: 'bad', text: 'Hello' }));
+
+  const speakerPlan = createJinkyAudioDeckAddSpeakerTaskPlan({ projectId, name: 'Narrator', language: 'en-GB', accent: 'Warm studio tone' });
+  assert.equal(validateJinkyTaskPlan(speakerPlan).ok, true);
+  assert.deepEqual(validateAudioDeckAddSpeakerInputs(speakerPlan.nodes[0].inputs), { projectId, name: 'Narrator', language: 'en-GB', accent: 'Warm studio tone' });
+  assert.throws(() => createJinkyAudioDeckAddSpeakerTaskPlan({ projectId, name: 'Narrator', language: '   ' }));
+
+  const readyPlan = createJinkyAudioDeckMarkScriptRowReadyTaskPlan({ projectId, rowId });
+  assert.equal(validateJinkyTaskPlan(readyPlan).ok, true);
+  assert.deepEqual(validateAudioDeckMarkScriptRowReadyInputs(readyPlan.nodes[0].inputs), { projectId, rowId });
+  assert.throws(() => createJinkyAudioDeckMarkScriptRowReadyTaskPlan({ projectId, rowId: 'not-a-uuid' }));
+});
+
+
 

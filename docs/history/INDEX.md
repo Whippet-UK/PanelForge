@@ -598,5 +598,8 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - **v1.6.310 — AudioDeck empty-project plan builder & Help reconciliation:** added `audio-deck:create-project` inert plan builder, Route Planner form, validation test, and 4 missing in-app Help entries (local pending push/Windows CI; no full-file snapshot dump). See project changelog, Phase 23 specification, delivery log and handover.
 
+- **v1.6.311 — AudioDeck scene, script-row, speaker & mark-ready plan builders:** added 4 inert builders cross-validated against `validateJinkyTaskPlan` and server adapter validators (local pending push/Windows CI; no full-file snapshot dump). See project changelog, Phase 23 specification, delivery log and handover.
+
+
 
 

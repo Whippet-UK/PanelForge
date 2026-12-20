@@ -1649,5 +1649,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not verified / blocked:** no `.git` repository exists in this container, so commit/push/PR/hosted Windows CI for `v1.6.308`–`v1.6.310` are pending. Local Windows runtime, live generation, and visual acceptance remain final-stage.
 - **Exact next action:** sync/push `v1.6.308`–`v1.6.310` to GitHub for hosted Windows CI. Remaining unbuilt Phase 23 features (`RAG panel`, `MCP adapter`, `Profile Shortcodes`, `Uncensored Direct`, `repair loop`) and Phase 24 global shell still require explicit scope/dependency decisions; optional next small approved slice is adding inert task-plan builders for the remaining registered AudioDeck write operations (`add-scene`, `add-script-row`, `add-speaker`, `mark-script-row-ready`) or keeping them in AudioDeck UI.
 
+## 60. AudioDeck scene, script-row, speaker & mark-ready inert plan builders — v1.6.311 (2026-12-20)
+- **Inspected:** `server/services/jinky-audio-deck-add-scene-adapter.ts`, `server/services/jinky-audio-deck-add-script-row-adapter.ts`, `server/services/jinky-audio-deck-add-speaker-adapter.ts`, `server/services/jinky-audio-deck-mark-script-row-ready-adapter.ts`, and `server/services/jinky-studio-task-plans.ts`.
+- **Changed:** added 4 pure inert task-plan builders matching exact server adapter contracts and the task orchestrator's 6,000-character per-field limit: `createJinkyAudioDeckAddSceneTaskPlan`, `createJinkyAudioDeckAddScriptRowTaskPlan`, `createJinkyAudioDeckAddSpeakerTaskPlan`, and `createJinkyAudioDeckMarkScriptRowReadyTaskPlan`. Added cross-validation tests in `tests/jinky-studio-task-plans.test.ts` verifying every builder passes both `validateJinkyTaskPlan` and its exact server adapter validator.
+- **Not changed:** no Route Planner UUID-typing forms added (kept clean until an AudioDeck outline picker exists), no server adapters or approval tickets modified, no dependencies/models/Python/`C:\Gina_AI` changes, no full-file archive snapshots.
+- **Verified (AI Studio Linux container):** Node 22 strip-only TypeScript scan (exit 0); focused `npx tsx --test` across 3 suites (`44/44` passed, `0` fail); `npm run lint` (`tsc --noEmit`) passed; production build succeeded; dev server restarted on port 3000.
+- **Not verified / blocked:** no `.git` repository exists in this container, so commit/push/PR/hosted Windows CI for `v1.6.308`–`v1.6.311` are pending. Local Windows runtime, live generation, and visual acceptance remain final-stage.
+- **Exact next action:** sync/push `v1.6.308`–`v1.6.311` to GitHub for hosted Windows CI. All remaining unbuilt Phase 23 items (`RAG panel`, `MCP adapter`, `Profile Shortcodes`, `Uncensored Direct`, `repair loop`) and Phase 24 global shell require explicit product/scope/dependency decisions before implementation; Phase 19 Video Studio stays on standby, licensing completion stays deferred, and local Windows testing remains the final stage.
+
+
 
 

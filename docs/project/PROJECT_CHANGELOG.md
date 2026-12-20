@@ -3776,5 +3776,18 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation (AI Studio Linux container):** Node 22 strip-only TypeScript scan passed (exit 0); focused `npx tsx --test` across 4 suites (`jinky-studio-task-plans`, `jinky-creative-capabilities`, `jinky-direct-job-routing`, `jinky-task-services`) passed (`51/51`, `0` fail); `npm run lint` (`tsc --noEmit`) passed; production build succeeded; dev server restarted on port 3000. No `.git` repository is present in this container, so push/PR/hosted Windows CI (`v1.6.308`–`v1.6.310`) and local Windows runtime/visual acceptance remain pending.
 - No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
 
+## v1.6.311 — Inert task-plan builders for remaining AudioDeck write adapters (2026-12-20)
+- **Plan builders (`server/services/jinky-studio-task-plans.ts`):** added 4 pure, inert, approval-gated builders matching existing registered AudioDeck write executors and strict UUID/bounds validation:
+  - `createJinkyAudioDeckAddSceneTaskPlan` (`audio-deck:add-scene`, `outputFormats: ['scene']`, title `1–160` chars, optional notes `≤1000` chars).
+  - `createJinkyAudioDeckAddScriptRowTaskPlan` (`audio-deck:add-script-row`, `outputFormats: ['script-row']`, `projectId`/`sceneId` UUIDs, optional `speakerId` UUID, text `1–6000` chars capped to satisfy `jinky-task-orchestrator.ts`'s per-field safety limit).
+  - `createJinkyAudioDeckAddSpeakerTaskPlan` (`audio-deck:add-speaker`, `outputFormats: ['speaker']`, metadata-only name `1–120` chars, optional language `1–80` chars, optional accent/notes `1–160` chars).
+  - `createJinkyAudioDeckMarkScriptRowReadyTaskPlan` (`audio-deck:mark-script-row-ready`, `outputFormats: ['script-row']`, `projectId`/`rowId` UUIDs, never starts synthesis).
+- **Scope:** no UI forms added yet for these four UUID-bound operations so users are not asked to type raw UUIDs manually; they remain reusable builders ready for a future AudioDeck project-outline picker. The empty-project form added in `v1.6.310` remains the direct Route Planner AudioDeck form.
+- **Tests (`tests/jinky-studio-task-plans.test.ts`):** added cross-validation tests verifying each builder passes both `validateJinkyTaskPlan` and its exact server adapter validator (`validateAudioDeckAddSceneInputs`, `validateAudioDeckAddScriptRowInputs`, `validateAudioDeckAddSpeakerInputs`, `validateAudioDeckMarkScriptRowReadyInputs`), plus negative UUID/bounds checks.
+- **Affected files:** `server/services/jinky-studio-task-plans.ts`, `tests/jinky-studio-task-plans.test.ts`, and project records (`docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/history/INDEX.md`).
+- **Validation (AI Studio Linux container):** Node 22 strip-only TypeScript scan passed (exit 0); focused `npx tsx --test` across 3 suites (`jinky-studio-task-plans`, `jinky-creative-capabilities`, `jinky-task-services`) passed (`44/44`, `0` fail); `npm run lint` (`tsc --noEmit`) passed; production build succeeded; dev server restarted on port 3000. No `.git` repository is present in this container, so push/PR/hosted Windows CI (`v1.6.308`–`v1.6.311`) and local Windows runtime/visual acceptance remain pending.
+- No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
+
+
 
 

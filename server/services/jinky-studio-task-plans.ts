@@ -343,4 +343,176 @@ export function createJinkyAudioDeckCreateProjectTaskPlan(params: {
   };
 }
 
+/**
+ * Inert plan builder for approval-gated AudioDeck scene creation (audio-deck:add-scene).
+ * Never modifies scripts, speakers, media or generation jobs.
+ */
+export function createJinkyAudioDeckAddSceneTaskPlan(params: {
+  projectId: string;
+  title: string;
+  notes?: string;
+}) {
+  const projectId = typeof params.projectId === 'string' ? params.projectId.trim() : '';
+  if (!UUID_PATTERN.test(projectId)) {
+    throw new Error('A valid AudioDeck project ID is required.');
+  }
+  const title = typeof params.title === 'string' ? params.title.trim() : '';
+  if (!title || title.length > 160) {
+    throw new Error('Scene title must contain 1–160 characters.');
+  }
+  const notes = typeof params.notes === 'string' ? params.notes.trim() : '';
+  if (notes.length > 1000) {
+    throw new Error('Scene notes must be 1,000 characters or fewer.');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: `Add scene "${title}" to AudioDeck project.`,
+    nodes: [{
+      id: 'audiodeck-add-scene',
+      capabilityId: 'audio-deck' as const,
+      operation: 'add-scene' as const,
+      purpose: 'Append one scene to the specified AudioDeck project without changing scripts, speakers or media.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['scene' as const],
+      inputs: {
+        projectId,
+        title,
+        ...(notes ? { notes } : {}),
+      },
+    }],
+  };
+}
+
+/**
+ * Inert plan builder for approval-gated AudioDeck draft script-row creation
+ * (audio-deck:add-script-row). Text is capped at 6,000 chars to satisfy the task
+ * orchestrator's per-field safety limit; never starts synthesis.
+ */
+export function createJinkyAudioDeckAddScriptRowTaskPlan(params: {
+  projectId: string;
+  sceneId: string;
+  text: string;
+  speakerId?: string;
+}) {
+  const projectId = typeof params.projectId === 'string' ? params.projectId.trim() : '';
+  if (!UUID_PATTERN.test(projectId)) {
+    throw new Error('A valid AudioDeck project ID is required.');
+  }
+  const sceneId = typeof params.sceneId === 'string' ? params.sceneId.trim() : '';
+  if (!UUID_PATTERN.test(sceneId)) {
+    throw new Error('A valid AudioDeck scene ID is required.');
+  }
+  const text = typeof params.text === 'string' ? params.text : '';
+  if (!text.trim() || text.length > 6000) {
+    throw new Error('Script text must contain 1–6,000 characters for a Jinky task plan.');
+  }
+  const speakerId = typeof params.speakerId === 'string' ? params.speakerId.trim() : '';
+  if (speakerId && !UUID_PATTERN.test(speakerId)) {
+    throw new Error('A valid AudioDeck speaker ID is required when selecting a speaker.');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: 'Add one draft script row to an AudioDeck scene.',
+    nodes: [{
+      id: 'audiodeck-add-script-row',
+      capabilityId: 'audio-deck' as const,
+      operation: 'add-script-row' as const,
+      purpose: 'Append one draft script row to the specified AudioDeck scene without starting speech synthesis.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['script-row' as const],
+      inputs: {
+        projectId,
+        sceneId,
+        text,
+        ...(speakerId ? { speakerId } : {}),
+      },
+    }],
+  };
+}
+
+/**
+ * Inert plan builder for approval-gated metadata-only AudioDeck speaker creation
+ * (audio-deck:add-speaker). Voice selection, reference samples and synthesis remain separate.
+ */
+export function createJinkyAudioDeckAddSpeakerTaskPlan(params: {
+  projectId: string;
+  name: string;
+  language?: string;
+  accent?: string;
+}) {
+  const projectId = typeof params.projectId === 'string' ? params.projectId.trim() : '';
+  if (!UUID_PATTERN.test(projectId)) {
+    throw new Error('A valid AudioDeck project ID is required.');
+  }
+  const name = typeof params.name === 'string' ? params.name.trim() : '';
+  if (!name || name.length > 120) {
+    throw new Error('Speaker name must contain 1–120 characters.');
+  }
+  const language = params.language === undefined ? '' : (typeof params.language === 'string' ? params.language.trim() : '');
+  if (params.language !== undefined && (!language || language.length > 80)) {
+    throw new Error('Speaker language must contain 1–80 characters when supplied.');
+  }
+  const accent = params.accent === undefined ? '' : (typeof params.accent === 'string' ? params.accent.trim() : '');
+  if (params.accent !== undefined && (!accent || accent.length > 160)) {
+    throw new Error('Speaker accent/voice notes must contain 1–160 characters when supplied.');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: `Create metadata-only AudioDeck speaker "${name}".`,
+    nodes: [{
+      id: 'audiodeck-add-speaker',
+      capabilityId: 'audio-deck' as const,
+      operation: 'add-speaker' as const,
+      purpose: 'Create one metadata-only speaker profile without voice samples, engine selection or synthesis.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['speaker' as const],
+      inputs: {
+        projectId,
+        name,
+        ...(language ? { language } : {}),
+        ...(accent ? { accent } : {}),
+      },
+    }],
+  };
+}
+
+/**
+ * Inert plan builder for approval-gated AudioDeck script-row readiness
+ * (audio-deck:mark-script-row-ready). Never starts synthesis.
+ */
+export function createJinkyAudioDeckMarkScriptRowReadyTaskPlan(params: {
+  projectId: string;
+  rowId: string;
+}) {
+  const projectId = typeof params.projectId === 'string' ? params.projectId.trim() : '';
+  if (!UUID_PATTERN.test(projectId)) {
+    throw new Error('A valid AudioDeck project ID is required.');
+  }
+  const rowId = typeof params.rowId === 'string' ? params.rowId.trim() : '';
+  if (!UUID_PATTERN.test(rowId)) {
+    throw new Error('A valid AudioDeck script-row ID is required.');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: 'Mark one AudioDeck script row as Ready.',
+    nodes: [{
+      id: 'audiodeck-mark-row-ready',
+      capabilityId: 'audio-deck' as const,
+      operation: 'mark-script-row-ready' as const,
+      purpose: 'Mark the selected non-empty AudioDeck script row Ready without starting speech synthesis.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['script-row' as const],
+      inputs: {
+        projectId,
+        rowId,
+      },
+    }],
+  };
+}
+
+
 
