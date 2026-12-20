@@ -27,7 +27,6 @@ import type {
   ImageSettingsTab,
   ImageStudioCatalog,
   ImageStudioConfigState,
-  ImageStyleCategory,
   ModelLaneKind,
 } from '../../types/imageStudio';
 
@@ -462,7 +461,7 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
 
             {/* 11 Category Tabs */}
             <div className="flex flex-wrap gap-1">
-              {['all', ...Array.from(new Set([...IMAGE_STYLE_CATEGORIES, ...GIF_VISUAL_STYLES.map((style) => style.category)]))].map((categoryId) => {
+              {['all', ...Array.from(new Set([...IMAGE_STYLE_CATEGORIES.map((category) => category.id).filter((id) => id !== 'all'), ...GIF_VISUAL_STYLES.map((style) => style.category)]))].map((categoryId) => {
                 const cat = { id: categoryId, label: categoryId === 'all' ? 'All' : categoryId };
                 const active = styleCategory === cat.id;
                 return (
@@ -482,7 +481,7 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
               })}
             </div>
 
-            {/* 109 Visual Styles Grid */}
+            {/* Combined Image Studio and GIF Maker visual styles */}
             <div className="max-h-56 overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
               {filteredStyles.map((style) => {
                 const selected = config.selectedStyleIds.includes(style.id);
