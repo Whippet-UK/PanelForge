@@ -4331,3 +4331,24 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Based on the user's Wan 16-channel-vs-4-channel TAESD decoder traceback and FLUX request timing (approximately 10 minutes, matching the prior fixed deadline).
 - Source committed to main; no local build or Windows runtime test available. Retest Wan validation, FLUX GGUF, and the already-working Juggernaut checkpoint.
 - No Gina_AI files or ComfyUI assets/dependencies changed.
+
+
+## v1.6.268 — 2026-12-20 — Jinky vision response, projector discovery and preference persistence
+
+### What changed
+- Image Studio Describe Image now extracts text from string and structured text-block model responses and refuses to report success when the model returns an empty response or structured output without a usable prompt. The Live Action Feed reports the failure rather than a false zero-character success.
+- Jinky vision projector matching now recognises normalized Qwen2.5-VL, Qwen3.5, Gemma 3 and Gemma 4 filename families. Projector discovery now includes the models directory and up to three nested folder levels, without following symlinks. A single generic projector may be used for a supported vision family only when no projector filename explicitly identifies a different family; ambiguous or conflicting candidates are not guessed.
+- Jinky model choices now expose projector-match status, and the Launch Profile & Vision UI explains projector discovery and missing matches.
+- Jinky user preferences (intent, role, file attachment, history, response length, web search, thinking, auto-preview and model launch settings) are saved in browser local storage so they survive switching away from and back to the Jinky tab.
+- Added focused regression tests and Windows CI steps for projector matching and image-description parsing. Updated the UI Help feature catalogue and project feature catalogue.
+
+### Affected files
+- Created: server/services/jinky-mmproj-matching.ts; tests/jinky-mmproj-matching.test.ts; tests/image-studio-vision-description.test.ts.
+- Updated: server.ts; server/services/image-studio-services.ts; src/components/jinky/JinkyServiceWorkspace.tsx; src/data/featureCatalog.ts; package.json; .github/workflows/panelforge-validation.yml.
+- Updated records: docs/project/PROJECT_ISSUES_AND_FIXES.md; docs/project/PROJECT_FEATURE_CATALOG.md; docs/project/PROJECT_CHANGELOG.md; docs/project/PHASE_DELIVERY_LOG.md; docs/WORK_SESSION_HANDOVER.md; docs/history/INDEX.md.
+
+### Verification and limitations
+- Source edits and GitHub commits completed on main. Automated test execution, TypeScript validation and production build are pending hosted Windows CI; no local checkout or Windows runtime is available in this session.
+- User runtime validation is still required for actual vision output and llama.cpp projector loading. A filename match does not prove binary compatibility; inspect the runtime's actual --mmproj startup and loading messages.
+- The settings fix covers the Jinky preference set listed above. It does not yet claim that all settings in every other top-level workspace persist across tab switches; that requires a separate workspace-by-workspace audit.
+- No dependency versions, downloads, models, transfers, or C:\\Gina_AI files/settings were changed.
