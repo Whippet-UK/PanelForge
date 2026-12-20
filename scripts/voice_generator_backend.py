@@ -31,6 +31,8 @@ os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 
 # Hard network guard: permit loopback only. Missing model files fail locally.
 _original_socket_connect = socket.socket.connect
+_original_socket_connect_ex = socket.socket.connect_ex
+_original_socket_sendto = socket.socket.sendto
 _original_create_connection = socket.create_connection
 
 def _voice_generator_offline_connect(sock, address):
@@ -39,6 +41,18 @@ def _voice_generator_offline_connect(sock, address):
         return _original_socket_connect(sock, address)
     raise RuntimeError("Voice Generator is offline-only; model downloads and external network access are disabled.")
 
+def _voice_generator_offline_connect_ex(sock, address):
+    host = address[0] if isinstance(address, tuple) and address else str(address)
+    if str(host).lower() in ("127.0.0.1", "::1", "localhost"):
+        return _original_socket_connect_ex(sock, address)
+    raise OSError("Voice Generator is offline-only; model downloads and external network access are disabled.")
+
+def _voice_generator_offline_sendto(sock, data, address):
+    host = address[0] if isinstance(address, tuple) and address else str(address)
+    if str(host).lower() in ("127.0.0.1", "::1", "localhost"):
+        return _original_socket_sendto(sock, data, address)
+    raise OSError("Voice Generator is offline-only; model downloads and external network access are disabled.")
+
 def _voice_generator_offline_create_connection(address, *args, **kwargs):
     host = address[0] if isinstance(address, tuple) and address else str(address)
     if str(host).lower() in ("127.0.0.1", "::1", "localhost"):
@@ -46,6 +60,8 @@ def _voice_generator_offline_create_connection(address, *args, **kwargs):
     raise RuntimeError("Voice Generator is offline-only; model downloads and external network access are disabled.")
 
 socket.socket.connect = _voice_generator_offline_connect
+socket.socket.connect_ex = _voice_generator_offline_connect_ex
+socket.socket.sendto = _voice_generator_offline_sendto
 socket.create_connection = _voice_generator_offline_create_connection
 
 # Suppress known benign deprecation and hub rate warnings
