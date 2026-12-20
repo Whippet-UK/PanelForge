@@ -1734,3 +1734,8 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Hosted validation:** Windows Actions run [50647843025](https://github.com/Whippet-UK/PanelForge/actions/runs/50647843025) passed all 84 steps, including TypeScript, regressions and production build.
 - **Not tested:** local Windows runtime, live ComfyUI still/video generation, visual acceptance. These remain in the final testing stage.
 - No dependency/model/runtime/Gina_AI changes.
+
+## StreamInject timed media layers (2026-12-20)
+- **Updated:** `src/types/streamInject.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `server/services/stream-inject-services.ts`, `server/services/stream-inject-engine.ts`, `tests/stream-inject.test.ts`.
+- Added local image/video/audio upload to the shared asset registry, media-library binding, layer timeline start/finish/source in-point, audio gain, timeline strip, preview gating, timed FFmpeg overlays and timed audio mixing.
+- Added test coverage for timeline bounds and timed visual/audio FFmpeg inputs. Hosted CI pending; no local tests; local testing remains the final stage.
