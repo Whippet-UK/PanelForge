@@ -1049,3 +1049,10 @@ The UI must distinguish job-mode selection, orchestration plan, executor registr
 - Jinky's Job / Tool selector now reads the route catalogue and displays whether the selected specialist operation has an exact task executor. Auto Orchestrate shows the number of registered task operations and explicitly notes that multi-stage dispatch is still being integrated. This is executor registration only, not a live health check; actual engine health remains a separate preflight.
 - Added an integration test covering Image Studio generation/inpaint and MusicGen as registered operations, and GIF generation, Website Builder and Game Builder as currently unregistered task operations. This test has been committed but is awaiting hosted CI execution.
 
+### Selector-to-dispatcher visibility follow-up (2026-12-20)
+
+- The Job / Tool selector now distinguishes modes backed by the creative task dispatcher from separate chat/project flows. Image editing is labelled as inpaint/masked edit; Audio/Voice is labelled AudioDeck; Music Generation is labelled cached MusicGen Small.
+- Selector status is sourced from `/api/jinky/tasks/catalogue`. It reports the exact mapped operation as connected or not connected. General Chat, Research and Code/Project Builder are identified as separate non-creative-task routes rather than falsely reported as missing creative executors.
+- The Creative Route Planner now annotates every suggested capability operation with `executor connected`, `no task executor`, or `connection not verified`. Capability `implemented`/`partial` status remains distinct from executor registration and live engine health.
+- The selected job mode is also recorded in project prompt/completion history and the assistant turn summary.
+
