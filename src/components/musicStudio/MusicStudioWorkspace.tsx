@@ -58,7 +58,6 @@ export function MusicStudioWorkspace() {
   const [writingLyrics, setWritingLyrics] = useState(false);
   const [style, setStyle] = useState('');
   const [mood, setMood] = useState('');
-  const [tempo, setTempo] = useState('');
   const [negative, setNegative] = useState('');
   const [duration, setDuration] = useState(20);
   const [guidance, setGuidance] = useState(3);
@@ -425,12 +424,12 @@ export function MusicStudioWorkspace() {
                 <div className="mt-2 flex flex-wrap gap-1.5">{genrePresets.map(value => { const selected = style.split(',').map(item => item.trim()).includes(value); return <button key={value} type="button" aria-pressed={selected} onClick={() => setStyle(current => togglePresetText(current, value))} className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>; })}</div>
               </details>
               <details className="rounded border border-slate-800 bg-slate-950/60 p-2">
-                <summary className="cursor-pointer text-xs font-medium text-slate-300">Mood presets · multi-select</summary>
-                <div className="mt-2 flex flex-wrap gap-1.5">{moodPresets.map(value => { const selected = mood.split(',').map(item => item.trim()).includes(value); return <button key={value} type="button" aria-pressed={selected} onClick={() => setMood(current => togglePresetText(current, value))} className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>; })}</div>
+                <summary className="cursor-pointer text-xs font-medium text-slate-300">Mood presets · multi-select (added to Style)</summary>
+                <div className="mt-2 flex flex-wrap gap-1.5">{moodPresets.map(value => { const selected = style.split(',').map(item => item.trim()).includes(value); return <button key={value} type="button" aria-pressed={selected} onClick={() => setStyle(current => togglePresetText(current, value))} className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>; })}</div>
               </details>
               <details className="rounded border border-slate-800 bg-slate-950/60 p-2">
-                <summary className="cursor-pointer text-xs font-medium text-slate-300">Tempo presets · choose one</summary>
-                <div className="mt-2 flex flex-wrap gap-1.5">{tempoPresets.map(value => <button key={value} type="button" aria-pressed={tempo === value} onClick={() => setTempo(value)} className={`rounded border px-2 py-1 text-[11px] ${tempo === value ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>)}</div>
+                <summary className="cursor-pointer text-xs font-medium text-slate-300">Tempo presets · multi-select (added to Style)</summary>
+                <div className="mt-2 flex flex-wrap gap-1.5">{tempoPresets.map(value => { const selected = style.split(',').map(item => item.trim()).includes(value); return <button key={value} type="button" aria-pressed={selected} onClick={() => setStyle(current => togglePresetText(current, value))} className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>; })}</div>
               </details>
               {textToSongMode === 'Expert' && <label className="block text-sm">Avoid / negative style<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={negative} onChange={event => setNegative(event.target.value)} placeholder="e.g. distortion, crowd noise" /></label>}
             </div>
