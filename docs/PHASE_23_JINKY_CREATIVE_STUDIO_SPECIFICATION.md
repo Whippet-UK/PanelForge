@@ -1097,3 +1097,11 @@ The newer Job / Tool selector supersedes the old five-mode menu as the product-f
 5. Keep this crosswalk updated with commit/test evidence. Phase 23 remains In Progress until every approved item is Complete or explicitly Deferred by the user and final acceptance passes.
 
 No files under `C:\Gina_AI` are to be modified as part of this work. No paid service, new model download or avoidable dependency is authorised; reuse existing PanelForge/local installations and caches.
+
+## 2026-12-20 implementation increment — pre-inference single-image routing
+
+- Added a narrow direct-job resolver for clear single-image generation requests. In Auto Orchestrate, unambiguous create/generate/draw/illustrate image prompts route to Image Studio before llama.cpp inference. Explicit Image Generation selection routes directly by user selection.
+- Image edits, analysis/description, multi-stage prompts and unrelated explicit job modes deliberately fall through to the broader planner; no unsupported route is claimed.
+- The chat creates a synthetic routing message and mounts the existing Creative Route Planner. The planner automatically prepares a bounded Image Studio plan and one-use approval ticket. The user still reviews/approves before execution; generation does not begin on route detection.
+- Project history records the route and that execution has not started. Added focused unit tests for direct routing and bypass cases.
+- This is the first narrow vertical slice of the pre-response dispatcher, not completion of general multi-tool orchestration. Next: add equivalent pre-inference routes only for operations with registered executors and validated inputs, then task graph planning and actual output delivery.
