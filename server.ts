@@ -1166,19 +1166,37 @@ function listJinkyModels(): JinkyModelEntry[] {
 function listJinkyMmprojModels(): JinkyMmprojEntry[] {
   const modelsDir = getJinkyModelsDir();
   const list: JinkyMmprojEntry[] = [];
+  const visited = new Set<string>();
+  const visit = (directory: string, depth: number) => {
+    if (depth > 3) return;
+    let resolvedDirectory: string;
+    try {
+      resolvedDirectory = fs.realpathSync(directory);
+      if (visited.has(resolvedDirectory)) return;
+      visited.add(resolvedDirectory);
+      if (!isPathInsideDir(modelsDir, resolvedDirectory) && resolvedDirectory !== fs.realpathSync(modelsDir)) return;
+      const entries = fs.readdirSync(resolvedDirectory, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
+        const fullPath = path.resolve(resolvedDirectory, entry.name);
+        if (!isPathInsideDir(modelsDir, fullPath)) continue;
+        if (entry.isDirectory()) {
+          visit(fullPath, depth + 1);
+          continue;
+        }
+        if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.gguf')) continue;
+        if (!/(?:^|[-_.])mmproj(?:[-_.]|$)/i.test(entry.name)) continue;
+        const stat = fs.statSync(fullPath);
+        if (!stat.isFile() || stat.size < 1_000_000) continue;
+        list.push({ path: fullPath, fileName: entry.name, sizeBytes: stat.size });
+      }
+    } catch {
+      // Ignore inaccessible directories and individual model folders.
+    }
+  };
   try {
     if (!fs.existsSync(modelsDir)) return list;
-    const entries = fs.readdirSync(modelsDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (!entry.isFile() || entry.isSymbolicLink() || entry.name.startsWith('.')) continue;
-      if (!entry.name.toLowerCase().endsWith('.gguf')) continue;
-      if (!/(?:^|[-_.])mmproj(?:[-_.]|$)/i.test(entry.name)) continue;
-      const fullPath = path.resolve(modelsDir, entry.name);
-      if (!isPathInsideDir(modelsDir, fullPath)) continue;
-      const stat = fs.statSync(fullPath);
-      if (!stat.isFile() || stat.size < 1_000_000) continue;
-      list.push({ path: fullPath, fileName: entry.name, sizeBytes: stat.size });
-    }
+    visit(modelsDir, 0);
   } catch {
     // ignore unreadable folder
   }
