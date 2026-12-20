@@ -1774,3 +1774,10 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 
 
 
+
+
+## Documentation-only batch — v1.6.313 (2026-12-20) — Consolidated master remaining-build roadmap
+- **Updated records:** `docs/project/BUILD_ROADMAP.md` (master remaining-build register), `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **Scope:** consolidated all known remaining studio, Jinky, infrastructure, telemetry, shared-asset, legal and final acceptance work; explicitly tracked open PR #90 and #91; retained decision gates and deferred/excluded constraints.
+- **Validation:** documentation source read-back and current PR metadata inspection only. No source code changed; no tests/CI/local Windows acceptance run.
+- **Environment:** no dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
