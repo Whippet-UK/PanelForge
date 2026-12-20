@@ -83,3 +83,11 @@
 2. Add the read-only resume-plan view to Jinky task history UI; do not add automatic reruns, reuse approvals, or imply stored step outputs.
 3. Continue approved implementation and UI explanation/documentation work; Phase 8 remains No, Video Studio remains on standby, and licensing implementation remains deferred to its agreed later stage.
 4. Keep local Windows runtime/visual acceptance as the final project-wide testing stage after implementation is complete.
+
+## 54. Jinky task execution history UI — v1.6.304 (2026-12-20)
+- **Inspected:** current task-job record schema, local-only `GET /api/jinky/tasks/jobs` and `GET /api/jinky/tasks/jobs/:jobId/resume-plan` routes, resume planner contract, and Jinkymark Studio workspace mount point.
+- **Changed:** added `src/components/jinky/JinkyTaskHistoryPanel.tsx`; mounted it below `JinkyProjectManager` in `JinkyServiceWorkspace.tsx`. The panel lists the latest 30 recorded jobs, displays status/progress/time, and fetches a plan only when expanded.
+- **Safety:** read-only inspection. No rerun, continue, approval, mutation, or output-retention claim. The UI displays completed/failed/unconfirmed/not-started node states and the planner's warnings; explicitly shows auto-execution=false, outputs-retained=false and fresh-approval-required=true.
+- **Not changed:** task executor, approval tickets, job storage format, studio adapters, dependencies, model/runtime files, Python environments or Gina_AI.
+- **Status:** source committed; hosted Windows CI pending. Local Windows visual/runtime acceptance remains the final project-wide stage.
+- **Next:** verify v1.6.304 hosted Windows CI; fix any lint/build/test failures. Then continue Phase 23 approved scope and restore the older project-record history noted in handover entry 47 without overwriting current entries. Do not begin local acceptance until all implementation is complete.
