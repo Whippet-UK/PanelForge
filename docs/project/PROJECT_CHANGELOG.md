@@ -4207,7 +4207,14 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation:** `tsc --noEmit` (`lint_applet`) and Vite production build (`compile_applet`) passed. Awaiting visual confirmation on Windows/browser.
 - **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
 
+## v1.6.259 — 2026-12-20 — Surface ComfyUI Python tracebacks in Image Studio
 
+### What Changed & Why
+- Updated `server/services/image-studio-services.ts` so Image Studio's ComfyUI `execution_error` WebSocket handler displays the failing node ID/type, exception type/message, and traceback lines in the existing Live Action Feed.
+- Traceback output is capped at 120 lines to keep the live feed bounded. Prompt/input payload fields are deliberately not logged.
+- This closes the diagnostics gap created by hidden-by-default ComfyUI startup: users can inspect the underlying Python failure inside PanelForge without opening a separate console.
 
-
-
+### Validation & Remaining Work
+- GitHub source update completed; TypeScript, tests, production build, and Windows runtime display are not yet validated in this session.
+- The original `[Errno 22] Invalid argument` cause is still unknown until a new failure exposes its traceback in the UI.
+- No model files, dependencies, sampler settings, workflow logic, or `C:\Gina_AI` files changed.
