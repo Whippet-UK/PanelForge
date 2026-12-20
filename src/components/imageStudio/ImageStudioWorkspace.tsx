@@ -227,14 +227,14 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
             next.checkpoint = data.checkpoints[0];
             chosenName = data.checkpoints[0];
           }
-          if (!prev.unet && (data.ggufUnets.length > 0 || data.unets.length > 0)) {
-            next.unet = data.ggufUnets[0] ?? data.unets[0] ?? '';
-          }
-          if (!prev.checkpoint && !prev.unet && data.ggufUnets.length > 0) {
-            next.modelLane = 'gguf';
-            next.unet = data.ggufUnets[0];
-            chosenName = data.ggufUnets[0];
-            chosenLane = 'gguf';
+          const laneModels =
+            prev.modelLane === 'gguf' ? data.ggufUnets : prev.modelLane === 'unet' ? data.unets : [];
+          if (prev.modelLane !== 'checkpoint' && (!prev.unet || !laneModels.includes(prev.unet))) {
+            next.unet = laneModels[0] ?? '';
+            if (next.unet) {
+              chosenName = next.unet;
+              chosenLane = prev.modelLane;
+            }
           }
           if (prev.autoTuneModel && chosenName) {
             Object.assign(
