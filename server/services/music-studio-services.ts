@@ -1,5 +1,5 @@
 import type { Express, Request } from 'express';
-import { spawn, type ChildProcess } from 'child_process';
+import { spawn, spawnSync, type ChildProcess } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -472,6 +472,31 @@ async function aceStepHealthy(apiUrl: string): Promise<boolean> {
   } catch { return false; }
 }
 
+function findUvExecutable(): string | null {
+  if (process.platform !== 'win32') return null;
+  const candidates = [
+    path.join(process.env.USERPROFILE || '', '.local', 'bin', 'uv.exe'),
+    path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Links', 'uv.exe'),
+    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'uv', 'uv.exe'),
+    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'uv', 'bin', 'uv.exe'),
+    path.join(process.env.APPDATA || '', 'Python', 'Scripts', 'uv.exe'),
+    path.join(process.env.USERPROFILE || '', '.cargo', 'bin', 'uv.exe'),
+    path.join(process.env.USERPROFILE || '', 'scoop', 'shims', 'uv.exe'),
+    ...['Python313', 'Python312', 'Python311'].flatMap(version => [
+      path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Python', version, 'Scripts', 'uv.exe'),
+      path.join(process.env.APPDATA || '', 'Python', version, 'Scripts', 'uv.exe'),
+    ]),
+  ];
+  const where = spawnSync('where.exe', ['uv'], { encoding: 'utf8', windowsHide: true, timeout: 3000 });
+  const fromPath = String(where.stdout || '').split(/\r?\n/).map(value => value.trim().replace(/^"|"$/g, '')).filter(value => /\\uv\.exe$/i.test(value));
+  for (const candidate of [...fromPath, ...candidates]) {
+    try {
+      if (candidate && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return path.resolve(candidate);
+    } catch { /* ignore inaccessible candidate locations */ }
+  }
+  return null;
+}
+
 function startAceStepProcess(apiUrl: string): { message: string } {
   if (process.platform !== 'win32') throw new Error('Automatic ACE-Step startup is currently supported on Windows only. Configure and start the local API manually on this platform.');
   if (aceStepProcess && aceStepProcess.exitCode === null && !aceStepProcess.killed) {
@@ -490,17 +515,43 @@ function startAceStepProcess(apiUrl: string): { message: string } {
   aceStepLaunchOutput = [];
   fs.appendFileSync(aceStepLaunchLogPath, `\n--- ACE-Step launch ${new Date().toISOString()} ---\nRoot: ${root}\nAPI: ${apiUrl}\n`, 'utf8');
   const logFd = fs.openSync(aceStepLaunchLogPath, 'a');
-  const env = { ...process.env, ACESTEP_API_HOST: '127.0.0.1', ACESTEP_API_PORT: port, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' };
+  // Mirror the supplied Gina launcher flags. Prefer a discovered uv.exe so a
+  // missing PATH entry cannot make the batch wrapper exit with code 1.
+  const env = {
+    ...process.env,
+    ACESTEP_API_HOST: '127.0.0.1',
+    ACESTEP_API_PORT: port,
+    ACESTEP_INIT_SERVICE: 'true',
+    ACESTEP_CONFIG_PATH: 'acestep-v15-turbo',
+    ACESTEP_LM_MODEL_PATH: 'acestep-5Hz-lm-0.6B',
+    ACESTEP_LM_BACKEND: 'pt',
+    ACESTEP_OFFLOAD_TO_CPU: 'true',
+    ACESTEP_OFFLOAD_DIT_TO_CPU: 'true',
+    ACESTEP_INIT_LLM: 'true',
+    ACESTEP_LM_OFFLOAD_TO_CPU: 'true',
+    UVICORN_LOG_LEVEL: 'warning',
+    ACESTEP_LOG_LEVEL: 'WARNING',
+    PYTHONUNBUFFERED: '1',
+    PYTHONIOENCODING: 'utf-8',
+  };
+  const uvExecutable = findUvExecutable();
+  const uvArgs = ['run', '--no-sync', 'acestep-api', '--host', '127.0.0.1', '--port', port, '--init-llm', '--lm-model-path', 'acestep-5Hz-lm-0.6B'];
   let child: ChildProcess;
   let launchMethod: 'batch' | 'uv';
-  if (script && fs.existsSync(script)) {
-    // The Gina launcher is rooted in the ACE-Step checkout, not its scripts directory.
+  if (uvExecutable) {
+    child = spawn(uvExecutable, uvArgs, {
+      cwd: root, detached: true, stdio: ['ignore', logFd, logFd], windowsHide: true, env,
+    });
+    launchMethod = 'uv';
+    fs.appendFileSync(aceStepLaunchLogPath, `Using discovered uv executable: ${uvExecutable}\n`, 'utf8');
+  } else if (script && fs.existsSync(script)) {
+    // The Gina launcher remains the fallback and is rooted in the ACE-Step checkout.
     child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `call "${script}"`], {
       cwd: root, detached: true, stdio: ['ignore', logFd, logFd], windowsHide: true, env,
     });
     launchMethod = 'batch';
   } else {
-    child = spawn('uv', ['run', '--no-sync', 'acestep-api', '--host', '127.0.0.1', '--port', port], {
+    child = spawn('uv', uvArgs, {
       cwd: root, detached: true, stdio: ['ignore', logFd, logFd], windowsHide: true, env,
     });
     launchMethod = 'uv';
