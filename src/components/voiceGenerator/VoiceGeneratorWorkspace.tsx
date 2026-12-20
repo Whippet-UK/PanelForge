@@ -152,7 +152,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       if (file.size > 30 * 1024 * 1024) throw new Error('Voice sample is limited to 30 MB.');
       const r = await fetch('/api/voice-generator/voice-clone', { method:'POST', headers:{'Content-Type':file.type || 'application/octet-stream','X-Voice-Filename':encodeURIComponent(file.name)}, body:await file.arrayBuffer() });
       const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || `Upload failed (HTTP ${r.status})`);
-      setClonePath(d.path); setNewVoiceEmbeddingPath(d.path); setVoiceId(d.voice?.voice_id || ''); setVoiceCategory('cloned');
+      setClonePath(d.path); setNewVoiceEmbeddingPath(d.path); setVoiceId(d.voice?.voice_id || ''); setVoiceCategory('cloned'); setEngine('xtts_v2');
       await loadVoices();
       onAddLog?.('INFO', `XTTS voice reference '${file.name}' is stored locally and ready for cloning.`);
     } catch (e:any) { setError(e?.message || 'Voice sample upload failed.'); }
