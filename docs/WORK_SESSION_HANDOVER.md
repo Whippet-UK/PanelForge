@@ -1571,12 +1571,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Status:** committed to `main`; fresh v1.6.303 hosted CI pending. The successful v1.6.302 run must not be misrepresented as validating the newly added steps. No local testing performed; local acceptance remains last.
 - **Next:** wait for the v1.6.303 hosted run and fix any failures; then add the resume-plan view to Jinky task history UI. Preserve Phase 8 = No, Video Studio standby, and deferred licensing implementation.
 
-## Exact next action (updated after v1.6.304 and record restoration)
-1. Verify the latest hosted Windows run on the current `main` head; confirm it executes and passes the watchdog, Telemetry Matrix, task-resume planner, task-resume HTTP route, TypeScript and production build steps. Fix any failures before treating the UI as CI-validated.
-2. Continue the remaining approved Phase 23 implementation and project UI/help/tooltip documentation. The task-history resume-plan UI is now implemented; true step-skipping resume remains unbuilt and must preserve fresh one-use approvals and output verification.
-3. The six project records identified in entry 47 have now been restored from their pre-truncation Git revisions, with the newer v1.6.293–v1.6.304 entries preserved on top. Continue additive updates only.
-4. Preserve Phase 8 = No, Video Studio on standby, and licensing completion deferred until the rest of the build is complete.
-5. Keep local Windows runtime/visual acceptance as the final project-wide testing stage after implementation is complete.
+## Exact next action (updated after v1.6.305 user-test fixes)
+1. Verify the latest hosted Windows CI run on the current `main` head: TypeScript, production build, GIF FFmpeg path/duration tests, Voice Generator API tests, the three Phase 23 suites and existing regressions. Fix any failures before treating the source changes as CI-validated.
+2. Continue the remaining approved implementation and UI/help/tooltip documentation. Keep the new GIF Maker two-column layout and all its controls wired to real project/export settings; keep prior storyboard/monitor/timeline tools accessible in Advanced sections.
+3. Continue Phase 23 work; read-only resume-plan display is implemented, but true step-skipping resume remains unbuilt and must preserve fresh one-use approvals and output verification.
+4. Six historical project records were restored from Git history in the prior session; continue additive updates only.
+5. Preserve Phase 8 = No, Video Studio on standby, and licensing completion deferred until the rest of the build is complete.
+6. Keep local Windows model/runtime, actual generation, hardware/resource and visual acceptance as the final project-wide testing stage after implementation is complete.
 
 ## 54. Jinky task execution history UI — v1.6.304 (2026-12-20)
 - **Inspected:** current task-job record schema, local-only `GET /api/jinky/tasks/jobs` and `GET /api/jinky/tasks/jobs/:jobId/resume-plan` routes, resume planner contract, and Jinkymark Studio workspace mount point.
@@ -1585,3 +1586,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not changed:** task executor, approval tickets, job storage format, studio adapters, dependencies, model/runtime files, Python environments or Gina_AI.
 - **Status:** source committed; hosted Windows CI pending. Local Windows visual/runtime acceptance remains the final project-wide stage.
 - **Next:** verify v1.6.304 hosted Windows CI; fix any lint/build/test failures. Then continue Phase 23 approved scope and restore the older project-record history noted in handover entry 47 without overwriting current entries. Do not begin local acceptance until all implementation is complete.
+
+## 55. User-reported Music / Voice / GIF Maker test issues — v1.6.305 (2026-12-20)
+- **User evidence inspected:** repository screenshots gina-gif-studio1.png, Jinky-gif-studio.png, errors/giff-maker-error.png, and the Gina Voice reference screenshots. The target GIF layout is the two-column Jinky-gif-studio.png design.
+- **ACE-Step startup:** changed the BAT launch cwd to the ACE-Step checkout; added a PanelForge-owned launcher log and an 8-second post-exit health grace period. Kept the configured 8101 default from the current roadmap. No Gina files were modified. If code 1 persists, the last launcher output is now visible and the full log is retained under PanelForge Music Studio storage.
+- **Voice startup:** added local-only start/warm-up API and UI action. It runs short sequential warm-up generation for the selected engine(s), discards test output, performs no setup/download and explains that models are reloaded by each generation worker rather than kept resident.
+- **GIF Maker layout:** made the reference-matched two-column workspace the default. Added Local Asset / Wan 2.1 Generate tabs, Wan settings, scene editing and local processing controls. Previous monitor/timeline/Live Action Feed and batch/quick-export controls remain accessible in collapsed Advanced sections.
+- **GIF Maker processing:** wired single-scene vs sequential export selection, frame trim, FPS/frame delay, per-panel interpolation, target duration, loop/continuous/ping-pong. Added FFmpeg/FFprobe path normalization for configured bin directories and clearer fallback launch errors.
+- **Tests added:** tests/gif_ffmpeg_engine_test.py covers FFmpeg directory resolution, explicit executable paths, PATH fallback, trim durations, exact target-duration loops and ping-pong vs continuous sequences. Windows CI now runs this suite. Voice API tests cover the startup warm-up route with an injected warm-up executor.
+- **Not yet claimed:** hosted Windows CI for the current main head is pending; no final local runtime, model warm-up, actual GIF generation, or visual acceptance has been run after these source changes.
+- **Next:** verify the latest hosted Windows run, fix any failures, then continue remaining approved implementation and documentation. Local Windows acceptance remains last; Phase 8 = No; Video Studio remains on standby; licensing completion remains deferred.
