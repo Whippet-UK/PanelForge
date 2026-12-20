@@ -1977,3 +1977,24 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next action:** Obtain permission to patch the one external Manager file. Then back up the file, apply only the flush guards, verify Python syntax, restart ComfyUI through PanelForge's normal controls, and retest Checkpoint and GGUF with the same 1024×1024 / 25-step workflow. Verify an output image is saved.
 - **Separate outstanding defect:** UNET/GGUF lane selector still has a distinct confirmed bug: the UNET lane can retain a GGUF model selected in shared `config.unet`. Fix and regression-test lane-specific model selection independently after the sampler crash is resolved.
 - **Validation limits:** This diagnosis is based on the user's Windows traceback and upstream issue reports. No local Windows runtime or PanelForge build/test was run in this session.
+
+## 2026-12-20 — Image Studio ComfyUI launch regression investigation and first PanelForge-side fix
+
+### Findings
+- The latest Image Studio error occurs after ComfyUI has loaded the checkpoint and encoded the prompt; the failure is during KSampler progress output, not model discovery or graph construction.
+- Image Studio does not own a separate ComfyUI process. Its Start button calls the shared `/api/gif-story/services/start` endpoint. That endpoint starts ComfyUI through the GIF Story service and the configured `C:\\Gina_AI\\Start_ComfyUI.bat`.
+- The shared hidden launcher used `cmd.exe` with stdout/stderr redirected to Node pipes. The traceback points to a flush on the wrapped stderr stream. This gives a concrete PanelForge-side integration path to fix without changing Gina_AI.
+- The visible-console opt-in existed in the GIF launcher, but was not selected by the default hidden mode. The user needs ComfyUI to remain hidden.
+
+### Change made
+- Commit: `76c3fd10cb49487f96e1e0663b4358ad459fdcde` — `fix(comfyui): avoid invalid stderr pipes in hidden Windows launch`.
+- Hidden batch launch now uses ignored stdio instead of anonymous stdout/stderr pipes. ComfyUI remains hidden; studio execution/progress continues over the ComfyUI HTTP/WebSocket interfaces.
+- No external Gina_AI file was edited. No package/dependency was added or updated.
+
+### Verification status
+- Repository source path and API wiring inspected on GitHub.
+- No Windows runtime or local build/test was available in this session. Do not claim the fix is confirmed until the user restarts PanelForge, starts ComfyUI from Image Studio, and retries a small generation.
+- If the error repeats, do not patch ComfyUI-Manager or any Gina_AI file yet. Next inspect the exact child process/handle inheritance from the batch file and compare a PanelForge-owned direct Python launch only after preserving the batch file's environment and startup flags.
+
+### Separate known issue
+- The UNET/GGUF model-lane selection bug is independent of this sampler stderr failure and remains a separate fix/test item. Do not treat this change as resolving it.
