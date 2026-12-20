@@ -251,6 +251,10 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
               <label className={labelClass}>Seed
                 <input type="number" value={selectedPanel.seed} disabled={!project.lock_seed && (selectedPanel.seed_mode || 'random') !== 'fixed'} onChange={e => onUpdatePanel(selectedPanel.id, { seed: Number(e.target.value) || 0 })} className={inputClass + ' mt-1 disabled:opacity-50'} />
               </label>
+              <label className="flex items-center gap-2 rounded-md border border-slate-800 bg-[#080B12] px-2.5 py-2 text-[9px] text-slate-300 sm:col-span-2">
+                <input type="checkbox" checked={selectedPanel.use_previous_frame !== false} onChange={e => onUpdatePanel(selectedPanel.id, { use_previous_frame: e.target.checked })} className="accent-emerald-500" />
+                Use Previous Frame for this scene
+              </label>
             </div>
             {project.lock_seed && <p className="mt-2 text-[9px] text-amber-300">Project-level seed lock is enabled in Advanced generation tools and overrides this scene's seed mode.</p>}
             <div className="mt-2 flex flex-wrap gap-2">
