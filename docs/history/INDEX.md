@@ -584,4 +584,4 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - **v1.6.304** — Added Jinkymark Studio task execution history panel with on-demand read-only resume-plan inspection. See project changelog.
 
-- **v1.6.305** — User-test fixes for ACE-Step launcher diagnostics, Voice Generator engine warm-up control, reference-matched GIF Maker layout, exact-duration local export and FFmpeg path resolution. See project changelog, issue register, Phase 25 specification and delivery log.
+- **v1.6.305** — User-test fixes for ACE-Step launcher diagnostics, Voice Generator engine warm-up control, reference-matched GIF Maker layout, exact-duration local export and FFmpeg path resolution. Hosted Windows CI run [50645588731](https://github.com/Whippet-UK/PanelForge/actions/runs/50645588731) passed on exact head `d52136658688cb2d9860e50542314b4e7991c775`; local runtime/model/visual acceptance remains final-stage. See project changelog, issue register, Phase 25 specification and delivery log.
