@@ -33,7 +33,7 @@ jobs:
       - name: Validate offline Voice Generator backend syntax and worker behavior
         run: |
           python -m py_compile scripts/voice_generator_backend.py scripts/voice_generator_diagnostics.py tests/voice_generator_backend_test.py
-          python -m unittest tests/voice_generator_backend_test
+          python -m unittest discover -s tests -p "voice_generator_backend_test.py"
       - name: Install locked dependencies
         run: npm ci
       - name: Install FFmpeg (Windows)

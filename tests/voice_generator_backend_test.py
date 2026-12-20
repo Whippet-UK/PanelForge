@@ -129,7 +129,7 @@ class VoiceGeneratorWorkerTests(unittest.TestCase):
         self.assertTrue(Path(result["path"]).is_file())
         events = [json.loads(line) for line in output.getvalue().splitlines()]
         stages = [event["stage"] for event in events if event.get("type") == "progress"]
-        self.assertEqual(stages[-4:], ["STITCHING", "POST-PROCESSING", "COMPLETE"][-4:])
+        self.assertEqual(stages[-3:], ["STITCHING", "POST-PROCESSING", "COMPLETE"])
         self.assertEqual(events[-1]["percent"], 100)
 
     def test_external_network_is_rejected_but_loopback_is_allowed(self):
