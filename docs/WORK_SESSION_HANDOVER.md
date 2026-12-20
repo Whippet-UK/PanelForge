@@ -2244,3 +2244,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 \n## 2026-12-20 — Power panel TypeScript CI correction
 - First hosted validation run `50595175015` failed at TypeScript validation because a literal escaped newline was accidentally committed in the comment immediately before `DEFAULT_SETTINGS` in `PowerCostPanel.tsx`. Dependency and FFmpeg installation succeeded; downstream tests/build were skipped.
 - Corrected the source to use a real line break in commit `6aac7f1`. Fresh Windows validation run `50595558217` is running. Do not ask user to sync until it completes successfully.
+
+
+## 2026-12-20 — Phase 23 moved to active implementation
+
+- User explicitly corrected the roadmap status: Phase 23 is no longer proposed exploration; it is implementation time. The overall Phase 23 approval is active. Do not ask again whether to explore/approve the phase.
+- docs/project/BUILD_ROADMAP.md now treats Phase 23 as **Active implementation — In Progress**, not complete.
+- docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md now contains a crosswalk from the original five modes and telemetry/RAG/checkpoint/MCP/GitHub/profile-shortcode scope to the newer Job / Tool selector and current implementation evidence.
+- The newer Job / Tool selector supersedes the old five-mode menu UI. General Chat and Research are represented; Coding Workbench and App Builder are partial; Uncensored Direct remains outstanding and must not be silently dropped.
+- Original Phase 23 telemetry matrix and `<10 tok/s` watchdog remain outstanding/partial; electricity estimator exists but its latest Windows CI validation is blocked by an unrelated test assertion. RAG panel, complete agent checkpoint store, autonomous repair loop, MCP adapter and Profile Shortcodes remain outstanding; GitHub lifecycle is partial.
+- Latest Windows CI run `50595599502`: TypeScript, AudioDeck tests and the preceding Jinky tests passed; tests/jinky-task-services.test.ts failed because the test expected `executor-unavailable` but the API correctly returned `capability-unavailable` for a plan whose capability was never registered. Subsequent tests/build were skipped. Correct the test setup/assertion and rerun CI before claiming validation.
+- Next: repair that regression test, rerun CI, then continue implementation with the pre-response intent resolver connected to the approval-gated task API. Preserve `C:\Gina_AI` untouched and keep Phase 19 Video Studio on standby.
