@@ -2265,3 +2265,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Added src/utils/jinky-direct-job-routing.ts, tests/jinky-direct-job-routing.test.ts, and test:jinky-direct-job-routing.
 - CI validation pending. No claim of local Windows runtime validation. No Gina_AI changes.
 - Next: extend this pre-response route only to other registered task operations with explicit input schemas; do not route to capabilities that lack executors. Then connect task results/shared asset references back into chat and add bounded multi-stage graph construction.
+
+
+## 2026-12-20 — Windows CI telemetry regression diagnosis and correction
+
+- Windows run 50596586062 completed with failure at LHM telemetry alert regression tests (all earlier checks passed). The dynamic LHM CPU Package temperature test exposed that generic discovered-sensor thresholds used 85%/97% of a 125°C scale, so a 96°C package reading was not classified critical.
+- Corrected discovered CPU temperature thresholds to preserve the established static safety bands: CPU package/Tctl/Tdie 80°C warning / 93°C critical; other CPU temperature sensors 82°C / 95°C. CPU utilization remains excluded from default warning alerts; CPU temperature safety alerts remain active.
+- Expanded regression assertions for warning and critical CPU package temperature. Added the new Jinky direct-job routing unit suite to Windows CI.
+- New Windows validation is pending. No runtime acceptance claim; no Gina_AI files changed.
