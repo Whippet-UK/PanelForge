@@ -3968,6 +3968,18 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation (AI Studio Linux container):** grep confirmed zero `*Workspace.tsx`, `JinkyProjectManager.tsx`, `JinkyCreativeRoutePlanner.tsx`, or `JinkyTaskHistoryPanel.tsx` files lack `InfoTooltip`; `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together. Zero server `.ts` files changed. Hosted Windows CI and local Windows acceptance remain pending.
 - No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
 
+## v1.6.329 — 2026-12-20 — Section E: Voice Generator Live Action Feed & Windows-safe path containment
+- **Why:** Close the final missing workspace Live Action Feed (`docs/project/BUILD_ROADMAP.md`, line 1717) and replace remaining `startsWith` directory-containment checks in three server services with exact `path.relative()` guards matching `v1.6.134`'s Windows CI hardening.
+- **Changed:**
+  - `src/utils/liveActivityLog.ts`: added `'voicegen'` to `WorkspaceLogScope`.
+  - `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`: mounted docked `LiveActivityLogPanel` (`scope="voicegen"`, collapsed by default) and wired real diagnostics, warm-up, voice delete, and generation events plus active-run timers (zero fabricated metrics).
+  - `server/services/music-studio-services.ts`: replaced `startsWith(root + path.sep)` checks in `existingAudioPath()` with `isWithinDirectory()` using `path.relative()`.
+  - `server/services/stream-inject-services.ts`: replaced `startsWith(dir + path.sep)` checks in upload confinement and render download handlers with `path.relative()` containment checks.
+  - `server/services/voice-generator-services.ts`: tightened `isInside()` and `publicVoice()` to reject `..` and `..` + `path.sep` rather than bare `startsWith('..')`.
+- **Affected files:** `src/utils/liveActivityLog.ts`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `server/services/music-studio-services.ts`, `server/services/stream-inject-services.ts`, `server/services/voice-generator-services.ts`, and project records (`docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`).
+- **Validation (AI Studio Linux container):** `npx tsx --test tests/stream-inject.test.ts tests/voice-generator-services.test.ts tests/voice-generator-database.test.ts tests/music-studio-cancellation.test.ts tests/music-studio-engine-router.test.ts` passed (`37/37`, `0` fail); grep confirmed zero `*Workspace.tsx` files lack a live activity feed; `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together; dev server restarted on port 3000. Hosted Windows CI and local Windows acceptance remain pending.
+- No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
+
 
 
 

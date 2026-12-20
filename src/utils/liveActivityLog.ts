@@ -10,7 +10,8 @@ export type WorkspaceLogScope =
   | 'fonts'
   | 'bridge'
   | 'sensors'
-  | 'musicstudio';
+  | 'musicstudio'
+  | 'voicegen';
 
 export type WorkspaceLogTone = 'normal' | 'success' | 'warn' | 'error';
 

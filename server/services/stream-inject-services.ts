@@ -759,7 +759,8 @@ export function registerStreamInjectServices(app: Express, deps: StreamInjectSer
         written = true;
         const realDir = await fs.promises.realpath(uploadFolder);
         const realTarget = await fs.promises.realpath(targetPath);
-        if (!realTarget.startsWith(realDir + path.sep)) {
+        const relUpload = path.relative(realDir, realTarget);
+        if (relUpload === '' || relUpload === '..' || relUpload.startsWith('..' + path.sep) || path.isAbsolute(relUpload)) {
           throw new Error('Upload confinement check failed.');
         }
 
@@ -920,7 +921,8 @@ export function registerStreamInjectServices(app: Express, deps: StreamInjectSer
     if (!resolvedDir) return res.status(404).json({ error: 'Renders directory missing.' });
     const target = path.join(resolvedDir, path.basename(job.outputFileName));
     const realTarget = await fs.promises.realpath(target).catch(() => null);
-    if (!realTarget || !realTarget.startsWith(resolvedDir + path.sep)) {
+    const relRender = realTarget ? path.relative(resolvedDir, realTarget) : '..';
+    if (!realTarget || relRender === '' || relRender === '..' || relRender.startsWith('..' + path.sep) || path.isAbsolute(relRender)) {
       return res.status(403).json({ error: 'Invalid render output path.' });
     }
     res.setHeader('Cache-Control', 'no-store');

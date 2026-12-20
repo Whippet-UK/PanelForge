@@ -1801,6 +1801,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.328` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
 - **Exact next action:** push `v1.6.328` for hosted Windows CI. All unblocked Section E hygiene sweeps (`window.confirm` removal, pinned-asset unlink check, import-filter parity, and top-level `InfoTooltip` coverage) are now complete; remaining items are decision-gated Phase 23 specs, Phase 19 Video Studio (standby), deferred licensing review, or final Windows acceptance.
 
+## 77. Section E: Voice Generator Live Action Feed & Windows-safe path containment — v1.6.329 (2026-12-20)
+- **User instruction:** `"pushed continue"` (user confirmed `v1.6.328` pushed).
+- **Changed:** added `'voicegen'` scope in `src/utils/liveActivityLog.ts` and mounted docked `LiveActivityLogPanel` with real diagnostics, warm-up, voice delete, and generation events/timers in `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx` (closing the last workspace without a live activity feed); hardened `startsWith` directory-containment checks to exact `path.relative()` guards in `server/services/music-studio-services.ts`, `server/services/stream-inject-services.ts`, and `server/services/voice-generator-services.ts`.
+- **Verified (AI Studio Linux container):** `npx tsx --test` across 5 suites passed (`37/37`, `0` fail); grep confirmed zero `*Workspace.tsx` files lack a live activity feed; `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together; dev server restarted on port 3000. Zero new deps/models/downloads/`C:\Gina_AI` changes.
+- **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.329` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
+- **Exact next action:** push `v1.6.329` for hosted Windows CI. Remaining open roadmap items are decision-gated Phase 23 specs (`RAG panel`, `MCP adapter`, `Profile Shortcodes`, `Safe Direct mode`, `autonomous repair loop`, `freeform telemetry canvas`), Phase 19 Video Studio (standby), deferred licensing review, and final Windows acceptance.
+
 
 
 

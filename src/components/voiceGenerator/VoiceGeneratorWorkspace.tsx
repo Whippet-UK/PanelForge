@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AudioLines, ChevronDown, Dice5, Download, Heart, Lock, Plus, Play, Search, Sparkles, Trash2, Upload, Wand2, UserCheck, X, Settings2, Share2 } from 'lucide-react';
 import { useInlineConfirm } from '../common/InlineConfirmDialog';
 import { InfoTooltip } from '../help/InfoTooltip';
+import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
 
 interface VoiceRecord {
   voice_id:string; speaker_name:string; speaker_name_xtts:string|null; gender:string; age_group:string; primary_language:string; accent_dialect:string;
@@ -76,8 +78,17 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       const r = await fetch('/api/voice-generator/diagnostics', { cache:'no-store' });
       const d = await r.json().catch(() => ({}));
       setAudioDiagnostics({ ok: r.ok && Boolean(d.ok), ...d });
+      pushWorkspaceActivity({
+        scope: 'voicegen',
+        source: 'Diagnostics',
+        tone: r.ok && Boolean(d.ok) ? 'success' : 'warn',
+        title: r.ok && Boolean(d.ok) ? 'Local audio engines ready' : 'Local audio diagnostics reported issues',
+        detail: `Bark: ${d.engines?.bark?.ready ? 'ready' : 'unavailable'} · XTTS v2: ${d.engines?.xtts_v2?.ready ? 'ready' : 'unavailable'}`,
+      });
     } catch (e: any) {
-      setAudioDiagnostics({ ok: false, error: e?.message || 'Audio diagnostics request failed.' });
+      const msg = e?.message || 'Audio diagnostics request failed.';
+      setAudioDiagnostics({ ok: false, error: msg });
+      pushWorkspaceActivity({ scope: 'voicegen', source: 'Diagnostics', tone: 'error', title: 'Diagnostics request failed', detail: msg });
     }
   }, []);
 
@@ -88,22 +99,29 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
     setError(null);
     try {
       const target = mode === 'hybrid' ? 'both' : engine;
+      setWorkspaceActiveRun('voicegen', { active: true, stepLabel: `Warming ${target === 'both' ? 'Bark + XTTS v2' : target}…`, startedAt: Date.now() });
+      pushWorkspaceActivity({ scope: 'voicegen', source: 'Warm-up', title: `Starting local warm-up (${target})` });
       const response = await fetch('/api/voice-generator/start', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ engine: target }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || `Voice engine warm-up failed (HTTP ${response.status}).`);
-      setVoiceStartupMessage(data.message || 'Voice engine startup warm-up passed.');
+      const warmedMsg = data.message || 'Voice engine startup warm-up passed.';
+      setVoiceStartupMessage(warmedMsg);
       setVoiceStartupState('success');
       onAddLog?.('SEC', `Voice Generator startup warm-up passed: ${Array.isArray(data.warmedEngines) ? data.warmedEngines.join(' + ') : target}.`);
+      pushWorkspaceActivity({ scope: 'voicegen', source: 'Warm-up', tone: 'success', title: 'Voice engine warm-up passed', detail: warmedMsg });
       await fetchDiagnostics();
     } catch (cause: any) {
-      setVoiceStartupMessage(cause?.message || 'Voice engine startup warm-up failed.');
+      const msg = cause?.message || 'Voice engine startup warm-up failed.';
+      setVoiceStartupMessage(msg);
       setVoiceStartupState('error');
-      setError(cause?.message || 'Voice engine startup warm-up failed.');
-      onAddLog?.('WARN', cause?.message || 'Voice engine startup warm-up failed.');
+      setError(msg);
+      onAddLog?.('WARN', msg);
+      pushWorkspaceActivity({ scope: 'voicegen', source: 'Warm-up', tone: 'error', title: 'Voice engine warm-up failed', detail: msg });
     } finally {
+      setWorkspaceActiveRun('voicegen', { active: false, stepLabel: '', startedAt: null });
       setStartingEngine(false);
     }
   };
@@ -230,9 +248,12 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       const d = await res.json().catch(() => ({}));
       if (!res.ok || !d.ok) throw new Error(d.error || 'Failed to delete voice');
       onAddLog?.('INFO', `Voice "${voice.speaker_name}" deleted.`);
+      pushWorkspaceActivity({ scope: 'voicegen', source: 'Voices', title: `Deleted voice "${voice.speaker_name}"` });
       await loadVoices();
     } catch (e: any) {
-      setError(e?.message || 'Failed to delete voice.');
+      const msg = e?.message || 'Failed to delete voice.';
+      setError(msg);
+      pushWorkspaceActivity({ scope: 'voicegen', source: 'Voices', tone: 'error', title: 'Voice delete failed', detail: msg });
     }
   };
 
@@ -316,6 +337,8 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   const generate = async () => {
     setGenerating(true); setError(null); setResult(null); setBatchResults([]);
     setGenerationProgress({stage:'QUEUED', percent:0, message:'Starting local audio generation…'});
+    setWorkspaceActiveRun('voicegen', { active: true, stepLabel: `Generating ${mode === 'hybrid' ? 'hybrid timeline' : engine === 'bark' ? 'Bark' : 'XTTS v2'} audio…`, startedAt: Date.now() });
+    pushWorkspaceActivity({ scope: 'voicegen', source: 'Generate', title: `Queued ${batchSize} variation${batchSize === 1 ? '' : 's'} (${mode})` });
     try {
       const effectiveVoicePreset = selectedVoice?.bark_prompt_path || (engine === 'bark' ? (customBarkPreset.trim() || (selectedVoice?.category === 'cloned' ? (selectedVoice.gender === 'Male' ? 'v2/en_speaker_0' : 'v2/en_speaker_6') : (selectedVoice?.speaker_name || 'v2/en_speaker_6'))) : undefined);
       const effectiveSpeaker = selectedVoice?.speaker_name || (engine === 'xtts_v2' && !clonePath ? 'Ana Florence' : undefined);
@@ -409,9 +432,26 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
           results.push(finalResult);
         }
       }
-      const first = results[0]; setResult(first); setBatchResults(results); onAddLog?.('SEC', `Voice Generator generated ${results.length} variation${results.length===1?'':'s'} using ${engine === 'bark' ? 'Bark' : 'XTTS v2'}.`);
-    } catch (e:any) { setError(e?.message || 'Voice Generator generation failed.'); setGenerationProgress(prev => prev ? {...prev, stage:'ERROR', message:e?.message || 'Generation failed.'} : {stage:'ERROR', percent:0, message:e?.message || 'Generation failed.'}); }
-    finally { setGenerating(false); }
+      const first = results[0];
+      setResult(first);
+      setBatchResults(results);
+      onAddLog?.('SEC', `Voice Generator generated ${results.length} variation${results.length===1?'':'s'} using ${engine === 'bark' ? 'Bark' : 'XTTS v2'}.`);
+      pushWorkspaceActivity({
+        scope: 'voicegen',
+        source: mode === 'hybrid' ? 'Hybrid' : engine === 'bark' ? 'Bark' : 'XTTS v2',
+        tone: 'success',
+        title: `Generated ${results.length} audio variation${results.length === 1 ? '' : 's'}`,
+        detail: first?.bytes ? `${Math.round(first.bytes / 1024)} KB · seed ${first.seed}` : undefined,
+      });
+    } catch (e:any) {
+      const msg = e?.message || 'Voice Generator generation failed.';
+      setError(msg);
+      setGenerationProgress(prev => prev ? {...prev, stage:'ERROR', message:msg} : {stage:'ERROR', percent:0, message:msg});
+      pushWorkspaceActivity({ scope: 'voicegen', source: 'Generate', tone: 'error', title: 'Generation failed', detail: msg });
+    } finally {
+      setWorkspaceActiveRun('voicegen', { active: false, stepLabel: '', startedAt: null });
+      setGenerating(false);
+    }
   };
 
   return <section className="rounded-xl border border-slate-800 bg-slate-950/95 p-5 shadow-xl space-y-5">
@@ -1141,6 +1181,13 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         </div>
       </div>
     )}
+    <LiveActivityLogPanel
+      scope="voicegen"
+      title="Live Action Feed — Voice Generator"
+      variant="panel"
+      defaultCollapsed
+      emptyText="Diagnostics, engine warm-up, voice library updates, and local synthesis runs appear here."
+    />
     {confirmDialog}
   </section>;
 };

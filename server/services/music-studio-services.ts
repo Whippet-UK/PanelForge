@@ -174,15 +174,20 @@ function findLocalModel(modelId: string): string | null {
   return null;
 }
 
+function isWithinDirectory(root: string, candidate: string): boolean {
+  const relative = path.relative(root, candidate);
+  return relative !== '' && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+}
+
 function existingAudioPath(value: unknown): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   const resolved = path.resolve(value);
   const storageRoot = path.resolve(musicStorageRoot());
-  if (!resolved.startsWith(storageRoot + path.sep)) return null;
+  if (!isWithinDirectory(storageRoot, resolved)) return null;
   try {
     const realRoot = fs.realpathSync(storageRoot);
     const realFile = fs.realpathSync(resolved);
-    if (!realFile.startsWith(realRoot + path.sep)) return null;
+    if (!isWithinDirectory(realRoot, realFile)) return null;
     return fs.statSync(realFile).isFile() && AUDIO_EXTENSIONS.has(path.extname(realFile).toLowerCase()) ? realFile : null;
   } catch { return null; }
 }

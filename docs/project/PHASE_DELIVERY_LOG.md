@@ -1899,6 +1899,12 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (all major workspaces/panels include `InfoTooltip`, `compile_applet` and `tsc --noEmit` passed; no server `.ts` files changed). Prior `v1.6.327` reported pushed by user; `v1.6.328` ready for push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.329 (2026-12-20) — Section E: Voice Generator Live Action Feed & Windows-safe path containment
+- **Updated source:** `src/utils/liveActivityLog.ts`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `server/services/music-studio-services.ts`, `server/services/stream-inject-services.ts`, `server/services/voice-generator-services.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`npx tsx --test` 37/37 across 5 suites, zero `*Workspace.tsx` missing live activity feeds, `compile_applet` and `tsc --noEmit` passed, dev server restarted). Prior `v1.6.328` reported pushed by user; `v1.6.329` ready for push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
 
 
 
