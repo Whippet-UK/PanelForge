@@ -26,6 +26,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Set up Python for syntax validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate offline Voice Generator backend syntax
+        run: python -m py_compile scripts/voice_generator_backend.py scripts/voice_generator_diagnostics.py
       - name: Install locked dependencies
         run: npm ci
       - name: Install FFmpeg (Windows)
@@ -39,6 +45,8 @@ jobs:
         run: npm run lint
       - name: AudioDeck API and bundle tests
         run: npm run test:audiodeck
+      - name: Voice Generator database isolation and CRUD tests
+        run: npm run test:voice-generator
       - name: Jinky project, history and checkpoint tests
         run: npm run test:jinky-projects
       - name: Jinky website reference routing tests
@@ -123,11 +131,11 @@ jobs:
         run: npm run test:jinky-creative-asset-verify
       - name: Test read-only local studios health aggregator
         run: npm run test:jinky-studio-health
-      - name: Test read-only GIF Story status adapter
+      - name: Test read-only GIF Maker status adapter
         run: npm run test:jinky-gif-story-status
-      - name: Test read-only GIF Story run status adapter
+      - name: Test read-only GIF Maker run status adapter
         run: npm run test:jinky-gif-story-run-status
-      - name: Test read-only GIF Story project index adapter
+      - name: Test read-only GIF Maker project index adapter
         run: npm run test:jinky-gif-story-projects
       - name: Test approval-gated MusicGen Small generation adapter
         run: npm run test:jinky-music-studio-generate
