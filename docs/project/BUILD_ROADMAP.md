@@ -1424,3 +1424,11 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - Added service-level tests for local-only request enforcement, honest unavailable-engine diagnostics, server-side engine filtering, XTTS speaker/reference validation, clone-path traversal rejection, voice CRUD/category restrictions, and fail-closed generation when cached engines are unavailable.
 - Expanded `npm run test:voice-generator` to run both database and service tests. No new dependency, model, download, transfer or Gina-AI change.
 - Hosted Windows CI run `50613505225` is the validation gate for this addition. Further backend worker/payload/progress/stitching integration coverage and local Windows engine acceptance remain outstanding.
+
+
+## v1.6.276 — Voice Generator worker regression coverage (2026-12-20)
+- Corrected the asynchronous Voice Generator API test harness so it waits for the generation route's response before asserting the fail-closed status.
+- Added model-free Python worker tests for Bark/XTTS row dispatch, Bark non-verbal tag normalization, XTTS tag stripping, Hybrid timeline order/stitching, progress completion and the offline network guard.
+- Registered Python worker tests in the Windows validation workflow; the tests stub the synthesis engines and pydub layer and do not load or download models.
+- Hosted Windows run [50614626571](https://github.com/Whippet-UK/PanelForge/actions/runs/50614626571) passed on `aee275767d6057d916d3bc356d3347f0bc0e7aab`, including TypeScript, Python syntax/worker tests, Voice Generator database/API tests, configured Jinky/studio regressions and production build.
+- Remaining: clone upload FFprobe validation, preview lifecycle, worker output-path/asset-registration failure coverage, and user-side local model/visual acceptance. No new dependencies, downloads or Gina_AI changes.

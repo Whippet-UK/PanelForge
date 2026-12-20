@@ -4531,3 +4531,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Expanded the `test:voice-generator` npm script so the existing Windows CI step runs both database and API safety tests.
 - No new dependencies, models, downloads, transfers or changes to `C:\\Gina_AI`. Hosted Windows validation is pending in run `50613505225`; real Bark/XTTS generation, preview, clone-duration validation and hybrid stitching remain unverified locally.
 - Affected files: `tests/voice-generator-services.test.ts`, `package.json`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+## v1.6.276 — Voice Generator worker regression coverage (2026-12-20)
+- Fixed the asynchronous response wait in the Voice Generator API test harness; the prior CI failure was a test timing issue, not a production generation failure.
+- Added model-free worker tests for Standard/Hybrid orchestration foundations: engine-specific row dispatch, tag handling, ordered Hybrid stitching, progress completion and offline network restrictions.
+- Added the worker tests to Windows CI without introducing dependencies or model downloads.
+- Windows Actions run [50614626571](https://github.com/Whippet-UK/PanelForge/actions/runs/50614626571) passed on `aee275767d6057d916d3bc356d3347f0bc0e7aab`, including the full configured regression suite and production build.
+- Real local Bark/XTTS generation, clone upload/FFprobe, preview, output confinement edge cases and Windows visual acceptance remain outstanding.

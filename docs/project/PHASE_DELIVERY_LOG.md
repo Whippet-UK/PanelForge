@@ -3136,3 +3136,17 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Dependencies/models/downloads/transfers:** None changed. Gina-AI remains untouched.
 - **Validation:** Hosted Windows CI run `50613505225` is the validation gate; earlier intermediate runs were cancelled after subsequent commits. Local tests/build and real Bark/XTTS runtime were not run in this session.
 - **Remaining:** Worker payload/progress/stitching/output-path integration coverage and user-side Windows visual/runtime acceptance.
+
+
+## GitHub main delivery — v1.6.276 (2026-12-20) — Voice Generator worker regression tests
+### Affected files
+- Created: `tests/voice_generator_backend_test.py`.
+- Updated: `tests/voice-generator-services.test.ts`, `.github/workflows/panelforge-validation.yml`.
+- Updated records: `docs/WORK_SESSION_HANDOVER.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`.
+
+### Delivery and validation
+- Corrected the asynchronous API test helper to wait for the response before asserting the expected HTTP 503 when cached engines are unavailable.
+- Added model-free worker tests for engine-specific timeline row dispatch, Bark/XTTS text handling, ordered Hybrid stitching, progress completion and offline network enforcement.
+- Windows Actions run [50614626571](https://github.com/Whippet-UK/PanelForge/actions/runs/50614626571) passed on `aee275767d6057d916d3bc356d3347f0bc0e7aab`: Python syntax/worker tests, TypeScript, AudioDeck, Voice Generator DB/API tests, all configured Jinky/studio regression tests and production build.
+- No new dependencies, models, downloads or changes to Gina_AI. The worker tests stub engine/model operations; no real Bark/XTTS models were loaded.
+- Remaining: clone upload FFprobe checks, preview lifecycle, output-path and asset-registration failure tests, plus actual local model and Windows visual acceptance.
