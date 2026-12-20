@@ -2,6 +2,7 @@ export type WorkspaceViewId =
   | 'sensor-panel'
   | 'image-studio'
   | 'music-studio'
+  | 'voice-generator'
   | 'audio-deck'
   | 'jinky'
   | 'gifstory'
@@ -21,9 +22,10 @@ export const DEFAULT_WORKSPACE_TABS: readonly WorkspaceTabMeta[] = [
   { id: 'sensor-panel', label: 'Sensor Panel', description: 'Live hardware panel Designer, Sensors, Gauge Studio, Vector & Textures, Font Studio, and PC Bridge.' },
   { id: 'image-studio', label: 'Image Studio', description: 'Local ComfyUI + Vision image generation, inpainting, and cutouts.' },
   { id: 'music-studio', label: 'Music Studio', description: 'Local music generation, SFX, stem separation, and track library.' },
+  { id: 'voice-generator', label: 'Voice Generator', description: 'Local Bark + XTTS v2 speech generation, hybrid sentence timeline, and searchable voice database.' },
   { id: 'audio-deck', label: 'AudioDeck', description: 'Multi-speaker narration, dialogue script studio, and audio timeline.' },
   { id: 'jinky', label: 'Jinky', description: 'On-device GGUF assistant, project workspaces, Git preflight, and Creative Route Planner.' },
-  { id: 'gifstory', label: 'GIF Story', description: 'AI storyboard & frame animation studio backed by ComfyUI and FFmpeg.' },
+  { id: 'gifstory', label: 'GIF Maker', description: 'AI storyboard and frame animation studio backed by ComfyUI and FFmpeg.' },
   { id: 'stream-inject', label: 'StreamInject', description: 'Visual 16:9 / 9:16 broadcast compositor with physics motion, Dual PiP, chroma key, captions, auto-ducked BGM, and headless FFmpeg MP4 export.' },
   { id: 'assets', label: 'Assets', description: 'Unified Creative Asset Library: browse, preview, tag, verify SHA-256, check dependencies, and send assets across studios.' },
   { id: 'system-hub', label: 'System Hub', description: 'Host metrics, VRAMGuard 5s cooldown, Prometheus /api/metrics, OpenAPI explorer, and shell settings.' },
