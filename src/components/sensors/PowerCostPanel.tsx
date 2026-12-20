@@ -13,7 +13,7 @@ interface DailyUsage { date: string; kwh: number; dayKwh: number; nightKwh: numb
 interface UsageStore { days: DailyUsage[]; }
 const SETTINGS_KEY = 'panelforge.power-cost.settings.v1';
 const USAGE_KEY = 'panelforge.power-cost.usage.v1';
-const DEFAULT_SETTINGS: TariffSettings = {
+// User-specific starter values; users can edit these in the panel and the choices persist locally.\nconst DEFAULT_SETTINGS: TariffSettings = {
   dayRatePence: 32.23,
   nightRatePence: 14.04,
   standingChargePence: 52.48,
