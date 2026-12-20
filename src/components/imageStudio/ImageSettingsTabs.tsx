@@ -22,6 +22,7 @@ import {
   detectOptimalImageModelPatch,
 } from '../../data/imageStudioStyles';
 import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
+import { GIF_VISUAL_STYLES } from '../../../gif-story-maker/frontend/src/components/GifMakerStyleSelector';
 import type {
   ImageSettingsTab,
   ImageStudioCatalog,
@@ -62,7 +63,7 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<ImageSettingsTab>('setting');
   const [styleSearch, setStyleSearch] = useState('');
-  const [styleCategory, setStyleCategory] = useState<ImageStyleCategory | 'all'>('all');
+  const [styleCategory, setStyleCategory] = useState<string>('all');
   const [seedCopied, setSeedCopied] = useState(false);
 
   const samplers = catalog?.samplers?.length ? catalog.samplers : FALLBACK_SAMPLERS;
@@ -81,7 +82,7 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
 
   const filteredStyles = useMemo(() => {
     const q = styleSearch.trim().toLowerCase();
-    return IMAGE_STUDIO_STYLES.filter((s) => {
+    return [...IMAGE_STUDIO_STYLES, ...GIF_VISUAL_STYLES].filter((s) => {
       if (styleCategory !== 'all' && s.category !== styleCategory) return false;
       if (!q) return true;
       return (
@@ -434,7 +435,7 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
                   type="text"
                   value={styleSearch}
                   onChange={(e) => setStyleSearch(e.target.value)}
-                  placeholder="Search 109 visual styles..."
+                  placeholder="Search visual styles..."
                   className="w-full rounded-md border border-slate-700 bg-[#0A0C10] pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-500 focus:outline-none"
                 />
                 {styleSearch && (
@@ -461,7 +462,8 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
 
             {/* 11 Category Tabs */}
             <div className="flex flex-wrap gap-1">
-              {IMAGE_STYLE_CATEGORIES.map((cat) => {
+              {['all', ...Array.from(new Set([...IMAGE_STYLE_CATEGORIES, ...GIF_VISUAL_STYLES.map((style) => style.category)]))].map((categoryId) => {
+                const cat = { id: categoryId, label: categoryId === 'all' ? 'All' : categoryId };
                 const active = styleCategory === cat.id;
                 return (
                   <button
