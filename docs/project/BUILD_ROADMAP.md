@@ -1548,3 +1548,8 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - GIF Maker active workspace removes the oversized quick-layout/obsolete Wan 2.1 engine panel and duplicate selectors; the existing ComfyUI Models dialog remains the authoritative model-selection surface. Generation action is now engine-neutral (**Generate**).
 - Program monitor/storyboard workspace is expanded by default and uses a compact inspector/viewport-contained flex layout.
 - Hosted CI and visual acceptance pending. Local Windows testing remains last; no Gina_AI or local environment changes.
+
+### v1.6.309 — Screenshot-matched style cards and GIF settings de-duplication (2026-12-20)
+- Image Studio Style tab card presentation now matches the supplied screenshot, including coloured category labels.
+- Removed the per-panel RIFE selector from GIF Maker; central ComfyUI model settings remain authoritative. Unique scene-level duration, motion, caption, meme and trim settings are retained.
+- Hosted CI pending; local tests remain last.
