@@ -1541,3 +1541,8 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - PR #89 is merged into `main` at `a1009eed097e0d9f914552834d61a4a3be4312ba`.
 - The 175-style selector, project persistence and three-route prompt integration are included. Windows CI run [50647843025](https://github.com/Whippet-UK/PanelForge/actions/runs/50647843025) passed all 84 steps, including production build.
 - This is a feature delivery, not completion of Phase 23. Live local ComfyUI generation and visual acceptance remain part of the final testing stage. Continue the outstanding Phase 23 crosswalk in the specification; preserve all deferred/excluded phase boundaries.
+
+### StreamInject media timeline correction (2026-12-20)
+- Implement direct image/video/audio upload into Media layers via local-only Creative Asset registration, plus reuse of existing library assets.
+- Add per-layer timeline start/finish, source in-point and audio gain; show a visual track timeline and render only within each layer's active interval.
+- Hosted validation pending; local Windows acceptance remains last.
