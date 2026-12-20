@@ -30,6 +30,7 @@ import { registerStreamInjectServices } from './server/services/stream-inject-se
 import { registerUnifiedAudioDeckServices } from './server/services/unified-audio-deck-services.ts';
 import { registerAudioDeckEngineServices } from './server/services/audiodeck-engine-services.ts';
 import { registerAudioDeckExportServices } from './server/services/audiodeck-export-services.ts';
+import { registerVoiceGeneratorServices } from './server/services/voice-generator-services.ts';
 import { consumeJinkyPatchApproval, prepareJinkyPatchApproval } from './server/services/jinky-patch-approval-services.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -4935,6 +4936,7 @@ Write-Output $changed
   registerJinkyProjectArchiveServices(app, { isLocalRequest });
   registerUnifiedAudioDeckServices(app, { isLocalRequest });
   registerAudioDeckEngineServices(app, { isLocalRequest });
+  registerVoiceGeneratorServices(app, { isLocalRequest });
   registerAudioDeckExportServices(app, { isLocalRequest });
   registerMusicStudioServices(app, { isLocalRequest });
 
