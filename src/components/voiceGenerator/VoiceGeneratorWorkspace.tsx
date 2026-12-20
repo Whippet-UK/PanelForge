@@ -892,7 +892,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
                     <Share2 className="w-3 h-3"/>
                   </button>
                 )}
-                {(v.category === 'cloned' || v.category === 'community') && (
+                {v.category === 'cloned' && (
                   <button
                     title="Delete voice"
                     onClick={()=>void deleteVoice(v)}
