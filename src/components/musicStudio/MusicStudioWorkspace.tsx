@@ -246,7 +246,7 @@ export function MusicStudioWorkspace() {
       const operation = mode === 'Song Cover' ? 'cover' : mode === 'Extend' ? 'complete' : 'repaint';
       setBusy(true);
       try {
-        const response = await fetch('/api/music-studio/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ace-step', operation, sourcePath: source.path, prompt, style, mood, tempo, negative, duration, vocalLanguage, coverStrength, editStart, editEnd }) });
+        const response = await fetch('/api/music-studio/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ace-step', operation, sourcePath: source.path, prompt, style, mood, negative, duration, vocalLanguage, coverStrength, editStart, editEnd }) });
         if (!response.ok) throw new Error(await readError(response));
         const created = await response.json() as MusicJob;
         setJob(created); jobRef.current = created;
@@ -276,8 +276,8 @@ export function MusicStudioWorkspace() {
     setBusy(true);
     try {
       const requestBody = useAceStep
-        ? { action: 'ace-step', prompt: promptText, lyrics, style, mood, tempo, negative, duration, vocalLanguage }
-        : { action: 'generate', model: chosenModel, prompt, style, mood, tempo, negative, duration, guidance, temperature };
+        ? { action: 'ace-step', prompt: promptText, lyrics, style, mood, negative, duration, vocalLanguage }
+        : { action: 'generate', model: chosenModel, prompt, style, mood, negative, duration, guidance, temperature };
       const response = await fetch('/api/music-studio/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(requestBody),
       });
@@ -293,7 +293,7 @@ export function MusicStudioWorkspace() {
       await pollJob(created.id);
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start audio generation.'); }
     finally { setBusy(false); }
-  }, [duration, editEnd, editStart, engine, guidance, instrumental, inventory, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage, coverStrength]);
+  }, [duration, editEnd, editStart, engine, guidance, instrumental, inventory, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tracks, vocalLanguage, coverStrength]);
 
   const cancelJob = async () => {
     if (!job || job.state !== 'running' || job.canCancel === false) return;
@@ -331,7 +331,7 @@ export function MusicStudioWorkspace() {
   }, [lyricTheme, mood, style, vocalLanguage]);
 
   const modeInfo: Record<Mode, string> = {
-    'Text to Song': 'Use the editable style and mood fields with multi-select Genre/Mood preset trays, choose a vocal style and tempo, and insert lyric sections quickly. Instrumental routes to MusicGen; supplied lyrics route to the connected ACE-Step singing API.',
+    'Text to Song': 'Use the editable style prompt with multi-select Genre/Mood/Voice/Tempo tag trays, then insert lyric sections quickly. Instrumental routes to MusicGen; supplied lyrics route to the connected ACE-Step singing API.',
     'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium using the CPU profile on the 8 GB GPU system.',
     'Stem Separator': 'Split an imported track into vocals and instrumental stems using an already-cached Demucs checkpoint.',
     'AI Lyrics Generator': 'Generate original lyrics with your configured local Jinky model, edit them, then send them to Text to Song for ACE-Step singing.',
