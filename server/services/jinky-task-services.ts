@@ -24,6 +24,7 @@ import {
 } from './jinky-music-studio-inventory-adapter.ts';
 import { registerJinkyRenderStudioStatusExecutor } from './jinky-render-studio-status-adapter.ts';
 import { registerJinkyImageStudioStatusExecutor } from './jinky-image-studio-status-adapter.ts';
+import { registerJinkyImageStudioTaskExecutor } from './jinky-image-studio-task-adapter.ts';
 import { registerJinkyCreativeAssetInspectExecutor } from './jinky-creative-asset-inspect-adapter.ts';
 import { registerJinkyCreativeAssetVerifyExecutor } from './jinky-creative-asset-verify-adapter.ts';
 import { inspectAllStudiosHealth } from './jinky-studio-health.ts';
@@ -64,6 +65,7 @@ let musicStudioEnginesExecutorUnregister: (() => void) | null = null;
 let musicStudioTracksExecutorUnregister: (() => void) | null = null;
 let renderStudioStatusExecutorUnregister: (() => void) | null = null;
 let imageStudioStatusExecutorUnregister: (() => void) | null = null;
+let imageStudioGenerateExecutorUnregister: (() => void) | null = null;
 let creativeAssetInspectExecutorUnregister: (() => void) | null = null;
 let creativeAssetVerifyExecutorUnregister: (() => void) | null = null;
 let gifStoryStatusExecutorUnregister: (() => void) | null = null;
@@ -103,6 +105,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!streamInjectProjectsExecutorUnregister) streamInjectProjectsExecutorUnregister = registerJinkyStreamInjectProjectsExecutor();
   if (!renderStudioStatusExecutorUnregister) renderStudioStatusExecutorUnregister = registerJinkyRenderStudioStatusExecutor();
   if (!imageStudioStatusExecutorUnregister) imageStudioStatusExecutorUnregister = registerJinkyImageStudioStatusExecutor();
+  if (!imageStudioGenerateExecutorUnregister) imageStudioGenerateExecutorUnregister = registerJinkyImageStudioTaskExecutor();
   if (!creativeAssetInspectExecutorUnregister) creativeAssetInspectExecutorUnregister = registerJinkyCreativeAssetInspectExecutor();
   if (!creativeAssetVerifyExecutorUnregister) creativeAssetVerifyExecutorUnregister = registerJinkyCreativeAssetVerifyExecutor();
   if (!musicStudioStatusExecutorUnregister) musicStudioStatusExecutorUnregister = registerJinkyMusicStudioStatusExecutor();
