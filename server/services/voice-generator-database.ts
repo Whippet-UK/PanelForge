@@ -8,6 +8,7 @@ export type VoiceAgeGroup = 'Child' | 'Young Adult' | 'Middle Aged' | 'Senior';
 export interface VoiceRecord {
   voice_id: string;
   speaker_name: string;
+  speaker_name_xtts?: string | null;
   gender: VoiceGender;
   age_group: VoiceAgeGroup;
   primary_language: string;
