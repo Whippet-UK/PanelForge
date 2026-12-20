@@ -1880,6 +1880,22 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Hosted Windows CI confirmed (2026-12-19, user screenshot of GitHub Actions):** `PanelForge validation` (`windows-latest`) passed green on `main` for `#1339` (`09e3a21`, `v1.6.255`, 3m 26s), `#1338` (`1686127`, `v1.6.254`, 3m 47s), `#1337` (`4e6d653`, `v1.6.253`, 4m 19s), `#1336` (`4799642`, 3m 30s), `#1335` (`35c871e`, 3m 34s), `#1333` (`444d5a0`, 4m 11s), `#1332` (`0462121`, 4m 20s), and `#1331` (`40cc56d`, 3m 24s). Grey icons (`#1334`, etc.) are superseded/cancelled runs from subsequent pushes (`cancel-in-progress: true`).
 
 
+## Handover update — v1.6.256 (2026-12-19) — Windows Round 1 acceptance fixes (GIF Story SQLite & Kokoro hint)
+
+- **Windows Round 1 findings (from user screenshots):**
+  - Top tabs loaded; **System Hub** passed; **AudioDeck** loaded with real host RAM (`10.0 GB / 31.9 GB`) and truthful `Licence: Unverified`.
+  - **GIF Story failed** (`454` errors in Debug Log): `sqlite3.OperationalError: unable to open database file` at `db.py:26`. ComfyUI itself showed `AI: ComfyUI Ready`.
+  - **AudioDeck → Engines & Resources:** Kokoro ONNX (CPU) showed `offline` with raw `fetch failed` (sidecar not running on port `8081`).
+- **Changed:**
+  - `gif-story-maker/backend/db.py`, `ffmpeg_engine.py`, `bridge_cli.py`, `ai_engine.py`: Hardened env-var parsing so blank/quoted keys from `.env.example` (especially `SQLITE_DB_PATH=` and `STORAGE_DIR=`) fall back cleanly to default paths/values instead of resolving to directories or raising `ValueError`.
+  - `server/services/audiodeck-engine-adapters.ts`: Replaced raw `fetch failed` with an actionable offline message showing the loopback URL and sidecar startup hint.
+  - Updated `docs/project/PROJECT_ISSUES_AND_FIXES.md` (`GIFSTORY-DB-ENV-001`, `AUDIODECK-KOKORO-MSG-001`), `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, and `docs/history/INDEX.md`.
+- **Not changed:** No npm dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, or Phase 19 Video Studio (standby).
+- **Tested:** `python3 -m py_compile` (4 files), empty-env-var `db.init_db()` reproduction check, `npm run test:audiodeck` (`19/19`), `tsc --noEmit`, Vite build, and dev server restart all passed.
+- **Not tested / blocked:** Windows retest of GIF Story and live Kokoro voice sidecar generation (plus remaining Round 2 acceptance checks and Git push/CI — no `.git` directory in container).
+- **Exact next action:** Push `v1.6.256` to GitHub, pull on `C:\PanelForge`, restart via `Start-PanelForge.bat`, confirm **GIF Story** loads with zero SQLite errors, start the local Kokoro voice sidecar (`python tools\jinky_voice_sidecar.py` or via Jinky Voice), refresh AudioDeck Engines, and continue Round 2 (speech take, timeline, export, backup recovery).
+
+
 
 
 

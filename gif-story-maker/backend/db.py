@@ -11,7 +11,9 @@ from typing import Any, Dict, List, Optional
 
 def resolve_db_path() -> Path:
     base_dir = Path(__file__).resolve().parent.parent
-    raw = os.getenv("SQLITE_DB_PATH", "./storage/gif_story_maker.db")
+    raw = os.getenv("SQLITE_DB_PATH", "").strip().strip('"').strip("'")
+    if not raw:
+        raw = "./storage/gif_story_maker.db"
     p = Path(raw)
     if not p.is_absolute():
         p = (base_dir / p).resolve()

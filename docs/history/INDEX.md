@@ -365,6 +365,9 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.255 — Docs-only record of GitHub branch reconciliation housekeeping
 - Lightweight entry (no full-file snapshot dump). See `docs/project/PROJECT_CHANGELOG.md` and `docs/WORK_SESSION_HANDOVER.md`.
 
+## v1.6.256 — Fix GIF Story SQLite empty-env-var crash & clarify Kokoro offline message
+- Lightweight entry (no full-file snapshot dump). See `docs/project/PROJECT_CHANGELOG.md` and `docs/WORK_SESSION_HANDOVER.md`.
+
 ## Pruned snapshot inventory (182 files, 106.7 MiB removed)
 
 | Version | Type | Former Snapshot File | Original Size |

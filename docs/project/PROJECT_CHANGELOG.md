@@ -4163,5 +4163,21 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Hosted Windows CI confirmed (2026-12-19, screenshot):** `PanelForge validation` (`windows-latest`) passed green on `main` through `#1339` (`09e3a21`, `v1.6.255`), `#1338` (`1686127`, `v1.6.254`), and `#1337` (`4e6d653`, `v1.6.253`).
 
 
+## v1.6.256 — 2026-12-19 — Fix GIF Story SQLite empty-env-var crash & clarify Kokoro offline message
+
+- **Triggered by:** Windows Round 1 acceptance screenshots from `C:\PanelForge`.
+- **What changed:**
+  - `gif-story-maker/backend/db.py`: Updated `resolve_db_path()` to strip quotes/whitespace and fall back to `./storage/gif_story_maker.db` when `SQLITE_DB_PATH` is blank (previously `os.getenv` returned `""` for blank `.env.example` keys, resolving to the `gif-story-maker/` directory and causing `sqlite3.OperationalError: unable to open database file`).
+  - `gif-story-maker/backend/ffmpeg_engine.py`: Hardened `STORAGE_DIR`, `FFMPEG_BIN`, and `FFPROBE_BIN` against blank/quoted env values so defaults resolve safely.
+  - `gif-story-maker/backend/bridge_cli.py`: Updated `.env` loader to strip quotes and skip blank values instead of poisoning `os.environ`.
+  - `gif-story-maker/backend/ai_engine.py`: Added `_env_str`, `_env_int`, and `_env_float` helpers for module-level settings so blank `.env` keys cannot cause `ValueError` or empty URLs.
+  - `server/services/audiodeck-engine-adapters.ts`: Replaced raw `fetch failed` on unreachable Kokoro sidecar with a clear message showing the expected loopback URL and how to start `tools/jinky_voice_sidecar.py`.
+  - `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`: Recorded `GIFSTORY-DB-ENV-001`, `AUDIODECK-KOKORO-MSG-001`, and Round 1 acceptance status.
+- **Why:** Fixes the live `sqlite3.OperationalError` flooding GIF Story on Windows setups using blank `.env.example` keys and makes offline Kokoro voice readiness immediately actionable.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** `python3 -m py_compile` passed on all 4 Python files; empty-env-var test (`SQLITE_DB_PATH="" STORAGE_DIR="" FFMPEG_BIN="" FFPROBE_BIN="" GIFSTORY_ANIM_SECONDS=""`) resolved valid defaults and completed `db.init_db()`; `npm run test:audiodeck` (`19/19`), `tsc --noEmit` (`lint_applet`), Vite build (`compile_applet`), and dev server restart all passed. Awaiting user retest on Windows.
+- **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+
+
 
 

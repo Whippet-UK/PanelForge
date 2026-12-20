@@ -32,7 +32,18 @@ class KokoroCpuAdapter implements AudioDeckSpeechAdapter {
       if(health.kokoroInstalled===false)return {...base,status:'missing-dependencies',error:health.error||'Kokoro ONNX or NumPy is not installed in the configured Python environment.'};
       if(health.modelExists===false||health.voicesExists===false)return {...base,status:'missing-model',error:health.error||'The Kokoro model or voice pack is missing.'};
       return {...base,status:'error',voices,languages,error:health.error||'Kokoro reports that speech generation is not ready.'};
-    }catch(error){return {...base,status:'offline',error:error instanceof Error?error.message:'The local voice sidecar is unavailable.'};}
+    }catch(error){
+      const raw = error instanceof Error ? error.message : '';
+      const target = (() => { try { return localBaseUrl(); } catch { return 'http://127.0.0.1:8081'; } })();
+      const isUnreachable = !raw || /fetch failed|econnrefused|aborted|timeout/i.test(raw);
+      return {
+        ...base,
+        status:'offline',
+        error: isUnreachable
+          ? `Local Kokoro voice sidecar is not running at ${target}. Start Jinky Voice Sidecar (or run python tools/jinky_voice_sidecar.py), then click Refresh inventory.`
+          : raw,
+      };
+    }
   }
   async synthesize(request:AudioDeckSpeechRequest, options?: { signal?: AbortSignal }):Promise<Buffer>{
     const signal=options?.signal ? AbortSignal.any([options.signal,AbortSignal.timeout(180000)]) : AbortSignal.timeout(180000);

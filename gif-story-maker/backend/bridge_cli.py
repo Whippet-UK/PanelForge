@@ -19,7 +19,10 @@ if env_file.exists():
         if not line or line.startswith("#") or "=" not in line:
             continue
         k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip())
+        key = k.strip()
+        val = v.strip().strip('"').strip("'")
+        if key and val:
+            os.environ.setdefault(key, val)
 
 import ai_engine
 import db

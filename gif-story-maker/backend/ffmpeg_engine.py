@@ -17,9 +17,10 @@ from typing import Any, Dict, List, Optional, Tuple
 from db import get_render_job, update_render_job
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-STORAGE_DIR = Path(os.getenv("STORAGE_DIR", str(BASE_DIR / "storage"))).resolve()
-FFMPEG_BIN = os.getenv("FFMPEG_BIN", shutil.which("ffmpeg") or "ffmpeg")
-FFPROBE_BIN = os.getenv("FFPROBE_BIN", shutil.which("ffprobe") or "ffprobe")
+_RAW_STORAGE_DIR = os.getenv("STORAGE_DIR", "").strip().strip('"').strip("'")
+STORAGE_DIR = (Path(_RAW_STORAGE_DIR) if _RAW_STORAGE_DIR else (BASE_DIR / "storage")).resolve()
+FFMPEG_BIN = os.getenv("FFMPEG_BIN", "").strip().strip('"').strip("'") or shutil.which("ffmpeg") or "ffmpeg"
+FFPROBE_BIN = os.getenv("FFPROBE_BIN", "").strip().strip('"').strip("'") or shutil.which("ffprobe") or "ffprobe"
 
 
 def _log_ffmpeg(level: str, text: str) -> None:

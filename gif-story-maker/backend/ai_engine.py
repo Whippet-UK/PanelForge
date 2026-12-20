@@ -26,26 +26,51 @@ except ImportError:
     HAS_PILLOW = False
 
 
-COMFYUI_URL = os.getenv("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
+def _env_str(name: str, default: str) -> str:
+    val = os.getenv(name, "").strip().strip('"').strip("'")
+    return val if val else default
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = _env_str(name, "")
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = _env_str(name, "")
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
+
+COMFYUI_URL = _env_str("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
 HF_CACHE_DIR = os.getenv("HF_CACHE_DIR", "").strip()
 LOCAL_DIFFUSERS_MODEL = os.getenv("LOCAL_DIFFUSERS_MODEL", "").strip()
 
 # --- Animation (image -> video through ComfyUI LTX-Video) -------------------------------------
 # Set GIFSTORY_ANIMATE=0 to go back to still-image panels.
-ANIMATE_PANELS = os.getenv("GIFSTORY_ANIMATE", "1").strip().lower() not in {"0", "false", "no", "off"}
-ANIM_SECONDS = float(os.getenv("GIFSTORY_ANIM_SECONDS", "3"))      # clip length (capped at 4s for 8 GB cards)
-ANIM_FPS = int(os.getenv("GIFSTORY_ANIM_FPS", "24"))
-ANIM_LONG_SIDE = int(os.getenv("GIFSTORY_ANIM_LONG_SIDE", "768"))  # longest edge, snapped to a multiple of 32
+ANIMATE_PANELS = _env_str("GIFSTORY_ANIMATE", "1").lower() not in {"0", "false", "no", "off"}
+ANIM_SECONDS = _env_float("GIFSTORY_ANIM_SECONDS", 3.0)      # clip length (capped at 4s for 8 GB cards)
+ANIM_FPS = _env_int("GIFSTORY_ANIM_FPS", 24)
+ANIM_LONG_SIDE = _env_int("GIFSTORY_ANIM_LONG_SIDE", 768)  # longest edge, snapped to a multiple of 32
 LTXV_CHECKPOINT = os.getenv("LTXV_CHECKPOINT", "").strip()          # optional exact filename
 LTXV_TEXT_ENCODER = os.getenv("LTXV_TEXT_ENCODER", "").strip()      # optional exact T5 filename
 # 8-step schedule for the *distilled* LTX-Video checkpoints (cfg 1.0). Override for non-distilled models.
-LTXV_SIGMAS = os.getenv("LTXV_SIGMAS", "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0")
-STILL_TIMEOUT_SEC = int(os.getenv("GIFSTORY_STILL_TIMEOUT", "600"))
-ANIM_TIMEOUT_SEC = int(os.getenv("GIFSTORY_ANIM_TIMEOUT", "2400"))
+LTXV_SIGMAS = _env_str("LTXV_SIGMAS", "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0")
+STILL_TIMEOUT_SEC = _env_int("GIFSTORY_STILL_TIMEOUT", 600)
+ANIM_TIMEOUT_SEC = _env_int("GIFSTORY_ANIM_TIMEOUT", 2400)
 STILL_CHECKPOINT = os.getenv("GIFSTORY_STILL_CHECKPOINT", "").strip()  # optional exact filename for stills
 
 # --- Live activity (PanelForge shows these in the GIF Story "Live" drawer) -----------------------
-COMFY_CLIENT_ID = os.getenv("GIFSTORY_COMFY_CLIENT_ID", "panelforge-gifstory")
+COMFY_CLIENT_ID = _env_str("GIFSTORY_COMFY_CLIENT_ID", "panelforge-gifstory")
 LIVE_URL = os.getenv("PANELFORGE_LIVE_URL", "").strip()
 _CURRENT_JOB: Dict[str, Any] = {"id": None}
 

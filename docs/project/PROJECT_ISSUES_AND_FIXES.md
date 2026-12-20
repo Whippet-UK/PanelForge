@@ -1068,3 +1068,21 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Resolution:** Reconcile each branch's complete unique commits and file contents against current `main`; only then approve individual deletions. Keep `main` untouched.
 - **Related handover:** v1.6.245 in `docs/WORK_SESSION_HANDOVER.md`.
 
+
+## GIFSTORY-DB-ENV-001 — GIF Story tab crashes with `sqlite3.OperationalError: unable to open database file` (2026-12-19)
+
+- **Symptom/evidence:** During Windows Round 1 acceptance (`C:\PanelForge`), opening **GIF Story** displayed `Backend error: ... bridge_cli.py line 29 -> db.py line 34 -> db.py line 26: sqlite3.OperationalError: unable to open database file`, flooding the Debug Log (`454` errors).
+- **Root cause (confirmed hypothesis via reproduction):** `.env.example` defines blank keys (`SQLITE_DB_PATH=`, `STORAGE_DIR=`, `FFMPEG_BIN=`, `FFPROBE_BIN=`, etc.). In Python, `os.getenv("SQLITE_DB_PATH", "./storage/gif_story_maker.db")` returns `""` when the key exists with an empty string, so `Path("")` resolved to the directory `gif-story-maker/` rather than `gif-story-maker/storage/gif_story_maker.db`, causing `sqlite3.connect()` to fail on a directory. `ffmpeg_engine.py` had the same empty-string vulnerability for `STORAGE_DIR`, `FFMPEG_BIN`, and `FFPROBE_BIN`, and `ai_engine.py` would fail on blank numeric values. `bridge_cli.py` also did not skip blank `.env` values or strip surrounding quotes.
+- **Attempted fix (`v1.6.256`):** Hardened `gif-story-maker/backend/db.py` (`resolve_db_path`), `gif-story-maker/backend/ffmpeg_engine.py`, `gif-story-maker/backend/bridge_cli.py`, and `gif-story-maker/backend/ai_engine.py` to strip quotes/whitespace and fall back to safe defaults whenever env vars are blank.
+- **Validation:** `python3 -m py_compile` passed on all 4 files; reproducing with `SQLITE_DB_PATH="" STORAGE_DIR="" FFMPEG_BIN="" FFPROBE_BIN="" GIFSTORY_ANIM_SECONDS=""` resolved `gif-story-maker/storage/gif_story_maker.db`, `gif-story-maker/storage`, `/usr/bin/ffmpeg`, `http://127.0.0.1:8188`, `3.0`, and `init_db OK`.
+- **Status:** Attempted fix verified locally; **awaiting user retest on Windows** (`C:\PanelForge`) to confirm confirmed resolution.
+
+
+## AUDIODECK-KOKORO-MSG-001 — AudioDeck Engines shows raw `fetch failed` when Kokoro sidecar is offline (2026-12-19)
+
+- **Symptom/evidence:** During Windows Round 1 acceptance, **AudioDeck → Engines & Resources** showed `Kokoro ONNX (CPU)` as `CPU-only · offline` with raw text `fetch failed` (`Available RAM: 10.0 GB / 31.9 GB`, `Licence: Unverified`).
+- **Root cause:** `Start-PanelForge.bat` does not auto-launch `tools/jinky_voice_sidecar.py` (port `8081`), and `KokoroCpuAdapter.inspect()` surfaced Node's raw `fetch failed` message instead of stating which loopback URL was probed and how to start it.
+- **Attempted fix (`v1.6.256`):** Updated `server/services/audiodeck-engine-adapters.ts` to report `Local Kokoro voice sidecar is not running at <origin>. Start Jinky Voice Sidecar (or run python tools/jinky_voice_sidecar.py), then click Refresh inventory.`
+- **Validation:** `npm run test:audiodeck` (`19/19`), `tsc --noEmit`, Vite build, and dev server restart passed.
+- **Status:** Attempted fix verified locally; **awaiting user retest on Windows** (and starting the Kokoro voice sidecar for Round 2 speech generation).
+
