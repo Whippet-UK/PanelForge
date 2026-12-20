@@ -110,6 +110,7 @@ export interface StoryProject {
     target_duration_sec?: number;
     export_panel_ids?: string[];
     generation_mode?: 'single' | 'sequential';
+    auto_generate_scenes?: boolean;
   };
   created_at: number;
   updated_at: number;
