@@ -2143,3 +2143,9 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 3. Ask for the exact mmproj filename/path shown in the Jinky selector if it still is not detected; do not change Gina_AI.
 4. Continue the separate universal creative-intent routing audit and implementation. Do not mark Phase 23 complete until actual studio handoffs and real output files are validated.
 5. Inventory settings in Image Studio, Music Studio, GIF Story, AudioDeck and other top-level workspaces; implement and test their persistence without keeping heavyweight background services running merely to preserve component state.
+
+
+### Hosted CI correction update (2026-12-20)
+- Windows workflow run 50587212476 on c0c664a289dc668fff884b3fa1d59622fc0cbaa3 completed with failure at TypeScript validation. Exact compiler errors: server/services/image-studio-services.ts(1490,36) TS1127 invalid character and (1506,1) TS1160 unterminated template literal.
+- Cause: escaped backticks remained around the new success-log template literal. Corrected in commit 3957dc83712055eaf29dfc983610309bfe7dd500.
+- The initial failed run is not a pass. Documentation records the failure and correction. The next action is to wait for the newest Windows CI run after the documentation commits, inspect its TypeScript/tests/build results, and fix any further failures before asking the user to sync.
