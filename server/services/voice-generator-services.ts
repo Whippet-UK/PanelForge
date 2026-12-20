@@ -325,7 +325,7 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
       ? ['bark', 'xtts_v2']
       : requested === 'xtts_v2' ? ['xtts_v2'] : requested === 'bark' ? ['bark'] : [];
     if (!engines.length) return res.status(400).json({ ok: false, error: 'Choose Bark, XTTS v2, or both engines.' });
-    res.setTimeout(300000);
+    if (typeof res.setTimeout === 'function') res.setTimeout(300000);
     try {
       const diagnostics = await getDiagnostics();
       for (const engine of engines) assertEngineReady(diagnostics, engine);
