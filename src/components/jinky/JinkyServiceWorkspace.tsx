@@ -2462,6 +2462,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const selectedModelShortName = status?.modelPath
     ? status.modelPath.split(/[\\/]/).pop() ?? status.modelPath
     : null;
+  const selectedModelOption = status?.availableModels?.find((model) => model.path === status.modelPath);
+  const selectedModelSupportsVision = Boolean(selectedModelOption && /qwen[\\s._-]*2\\.5[\\s._-]*vl|qwen[\\s._-]*3\\.5|gemma[\\s._-]*[34]/i.test(selectedModelOption.fileName));
   const voiceSummaryText = !voiceStatus
     ? 'Voice: Checking…'
     : voiceStatus.sidecarOnline
@@ -2636,6 +2638,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 </select>
               )}
               <div className="mt-1.5 break-all text-xs text-slate-200">{status?.modelPath ?? 'Checking…'}</div>
+              {selectedModelSupportsVision && !selectedModelOption?.hasMmprojMatch && (
+                <div role="status" className="mt-1 rounded border border-amber-700/50 bg-amber-950/20 p-2 text-[10px] text-amber-200">
+                  No compatible vision projector filename match was detected for this model. Projector discovery scans the models folder and up to three nested folder levels; you can also select a detected projector manually under Launch Profile &amp; Vision.
+                </div>
+              )}
               <ModelLicenseNotice models={[
                 ...(status?.modelPath ? [{ name: status.modelPath, role: 'Selected local GGUF model' }] : []),
                 ...(launchMmprojPath ? [{ name: launchMmprojPath, role: 'Selected vision projector (mmproj)' }] : []),
