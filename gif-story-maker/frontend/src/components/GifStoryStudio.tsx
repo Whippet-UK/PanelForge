@@ -1290,7 +1290,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         </div>
       )}
 
-      {/* Main Workspace: Center NLE Monitor + Right Inspector */}
+      {/* Three-part workspace: Generation Controls + Preview/Timeline + AI Processing Tray */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:flex-row xl:overflow-auto">
         <aside className="w-full shrink-0 border-b border-slate-800/90 bg-[#10141D] p-4 space-y-4 xl:w-[min(28vw,28rem)] xl:border-b-0 xl:border-r">
 <section className="space-y-3 rounded-lg border border-slate-800 bg-[#0C1017] p-3">
@@ -1302,14 +1302,14 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                 </select>
               </label>
               <label className="block text-[10px] text-slate-400">Scene Select
-                <select className="mt-1 w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-100" value={selectedPanel?.chapter_id ?? ''} onChange={e => { const panel = project.panels.find(item => item.chapter_id === e.target.value); setSelectedPanelId(panel?.id ?? null); }}>
+                <select className="mt-1 w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-100" value={selectedPanel?.chapter_id ?? project.chapters.find(chapter => project.panels.some(panel => panel.chapter_id === chapter.id))?.id ?? ''} onChange={e => { const panel = project.panels.find(item => item.chapter_id === e.target.value); setSelectedPanelId(panel?.id ?? null); }}>
                   {project.chapters.filter(chapter => project.panels.some(panel => panel.chapter_id === chapter.id)).map(chapter => <option key={chapter.id} value={chapter.id}>{cleanChapterTitle(chapter.title)}</option>)}
                 </select>
               </label>
             </div>
           </section>
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <h3 className="text-xs font-semibold text-slate-200">Scene / Panel Inspector</h3><p className="mt-1 text-[10px] text-slate-500">Edit the selected storyboard panel. Related settings pair horizontally; prompts and text editors use the full available width.</p>
+            <div><h3 className="text-xs font-semibold text-slate-200">Scene / Panel Inspector</h3><p className="mt-1 text-[10px] text-slate-500">Edit the selected storyboard panel. Related settings pair horizontally; prompts and text editors use the full available width.</p></div>
             {selectedPanel && (
               <span className="text-[11px] font-mono tabular-nums text-slate-400">
                 Seed {selectedPanel.seed}
@@ -2209,7 +2209,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           </div>
         </div>
 
-        {/* Right Panel Inspector (Simple Controls) */}
+        {/* Right AI Processing Tray */}
         
         <aside className="w-full shrink-0 border-t border-slate-800 bg-[#10141D] xl:w-[min(24vw,24rem)] xl:border-l xl:border-t-0">
           <div className="border-b border-slate-800 bg-[#121722] p-3"><h3 className="text-xs font-semibold text-slate-100">AI Processing Tray</h3><p className="mt-1 text-[10px] text-slate-500">{health?.ai.comfyui_online ? 'ComfyUI connected' : 'ComfyUI offline'} · {isGeneratingLive ? 'Generation active' : 'No active generation'}. Live workflow, telemetry and render jobs appear below.</p></div>
@@ -2250,29 +2250,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         onUpdatePanel={updatePanelFields}
         onCalculateTarget={api.calculateTargetSize}
         onStartExport={(fmt, targetMb) => void handleStartExport(fmt, targetMb)}
-      />
-
-      {/* Non-blocking Background Render Queue */}
-      <RenderQueuePanel
-        jobs={project.render_jobs}
-        onPause={async (jobId) => {
-          const res = await api.pauseJob(jobId);
-          setProject((prev) =>
-            prev ? { ...prev, render_jobs: prev.render_jobs.map((j) => (j.id === jobId ? res.job : j)) } : prev,
-          );
-        }}
-        onResume={async (jobId) => {
-          const res = await api.resumeJob(jobId);
-          setProject((prev) =>
-            prev ? { ...prev, render_jobs: prev.render_jobs.map((j) => (j.id === jobId ? res.job : j)) } : prev,
-          );
-        }}
-        onCancel={async (jobId) => {
-          const res = await api.cancelJob(jobId);
-          setProject((prev) =>
-            prev ? { ...prev, render_jobs: prev.render_jobs.map((j) => (j.id === jobId ? res.job : j)) } : prev,
-          );
-        }}
       />
 
       {/* ComfyUI Models, Encoders, VAE & Video Engine Settings Modal */}
