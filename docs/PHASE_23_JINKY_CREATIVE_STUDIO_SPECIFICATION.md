@@ -1030,3 +1030,15 @@ The UI must distinguish job-mode selection, orchestration plan, executor registr
 - Informational questions and explicit requests for code remain in General Chat/Code mode and do not trigger asset generation.
 - Every stage reports accurate registered/available/healthy/executable states; failures identify the exact unavailable operation and preserve completed outputs.
 - Generated outputs are registered once in the shared asset registry and can be consumed by subsequent stages/projects.
+
+### 2026-12-20 — User-facing job/tool selection foundation
+
+- Added a persistent **Job / Tool** selector to Jinky, separate from the existing conversational Task Mode and specialist Role controls. The selector offers Auto Orchestrate, General Chat, Image Generation, Image Edit/Enhance, Audio/Voice, Music, GIF/Animation, 3D Assets, Website Builder, Game Builder, Code/Project Builder and Research.
+- Auto Orchestrate is the recommended default. Its policy requires classifying the request as a single specialist operation or a multi-stage deliverable, using only necessary studios, identifying dependencies and passing reusable asset references between stages.
+- Specialist modes explicitly prohibit unrelated studio use. Image and music modes explicitly prohibit returning HTML/Web Audio code as a substitute for an actual asset.
+- The selected mode is persisted with Jinky UI preferences and sent to `/api/jinky/chat`. The backend validates the enum and adds a mode-specific instruction to the system prompt.
+- Removed the old blanket Build-mode instruction that told Jinky to return standalone HTML for non-project requests. This instruction caused creative asset requests to be answered with preview code. Source code should now be returned only when it is actually requested; it must not stand in for generated media.
+- The selector labels Website Builder as limited and Game Builder as starter scope. These capabilities are not yet full orchestration pipelines. Current backend metadata confirms website-builder is partial and game-builder is a fixed offline 2D platformer starter. Do not claim either has an end-to-end executor until verified.
+- **Important implementation boundary:** This is the user-facing mode-selection and prompt-policy foundation, not the completed automatic task dispatcher. The chat route still streams the LLM response; the separate approval-gated task API is not yet automatically invoked before the first response. A selected mode therefore does not, by itself, prove a studio ran. Continue with a pre-response planner/dispatcher that builds a validated single- or multi-node task graph, verifies exact registered executors and live health, requests approval, executes, and returns actual output assets in chat.
+- No local build, typecheck, automated test or Windows runtime test was available during this source-only pass. No `C:\Gina_AI` files, models, caches, dependencies or settings were changed.
+
