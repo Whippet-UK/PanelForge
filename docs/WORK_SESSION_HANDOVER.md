@@ -2024,3 +2024,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - GitHub source update and documentation commits only. No local TypeScript, lint, tests, build, or Windows runtime validation was performed here.
 - The second mitigation is not declared fixed until the user confirms a successful generated image.
 - Separate UNET/GGUF lane-selection defect remains open and should be fixed/tested independently.
+
+
+## 2026-12-20 — Image Studio UNET/GGUF picker correction
+
+- User correctly pointed out that the UNET selector was still broken; this is separate from the KSampler stderr error.
+- Inspection found three related problems:
+  1. The displayed list silently fell back to the other lane's catalogue if the active lane had no entries.
+  2. Switching lanes reused `config.unet` without checking whether the selected model belonged to the target lane.
+  3. Initial catalogue loading preferred `ggufUnets[0]` before `unets[0]`, even when the configured lane was UNET.
+- Fixed in `14bce2ce84f68eb0e6e67abddeaf40b6ca9ba993` and `c69d4e658fb86f4df341705f5d1de76afa5fdc31`.
+- New behaviour: UNET lists only `catalog.unets`; GGUF lists only `catalog.ggufUnets`; a lane switch preserves the model only if it exists in the target lane, otherwise chooses that lane's first model or leaves the selection blank. Initial selection now follows the configured lane.
+- No Gina_AI files or dependencies changed.
+- Validation boundary: source changes committed to `main`; no local TypeScript/build or Windows UI tests were run. Ask the user to update PanelForge and check the UNET dropdown. Verify both UNET and GGUF lanes separately, including the no-model empty state.
+- Still open separately: ComfyUI Errno 22 runtime retest after the latest stderr-handle change.
