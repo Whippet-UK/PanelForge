@@ -4354,3 +4354,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - User runtime validation is still required for actual vision output and llama.cpp projector loading. A filename match does not prove binary compatibility; inspect the runtime's actual --mmproj startup and loading messages.
 - The settings fix covers the Jinky preference set listed above. It does not yet claim that all settings in every other top-level workspace persist across tab switches; that requires a separate workspace-by-workspace audit.
 - No dependency versions, downloads, models, transfers, or C:\\Gina_AI files/settings were changed.
+
+
+## v1.6.269 — Creative planner visibility and music prompt defaults (2026-12-20)
+- Expanded the post-response creative planner trigger to include music/song/soundtrack/dubstep/audio and GIF/animation creation briefs, while requiring a creation verb to reduce accidental display for ordinary discussion.
+- The planner now evaluates its initial brief immediately and opens when matching routes exist, instead of requiring the user to expand it and press Suggest routes.
+- Music duration defaults now parse explicit 1–30 second requests (for example, “10 second”) into the existing MusicGen duration control.
+- This is a usability/routing improvement, not the complete universal pre-response execution handoff: the model still responds first, and MusicGen still requires the user to prepare and explicitly approve a task. Real engine availability and output creation remain unverified pending Windows runtime tests.
+- No Gina_AI files, models, dependencies or downloads were changed.
