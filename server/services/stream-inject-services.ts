@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import type { Express, Request } from 'express';
+import express, { type Express, type Request } from 'express';
 import type {
   StreamInjectCapabilities,
   StreamInjectEvent,
@@ -416,6 +416,34 @@ export function cancelStreamInjectJob(jobId: string): boolean {
 }
 
 export function registerStreamInjectServices(app: Express, deps: StreamInjectServicesDeps): void {
+  app.post('/api/stream-inject/media-upload', express.raw({ type: 'application/octet-stream', limit: '250mb' }), async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'StreamInject uploads are available only on this PC.' });
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'Choose a non-empty media file.' });
+    const originalName = typeof req.query.filename === 'string' ? path.basename(req.query.filename).slice(0, 180) : 'streaminject-media';
+    const ext = path.extname(originalName).toLowerCase();
+    const family = /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(ext) ? 'image'
+      : /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(ext) ? 'video'
+      : /\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(ext) ? 'audio' : null;
+    if (!family) return res.status(415).json({ error: 'Supported uploads: common image, video and audio formats.' });
+    const uploadRoot = path.join(storageRoot(), 'media');
+    await fs.promises.mkdir(uploadRoot, { recursive: true });
+    const target = path.join(uploadRoot, `${crypto.randomUUID()}${ext}`);
+    try {
+      await fs.promises.writeFile(target, req.body, { flag: 'wx' });
+      const asset = await registerCreativeAssetFile(target, uploadRoot, {
+        name: path.basename(originalName, ext).slice(0, 120),
+        mediaFamily: family,
+        source: { studio: 'stream-inject' },
+        origin: 'imported',
+        originalFileName: originalName,
+      });
+      recordStreamInjectEvent({ severity: 'success', stage: 'Media Import', message: `Imported ${asset.name} (${family}) into the media library.` });
+      return res.status(201).json({ asset });
+    } catch (error) {
+      await fs.promises.rm(target, { force: true }).catch(() => undefined);
+      return res.status(500).json({ error: error instanceof Error ? error.message : 'Media upload failed.' });
+    }
+  });
   app.get('/api/stream-inject/capabilities', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'StreamInject is available only on this PC.' });
     res.setHeader('Cache-Control', 'no-store');
