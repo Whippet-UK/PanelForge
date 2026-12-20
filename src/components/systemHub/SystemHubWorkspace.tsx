@@ -94,6 +94,7 @@ interface StudiosHealthSnapshot {
     vramTotalMb?: number | null;
   };
   musicStudio: StudioHealthCard;
+  voiceGenerator: StudioHealthCard;
   gifStory: StudioHealthCard;
   blender: StudioHealthCard;
   streamInject: StudioHealthCard;
@@ -516,7 +517,8 @@ export function SystemHubWorkspace({
                         ['Render Studio', studioHealth.renderStudio],
                         ['Image Studio', studioHealth.imageStudio],
                         ['Music Studio', studioHealth.musicStudio],
-                        ['GIF Story', studioHealth.gifStory],
+                        ['Voice Generator', studioHealth.voiceGenerator],
+                        ['GIF Maker', studioHealth.gifStory],
                         ['Blender', studioHealth.blender],
                         ['StreamInject', studioHealth.streamInject],
                         ['AudioDeck', studioHealth.audioDeck],
@@ -549,7 +551,7 @@ export function SystemHubWorkspace({
                 </div>
               ) : (
                 <p className="mt-3 rounded-lg border border-dashed border-slate-700 p-6 text-center text-xs text-slate-500">
-                  Click <strong>Check live studio health</strong> to inspect Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, StreamInject, AudioDeck, and the Shared Creative Asset Registry.
+                  Click <strong>Check live studio health</strong> to inspect Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), Voice Generator (Bark / XTTS v2), GIF Maker, Blender, StreamInject, AudioDeck, and the Shared Creative Asset Registry.
                 </p>
               )}
             </div>
