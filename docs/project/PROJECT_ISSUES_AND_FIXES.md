@@ -1173,3 +1173,29 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Interpretation:** The log proves the PanelForge deadline expired; it does not prove whether ComfyUI was still sampling, stalled, or had encountered a GPU/runtime issue. The longer window is a targeted allowance for slow FLUX inference on the user's RTX 3070 Ti, not a claim that the model will necessarily complete.
 - **Retest:** Try FLUX GGUF again at a conservative resolution/step count first, then the desired settings if it completes. If it still times out at 20 minutes, capture the ComfyUI console output and live feed; investigate VRAM/offload or a stalled sampler separately.
 - **Scope:** No changes to C:\\Gina_AI, ComfyUI, models, Python packages, dependencies, or environment.
+
+
+## IMAGE-STUDIO-VISION-EMPTY-001 — Empty image description reported as success (2026-12-20)
+
+- **User symptom:** Image Studio's Describe Image action reports Image described cleanly (0 chars) and returns no useful description.
+- **Root cause confirmed in source:** server/services/image-studio-services.ts converted only message.content to a string and accepted an empty result. The endpoint then logged success and returned HTTP 200 without validating that a usable prompt existed. Structured text-block content was also not extracted.
+- **Correction committed to main:** Extract text from string or text-block responses; strip model thought tags; parse the expected JSON prompt; reject empty responses and structured responses without a non-empty prompt; only emit the success log after validation. Failures now return an actionable error and an error-level Live Action Feed entry.
+- **Regression coverage:** tests/image-studio-vision-description.test.ts covers string and block content, valid structured output, empty/thought-only output, prompt-less JSON and plain-text fallback. Added test:image-studio-vision and a Windows CI step.
+- **Status:** Source and regression test committed to main; hosted CI and user runtime validation pending. Do not mark user-visible behaviour confirmed until Describe Image returns a useful prompt on the user's machine.
+
+## JINKY-MMPROJ-DISCOVERY-001 — Vision projector not detected or attached (2026-12-20)
+
+- **User symptom:** Local Vision Runtime warns that selected Qwen3.5 is running without --mmproj, although the user reports a projector GGUF exists in the models folder. Some vision models work while others do not.
+- **Root cause confirmed in source:** Projector discovery scanned only the top level of the Jinky models folder. Matching depended on a filename containing the same family token as the selected model. A generic but sole projector filename therefore remained unmatched; nested projector files were invisible.
+- **Correction committed to main:** Extracted family-aware matching into server/services/jinky-mmproj-matching.ts. It recognises Qwen2.5-VL, Qwen3.5, Gemma 3 and Gemma 4 naming variants; scans the models folder plus up to three nested directory levels without following symlinks; and permits a sole generically named projector only for a supported vision model when no projector explicitly identifies a conflicting family. It never guesses between multiple generic projectors or attaches a projector explicitly labelled for another family.
+- **UI diagnostics:** Model options indicate when a projector match is detected; the Launch Profile & Vision selector reports the number of discovered projectors and explains missing matches. Manual projector selection remains available.
+- **Regression coverage:** tests/jinky-mmproj-matching.test.ts covers family matches, a sole generic projector, explicit family conflicts, text-only models and ambiguous generic candidates. Added test:jinky-mmproj and a Windows CI step.
+- **Status:** Source and regression test committed to main; hosted CI and user runtime validation pending. Actual projector compatibility cannot be proven from filename alone; verify the user's exact file is discovered, selected, passed as --mmproj, and accepted by llama.cpp. No files or models in C:\\Gina_AI were changed.
+
+## JINKY-TAB-PREFERENCES-001 — Jinky preferences reset when switching workspaces (2026-12-20)
+
+- **User symptom:** Switching tabs causes Jinky settings to reset.
+- **Root cause confirmed in source:** src/App.tsx conditionally renders the active workspace, so switching away unmounts Jinky and switching back recreates its component state. Several Jinky preferences were in memory only.
+- **Correction committed to main:** Persist Jinky intent, role, workspace-file attachment, history inclusion/limit, response length, web search, thinking, auto-preview and launch profile (context, GPU layers, CPU threads, Flash Attention and selected mmproj path) in versioned browser local storage. Existing saved preferences take precedence over the initial server-profile sync; existing dedicated storage for messages, voice, avatar, service panel and preview layout remains intact.
+- **Scope boundary:** This corrects the identified Jinky preference set. It does not yet prove that every setting in every other top-level studio survives tab changes; those workspace settings need a separate inventory and persistence review before claiming a project-wide fix.
+- **Status:** Source committed to main; hosted CI and user runtime validation pending. No settings are written to C:\\Gina_AI.
