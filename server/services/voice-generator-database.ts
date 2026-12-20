@@ -38,7 +38,7 @@ function ensureDbLocation(): string {
       accessSync(dir, constants.R_OK | constants.W_OK);
       // Directory permissions alone do not prove SQLite can open the file.
       // Probe the actual database path so a stale/corrupt/unavailable primary
-      // file automatically falls back to the private .gina database.
+      // file automatically falls back to the private PanelForge fallback database.
       const probe = new DatabaseSync(candidate);
       probe.exec('PRAGMA user_version;');
       probe.close();
