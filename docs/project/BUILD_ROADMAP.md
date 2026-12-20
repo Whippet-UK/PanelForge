@@ -1389,3 +1389,5 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - These are editable user settings, not hard-coded UK defaults. Show consumption cost and standing charge separately, then their combined total.
 - Automatic day/night rate selection requires the user's exact night-rate start and end times; until supplied, allow manual tariff selection and do not assume a schedule.
 - Label CPU/GPU-derived whole-PC estimates clearly; sensor component watts are not equivalent to measured wall consumption. Keep API/cloud charges separate.
+
+- Night-rate schedule options supplied by the user: **00:30–07:30** or **22:30–05:30** (UK local time). Include both as editable presets; require the active schedule to be selected/configured and do not infer automatic switching. Correctly handle windows that cross midnight.
