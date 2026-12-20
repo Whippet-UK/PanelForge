@@ -1480,3 +1480,10 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - Extended the model-free worker regression test with leading, middle and trailing empty placeholders.
 - Commits: worker `344c9c7ac090c0a2fb4341a45afb79a4b6bef0dc`; test `622c317ba4d99902c861e4f26c67212335852831`. Windows CI pending.
 - No dependency/model downloads or Gina_AI changes.
+
+
+## v1.6.283 — Guard all-empty Hybrid timelines (2026-12-20)
+- Added a model-free regression test for the existing clear validation error when every Hybrid row is empty after engine-specific cleaning, including XTTS tag-only rows.
+- Test commit: `05e460396917a0e527976cc1c35f3a310bb9e6e8`.
+- v1.6.282 worker/test head passed hosted Windows CI (run 1678); this new test commit needs its own CI validation.
+- No runtime dependencies, model downloads or Gina_AI changes.
