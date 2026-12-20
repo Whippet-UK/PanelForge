@@ -1238,3 +1238,12 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - Existing partial foundations: capability catalogue contains website-builder, game-builder, image-studio, music-studio, gif-story, blender, audio-deck, project-workspace and others, but availability/operation registrations vary. Website Builder and Game Builder are marked partial; Blender is fixed primitive-only; Music Studio orchestration supports cached MusicGen Small rather than the entire Music Studio UI; GIF generation executor still needs verification.
 - Risk: A static selector based on capability names would repeat the current planner defect by exposing routes without exact operation handlers. Build the selector from verified product-facing job definitions and operation-level route integrity, and show unavailable/partial scope honestly.
 - Status: Requirement captured in Phase 23 specification and handover. No selector or automatic complexity planner has been implemented in this update.
+
+## 2026-12-20 — Jinky job selection and HTML fallback defect
+- **Reported issue:** Jinky has no direct per-function selections (image/audio/music generation, website builder, game builder, etc.) and can answer a creative request with HTML/JavaScript preview code instead of creating the requested asset.
+- **Root cause found:** the `build` role's no-attached-files system prompt explicitly instructed the model to return a standalone HTML code block for any standalone request. That instruction was too broad and overrode the user's actual requested deliverable.
+- **Change:** Added a persistent Job / Tool selector with Auto Orchestrate and specialist modes. Added server-side enum validation and per-mode prompt instructions. Removed the blanket HTML fallback; creative asset requests must not be answered with preview code as a substitute.
+- **Remaining defect / blocker:** this does not yet invoke task execution. The chat route still calls the model directly; it does not preflight, prepare/approve/execute a task graph or return generated assets. A true single-/multi-operation orchestrator is still required. Exact executor registration and live service health must be checked before a mode is represented as executable.
+- Website Builder is partial; Game Builder is a fixed 2D platformer starter; GIF generation execution, wider AudioDeck/ACE-Step/Demucs operations and other routes still require the cross-studio audit. Video Studio remains deferred.
+- Commits: `9e81bbc`, `1f22f9a`, `b912c74`. No build/tests/runtime checks yet. No `C:\Gina_AI` changes.
+
