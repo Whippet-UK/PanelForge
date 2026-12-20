@@ -121,6 +121,8 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
     if (voiceSearch.trim()) {
       const q = voiceSearch.toLowerCase();
       const match = v.speaker_name.toLowerCase().includes(q) ||
+        Boolean(v.speaker_name_xtts?.toLowerCase().includes(q)) ||
+        v.primary_language.toLowerCase().includes(q) ||
         v.accent_dialect.toLowerCase().includes(q) ||
         v.tone_tags.some(t => t.toLowerCase().includes(q));
       if (!match) return false;
