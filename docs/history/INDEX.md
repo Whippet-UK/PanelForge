@@ -588,3 +588,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
  
 - **v1.6.306** — GIF Maker searchable 169-style visual library, project-persisted multi-selection and ComfyUI still/video prompt integration. See project changelog; hosted CI and local acceptance pending.
+
+
+- **v1.6.307 — GIF Maker visual style library:** PR #89 merged to `main` (`a1009eed097e0d9f914552834d61a4a3be4312ba`); Windows CI run `50647843025` passed all 84 steps including production build. Local runtime/visual acceptance remains pending.
