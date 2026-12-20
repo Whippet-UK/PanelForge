@@ -223,6 +223,17 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [musicMood, setMusicMood] = useState('');
   const [musicTempo, setMusicTempo] = useState('');
   const [musicDuration, setMusicDuration] = useState(() => { const match = initialBrief.match(/\b(\d{1,2})\s*(?:-\s*)?(?:seconds?|secs?|s)\b/i); return match ? Math.max(1, Math.min(30, Number(match[1]))) : 15; });
+  const [renderPrompt, setRenderPrompt] = useState(initialBrief);
+  const [renderNegativePrompt, setRenderNegativePrompt] = useState('');
+  const [renderWidth, setRenderWidth] = useState('768');
+  const [renderHeight, setRenderHeight] = useState('768');
+  const [renderSteps, setRenderSteps] = useState('6');
+  const [renderCfg, setRenderCfg] = useState('2');
+  const [renderSeed, setRenderSeed] = useState('');
+  const [gifPanelPrompt, setGifPanelPrompt] = useState(initialBrief);
+  const [gifPanelWidth, setGifPanelWidth] = useState('512');
+  const [gifPanelHeight, setGifPanelHeight] = useState('512');
+  const [gifPanelSeed, setGifPanelSeed] = useState('424242');
   const taskAbortRef = useRef<AbortController | null>(null);
 
   const loadGifStoryProjects = async () => {
@@ -502,9 +513,41 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     }
   };
 
+  const prepareRenderStudioFromForm = async () => {
+    try {
+      const rawSeed = renderSeed.trim();
+      const plan = createJinkyRenderStudioTaskPlan({
+        prompt: renderPrompt,
+        negativePrompt: renderNegativePrompt,
+        width: Number(renderWidth),
+        height: Number(renderHeight),
+        steps: Number(renderSteps),
+        cfg: Number(renderCfg),
+        ...(rawSeed !== '' ? { seed: Number(rawSeed) } : {}),
+      });
+      await submitPreparedPlan(plan, 'Review the Jinkymark Render Studio (SD WebUI Forge) prompt and settings below. No image generation has started.', 'Unable to prepare the Render Studio task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the Render Studio task.');
+    }
+  };
+
   const prepareGifStoryPanelTask = async () => {
     try {
       const plan = createJinkyGifStoryPanelTaskPlan({ prompt: initialBrief });
+      await submitPreparedPlan(plan, 'Review the GIF Maker still-panel prompt and settings below. No generation has started; animation/export remain native GIF Maker workflows.', 'Unable to prepare the GIF Story still-panel task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the GIF Story still-panel task.');
+    }
+  };
+
+  const prepareGifStoryPanelFromForm = async () => {
+    try {
+      const plan = createJinkyGifStoryPanelTaskPlan({
+        prompt: gifPanelPrompt,
+        width: Number(gifPanelWidth),
+        height: Number(gifPanelHeight),
+        seed: Number(gifPanelSeed),
+      });
       await submitPreparedPlan(plan, 'Review the GIF Maker still-panel prompt and settings below. No generation has started; animation/export remain native GIF Maker workflows.', 'Unable to prepare the GIF Story still-panel task.');
     } catch (error) {
       setTaskError(error instanceof Error ? error.message : 'Unable to prepare the GIF Story still-panel task.');
@@ -691,9 +734,11 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   };
 
   const hasImageStudio = Boolean(routes?.some(route => route.id === 'image-studio'));
+  const hasRenderStudio = Boolean(routes?.some(route => route.id === 'render-studio'));
+  const hasGifStory = Boolean(routes?.some(route => route.id === 'gif-story'));
   const hasBlender = Boolean(routes?.some(route => route.id === 'blender'));
   const hasMusicStudio = Boolean(routes?.some(route => route.id === 'music-studio'));
-  const hasApprovalWorkflow = hasImageStudio || hasBlender || hasMusicStudio;
+  const hasApprovalWorkflow = hasImageStudio || hasRenderStudio || hasGifStory || hasBlender || hasMusicStudio;
 
   return <details open={Boolean(routes)} className="mt-3 rounded border border-slate-700 p-2">
     <summary className="cursor-pointer text-xs text-slate-200">Creative route planner</summary>
@@ -1175,6 +1220,65 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         </div>
         {!prepared && <button type="button" disabled={taskBusy || !inpaintSourceId.trim() || !inpaintMaskId.trim() || !inpaintPrompt.trim()} onClick={() => void prepareInpaintTask()} className="mt-2 rounded border border-sky-700 px-2 py-1 text-[10px] text-sky-100 disabled:opacity-40">Prepare inpaint for approval</button>}
       </details>
+    </section>}
+    {routes && hasRenderStudio && <section className="mt-3 rounded border border-amber-800/60 bg-amber-950/20 p-2 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-xs font-semibold text-slate-100">Approval-gated Jinkymark Render Studio image</h4>
+        <InfoTooltip
+          label="Bounded SD WebUI Forge txt2img"
+          description="Requests exactly one prompt-only PNG through the local SD WebUI Forge route (http://127.0.0.1:7860) and publishes it as a versioned shared asset. Model switching, img2img, inpainting, reference prompts, face swap, Hires.fix and batch jobs are excluded. Model and output rights remain Unverified."
+        />
+      </div>
+      <p className="text-[10px] text-slate-300">Generates one txt2img PNG (256–1024px, multiples of 8; 1–40 steps; CFG 1–20; optional seed). Batch size is fixed to 1 and Hires.fix is disabled. Rights remain Unverified.</p>
+      <label className="block text-[10px] text-slate-300">Prompt
+        <textarea value={renderPrompt} maxLength={6000} rows={2} disabled={taskBusy || Boolean(prepared)} onChange={e => setRenderPrompt(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 p-2 text-[10px] text-slate-200 disabled:opacity-60" />
+      </label>
+      <label className="block text-[10px] text-slate-300">Negative prompt (optional)
+        <input value={renderNegativePrompt} maxLength={4000} disabled={taskBusy || Boolean(prepared)} onChange={e => setRenderNegativePrompt(e.target.value)} placeholder="optional" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+      </label>
+      <div className="grid gap-2 sm:grid-cols-5">
+        <label className="text-[10px] text-slate-300">Width
+          <input type="number" min={256} max={1024} step={8} value={renderWidth} disabled={taskBusy || Boolean(prepared)} onChange={e => setRenderWidth(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+        </label>
+        <label className="text-[10px] text-slate-300">Height
+          <input type="number" min={256} max={1024} step={8} value={renderHeight} disabled={taskBusy || Boolean(prepared)} onChange={e => setRenderHeight(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+        </label>
+        <label className="text-[10px] text-slate-300">Steps
+          <input type="number" min={1} max={40} step={1} value={renderSteps} disabled={taskBusy || Boolean(prepared)} onChange={e => setRenderSteps(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+        </label>
+        <label className="text-[10px] text-slate-300">CFG
+          <input type="number" min={1} max={20} step={0.5} value={renderCfg} disabled={taskBusy || Boolean(prepared)} onChange={e => setRenderCfg(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+        </label>
+        <label className="text-[10px] text-slate-300">Seed (optional)
+          <input type="number" min={0} max={2000000000} step={1} value={renderSeed} disabled={taskBusy || Boolean(prepared)} onChange={e => setRenderSeed(e.target.value)} placeholder="random" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+        </label>
+      </div>
+      {!prepared && <button type="button" disabled={taskBusy || !renderPrompt.trim()} onClick={() => void prepareRenderStudioFromForm()} className="rounded border border-amber-700 px-2 py-1 text-[10px] text-amber-100 disabled:opacity-40">{taskBusy ? 'Preparing…' : 'Prepare Render Studio task for approval'}</button>}
+    </section>}
+    {routes && hasGifStory && <section className="mt-3 rounded border border-violet-800/60 bg-violet-950/20 p-2 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-xs font-semibold text-slate-100">Approval-gated GIF Story still panel</h4>
+        <InfoTooltip
+          label="Still-only GIF Maker panel"
+          description="Generates one bounded still panel PNG (256–768px, multiples of 64) via the local GIF Story bridge with video_engine forced to none and registers it as a versioned shared asset. Animation, batch storyboards, interpolation and GIF/MP4/APNG export remain native GIF Maker workflows. Model and output rights remain Unverified."
+        />
+      </div>
+      <p className="text-[10px] text-slate-300">Still-only PNG (256–768px, multiples of 64; seed 0–2,000,000,000). Animation, interpolation and export are excluded from this Jinky executor. Rights remain Unverified.</p>
+      <label className="block text-[10px] text-slate-300">Panel prompt
+        <textarea value={gifPanelPrompt} maxLength={3000} rows={2} disabled={taskBusy || Boolean(prepared)} onChange={e => setGifPanelPrompt(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 p-2 text-[10px] text-slate-200 disabled:opacity-60" />
+      </label>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <label className="text-[10px] text-slate-300">Width
+          <input type="number" min={256} max={768} step={64} value={gifPanelWidth} disabled={taskBusy || Boolean(prepared)} onChange={e => setGifPanelWidth(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+        </label>
+        <label className="text-[10px] text-slate-300">Height
+          <input type="number" min={256} max={768} step={64} value={gifPanelHeight} disabled={taskBusy || Boolean(prepared)} onChange={e => setGifPanelHeight(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+        </label>
+        <label className="text-[10px] text-slate-300">Seed
+          <input type="number" min={0} max={2000000000} step={1} value={gifPanelSeed} disabled={taskBusy || Boolean(prepared)} onChange={e => setGifPanelSeed(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+        </label>
+      </div>
+      {!prepared && <button type="button" disabled={taskBusy || !gifPanelPrompt.trim()} onClick={() => void prepareGifStoryPanelFromForm()} className="rounded border border-violet-700 px-2 py-1 text-[10px] text-violet-100 disabled:opacity-40">{taskBusy ? 'Preparing…' : 'Prepare GIF Story panel for approval'}</button>}
     </section>}
     {routes && hasBlender && <section className="mt-3 rounded border border-indigo-800/60 bg-indigo-950/20 p-2 space-y-2">
       <h4 className="text-xs font-semibold text-slate-100">Approval-gated Blender primitive preset</h4>

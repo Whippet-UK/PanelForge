@@ -269,3 +269,11 @@ test('no single-studio request selects two competing exclusive-GPU capabilities'
     assert.ok(gpuRoutes.length <= 1, `${request} selected ${gpuRoutes.map(route => route.id).join(' + ')}`);
   }
 });
+
+test('aligns Render Studio and GIF Story phrasing with direct pre-inference routing', () => {
+  assert.deepEqual(planCreativeRequest('Create an artwork via Forge of a mossy bridge').map(route => route.id), ['render-studio']);
+  assert.deepEqual(planCreativeRequest('Render an artwork on Forge of a mountain cabin').map(route => route.id), ['render-studio']);
+  assert.deepEqual(planCreativeRequest('Generate an artwork for GIF Story of a lantern').map(route => route.id), ['gif-story']);
+  assert.deepEqual(planCreativeRequest('Create an image of a blacksmith at a forge').map(route => route.id), ['image-studio']);
+});
+

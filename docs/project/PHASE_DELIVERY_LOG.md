@@ -1742,3 +1742,11 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (strip scan 87 files / 0 errors, focused `npx tsx --test` 58/58, `tsc --noEmit` passed, production build succeeded, dev server restarted). Not yet committed/pushed (no `.git` directory in container); hosted Windows CI and final local Windows runtime/visual acceptance pending.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.309 (2026-12-20) — Route Planner forms & routing parity for Render Studio & GIF Story still panels
+- **Updated source:** `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `server/services/jinky-creative-capabilities.ts`, `src/data/featureCatalog.ts`.
+- **Updated tests:** `tests/jinky-creative-capabilities.test.ts`.
+- **Updated records:** `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (Node 22 strip scan exit 0, focused `npx tsx --test` 59/59, `tsc --noEmit` passed, production build succeeded, dev server restarted). Not yet committed/pushed (no `.git` directory in container); hosted Windows CI and final local Windows runtime/visual acceptance pending.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+

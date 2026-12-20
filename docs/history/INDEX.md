@@ -594,3 +594,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - **v1.6.308 — Pre-inference Render Studio & GIF Story still-panel routing:** added bounded inert task-plan builders, direct `auto-orchestrate` routing guards, `autoPrepareTask` planner approval-ticket wiring, and tests (local pending push/Windows CI; no full-file snapshot dump). See project changelog, Phase 23 specification, delivery log and handover.
 
+- **v1.6.309 — Route Planner forms & routing parity for Render Studio & GIF Story still panels:** added manual approval-gated forms matching adapter bounds, aligned `planCreativeRequest` rules with direct routing, updated Help catalog and added parity test (local pending push/Windows CI; no full-file snapshot dump). See project changelog, Phase 23 specification, delivery log and handover.
+
+

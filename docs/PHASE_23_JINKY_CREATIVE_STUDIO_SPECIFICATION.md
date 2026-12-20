@@ -1147,3 +1147,10 @@ No files under `C:\Gina_AI` are to be modified as part of this work. No paid ser
 - Negative guards continue to defer status/query, edit/inpaint/img2img/upscale/analysis/switch, multi-stage prompts, unrelated explicit job modes, plain noun uses such as `"blacksmith at a forge"`, and other studios (Music Studio, ACE-Step, AudioDeck, StreamInject, Blender, Video Studio).
 - Added unit tests in `tests/jinky-direct-job-routing.test.ts` and `tests/jinky-studio-task-plans.test.ts` (already wired into `package.json` and Windows CI). Container checks passed (`strip scan 87 files / 0 errors`, focused `npx tsx --test` `58/58`, `tsc --noEmit`, production build). Hosted Windows CI and local Windows runtime/visual acceptance remain pending.
 
+## 2026-12-20 implementation increment — Route Planner forms & keyword-routing parity (v1.6.309)
+
+- Added manual approval-gated preparation forms inside `JinkyCreativeRoutePlanner.tsx` for `render-studio:render-image` and `gif-story:generate-panel`, matching exact server adapter limits, reusing `POST /api/jinky/tasks/prepare`, and clearly labeling exclusions and Unverified rights.
+- Aligned `planCreativeRequest` keyword matching (`server/services/jinky-creative-capabilities.ts`) with `v1.6.308` direct routing (`artwork`, `via|through|on Forge`, avoiding `"blacksmith at a forge"`), updated in-app Help (`src/data/featureCatalog.ts`), and added a parity test in `tests/jinky-creative-capabilities.test.ts`.
+- Container verification passed (`59/59` targeted tests, `tsc --noEmit`, production build, strip scan exit 0). Hosted Windows CI and final local Windows runtime/visual acceptance remain pending.
+
+
