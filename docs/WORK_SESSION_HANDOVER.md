@@ -2207,3 +2207,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - New commits: `be8147ea82dd8906f8f6eb82ff051b2f4a4e4b02` (executor registry introspection), `e3a305593a00e4e0c2f925d172cf1bbe0c72143c` (catalogue endpoint), `26cebb94e966dc34becb532337a32877b44241d8` (integration test), `c96ca36933b61022c468b1948e368d1d45aae37b` (selector status UI).
 - Hosted Windows validation run `50592328602` (run 1444) is pending for `c96ca36933b61022c468b1948e368d1d45aae37b`. Check its TypeScript, AudioDeck API and production build job before further changes. No local Windows build/test available.
 
+### 2026-12-20 — Selector and planner now show exact operation connectivity
+- Refined the job-mode labels to avoid overstating operation scope: Image Inpaint/Masked Edit, Audio/Voice (AudioDeck), Music Generation (MusicGen Small). Code/Project Builder and Research are explicitly described as using their separate reviewed patch and chat-research paths, not the creative task executor map.
+- Added route-catalogue state to `JinkyServiceWorkspace.tsx`; selected specialist modes now display the exact mapped executor status. Auto mode displays the registered executor count and clearly says multi-stage dispatch remains in progress.
+- Added the same executor truth to `JinkyCreativeRoutePlanner.tsx`: each suggested capability operation is labelled executor connected / no task executor / connection not verified. This prevents `availability: implemented` from being mistaken for an actual route.
+- Added `jobMode` to project user-prompt and completion events and the assistant action summary.
+- New commits: `c27776cec6cd3f92a422f961963950ae8ebeb464` (scope labels/status semantics), `c3128b79959ecd42917c4e0747f3e51ab61636d3` (planner executor status), `f9ea94aab42af6f57d310e68883619fa736d43e7` (project history).
+- Validation remains pending; the earlier hosted run `50592328602` was cancelled by subsequent main pushes. Trigger a fresh Windows validation after the final code/doc update and do not claim success until it completes. No local build or Windows runtime available; no `C:\Gina_AI` changes.
+
