@@ -315,7 +315,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   }, [api]);
 
   const flushSave = useCallback(
-    async (targetProj: StoryProject) => {
+    async (targetProj: StoryProject): Promise<boolean> => {
       setSaveState('saving');
       try {
         const saved = await api.saveProject(targetProj.id, targetProj);
@@ -336,8 +336,10 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
               : item,
           ),
         );
+        return true;
       } catch {
         setSaveState('error');
+        return false;
       }
     },
     [api],
@@ -744,7 +746,8 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       const nextPanels = current.panels.map(panel => panel.id === scene.id ? updated : panel);
       const nextProject = { ...current, panels: nextPanels };
       setProject(nextProject);
-      await flushSave(nextProject);
+      const saved = await flushSave(nextProject);
+      if (!saved) throw new Error('The generated scene could not be saved to the local project.');
       pushLocalLog('engine', 'success', `Scene ready (${updated.media_type}, ${updated.ai_provider || 'local'}).`);
       const animationError = (result as { animation_error?: string }).animation_error;
       if (animationError) {
@@ -817,7 +820,8 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     } finally {
       if (completed > 0) {
         const savedProject = { ...baseProject, panels: nextPanels };
-        await flushSave(savedProject);
+        const saved = await flushSave(savedProject);
+        if (!saved) setStatusError('Some generated scenes could not be saved to the local project.');
       }
       setBusyAi(false);
     }
@@ -853,7 +857,8 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       saveTimerRef.current = null;
     }
     try {
-      await flushSave(exportProject);
+      const saved = await flushSave(exportProject);
+      if (!saved) throw new Error('GIF Maker project settings could not be saved; export was not started.');
       const job = await api.startExport(current.id, {
         format: 'gif', width: current.width, height: current.height, target_size_mb: null,
       });
