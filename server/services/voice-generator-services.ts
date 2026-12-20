@@ -1,0 +1,457 @@
+import express, { type Express, type Request, type Response } from 'express';
+import { spawn, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  listVoices, setFavorite, upsertVoice, deleteVoice, updateVoiceCategory,
+  testDatabase, type VoiceRecord,
+} from './voice-generator-database.ts';
+import { enqueueAudioDeckTask } from './audiodeck-resource-manager.ts';
+
+export interface VoiceGeneratorServicesDeps {
+  isLocalRequest: (req: Request) => boolean;
+}
+
+const serviceRoot = path.dirname(fileURLToPath(import.meta.url));
+const dataRoot = path.resolve(process.env.VOICE_GENERATOR_DATA_ROOT || path.join(process.cwd(), 'storage', 'voice-generator'));
+const audioRoot = path.resolve(dataRoot, 'media', 'unified_audio');
+const cloneRoot = path.resolve(audioRoot, 'voices', 'clones');
+const backendScript = path.resolve(process.env.VOICE_GENERATOR_BACKEND || path.join(process.cwd(), 'scripts', 'voice_generator_backend.py'));
+const diagnosticsScript = path.resolve(process.env.VOICE_GENERATOR_DIAGNOSTICS || path.join(process.cwd(), 'scripts', 'voice_generator_diagnostics.py'));
+const execFileAsync = promisify(execFile);
+const MAX_REFERENCE_BYTES = 30 * 1024 * 1024;
+
+type PythonDiagnostics = {
+  ok?: boolean;
+  python_version?: string;
+  modules?: Record<string, boolean>;
+  models?: { bark?: { cache_detected?: boolean }; xtts_v2?: { cache_detected?: boolean } };
+  ffmpeg?: boolean;
+  ffprobe?: boolean;
+  error?: string;
+};
+
+const pythonPath = () => {
+  const configured = String(process.env.VOICE_GENERATOR_PYTHON || '').trim();
+  if (configured) return configured;
+  const ginaRoot = process.env.GINA_ROOT || (process.platform === 'win32' ? 'C:\\Gina_AI' : '');
+  if (!ginaRoot) return '';
+  return process.platform === 'win32'
+    ? path.join(ginaRoot, 'g_env', 'Scripts', 'python.exe')
+    : path.join(ginaRoot, 'g_env', 'bin', 'python3');
+};
+
+function localOnly(deps: VoiceGeneratorServicesDeps, req: Request, res: Response): boolean {
+  if (deps.isLocalRequest(req)) return true;
+  res.status(403).json({ ok: false, error: 'Voice Generator is available only on this PC.' });
+  return false;
+}
+
+function safeFilename(name: string): string {
+  return path.basename(name).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 140) || 'voice-reference.wav';
+}
+
+function isInside(root: string, candidate: string): boolean {
+  const relative = path.relative(root, candidate);
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+function publicUrl(filePath: string): string {
+  return '/api/voice-generator/storage/' + encodeURIComponent(path.basename(filePath));
+}
+
+function publicVoice(voice: VoiceRecord): VoiceRecord {
+  const relative = voice.xtts_embedding_path ? path.relative(audioRoot, path.resolve(voice.xtts_embedding_path)) : null;
+  return { ...voice, xtts_embedding_path: relative && !relative.startsWith('..') ? relative : null };
+}
+
+async function getDiagnostics(): Promise<PythonDiagnostics> {
+  const python = pythonPath();
+  if (!python || !fsSync.existsSync(python)) {
+    return { ok: false, error: 'The configured Gina Python interpreter was not found. Set VOICE_GENERATOR_PYTHON to the existing g_env executable; no interpreter will be installed.' };
+  }
+  if (!fsSync.existsSync(diagnosticsScript)) {
+    return { ok: false, error: 'PanelForge read-only diagnostics script is missing.' };
+  }
+  const env = {
+    ...process.env,
+    VOICE_GENERATOR_DATA_ROOT: dataRoot,
+    PYTHONIOENCODING: 'utf-8',
+    PYTHONUNBUFFERED: '1',
+    HF_HUB_OFFLINE: '1',
+    TRANSFORMERS_OFFLINE: '1',
+    HF_DATASETS_OFFLINE: '1',
+  };
+  try {
+    const result = await execFileAsync(python, [diagnosticsScript], {
+      cwd: process.cwd(), windowsHide: true, timeout: 25000, maxBuffer: 1024 * 1024, env,
+    });
+    const line = String(result.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop();
+    return line ? JSON.parse(line) as PythonDiagnostics : { ok: false, error: 'Diagnostics returned no result.' };
+  } catch (error: any) {
+    return { ok: false, error: String(error?.stderr || error?.message || 'Read-only Voice Generator diagnostics failed.').trim() };
+  }
+}
+
+function engineReady(diagnostics: PythonDiagnostics, engine: 'bark' | 'xtts_v2'): boolean {
+  const modules = diagnostics.modules || {};
+  const model = engine === 'bark' ? diagnostics.models?.bark : diagnostics.models?.xtts_v2;
+  const moduleReady = engine === 'bark' ? Boolean(modules.bark) : Boolean(modules.TTS);
+  return moduleReady && Boolean(modules.pydub && modules.torch && modules.numpy && modules.scipy)
+    && Boolean(model?.cache_detected) && Boolean(diagnostics.ffmpeg && diagnostics.ffprobe);
+}
+
+function assertEngineReady(diagnostics: PythonDiagnostics, engine: 'bark' | 'xtts_v2'): void {
+  if (engineReady(diagnostics, engine)) return;
+  const label = engine === 'bark' ? 'Bark' : 'XTTS v2';
+  throw new Error(label + ' is not ready from the existing local environment. Check the read-only engine status and configured cache paths. PanelForge will not download models or install dependencies.');
+}
+
+async function findVoice(voiceId: unknown): Promise<VoiceRecord | null> {
+  const id = String(voiceId || '').trim();
+  if (!id) return null;
+  return (await listVoices()).find(voice => voice.voice_id === id) || null;
+}
+
+function storedClonePath(relative: unknown): string | null {
+  const value = String(relative || '').trim();
+  if (!value) return null;
+  if (path.isAbsolute(value)) throw new Error('Voice reference paths must be stored inside PanelForge Voice Generator storage.');
+  const candidate = path.resolve(audioRoot, value);
+  if (!isInside(audioRoot, candidate) || !fsSync.existsSync(candidate)) throw new Error('The selected PanelForge voice reference file is missing or outside Voice Generator storage.');
+  return candidate;
+}
+
+async function enrichPayload(input: any): Promise<any> {
+  const payload = { ...(input || {}) };
+  delete payload.voiceClonePath;
+  delete payload.speaker_wav;
+  const diagnostics = await getDiagnostics();
+  const mode = String(payload.mode || 'standard').toLowerCase();
+  if (mode === 'hybrid' || mode.includes('stitched')) {
+    assertEngineReady(diagnostics, 'bark');
+    assertEngineReady(diagnostics, 'xtts_v2');
+    const timeline = Array.isArray(payload.timeline) ? payload.timeline : [];
+    if (!timeline.length) throw new Error('Hybrid / Stitched mode requires at least one timeline row.');
+    payload.timeline = await Promise.all(timeline.map(async (source: any) => {
+      const row = { ...source };
+      const engine = row.engine === 'bark' ? 'bark' : row.engine === 'xtts_v2' ? 'xtts_v2' : null;
+      if (!engine) throw new Error('Each hybrid timeline row must select Bark or XTTS v2.');
+      assertEngineReady(diagnostics, engine);
+      const voice = await findVoice(row.voice_id);
+      if (row.voice_id && !voice) throw new Error('A selected timeline voice no longer exists in the local voice database.');
+      if (voice) {
+        const compatibility = engine === 'bark' ? 'bark' : 'xtts';
+        if (!voice.engine_compatibility.includes(compatibility)) throw new Error(voice.speaker_name + ' is not compatible with ' + engine + '.');
+        row.speaker = voice.speaker_name;
+        row.voice_preset = voice.bark_prompt_path || (engine === 'bark' ? voice.speaker_name : undefined);
+        if (engine === 'xtts_v2') row.speaker_wav = storedClonePath(voice.xtts_embedding_path);
+      }
+      return row;
+    }));
+  } else {
+    const engine = payload.engine === 'xtts_v2' ? 'xtts_v2' : 'bark';
+    assertEngineReady(diagnostics, engine);
+    const voice = await findVoice(payload.voice_id);
+    if (payload.voice_id && !voice) throw new Error('The selected voice no longer exists in the local voice database.');
+    if (voice) {
+      const compatibility = engine === 'bark' ? 'bark' : 'xtts';
+      if (!voice.engine_compatibility.includes(compatibility)) throw new Error(voice.speaker_name + ' is not compatible with ' + engine + '.');
+      payload.speaker = voice.speaker_name;
+      payload.voice_preset = voice.bark_prompt_path || (engine === 'bark' ? voice.speaker_name : undefined);
+      if (engine === 'xtts_v2') payload.speaker_wav = storedClonePath(voice.xtts_embedding_path);
+    }
+  }
+  return payload;
+}
+
+async function runPython(payload: any, onProgress?: (event: any) => void): Promise<any> {
+  await fs.mkdir(audioRoot, { recursive: true });
+  await fs.mkdir(path.join(dataRoot, 'tmp'), { recursive: true });
+  if (!fsSync.existsSync(backendScript)) throw new Error('PanelForge offline Voice Generator backend script is missing.');
+  const python = pythonPath();
+  if (!python || !fsSync.existsSync(python)) throw new Error('The existing Gina Python interpreter is unavailable. No Python installation or repair will be attempted.');
+  const env = {
+    ...process.env,
+    GINA_ROOT: dataRoot,
+    VOICE_GENERATOR_DATA_ROOT: dataRoot,
+    VOICE_GENERATOR_BLOCK_NETWORK: '1',
+    COQUI_TOS_AGREED: '1',
+    PYTHONUNBUFFERED: '1',
+    PYTHONIOENCODING: 'utf-8',
+    HF_HUB_OFFLINE: '1',
+    HF_DATASETS_OFFLINE: '1',
+    TRANSFORMERS_OFFLINE: '1',
+    HF_HUB_DISABLE_TELEMETRY: '1',
+    TOKENIZERS_PARALLELISM: 'false',
+    SUNO_USE_SMALL_MODELS: 'True',
+    SUNO_OFFLOAD_CPU: 'True',
+    VOICE_GENERATOR_TTS_HOME: process.env.VOICE_GENERATOR_TTS_HOME || '',
+    VOICE_GENERATOR_BARK_CACHE_DIR: process.env.VOICE_GENERATOR_BARK_CACHE_DIR || '',
+  };
+  return new Promise((resolve, reject) => {
+    const child = spawn(python, [backendScript], { cwd: process.cwd(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env });
+    let stdout = '';
+    let stderr = '';
+    let lineBuffer = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      stdout += chunk;
+      lineBuffer += chunk;
+      const lines = lineBuffer.split(/\r?\n/);
+      lineBuffer = lines.pop() || '';
+      for (const line of lines) {
+        try {
+          const event = JSON.parse(line);
+          if (event?.type === 'progress') onProgress?.({ ...event, url: event.url ? publicUrl(path.basename(String(event.url))) : undefined });
+        } catch { /* final JSON is parsed after process exit */ }
+      }
+    });
+    child.stderr.on('data', (chunk: string) => { stderr += chunk; });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (lineBuffer.trim()) {
+        try {
+          const event = JSON.parse(lineBuffer.trim());
+          if (event?.type === 'progress') onProgress?.({ ...event, url: event.url ? publicUrl(path.basename(String(event.url))) : undefined });
+        } catch { /* parsed below as final result */ }
+      }
+      let parsed: any = null;
+      const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
+      for (let index = lines.length - 1; index >= 0; index -= 1) {
+        try {
+          const candidate = JSON.parse(lines[index]);
+          if (candidate && typeof candidate === 'object' && ('ok' in candidate || 'url' in candidate)) { parsed = candidate; break; }
+        } catch { /* continue looking for the final JSON line */ }
+      }
+      if (code !== 0 || !parsed?.ok) {
+        const detail = String(parsed?.error || '').trim();
+        const tail = String(stderr || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(-3).join(' · ');
+        reject(new Error(detail || tail || ('Voice Generator backend exited with code ' + code + '.')));
+        return;
+      }
+      const target = path.resolve(String(parsed.path || ''));
+      if (!isInside(audioRoot, target) || !fsSync.existsSync(target)) {
+        reject(new Error('Voice Generator backend returned an output outside PanelForge storage or the file is missing.'));
+        return;
+      }
+      resolve({
+        ok: true, engine: parsed.engine, mode: parsed.mode, format: parsed.format,
+        path: path.basename(target), url: publicUrl(target), bytes: Number(parsed.bytes || 0), seed: Number(parsed.seed ?? -1),
+      });
+    });
+    child.stdin.end(JSON.stringify(payload));
+  });
+}
+
+export function registerVoiceGeneratorServices(app: Express, deps: VoiceGeneratorServicesDeps): void {
+  const guard = (req: Request, res: Response, next: () => void) => {
+    if (localOnly(deps, req, res)) next();
+  };
+  app.use('/api/voice-generator/storage', guard, express.static(audioRoot, { fallthrough: false, dotfiles: 'deny', index: false }));
+
+  app.get('/api/voice-generator/diagnostics', async (req, res) => {
+    if (!localOnly(deps, req, res)) return;
+    try {
+      const database = testDatabase();
+      const diagnostics = await getDiagnostics();
+      const modules = diagnostics.modules || {};
+      const engines = {
+        bark: { ready: engineReady(diagnostics, 'bark'), package: Boolean(modules.bark), cache: Boolean(diagnostics.models?.bark?.cache_detected) },
+        xtts_v2: { ready: engineReady(diagnostics, 'xtts_v2'), package: Boolean(modules.TTS), cache: Boolean(diagnostics.models?.xtts_v2?.cache_detected) },
+      };
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({
+        ok: engines.bark.ready || engines.xtts_v2.ready,
+        pythonVersion: diagnostics.python_version || null,
+        modules: diagnostics.modules || {},
+        engines,
+        ffmpeg: Boolean(diagnostics.ffmpeg), ffprobe: Boolean(diagnostics.ffprobe),
+        databaseReady: database.ok && database.writable,
+        error: diagnostics.error || null,
+        checkedAt: new Date().toISOString(),
+      });
+    } catch (error: any) {
+      return res.status(503).json({ ok: false, error: error?.message || 'Voice Generator diagnostics failed.' });
+    }
+  });
+
+  app.get('/api/voice-generator/voices', async (req, res) => {
+    if (!localOnly(deps, req, res)) return;
+    try {
+      const voices = await listVoices({
+        category: String(req.query.category || ''), q: String(req.query.q || ''),
+        gender: String(req.query.gender || ''), language: String(req.query.language || ''),
+        accent: String(req.query.accent || ''), tone: String(req.query.tone || ''),
+      });
+      const engine = String(req.query.engine || '');
+      const filtered = engine === 'bark' ? voices.filter(voice => voice.engine_compatibility.includes('bark'))
+        : engine === 'xtts_v2' ? voices.filter(voice => voice.engine_compatibility.includes('xtts')) : voices;
+      return res.json({ ok: true, voices: filtered.map(publicVoice) });
+    } catch (error: any) {
+      return res.status(500).json({ ok: false, error: error?.message || 'Voice database query failed.' });
+    }
+  });
+
+  app.post('/api/voice-generator/voices/:voiceId/favorite', async (req, res) => {
+    if (!localOnly(deps, req, res)) return;
+    try { setFavorite(req.params.voiceId, Boolean(req.body?.favorite)); return res.json({ ok: true }); }
+    catch (error: any) { return res.status(500).json({ ok: false, error: error?.message || 'Unable to update favourite.' }); }
+  });
+
+  app.post('/api/voice-generator/voices/:voiceId/category', async (req, res) => {
+    if (!localOnly(deps, req, res)) return;
+    try {
+      const category = String(req.body?.category || '').trim() as 'system' | 'cloned' | 'community';
+      if (!['system', 'cloned', 'community'].includes(category)) return res.status(400).json({ ok: false, error: 'Invalid voice category.' });
+      const voice = updateVoiceCategory(req.params.voiceId, category);
+      if (!voice) return res.status(404).json({ ok: false, error: 'Voice not found.' });
+      return res.json({ ok: true, voice: publicVoice(voice) });
+    } catch (error: any) { return res.status(500).json({ ok: false, error: error?.message || 'Failed to update voice category.' }); }
+  });
+
+  app.post('/api/voice-generator/voices', async (req, res) => {
+    if (!localOnly(deps, req, res)) return;
+    try {
+      const body = req.body || {};
+      const speakerName = String(body.speaker_name || '').trim();
+      if (!speakerName) return res.status(400).json({ ok: false, error: 'Speaker name is required.' });
+      const compatibility = Array.isArray(body.engine_compatibility) ? body.engine_compatibility.filter((item: unknown) => item === 'bark' || item === 'xtts') : [];
+      if (!compatibility.length) return res.status(400).json({ ok: false, error: 'Select at least one supported engine.' });
+      const cloneRelative = String(body.xtts_embedding_path || '').trim();
+      if (cloneRelative && path.isAbsolute(cloneRelative)) return res.status(400).json({ ok: false, error: 'Voice reference paths must be inside PanelForge storage.' });
+      const cloneAbsolute = cloneRelative ? path.resolve(audioRoot, cloneRelative) : null;
+      if (cloneAbsolute && (!isInside(cloneRoot, cloneAbsolute) || !fsSync.existsSync(cloneAbsolute))) return res.status(400).json({ ok: false, error: 'The selected reference file is not a valid PanelForge-owned clone sample.' });
+      const voice = await upsertVoice({
+        voice_id: String(body.voice_id || ('custom_' + Date.now())), speaker_name: speakerName,
+        gender: (['Male', 'Female', 'Non-binary'].includes(body.gender) ? body.gender : 'Non-binary') as VoiceRecord['gender'],
+        age_group: (['Child', 'Young Adult', 'Middle Aged', 'Senior'].includes(body.age_group) ? body.age_group : 'Young Adult') as VoiceRecord['age_group'],
+        primary_language: String(body.primary_language || 'en'), accent_dialect: String(body.accent_dialect || 'Custom'),
+        tone_tags: Array.isArray(body.tone_tags) ? body.tone_tags.map(String) : ['Custom'],
+        engine_compatibility: compatibility,
+        xtts_embedding_path: cloneRelative || null,
+        bark_prompt_path: body.bark_prompt_path ? String(body.bark_prompt_path) : null,
+        preview_audio_url: null, category: (body.category === 'community' ? 'community' : 'cloned') as VoiceRecord['category'], favorite: Boolean(body.favorite),
+      });
+      return res.status(201).json({ ok: true, voice: publicVoice(voice) });
+    } catch (error: any) { return res.status(500).json({ ok: false, error: error?.message || 'Failed to save voice.' }); }
+  });
+
+  app.delete('/api/voice-generator/voices/:voiceId', async (req, res) => {
+    if (!localOnly(deps, req, res)) return;
+    try { return deleteVoice(req.params.voiceId) ? res.json({ ok: true }) : res.status(404).json({ ok: false, error: 'Voice not found.' }); }
+    catch (error: any) { return res.status(500).json({ ok: false, error: error?.message || 'Failed to delete voice.' }); }
+  });
+
+  app.post('/api/voice-generator/voice-clone', async (req, res, next) => {
+    if (!localOnly(deps, req, res)) return;
+    const declared = Number(req.headers['content-length'] || 0);
+    if (declared > MAX_REFERENCE_BYTES) return res.status(413).json({ ok: false, error: 'Voice reference exceeds 30 MB.' });
+    const chunks: Buffer[] = [];
+    let received = 0;
+    req.on('data', (chunk: Buffer) => {
+      received += chunk.length;
+      if (received > MAX_REFERENCE_BYTES) { req.destroy(); return; }
+      chunks.push(Buffer.from(chunk));
+    });
+    req.on('end', async () => {
+      try {
+        if (received <= 0) return res.status(400).json({ ok: false, error: 'Voice reference file is empty.' });
+        if (received > MAX_REFERENCE_BYTES) return res.status(413).json({ ok: false, error: 'Voice reference exceeds 30 MB.' });
+        const original = safeFilename(decodeURIComponent(String(req.headers['x-voice-filename'] || 'voice-reference.wav')));
+        const ext = path.extname(original).toLowerCase();
+        if (!['.wav', '.mp3'].includes(ext)) return res.status(400).json({ ok: false, error: 'XTTS voice cloning accepts WAV or MP3.' });
+        await fs.mkdir(cloneRoot, { recursive: true });
+        const filename = 'clone_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + ext;
+        const target = path.join(cloneRoot, filename);
+        await fs.writeFile(target, Buffer.concat(chunks), { flag: 'wx' });
+        try {
+          const probe = await execFileAsync(process.env.FFPROBE_PATH || 'ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', target], { windowsHide: true, timeout: 15000, maxBuffer: 1024 * 1024 });
+          const duration = Number(String(probe.stdout || '').trim());
+          if (!Number.isFinite(duration) || duration < 3 || duration > 10) {
+            await fs.rm(target, { force: true });
+            return res.status(400).json({ ok: false, error: 'XTTS voice reference must be 3–10 seconds; received ' + (Number.isFinite(duration) ? duration.toFixed(2) : 'an unreadable') + ' seconds.' });
+          }
+        } catch (error: any) {
+          await fs.rm(target, { force: true });
+          return res.status(400).json({ ok: false, error: 'Could not validate the reference duration with ffprobe: ' + (error?.message || error) });
+        }
+        const relative = path.relative(audioRoot, target);
+        const voice = await upsertVoice({
+          voice_id: 'clone_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          speaker_name: path.basename(original, ext), gender: 'Non-binary', age_group: 'Young Adult',
+          primary_language: 'en', accent_dialect: 'Custom', tone_tags: ['Cloned', 'Custom'],
+          engine_compatibility: ['xtts'], xtts_embedding_path: relative, bark_prompt_path: null,
+          preview_audio_url: null, category: 'cloned', favorite: false,
+        });
+        return res.status(201).json({ ok: true, path: relative, voice: publicVoice(voice) });
+      } catch (error: any) { return res.status(500).json({ ok: false, error: error?.message || 'Voice reference upload failed.' }); }
+    });
+    req.on('error', next);
+  });
+
+  app.post('/api/voice-generator/preview', async (req, res) => {
+    if (!localOnly(deps, req, res)) return;
+    try {
+      const engine = req.body?.engine === 'xtts_v2' ? 'xtts_v2' : 'bark';
+      const voice = await findVoice(req.body?.voice_id);
+      if (req.body?.voice_id && !voice) return res.status(404).json({ ok: false, error: 'Voice not found.' });
+      if (voice && !voice.engine_compatibility.includes(engine === 'bark' ? 'bark' : 'xtts')) return res.status(400).json({ ok: false, error: 'Selected voice is not compatible with this engine.' });
+      const payload = {
+        engine, mode: 'standard',
+        text: 'Hello. This is a PanelForge voice preview. The selected voice is ready for speech generation.',
+        voice_id: voice?.voice_id,
+        voice_preset: voice?.bark_prompt_path || 'v2/en_speaker_6',
+        speaker: voice?.speaker_name,
+        speaker_wav: engine === 'xtts_v2' && voice ? storedClonePath(voice.xtts_embedding_path) : undefined,
+        output_format: 'wav', normalize: true, trim_silence: true, temperature: 0.7,
+      };
+      const result = await enqueueAudioDeckTask('Voice Generator preview', () => runPython(payload));
+      if (voice) await upsertVoice({ ...voice, preview_audio_url: result.url });
+      return res.json({ ...result, voice_id: voice?.voice_id || null });
+    } catch (error: any) { return res.status(503).json({ ok: false, error: error?.message || 'Voice preview failed.' }); }
+  });
+
+  const generationHandler = async (req: Request, res: Response, streaming: boolean) => {
+    if (!localOnly(deps, req, res)) return;
+    try {
+      const payload = await enrichPayload(req.body);
+      if (streaming) {
+        req.setTimeout(30 * 60 * 1000);
+        res.setTimeout(30 * 60 * 1000);
+        res.status(200);
+        res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('Connection', 'keep-alive');
+        res.flushHeaders?.();
+        const send = (event: any) => { if (!res.writableEnded) res.write(JSON.stringify(event) + '\n'); };
+        send({ type: 'progress', stage: 'QUEUED', percent: 0, message: 'Waiting for the local audio resource slot…' });
+        const result = await enqueueAudioDeckTask('Voice Generator generation', () => runPython(payload, send));
+        send({ type: 'result', ...result });
+        return res.end();
+      }
+      const result = await enqueueAudioDeckTask('Voice Generator generation', () => runPython(payload));
+      if (Boolean(payload.enable_streaming)) {
+        const contentType = payload.output_format === 'mp3' ? 'audio/mpeg' : payload.output_format === 'flac' ? 'audio/flac' : 'audio/wav';
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Content-Length', String(result.bytes));
+        res.setHeader('Content-Disposition', 'inline; filename="' + path.basename(result.path) + '"');
+        return fsSync.createReadStream(path.join(audioRoot, result.path)).on('error', error => { if (!res.headersSent) res.status(500); res.end(String(error)); }).pipe(res);
+      }
+      return res.json(result);
+    } catch (error: any) {
+      if (streaming && res.headersSent) {
+        res.write(JSON.stringify({ type: 'error', ok: false, error: error?.message || 'Voice Generator failed.' }) + '\n');
+        return res.end();
+      }
+      return res.status(503).json({ ok: false, error: error?.message || 'Voice Generator generation failed.' });
+    }
+  };
+
+  app.post('/api/voice-generator/generate-stream', (req, res) => void generationHandler(req, res, true));
+  app.post('/api/voice-generator/generate', (req, res) => void generationHandler(req, res, false));
+}
