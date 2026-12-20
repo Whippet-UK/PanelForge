@@ -105,6 +105,13 @@ const entries: GifVisualStyle[] = [
   ['psychedelic','Psychedelic Art','Alternative','kaleidoscopic organic forms, intense spectral colour and flowing optical patterns','Psychedelic art'],
   ['surreal-silliness','Surreal Silliness','Alternative','playfully absurd impossible scenarios, whimsical visual logic and convincing detailed rendering','Whimsical surrealism'],
   ['prompt-playground','Prompt Playground','Alternative','experimental mixed visual language, unexpected but coherent material and compositional combinations','Experimental style fusion'],
+  // Medium
+  ['acrylic','Acrylic Painting','Medium','opaque acrylic paint layers, confident brushwork, crisp pigment edges and contemporary painterly colour','Acrylic paint'],
+  ['tempera','Tempera Painting','Medium','matte tempera pigment, precise brush marks and luminous traditional painted surfaces','Tempera medium'],
+  ['ink-pen','Pen and Ink','Medium','fine pen contours, controlled cross-hatching and crisp ink linework','Pen and ink'],
+  ['chalk','Chalk Pastel','Medium','powdery chalk pigment, broad soft strokes and visible textured drawing surface','Chalk medium'],
+  ['collage','Collage','Alternative','layered found imagery, cut fragments, overlapping paper textures and intentional mixed-scale composition','Collage'],
+  ['light-luminous','Light / Luminous','Lighting','luminous highlights, radiant glow, softly illuminated forms and controlled light bloom','Luminous lighting'],
   // Medium / Material
   ['porcelain','Porcelain','Material','smooth glazed porcelain, delicate ceramic highlights and fine fired surface detail','Porcelain material'],
   ['candy','Candy','Material','translucent glossy candy surfaces, vivid confectionery colour and appetising specular highlights','Candy material'],
