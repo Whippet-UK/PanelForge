@@ -4303,3 +4303,16 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Removed duplicate local declarations found during review of the v1.6.264 backend change.
 - Commit: bdbfccea2069d3d2c8e31d6fd3a0a07796489fa7.
 - This is a source review correction; no local build or Windows runtime validation was available.
+
+
+## v1.6.266 — 2026-12-20 — Launch Windows ComfyUI batch in a dedicated console
+
+### What changed
+- Made PanelForge existing dedicated-visible-console launch path the default for Windows ComfyUI batch startup.
+- The user-provided Start_ComfyUI.bat activates the existing Gina Python environment and runs ComfyUI directly with its existing startup flags; it does not detach Python or redirect output.
+- PanelForge continues to invoke that batch file unchanged. A dedicated real console avoids depending on hidden/background stderr handles implicated by the ComfyUI-Manager tqdm flush error.
+
+### Verification and limitations
+- Commit: 2cd6f6272cd8183c69f3e6b61a17fc296fc361ea.
+- Source change committed to main; no local TypeScript build or Windows runtime test was available. The Errno 22 issue is not marked resolved until the user retests and confirms an image is generated.
+- No files, dependencies, models, or Python environments in C:\\Gina_AI were modified.
