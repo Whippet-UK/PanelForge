@@ -13,6 +13,7 @@ import { createServer as createViteServer } from 'vite';
 import { closeScraperBrowser, getScrapeCommandsMetadata, matchScrapeCommand, matchWebsiteReferenceRequest, matchGitHubRepositoryRequest, registerLocalTelemetryProbes, type ScrapeCommandOutcome } from './server/services/scraper.ts';
 import { registerGifStoryServices, type GifStoryServicesHandle } from './server/services/gif-story-services.ts';
 import { registerImageStudioServices } from './server/services/image-studio-services.ts';
+import { findMatchingMmprojForModel } from './server/services/jinky-mmproj-matching.ts';
 import { registerMusicStudioServices } from './server/services/music-studio-services.ts';
 import { getJinkyProjectRecord, getJinkyProjectWorkspaceRoot, registerJinkyProjectServices } from './server/services/jinky-project-services.ts';
 import { registerJinkyProjectArchiveServices } from './server/services/jinky-project-archive-services.ts';
@@ -1037,17 +1038,6 @@ function getOptimalJinkyLaunchForModel(modelFileName: string): Pick<JinkyLaunchP
   }
   // Qwen2.5-Coder-7B, Qwen2.5-VL-7B, and other 7B models (28 layers full GPU offload)
   return { ctxSize: 4096, gpuLayers: 28, threads: 6, flashAttn: true };
-}
-
-function findMatchingMmprojForModel(modelFileName: string, availableMmproj: JinkyMmprojEntry[]): string | null {
-  const lower = modelFileName.toLowerCase();
-  const findBy = (re: RegExp) => availableMmproj.find((m) => re.test(m.fileName))?.path ?? null;
-  if (/qwen\s*2\.5[-_.\s]*vl/i.test(lower)) return findBy(/qwen\s*2\.5.*vl|qwen2.*vl/i);
-  if (/qwen\s*3\.5/i.test(lower)) return findBy(/qwen\s*3\.5/i);
-  if (/gemma[-_.\s]*4/i.test(lower)) return findBy(/gemma[-_.\s]*4/i);
-  if (/gemma[-_.\s]*3/i.test(lower)) return findBy(/gemma[-_.\s]*3/i);
-  // Non-vision text/coder models should not retain another family's mmproj
-  return null;
 }
 
 function getOptimalJinkySampling(params: {
