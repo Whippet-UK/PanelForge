@@ -1571,11 +1571,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Status:** committed to `main`; fresh v1.6.303 hosted CI pending. The successful v1.6.302 run must not be misrepresented as validating the newly added steps. No local testing performed; local acceptance remains last.
 - **Next:** wait for the v1.6.303 hosted run and fix any failures; then add the resume-plan view to Jinky task history UI. Preserve Phase 8 = No, Video Studio standby, and deferred licensing implementation.
 
-## Exact next action (as of 2026-12-20, after v1.6.303)
-1. Verify the fresh hosted Windows run for v1.6.303 executes and passes the new resume-planner, watchdog and Telemetry Matrix steps plus the task-resume HTTP route assertion.
-2. Add the read-only resume-plan view to Jinky task history UI; do not add automatic reruns, reuse approvals, or imply stored step outputs.
-3. Continue approved implementation and UI explanation/documentation work; Phase 8 remains No, Video Studio remains on standby, and licensing implementation remains deferred to its agreed later stage.
-4. Keep local Windows runtime/visual acceptance as the final project-wide testing stage after implementation is complete.
+## Exact next action (updated after v1.6.304 and record restoration)
+1. Verify the latest hosted Windows run on the current `main` head; confirm it executes and passes the watchdog, Telemetry Matrix, task-resume planner, task-resume HTTP route, TypeScript and production build steps. Fix any failures before treating the UI as CI-validated.
+2. Continue the remaining approved Phase 23 implementation and project UI/help/tooltip documentation. The task-history resume-plan UI is now implemented; true step-skipping resume remains unbuilt and must preserve fresh one-use approvals and output verification.
+3. The six project records identified in entry 47 have now been restored from their pre-truncation Git revisions, with the newer v1.6.293–v1.6.304 entries preserved on top. Continue additive updates only.
+4. Preserve Phase 8 = No, Video Studio on standby, and licensing completion deferred until the rest of the build is complete.
+5. Keep local Windows runtime/visual acceptance as the final project-wide testing stage after implementation is complete.
 
 ## 54. Jinky task execution history UI — v1.6.304 (2026-12-20)
 - **Inspected:** current task-job record schema, local-only `GET /api/jinky/tasks/jobs` and `GET /api/jinky/tasks/jobs/:jobId/resume-plan` routes, resume planner contract, and Jinkymark Studio workspace mount point.
