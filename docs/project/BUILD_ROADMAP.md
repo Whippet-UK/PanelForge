@@ -1410,10 +1410,17 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 
 
 ## Phase 25 — Voice Generator Studio
-**Status:** In Progress — first PanelForge UI, database, diagnostics, offline backend, local API and asset registration pass committed; hosted Windows CI passed in run `50610980647` on `dc86b140d39601bc243dd7ed3ac6f33aaae98c08`; local diagnostics and real Bark/XTTS runtime validation remain pending. See `docs/PHASE_25_VOICE_GENERATOR_SPEC.md`.
+**Status:** In Progress — first PanelForge UI, database, diagnostics, offline backend, local API and asset registration pass committed; hosted Windows CI passed in run `50612889279` on `cdbdab9b2fc34222244163d05de62705efc5156e`. Additional Voice Generator API safety regression tests are being added; current run `50613505225` is pending. Local diagnostics and real Bark/XTTS runtime validation remain pending. See `docs/PHASE_25_VOICE_GENERATOR_SPEC.md`.
 
 Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow shown in `screenshots/gina-voice.png` and `screenshots/gina-voice-2.png`. This is separate from the existing Kokoro-based Unified AudioDeck. Required UI: standard text mode, hybrid/stitched sentence timeline with per-row engine/voice/language, non-verbal Bark cues, persistent searchable voice database with engine/category filters and previews, hyperparameters, output hub, physical audio manipulation, batch variations and real generation progress.
 
 **Runtime rule:** Reuse existing `C:\Gina_AI` Python/model assets read-only where they are already installed; all mutable database, clone samples, temporary files and outputs must live under PanelForge's own `storage/voice-generator`. No package/model downloads, setup/repair, or modifications to Gina files. Do not run Gina's `scripts/check_audio_env.py`: it modifies installed XTTS/site-packages compatibility files. Use PanelForge-owned read-only diagnostics and offline generation flags. Keep engine availability honest and preserve the existing Kokoro AudioDeck.
 
 **Implementation order:** local diagnostics and storage; PanelForge-owned voice database; local-only Bark/XTTS routes; reference-led UI; output registry and serial resource scheduling; tests and Windows CI. Missing dependencies/caches must report unavailable rather than install or download. Model/voice licences remain Unverified pending the separately scheduled licensing stage.
+
+
+### Voice Generator API safety coverage — v1.6.275 (2026-12-20)
+- Source audit found that the original `test:voice-generator` command covered SQLite CRUD/isolation only; hosted CI also checked Python syntax, but no Express Voice Generator route tests were present.
+- Added service-level tests for local-only request enforcement, honest unavailable-engine diagnostics, server-side engine filtering, XTTS speaker/reference validation, clone-path traversal rejection, voice CRUD/category restrictions, and fail-closed generation when cached engines are unavailable.
+- Expanded `npm run test:voice-generator` to run both database and service tests. No new dependency, model, download, transfer or Gina-AI change.
+- Hosted Windows CI run `50613505225` is the validation gate for this addition. Further backend worker/payload/progress/stitching integration coverage and local Windows engine acceptance remain outstanding.
