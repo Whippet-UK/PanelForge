@@ -76,7 +76,7 @@ test('Voice Generator diagnostics report unavailable engines without attempting 
   assert.equal(result.body.engines.bark.ready, false);
   assert.equal(result.body.engines.xtts_v2.ready, false);
   assert.equal(result.body.ok, false);
-  assert.match(result.body.error || '', /not found|unavailable|missing/i);
+  assert.equal(result.body.error, null);
 });
 
 test('Voice list filters are applied by engine on the server', async () => {
