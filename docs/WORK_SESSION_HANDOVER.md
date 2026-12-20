@@ -2229,3 +2229,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Treat these as the user's initial configurable tariff values, not universal UK defaults and not hard-coded constants. Store/edit them in user settings; calculate consumption charges from measured/estimated kWh and add the daily standing charge separately to total cost.
 - Keep estimated PC/component electricity cost distinct from whole-house meter readings and cloud/API charges. CPU/GPU sensor wattage is not whole-system wall power; clearly label estimates and support a measured smart-plug/meter input if available.
 - Day/night switching cannot be calculated accurately until the user's night-rate time window is known. Ask for the exact start/end times before implementing automatic tariff selection. No code implementation or runtime validation was performed in this tariff-recording step.
+## 2026-12-20 — Night-rate schedule options supplied
+- User says their night-rate window typically runs on either **00:30–07:30** or **22:30–05:30** (UK local time).
+- Preserve both as editable schedule presets in the Power & Electricity settings. Do not assume both apply simultaneously or automatically switch between them; the user/tariff configuration must identify which schedule is active (or allow manual selection) before assigning day/night rates to usage.
+- Store times as local UK clock times and handle midnight-crossing windows correctly. No code implementation or runtime validation was performed in this documentation update.
