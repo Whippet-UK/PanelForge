@@ -744,7 +744,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         first_frame_url: generated.first_frame_url,
         last_frame_url: generated.last_frame_url,
         ai_provider: generated.ai_provider,
-        seed: generated.seed || seedUsed,
+        seed: generated.seed ?? seedUsed,
       };
       const nextPanels = current.panels.map(panel => panel.id === scene.id ? updated : panel);
       const nextProject = { ...current, panels: nextPanels };
