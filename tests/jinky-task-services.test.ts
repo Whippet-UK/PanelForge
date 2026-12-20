@@ -139,6 +139,9 @@ test('connected-route catalogue reports exact registered executors instead of ca
     const response = await fetch(`http://127.0.0.1:${address.port}/api/jinky/tasks/catalogue`);
     assert.equal(response.status, 200);
     const catalogue = await response.json() as any;
+    assert.equal(typeof catalogue.registeredExecutorCount, 'number');
+    assert.ok(catalogue.registeredExecutorCount > 0);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
     const operation = (capabilityId: string, operationId: string) => {
       const capability = catalogue.capabilities.find((item: any) => item.id === capabilityId);
       assert.ok(capability, `missing capability ${capabilityId}`);
