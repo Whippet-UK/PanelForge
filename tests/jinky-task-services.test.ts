@@ -120,3 +120,39 @@ test('approval stream emits real preflight, node progress and completed task out
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });
+
+
+test('connected-route catalogue reports exact registered executors instead of capability suggestions', async () => {
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    const address = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+    (req as any).isLoopback = address === '127.0.0.1' || address === '::1';
+    next();
+  });
+  registerJinkyTaskServices(app, { isLocalRequest: req => Boolean((req as any).isLoopback) });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Test server did not bind a TCP port.');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/jinky/tasks/catalogue`);
+    assert.equal(response.status, 200);
+    const catalogue = await response.json() as any;
+    const operation = (capabilityId: string, operationId: string) => {
+      const capability = catalogue.capabilities.find((item: any) => item.id === capabilityId);
+      assert.ok(capability, `missing capability ${capabilityId}`);
+      const found = capability.operations.find((item: any) => item.id === operationId);
+      assert.ok(found, `missing operation ${capabilityId}:${operationId}`);
+      return found.executorRegistered;
+    };
+    assert.equal(operation('image-studio', 'generate'), true);
+    assert.equal(operation('image-studio', 'inpaint'), true);
+    assert.equal(operation('music-studio', 'generate-local'), true);
+    assert.equal(operation('gif-story', 'animation'), false);
+    assert.equal(operation('website-builder', 'web-app'), false);
+    assert.equal(operation('game-builder', 'game'), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
