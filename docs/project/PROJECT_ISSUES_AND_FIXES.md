@@ -1287,3 +1287,11 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Outstanding scope:** Uncensored Direct behaviour; full Coding Workbench and App Builder workflows; draggable live telemetry matrix; measured `<10 tok/s` stall watchdog; local RAG panel; complete resumable agent checkpoint store; autonomous lint/build repair loop; MCP adapter; complete GitHub lifecycle workflow; Profile Shortcodes.
 - **CI note:** Windows run `50595599502` failed at tests/jinky-task-services.test.ts: the test expected `executor-unavailable` but got `capability-unavailable` because the test plan's capability was not registered. TypeScript and all earlier tests passed; later tests and production build were skipped. Fix test semantics/setup and rerun before reporting success.
 - **Status:** Documentation correction underway; Phase 23 implementation remains active and incomplete.
+
+## JINKY-DISPATCH-001 — First pre-inference single-image route (2026-12-20)
+
+- **Change:** Clear single-image creation prompts are intercepted before llama.cpp inference in Auto Orchestrate; explicit Image Generation selection also routes directly.
+- **Guardrails:** Editing/enhancement/analysis and multi-stage prompts are excluded. General Chat, Research, Music and other explicit job selections are not hijacked. The route only prepares a plan; the existing one-use explicit approval remains required before generation.
+- **History:** The routed request and non-execution state are written to the active project history.
+- **Tests:** Added focused resolver tests and a dedicated npm script; hosted Windows CI is required to validate TypeScript, tests and build.
+- **Limit:** This is one vertical slice, not a complete dispatcher. Other creative modes remain unchanged until a matching registered executor and input schema are integrated.
