@@ -1056,3 +1056,44 @@ The UI must distinguish job-mode selection, orchestration plan, executor registr
 - The Creative Route Planner now annotates every suggested capability operation with `executor connected`, `no task executor`, or `connection not verified`. Capability `implemented`/`partial` status remains distinct from executor registration and live engine health.
 - The selected job mode is also recorded in project prompt/completion history and the assistant turn summary.
 
+
+
+## 2026-12-20 — Phase 23 implementation status and original-scope crosswalk
+
+**Programme status: ACTIVE IMPLEMENTATION.** The earlier roadmap label “Proposed for 1-by-1 exploration” is obsolete. The user has confirmed that Phase 23 is now implementation time. This phase is not complete; continue implementation without reopening the overall go/no-go decision. Keep the existing Phase 21/22 gates and Phase 19 Video Studio standby rule intact.
+
+### Original five studio modes — mapping to the newer Job / Tool selector
+
+The newer Job / Tool selector supersedes the old five-mode menu as the product-facing interaction model. It does not automatically satisfy every behaviour that the five modes represented.
+
+| Original mode | Current mapping | Status / remaining work |
+|---|---|---|
+| General Chat | General Chat job selection | Represented; verify no accidental task execution for informational questions. |
+| Uncensored Direct | No confirmed equivalent | Outstanding. Do not silently remove the requested behaviour. Define a safe direct-response profile that changes tone/directness without disabling safety boundaries or bypassing tool permissions. |
+| Coding Workbench | Code / Project Builder plus existing project tools | Partial. Complete task classification, scoped coding workflow, validation/repair and deliverable handoff. |
+| App Builder | Website Builder and Game Builder selections | Partial/starter. Website reference builder and game builder remain limited; no claim of full autonomous app/game creation until exact routes execute end to end. |
+| Web Research | Research / GitHub Research | Represented in part; complete source-grounded research, repository lifecycle boundaries and output delivery. |
+
+### Original telemetry, RAG, agent and integration requirements
+
+| Requirement | Evidence/status | Remaining acceptance |
+|---|---|---|
+| Draggable Live Telemetry Matrix | Partial: Sensors workspace and measured runtime telemetry foundations exist. | Provide the requested draggable Jinky-focused matrix with live model/resource metrics and clear unavailable states. |
+| `<10 tok/s` stall watchdog | Outstanding / not verified. | Use measured token rate only; trigger and clear a real stall warning without fabricating token values. |
+| UK Day/Night electricity estimator | Implemented in `PowerCostPanel`; CI regression validation currently blocked by a separate Jinky task API test failure. | Re-run full Windows CI; verify timestamp/power sensor semantics and user-selected tariff schedule. It remains an estimate from CPU/GPU telemetry, not wall-meter measurement. |
+| `LocalRagKnowledgePanel` | Outstanding; no equivalent named local-folder/document RAG panel verified. | Implement local indexing/retrieval with explicit folder scope, provenance, privacy and context budgets. |
+| `AgentExecutionCheckpointStore` | Partial: project/session checkpoints and task history/restart reconciliation exist. | Complete resumable agent execution state, node outputs, retry/recovery and safe restoration semantics. |
+| `AutonomousRepairLoop` | Outstanding; no complete lint/build repair loop verified. | Add bounded, approval-aware lint/build repair passes with diff review, retry limits and validation evidence. |
+| `McpServerAdapter` | Outstanding; no adapter verified. | Implement a local-first MCP adapter with explicit server/tool allowlists, permissions and health reporting. |
+| GitHub repo lifecycle tools | Partial: repository research and selected Git operations exist. | Complete safe lifecycle workflow (inspect, branch/diff, approvals, commit/push/PR as authorised) and tests. |
+| Profile Shortcodes | Outstanding; no implementation verified. | Add documented reusable profile/prompt shortcuts with clear scope and no hidden policy overrides. |
+
+### Implementation order and guardrails
+
+1. Finish the currently failing Windows CI regression before treating the power estimator validation as passed.
+2. Complete the pre-response Jinky intent resolver and connect it to the existing approval-gated task API; a prompt selector alone is insufficient.
+3. Expand verified operation-level adapters and shared-asset handoffs; keep unsupported GIF, full Blender, website/game and Video Studio work accurately unavailable/limited until implemented. Video Studio remains last/on standby.
+4. Implement the telemetry matrix and measured stall watchdog, then RAG, full agent checkpoints, repair loop, MCP and remaining GitHub lifecycle/profile-shortcode work.
+5. Keep this crosswalk updated with commit/test evidence. Phase 23 remains In Progress until every approved item is Complete or explicitly Deferred by the user and final acceptance passes.
+
+No files under `C:\Gina_AI` are to be modified as part of this work. No paid service, new model download or avoidable dependency is authorised; reuse existing PanelForge/local installations and caches.
