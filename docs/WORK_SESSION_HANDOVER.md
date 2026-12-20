@@ -1705,3 +1705,18 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/models/transfers:** No dependency version or package.json declaration changed; no model downloads, external transfers or C:\Gina_AI changes.
 - **Not validated:** Live Windows desktop/browser behaviour, actual ComfyUI generation progress, RTX 3070 Ti/GPU runtime and Blender runtime. These still need user-side Windows acceptance; do not describe them as CI-verified.
 - **Exact next action:** Verify main is clean with no open PRs, then wait for the user's Windows sync/runtime acceptance. Once confirmed, resume the approved Phase 23 work in roadmap order; keep Phase 19 Video Studio on standby and respect the Phase 21/22/24 gates recorded in the roadmap.
+
+
+## Handover update — v1.6.244 (2026-12-20) — Branch-notice investigation and delivery boundary
+
+- **Repository / verified main:** Whippet-UK/PanelForge, `main` at `69a3df76b56dacc3980f5c056f39b51b80106a17` before this documentation-only checkpoint. GitHub returned no open pull requests.
+- **User request:** Explain and resolve the three “recently pushed branches” notices visible on the repository home page, then continue PanelForge.
+- **Branches reviewed:** `phase-23/comfyui-readonly-adapter-clean`, `phase-23/jinky-audiodeck-job-status`, and `docs/phase23-audiodeck-generation-closeout`.
+- **Findings:** Compare counts alone do not establish missing implementation. Current `main` contains the ComfyUI adapter's timeout/cancellation lifecycle fix in `server/services/jinky-studio-adapters.ts` and the AudioDeck per-job serialized export-status read/write queue in `server/services/audiodeck-export-services.ts`. Current mainline project records include the AudioDeck generation closeout. No open PRs exist.
+- **Housekeeping limitation:** Available connected GitHub actions can read refs and update refs but do not expose branch deletion. Force-moving these branches to `main` would discard their original branch-tip references and audit history. **No branch was deleted, force-updated, or otherwise rewritten.** The notices are GitHub recently-pushed-branch suggestions, not application errors.
+- **Exact user-facing cleanup still outstanding:** Delete only these three reviewed stale branch refs in GitHub's Branches page when branch deletion is available. Keep `main` and active feature branches. Do not delete other branches based only on age or ahead/behind counts.
+- **Phase status:** Latest records identify Phase 23 software-layer implementation as delivered; hosted Windows CI for v1.6.243 passed. Real Windows desktop/browser, ComfyUI generation, GPU and Blender runtime acceptance remain outstanding. Phase 19 Video Studio remains on standby. Do not claim local runtime acceptance.
+- **Changes in this checkpoint:** Documentation-only review record; no application source, package declarations, lockfile, models, downloads, transfers, or `C:\\Gina_AI` files changed.
+- **Validation:** Read-only GitHub source/ref/compare inspection. No local tests, build, or Windows runtime validation performed.
+- **Exact next action:** Complete Windows sync/runtime acceptance for current `main` (desktop/browser, ComfyUI progress, GPU and Blender). Then resume the next approved Phase 23 item in roadmap order. Separately remove only the three reviewed stale branch refs when a supported branch-delete action is available.
+
