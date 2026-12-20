@@ -3075,7 +3075,7 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 ### Affected files
 - Created: server/services/jinky-mmproj-matching.ts; tests/jinky-mmproj-matching.test.ts; tests/image-studio-vision-description.test.ts.
 - Updated: server.ts; server/services/image-studio-services.ts; src/components/jinky/JinkyServiceWorkspace.tsx; src/data/featureCatalog.ts; package.json; .github/workflows/panelforge-validation.yml.
-- Updated records: docs/project/PROJECT_ISSUES_AND_FIXES.md; docs/project/PROJECT_FEATURE_CATALOG.md; docs/project/PROJECT_CHANGELOG.md; docs/project/PHASE_DELIVERY_LOG.md; docs/WORK_SESSION_HANDOVER.md; docs/history/INDEX.md.
+- Updated records: docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md; docs/project/PROJECT_ISSUES_AND_FIXES.md; docs/project/PROJECT_FEATURE_CATALOG.md; docs/project/PROJECT_CHANGELOG.md; docs/project/PHASE_DELIVERY_LOG.md; docs/WORK_SESSION_HANDOVER.md; docs/history/INDEX.md.
 
 ### Status
 - **Delivery:** All listed source and documentation updates were committed directly to GitHub main. Final commit/check results are recorded in the handover after verification.
