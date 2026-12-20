@@ -1952,3 +1952,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Still needed:** The actual ComfyUI terminal traceback associated with this prompt ID, including the Python exception context above/below `OSError: [Errno 22] Invalid argument`. The PanelForge progress log is not a substitute for the ComfyUI traceback.
 - **Changes/tests:** Documentation only; no application code, workflow, sampler defaults, models, dependencies or local environments changed. No runtime reproduction or tests performed.
 - **Next:** Obtain the ComfyUI traceback before modifying sampling parameters or workflow construction. Keep the known-good Checkpoint/GGUF/UNET integrations intact. Track the separate confirmed UNET/GGUF lane-selection defect and its lane-specific regression test independently.
+
+### Image Studio in-app traceback diagnostics — 2026-12-20
+
+- **User clarification:** The user does not have a visible ComfyUI console and believes ComfyUI starts silently. Confirmed from repository code: the default GIF Maker ComfyUI launcher starts it hidden and captures stdout/stderr internally; Image Studio itself connects to the ComfyUI WebSocket. The Image Studio UI already has a docked **Live Action Feed**, so requiring the user to find a hidden console was the wrong next step.
+- **Root cause of missing diagnostics:** `server/services/image-studio-services.ts` handled ComfyUI's `execution_error` WebSocket event using only `exception_message`. It discarded the event's `exception_type`, `node_id`, `node_type`, and Python `traceback`.
+- **Changed on main:** The Image Studio WebSocket error handler now writes the failing node and exception details, then each traceback line (up to 120 lines) to the existing Live Action Feed. It intentionally does not log `current_inputs` or `current_outputs`, which may contain prompt or other user input data. Code commit: `5a1865806e9d02b75c37061840eaced15484e1f5`.
+- **Documentation:** Added issue record `IMAGE-STUDIO-TRACEBACK-001` and changelog entry `v1.6.259`.
+- **Not yet validated:** No local checkout is available in this session to run TypeScript, targeted tests, or Vite build; no Windows runtime test has been performed. The user should not need to open a ComfyUI console once this update is synced and running.
+- **Still unresolved:** The underlying `[Errno 22] Invalid argument` remains undiagnosed until the next failed generation exposes its Python traceback in the Image Studio Live Action Feed. Do not change sampler defaults or workflow construction without that evidence.
+- **Separate outstanding defect:** The confirmed UNET/GGUF lane selector bug remains unfixed and must be handled independently with a lane-specific regression test.
+- **Next action:** Validate the new code with TypeScript/tests/build, then have the user update PanelForge and retry one image generation; inspect the traceback now shown in the Live Action Feed.
