@@ -68,7 +68,9 @@
     "test:phase24": "tsx --test tests/phase24-system-hub.test.ts",
     "test:stream-inject": "tsx --test tests/stream-inject.test.ts",
     "test:jinky-stream-inject": "tsx --test tests/jinky-stream-inject-adapter.test.ts",
-    "test:license-register": "tsx --test tests/license-register.test.ts"
+    "test:license-register": "tsx --test tests/license-register.test.ts",
+    "test:jinky-mmproj": "tsx --test tests/jinky-mmproj-matching.test.ts",
+    "test:image-studio-vision": "tsx --test tests/image-studio-vision-description.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",
