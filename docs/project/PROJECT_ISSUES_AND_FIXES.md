@@ -1247,3 +1247,10 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - Website Builder is partial; Game Builder is a fixed 2D platformer starter; GIF generation execution, wider AudioDeck/ACE-Step/Demucs operations and other routes still require the cross-studio audit. Video Studio remains deferred.
 - Commits: `9e81bbc`, `1f22f9a`, `b912c74`. No build/tests/runtime checks yet. No `C:\Gina_AI` changes.
 
+## 2026-12-20 — Connected task route catalogue
+- **Defect:** Jinky's planner could suggest capabilities without showing whether the task dispatcher had an exact operation executor. This caused false expectations and late `executor-unavailable` failures.
+- **Fix foundation:** The dispatcher now exposes its exact registered keys. A local-only task catalogue API reports each capability operation's executor registration separately. The Jinky job selector displays this status for specialist modes.
+- **Verified source state (test pending):** Image Studio `generate` and `inpaint`, and Music Studio `generate-local`, are registered. GIF Story `animation`, Website Builder `web-app`, and Game Builder `game` are not registered in this task dispatcher. This does not rule out separate direct UI/API functions; those must be audited independently.
+- **Important:** Executor registration is not live engine health, nor proof of end-to-end task success. The executor/health/output pipeline must all pass before a job is called ready.
+- Added `tests/jinky-task-services.test.ts` coverage. Hosted Windows validation run `50592328602` pending. No local build/runtime validation; no `C:\Gina_AI` changes.
+
