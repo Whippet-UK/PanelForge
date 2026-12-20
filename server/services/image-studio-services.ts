@@ -336,13 +336,37 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
       }
       case 'execution_error': {
         const errMsg = String(d.exception_message || 'ComfyUI execution error').trim();
+        const exceptionType = typeof d.exception_type === 'string' ? d.exception_type.trim() : '';
+        const nodeId = d.node_id == null ? '' : String(d.node_id);
+        const nodeType = typeof d.node_type === 'string' ? d.node_type.trim() : '';
+        const nodeLabel = nodeType || (nodeId ? `node ${nodeId}` : 'unknown node');
         const isOom = /(cuda out of memory|outofmemoryerror|allocation on device|not enough memory)/i.test(errMsg);
-        live.run.error = errMsg.slice(0, 320);
+        live.run.error = `${exceptionType ? exceptionType + ': ' : ''}${errMsg}`.slice(0, 320);
         if (isOom) {
           live.run.oomDetected = true;
           live.run.oomDetail = errMsg.slice(0, 320);
         }
-        pushLog('graph', 'error', `${isOom ? 'CUDA OOM: ' : ''}${errMsg.slice(0, 420)}`);
+
+        // ComfyUI's execution_error WebSocket event includes the Python traceback.
+        // Surface it in the same live feed as node progress so users do not need a
+        // separately visible ComfyUI console to diagnose a failed generation.
+        pushLog(
+          'graph',
+          'error',
+          `${isOom ? 'CUDA OOM: ' : ''}${nodeLabel}${nodeId ? ` (#${nodeId})` : ''}: ${exceptionType ? exceptionType + ': ' : ''}${errMsg}`,
+        );
+        const tracebackLines = Array.isArray(d.traceback)
+          ? d.traceback.map((line: unknown) => String(line))
+          : typeof d.traceback === 'string'
+            ? d.traceback.split(/\\r?\\n/)
+            : [];
+        const maxTracebackLines = 120;
+        tracebackLines.slice(0, maxTracebackLines).forEach((line: string) => {
+          if (line.trim()) pushLog('graph', 'error', `Traceback: ${line}`);
+        });
+        if (tracebackLines.length > maxTracebackLines) {
+          pushLog('graph', 'warn', `Traceback truncated in feed: ${tracebackLines.length - maxTracebackLines} additional lines omitted.`);
+        }
         pushState(true);
         break;
       }
