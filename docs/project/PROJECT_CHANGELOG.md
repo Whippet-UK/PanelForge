@@ -4250,3 +4250,17 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - `server/services/gif-story-services.ts`
 - `docs/project/PROJECT_ISSUES_AND_FIXES.md`
 - `docs/WORK_SESSION_HANDOVER.md`
+
+
+## v1.6.262 — 2026-12-20 — Preserve valid stderr handles in hidden ComfyUI launch
+
+### What changed
+- The user reproduced the same ComfyUI-Manager `original_stderr.flush()` failure after the prior hidden-launch change removed stdout/stderr pipes.
+- Updated the hidden Windows batch launcher to use `stdio: 'inherit'` instead of `stdio: 'ignore'`. ComfyUI's own window remains hidden; it inherits the real console handles from the PanelForge launcher rather than NUL handles or anonymous pipes.
+- Image Studio continues to receive progress and execution state through ComfyUI's HTTP/WebSocket APIs.
+- No files in `C:\\Gina_AI` were edited. No dependencies, models, Python environments, or ComfyUI files changed.
+
+### Verification and limitations
+- The new source change is committed directly to `main` as `569423434104aa0200886fe7c402e79868dd1bea`.
+- This is a second targeted PanelForge-side mitigation. The previous pipe-removal change did not fix the user's retest, so the precise Windows handle behaviour is not yet confirmed.
+- No local build/test or Windows runtime verification was possible in this session. The updated PanelForge code must be synced and ComfyUI fully restarted before retesting.
