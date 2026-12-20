@@ -46,7 +46,7 @@ def resolve_media_binary(configured: str, executable_name: str) -> str:
     if located:
         return located
     if os.name == "nt":
-        search_dirs = [os.getenv("FFMPEG_HOME", "").strip(), r"C:\\ffmpeg\\bin"]
+        search_dirs = [os.getenv("FFMPEG_HOME", "").strip(), r"C:\ffmpeg\bin"]
         for directory in search_dirs:
             if not directory:
                 continue
