@@ -500,6 +500,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       caption_style: (partial.caption_style as CaptionStyle) || 'pop_in',
       seed: partial.seed ?? project?.seed ?? 424242,
       seed_mode: partial.seed_mode ?? 'random',
+      use_previous_frame: partial.use_previous_frame ?? true,
       ref_image_url: partial.ref_image_url ?? (project?.lock_character ? project.ref_image_url : ''),
       fps_override: partial.fps_override ?? null,
       transition_type: (partial.transition_type as TransitionType) || project?.transition_default || 'cut',
@@ -724,7 +725,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       const result = await api.continuePanel({
         prompt: promptText,
         prev_prompt: scene.prompt,
-        prev_frame_url: scene.first_frame_url || scene.source_url || scene.last_frame_url || '',
+        prev_frame_url: scene.use_previous_frame === false ? '' : scene.first_frame_url || scene.source_url || scene.last_frame_url || '',
         ref_image_url: current.lock_character ? current.ref_image_url : '',
         seed: seedUsed,
         panel_index: index,
@@ -787,7 +788,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         const result = await api.continuePanel({
           prompt: scene.prompt.trim(),
           prev_prompt: previousPanel?.prompt || '',
-          prev_frame_url: previousPanel?.last_frame_url || previousPanel?.source_url || scene.first_frame_url || scene.source_url || '',
+          prev_frame_url: scene.use_previous_frame === false ? '' : previousPanel?.last_frame_url || previousPanel?.source_url || scene.first_frame_url || scene.source_url || '',
           ref_image_url: baseProject.lock_character ? baseProject.ref_image_url : '',
           seed: seedUsed,
           panel_index: index,
