@@ -17,6 +17,8 @@ export interface VoiceGeneratorServicesDeps {
   probeAudio?: (filePath: string) => Promise<{ duration: number; hasAudio: boolean }>;
   /** Optional registry override for deterministic asset-publication failure tests. */
   registerAssetFile?: (...args: any[]) => Promise<any>;
+  /** Optional deterministic warm-up override for startup route tests. */
+  warmupEngine?: (engine: 'bark' | 'xtts_v2') => Promise<void>;
 }
 
 const dataRoot = path.resolve(process.env.VOICE_GENERATOR_DATA_ROOT || path.join(process.cwd(), 'storage', 'voice-generator'));
@@ -313,6 +315,51 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
       });
     } catch (error: any) {
       return res.status(503).json({ ok: false, error: error?.message || 'Voice Generator diagnostics failed.' });
+    }
+  });
+
+  app.post('/api/voice-generator/start', async (req, res) => {
+    if (!localOnly(deps, req, res)) return;
+    const requested = String(req.body?.engine || 'bark');
+    const engines: Array<'bark' | 'xtts_v2'> = requested === 'both'
+      ? ['bark', 'xtts_v2']
+      : requested === 'xtts_v2' ? ['xtts_v2'] : requested === 'bark' ? ['bark'] : [];
+    if (!engines.length) return res.status(400).json({ ok: false, error: 'Choose Bark, XTTS v2, or both engines.' });
+    res.setTimeout(300000);
+    try {
+      const diagnostics = await getDiagnostics();
+      for (const engine of engines) assertEngineReady(diagnostics, engine);
+      const warmed: string[] = [];
+      for (const engine of engines) {
+        if (deps.warmupEngine) {
+          await enqueueAudioDeckTask('Voice Generator startup warm-up', () => deps.warmupEngine!(engine));
+        } else {
+          await enqueueAudioDeckTask('Voice Generator startup warm-up', async () => {
+            const payload = await enrichPayload({
+              engine, mode: 'standard',
+              text: 'Hello. This is a local Voice Generator startup check.',
+              language: 'en', output_format: 'wav', normalize: false, trim_silence: false,
+              temperature: 0.7, repetition_penalty: 2, length_penalty: 0, seed: -1,
+              auto_split_chunks: false, strip_tags_on_xtts: true,
+            });
+            const result = await runPython(payload, undefined, false);
+            const target = path.resolve(audioRoot, String(result.path || ''));
+            if (isInside(audioRoot, target)) await fs.rm(target, { force: true });
+          });
+        }
+        warmed.push(engine);
+      }
+      return res.json({
+        ok: true, state: 'ready', warmedEngines: warmed, outputSaved: false,
+        modelsRemainLoaded: false,
+        message: `Startup warm-up passed for ${warmed.join(' + ')}. The short test audio was discarded. Voice models are loaded by each generation worker rather than kept resident between jobs.`,
+      });
+    } catch (error: any) {
+      return res.status(503).json({
+        ok: false, state: 'unavailable',
+        warmedEngines: [],
+        error: error?.message || 'Voice Generator startup warm-up failed.',
+      });
     }
   });
 
