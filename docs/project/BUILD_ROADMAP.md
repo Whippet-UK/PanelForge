@@ -1410,7 +1410,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 
 
 ## Phase 25 — Voice Generator Studio
-**Status:** In Progress — first PanelForge UI, database, diagnostics, offline backend, local API and asset registration pass committed; hosted CI and local runtime validation pending. See `docs/PHASE_25_VOICE_GENERATOR_SPEC.md`.
+**Status:** In Progress — first PanelForge UI, database, diagnostics, offline backend, local API and asset registration pass committed; hosted Windows CI passed in run `50610980647` on `dc86b140d39601bc243dd7ed3ac6f33aaae98c08`; local diagnostics and real Bark/XTTS runtime validation remain pending. See `docs/PHASE_25_VOICE_GENERATOR_SPEC.md`.
 
 Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow shown in `screenshots/gina-voice.png` and `screenshots/gina-voice-2.png`. This is separate from the existing Kokoro-based Unified AudioDeck. Required UI: standard text mode, hybrid/stitched sentence timeline with per-row engine/voice/language, non-verbal Bark cues, persistent searchable voice database with engine/category filters and previews, hyperparameters, output hub, physical audio manipulation, batch variations and real generation progress.
 
