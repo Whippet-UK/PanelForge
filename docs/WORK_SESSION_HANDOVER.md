@@ -2402,3 +2402,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Windows GitHub Actions validation passed on the preceding screenshot-layout commit `62be3dce0950c00c781b65c1127bd8c696e79645`: TypeScript, AudioDeck, Voice Generator database, Jinky project/history/checkpoint and routing tests, studio adapters, StreamInject, licensing, vision, telemetry, and production build all passed.
 - This small follow-up requires a fresh CI run; no Windows desktop visual review or real local Bark/XTTS/ACE-Step generation has been performed. No files, Python environments, models, or services in `C:\\Gina_AI` were modified.
 - Next: verify the new CI run, then perform the consolidated Windows visual and runtime review of the affected studios.
+
+
+## 22. Voice Generator mode-switch text preservation — 2026-12-20
+- Hybrid/Standard mode switching now preserves spoken dialogue: entering Hybrid from the untouched Standard default seeds the XTTS dialogue row with existing Standard text, while leaving Hybrid for Standard restores the XTTS dialogue rows into the Standard text box only when that box is empty. Existing custom hybrid timelines and already-entered Standard text are not overwritten.
+- This avoids a confusing hidden-text state while retaining the screenshot-led XTTS speech + Bark non-verbal timeline. Windows CI passed for commit `b78c3381ebed583378e83c0735ffa9972558880c`; the mode-switch preservation follow-up is awaiting CI and local voice-generation review.

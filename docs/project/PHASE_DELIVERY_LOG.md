@@ -3110,3 +3110,8 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - Music Studio Text-to-Song now relies on the editable Style prompt for genre/mood/voice/tempo tags and does not inherit a stale standalone Mood value from AI Lyrics Generator. Lyric writing and source-audio operations retain their separate Mood context.
 - Preceding Windows CI run passed all configured checks and the production build. Follow-up payload consistency change is pending CI.
 - Deferred validation: Windows desktop visual review and actual local Bark/XTTS/ACE-Step generation checks.
+
+
+## GitHub main delivery — 2026-12-20 — Voice Generator Standard/Hybrid text preservation
+- Prevent Standard dialogue from appearing to disappear when switching to Hybrid: seed the default XTTS speech row from existing Standard text, and restore XTTS dialogue into an empty Standard text box when switching back. Existing custom timelines and non-empty Standard text are retained.
+- Previous full Windows CI run passed on `b78c3381ebed583378e83c0735ffa9972558880c`; this follow-up is pending CI.

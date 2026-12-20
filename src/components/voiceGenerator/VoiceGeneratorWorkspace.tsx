@@ -401,16 +401,19 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
           value={mode}
           onChange={e=>{
             const next = e.target.value as 'standard'|'hybrid';
-            setMode(next);
             if (next==='hybrid') {
               setEngine('xtts_v2');
               setVoiceCategory('system');
               setRows(prev => (prev.length === 1 && prev[0].engine === 'bark' && !prev[0].text.trim()) ? [
                 {id:'row_bark_pre',text:'',engine:'bark',voiceId:'bark_en_speaker_3',language},
-                {id:'row_xtts',text:'',engine:'xtts_v2',voiceId:'xtts_ana_florence',language},
+                {id:'row_xtts',text:text.trim(),engine:'xtts_v2',voiceId:'xtts_ana_florence',language},
                 {id:'row_bark_post',text:'',engine:'bark',voiceId:'bark_en_speaker_3',language}
               ] : prev);
+            } else if (mode==='hybrid' && !text.trim()) {
+              const dialogue = rows.filter(row => row.engine === 'xtts_v2' && row.text.trim()).map(row => row.text.trim()).join('\\n');
+              if (dialogue) setText(dialogue);
             }
+            setMode(next);
           }}
           className="bg-slate-900 border border-slate-700 rounded px-3 py-2 text-[10px] font-bold uppercase text-slate-300"
         >

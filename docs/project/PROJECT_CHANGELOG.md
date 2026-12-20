@@ -4512,3 +4512,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Refined GIF Maker, Music Studio, Voice Generator and StreamInject around their individual Gina reference layouts rather than forcing a shared generic form. GIF Maker pairs Generation Mode and Scene Select; Music Studio uses multi-select preset tags in the editable Style prompt; Voice Generator documents Standard and Hybrid XTTS/Bark stitching and preserves the voice database beside the workspace; StreamInject retains its stage-plus-inspector composition.
 - Corrected Music Studio so a Mood value left over from AI Lyrics Generator cannot silently become a second Text-to-Song mood parameter. The separate Mood field remains for lyric writing and source-audio operations; Text-to-Song uses the editable Style prompt tags.
 - Validation: preceding commit `62be3dce0950c00c781b65c1127bd8c696e79645` passed the complete Windows CI workflow including TypeScript, regression tests and production build. The follow-up consistency fix is awaiting its own CI run and local desktop visual/runtime review.
+
+
+## 2026-12-20 — Voice Generator dialogue preservation
+- Standard/Hybrid switching now carries Standard dialogue into the Hybrid XTTS speech row when initializing the default timeline, and restores XTTS dialogue into an empty Standard text box when switching back. Existing custom timelines and existing Standard text are preserved.
+- Previous Windows CI commit `b78c3381ebed583378e83c0735ffa9972558880c` passed all configured checks and production build. This follow-up awaits its own CI run and local Bark/XTTS runtime review.
