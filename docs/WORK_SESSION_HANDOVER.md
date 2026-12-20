@@ -1623,3 +1623,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/transfers:** none. No model downloads, Python environment changes or Gina_AI edits.
 - **Current phase:** Phase 23 remains active. No phase completion is inferred from this one feature delivery. Preserve Phase 8 = No, Phase 19 Video Studio standby, Phase 24 undecided, licensing deferred and the user's rule that local testing is last.
 - **Exact next action:** continue Phase 23 using the outstanding work crosswalk in `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`. Start with the next bounded pre-inference intent route only where the exact operation has a registered executor, strict input validation, live preflight and one-use approval; otherwise choose a self-contained outstanding item and document its safety boundary. Before coding, inspect current `main` head, latest changelog and the exact target route/adapter/tests. Update project records in the same implementation batch.
+
+## 2026-12-20 — StreamInject Media layer timeline correction
+- User clarified Media layers must support direct image/video/audio upload, duration and timeline placement (start/finish).
+- Created branch `feature/streaminject-media-timeline` from `main`.
+- Added `kind: audio` and per-layer `startSec`, `endSec`, `sourceStartSec`, `volume` fields with sanitization bounds.
+- Added local-only `POST /api/stream-inject/media-upload` raw binary endpoint (250 MB cap; allow-listed image/video/audio extensions) which registers files as immutable shared Creative Assets under StreamInject storage.
+- Added Media inspector upload button and existing-asset selector, timeline start/finish/source in-point controls, audio gain, active layer timeline strip, video preview and preview visibility gating.
+- Updated FFmpeg visual layers to use per-layer source duration and timeline `enable`; audio-only layers are kept out of the video graph and mixed with a timeline delay and per-layer gain.
+- Added test `StreamInject media layers preserve timeline ranges and render timed image, video and audio`.
+- Source commits: `77ee183b7d114b6f098e3f3a96cc16999fa36888`, `39126ac6de80b948094cb8d3621dc1fbf2190e5d`, `9099c841ca06cccac6a6fade727718c3111431d8`, `c18ee59e921afb4c76713d8997ceeb9792448b8b`, `3a76c0b74b866707742cd71b50de347fd57c4c4e`, `57ede1056d8bfe10f3525af63548fbf6017fbaf2`, `dec3dd5de2a166ac7ce6f0db4af3684588fbf671`, `26a01a3bb2d53253713e17696003ce4dd937b3c2`, `45a05bd6fd55d747347409e8618f0de1605af53e`, `58ddb41c8233ec4608876769734f3cefb34169f6`.
+- Validation: source writes only. Hosted CI not yet run. No local Windows testing, dependency installs, environment edits or Gina_AI changes. Local testing remains final stage.
+- Remaining before merge: hosted typecheck/build/test; inspect FFmpeg test failure if any; verify upload parser and MIME/extension handling; consider probing uploaded media duration to prefill source duration metadata. Do not claim final local acceptance.
