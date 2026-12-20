@@ -1397,6 +1397,12 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         <aside className="w-full shrink-0 overflow-y-auto border-b border-slate-800/90 bg-[#10141D] p-3 space-y-3 lg:w-[min(24vw,21rem)] lg:min-w-[17rem] lg:border-b-0 lg:border-r">
 <section className="rounded-lg border border-cyan-500/30 bg-[#0C1017] p-3">
             <div className="mb-2"><h3 className="text-xs font-semibold text-slate-100">Model &amp; Engine</h3><p className="mt-1 text-[10px] text-slate-500">One model selector for all supported ComfyUI image/video engines.</p></div>
+            <label className="mb-2 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Generation Mode
+              <select value={project.settings_json?.generation_mode === 'single' ? 'single' : 'sequential'} onChange={e => updateProjectFields({ settings_json: { ...(project.settings_json || {}), generation_mode: e.target.value as 'single' | 'sequential' } })} className="mt-1 w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-100">
+                <option value="single">Single Clip</option>
+                <option value="sequential">Sequential Story</option>
+              </select>
+            </label>
             <button
             type="button"
             onClick={() => {
