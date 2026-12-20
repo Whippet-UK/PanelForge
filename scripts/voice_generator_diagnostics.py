@@ -69,5 +69,6 @@ result = {
     },
     "ffmpeg": bool(ffmpeg),
     "ffprobe": bool(ffprobe),
+    "coqui_terms_accepted": os.environ.get("COQUI_TOS_AGREED") == "1",
 }
 print(json.dumps(result, ensure_ascii=False))
