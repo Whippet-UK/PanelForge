@@ -110,3 +110,74 @@ test('a completed step is never reported as in flight even if its running event 
   assert.deepEqual(states(plan), { prepare: 'completed', generate: 'completed', publish: 'not-started' });
   assert.deepEqual(plan.verifyFirstNodeIds, []);
 });
+
+test('retained nodeOutputs set outputsRetained=true and list skippableVerifiedNodeIds', () => {
+  const sha = 'b'.repeat(64);
+  const plan = planJinkyTaskResume(record({
+    completedNodeIds: ['prepare'],
+    errorCode: 'node-failed',
+    events: [{ stage: 'running', nodeId: 'prepare' }, { stage: 'running', nodeId: 'generate' }, { stage: 'failed', nodeId: null }],
+    nodeOutputs: {
+      prepare: {
+        capabilityId: 'blender',
+        operation: 'create-styled-asset',
+        recordedAt: '2026-12-20T00:00:00.000Z',
+        assets: [{ assetId: 'asset-1', version: 1, name: 'cube.png', mediaFamily: 'image', sha256: sha, sizeBytes: 1024 }],
+      },
+    },
+  }));
+  assert.equal(plan.outputsRetained, true);
+  assert.deepEqual(plan.skippableVerifiedNodeIds, ['prepare']);
+  assert.equal(plan.requiresFreshApproval, true);
+  assert.equal(plan.autoExecutes, false);
+  assert.equal(plan.nodes[0].output?.assets[0].sha256, sha);
+  assert.match(plan.nodes[0].guidance, /Verify integrity/);
+});
+
+test('compareJinkyTaskRuns reports step progression, asset deltas and SHA-256 changes', async () => {
+  const { compareJinkyTaskRuns } = await import('../server/services/jinky-task-resume.ts');
+  const sha1 = '1'.repeat(64);
+  const sha2 = '2'.repeat(64);
+  const base = record({
+    id: 'run-a',
+    status: 'failed',
+    errorCode: 'node-failed',
+    capabilityIds: ['blender'],
+    completedNodeIds: ['prepare'],
+    events: [{ stage: 'running', nodeId: 'generate' }],
+    nodeOutputs: {
+      prepare: {
+        capabilityId: 'blender',
+        operation: 'create-styled-asset',
+        recordedAt: '2026-12-20T00:00:00.000Z',
+        assets: [{ assetId: 'a1', version: 1, name: 'cube.png', mediaFamily: 'image', sha256: sha1, sizeBytes: 100 }],
+      },
+    },
+  });
+  const candidate = record({
+    id: 'run-b',
+    status: 'completed',
+    capabilityIds: ['blender'],
+    completedNodeIds: ['prepare', 'generate', 'publish'],
+    events: [],
+    nodeOutputs: {
+      prepare: {
+        capabilityId: 'blender',
+        operation: 'create-styled-asset',
+        recordedAt: '2026-12-20T00:01:00.000Z',
+        assets: [{ assetId: 'a1', version: 1, name: 'cube.png', mediaFamily: 'image', sha256: sha2, sizeBytes: 100 }],
+      },
+    },
+  });
+  const diff = compareJinkyTaskRuns(base, candidate);
+  assert.equal(diff.statusChange, 'failed -> completed');
+  assert.equal(diff.sameNodeOrder, true);
+  assert.equal(diff.sameCapabilities, true);
+  assert.equal(diff.nodes[0].outputFingerprintChanged, true);
+  assert.equal(diff.nodes[1].baseState, 'failed');
+  assert.equal(diff.nodes[1].candidateState, 'completed');
+  assert.equal(diff.nodes[2].baseState, 'not-started');
+  assert.equal(diff.nodes[2].candidateState, 'completed');
+  assert.match(diff.summary, /2 completed newly/);
+  assert.match(diff.summary, /1 output changed/);
+});

@@ -19,6 +19,24 @@ export interface JinkyResumeSourceEvent {
   nodeId: string | null;
 }
 
+export interface JinkyResumeNodeOutputAsset {
+  assetId: string;
+  version: number;
+  name: string;
+  mediaFamily: string;
+  sha256: string;
+  sizeBytes: number;
+}
+
+export interface JinkyResumeNodeOutput {
+  capabilityId: string;
+  operation: string;
+  recordedAt: string;
+  jobId?: string;
+  message?: string;
+  assets: JinkyResumeNodeOutputAsset[];
+}
+
 export interface JinkyResumeSourceRecord {
   id: string;
   status: 'running' | 'completed' | 'failed' | 'cancelled';
@@ -26,6 +44,8 @@ export interface JinkyResumeSourceRecord {
   nodeIds: string[];
   completedNodeIds: string[];
   events: JinkyResumeSourceEvent[];
+  capabilityIds?: string[];
+  nodeOutputs?: Record<string, JinkyResumeNodeOutput>;
 }
 
 export type JinkyResumeNodeState = 'completed' | 'failed' | 'unconfirmed' | 'not-started';
@@ -35,6 +55,8 @@ export interface JinkyResumeNode {
   state: JinkyResumeNodeState;
   /** What a person should do about this step before continuing. */
   guidance: string;
+  /** Retained public metadata for completed steps when recorded by the job store. */
+  output?: JinkyResumeNodeOutput;
 }
 
 export interface JinkyTaskResumePlan {
@@ -45,6 +67,8 @@ export interface JinkyTaskResumePlan {
   reason: string;
   nodes: JinkyResumeNode[];
   completedNodeIds: string[];
+  /** Completed nodes that have retained output records (still verify asset availability before skipping). */
+  skippableVerifiedNodeIds: string[];
   /** Steps that did not complete, in the recorded plan order. */
   remainingNodeIds: string[];
   /** Steps whose real state must be checked in the studio before any retry. */
@@ -53,17 +77,37 @@ export interface JinkyTaskResumePlan {
   requiresFreshApproval: true;
   /** Always false: this plan never starts or re-runs work. */
   autoExecutes: false;
-  /** Always false: task history does not retain step outputs. */
-  outputsRetained: false;
+  /** True when at least one completed node has retained public output metadata. */
+  outputsRetained: boolean;
   notes: string[];
+}
+
+export interface JinkyTaskRunNodeComparison {
+  nodeId: string;
+  baseState: JinkyResumeNodeState | 'absent';
+  candidateState: JinkyResumeNodeState | 'absent';
+  changed: boolean;
+  baseAssetCount: number;
+  candidateAssetCount: number;
+  outputFingerprintChanged: boolean;
+}
+
+export interface JinkyTaskRunComparison {
+  baseJobId: string;
+  candidateJobId: string;
+  sameNodeOrder: boolean;
+  sameCapabilities: boolean;
+  statusChange: `${JinkyResumeSourceRecord['status']} -> ${JinkyResumeSourceRecord['status']}`;
+  nodes: JinkyTaskRunNodeComparison[];
+  summary: string;
 }
 
 const PRE_RUN_REJECTION_CODES = new Set(['invalid-plan']);
 
-const BASE_NOTES: readonly string[] = [
-  'Nothing is re-run automatically. Each remaining step needs a fresh one-use approval.',
-  'Task history keeps step status, not step outputs. A remaining step that depends on a completed step cannot be rebuilt from this record; review the plan before approving it again.',
-];
+const LEGACY_NO_OUTPUTS_NOTE =
+  'Task history keeps step status, not step outputs. A remaining step that depends on a completed step cannot be rebuilt from this record; review the plan before approving it again.';
+const RETAINED_OUTPUTS_NOTE =
+  'Public asset references (ID, version, SHA-256) were retained for completed steps. Confirm each referenced asset still passes integrity verification before skipping that step in a fresh plan.';
 
 /** The step that was in flight when the run stopped: the last "running" event for a non-completed node. */
 function findInFlightNode(record: JinkyResumeSourceRecord, completed: ReadonlySet<string>, known: ReadonlySet<string>): string | null {
@@ -87,13 +131,20 @@ export function planJinkyTaskResume(record: JinkyResumeSourceRecord): JinkyTaskR
   }
   const completed = new Set(record.completedNodeIds.filter((id) => known.has(id)));
   const inFlight = record.status === 'running' ? null : findInFlightNode(record, completed, known);
+  const retainedMap = record.nodeOutputs && typeof record.nodeOutputs === 'object' ? record.nodeOutputs : undefined;
 
   const nodes: JinkyResumeNode[] = orderedIds.map((nodeId) => {
     if (completed.has(nodeId)) {
+      const output = retainedMap?.[nodeId];
       return {
         nodeId,
         state: 'completed',
-        guidance: 'Completed. Not repeated by a continuation; confirm its output still exists in the studio or Creative Asset Registry.',
+        guidance: output
+          ? output.assets.length > 0
+            ? `Completed with ${output.assets.length} retained public asset reference(s). Verify integrity in the Creative Asset Registry before skipping in a new plan.`
+            : 'Completed with retained status summary (no file assets). Confirm its state in the studio before skipping.'
+          : 'Completed. Not repeated by a continuation; confirm its output still exists in the studio or Creative Asset Registry.',
+        ...(output ? { output } : {}),
       };
     }
     if (nodeId === inFlight) {
@@ -114,8 +165,10 @@ export function planJinkyTaskResume(record: JinkyResumeSourceRecord): JinkyTaskR
   });
 
   const completedNodeIds = nodes.filter((n) => n.state === 'completed').map((n) => n.nodeId);
+  const skippableVerifiedNodeIds = nodes.filter((n) => n.state === 'completed' && Boolean(n.output)).map((n) => n.nodeId);
   const remainingNodeIds = nodes.filter((n) => n.state !== 'completed').map((n) => n.nodeId);
   const verifyFirstNodeIds = nodes.filter((n) => n.state === 'unconfirmed' || n.state === 'failed').map((n) => n.nodeId);
+  const outputsRetained = skippableVerifiedNodeIds.length > 0;
 
   let resumable = false;
   let reason: string;
@@ -137,7 +190,10 @@ export function planJinkyTaskResume(record: JinkyResumeSourceRecord): JinkyTaskR
           }.`;
   }
 
-  const notes = [...BASE_NOTES];
+  const notes: string[] = [
+    'Nothing is re-run automatically. Each remaining step needs a fresh one-use approval.',
+    outputsRetained ? RETAINED_OUTPUTS_NOTE : LEGACY_NO_OUTPUTS_NOTE,
+  ];
   if (verifyFirstNodeIds.length > 0) {
     notes.push(`Check these steps in their studio before retrying: ${verifyFirstNodeIds.join(', ')}.`);
   }
@@ -149,11 +205,81 @@ export function planJinkyTaskResume(record: JinkyResumeSourceRecord): JinkyTaskR
     reason,
     nodes,
     completedNodeIds,
+    skippableVerifiedNodeIds,
     remainingNodeIds,
     verifyFirstNodeIds,
     requiresFreshApproval: true,
     autoExecutes: false,
-    outputsRetained: false,
+    outputsRetained,
     notes,
+  };
+}
+
+function outputFingerprint(output?: JinkyResumeNodeOutput): string {
+  if (!output) return '';
+  return output.assets.map((a) => `${a.assetId}@${a.version}:${a.sha256}`).sort().join('|');
+}
+
+/** Pure side-by-side comparison of two persisted Jinky task runs (advisory only). */
+export function compareJinkyTaskRuns(
+  base: JinkyResumeSourceRecord,
+  candidate: JinkyResumeSourceRecord,
+): JinkyTaskRunComparison {
+  const basePlan = planJinkyTaskResume(base);
+  const candidatePlan = planJinkyTaskResume(candidate);
+  const baseNodeMap = new Map(basePlan.nodes.map((n) => [n.nodeId, n]));
+  const candidateNodeMap = new Map(candidatePlan.nodes.map((n) => [n.nodeId, n]));
+  const orderedUnion: string[] = [];
+  const seen = new Set<string>();
+  for (const id of [...basePlan.nodes.map((n) => n.nodeId), ...candidatePlan.nodes.map((n) => n.nodeId)]) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      orderedUnion.push(id);
+    }
+  }
+
+  const nodes: JinkyTaskRunNodeComparison[] = orderedUnion.map((nodeId) => {
+    const b = baseNodeMap.get(nodeId);
+    const c = candidateNodeMap.get(nodeId);
+    const baseState: JinkyResumeNodeState | 'absent' = b ? b.state : 'absent';
+    const candidateState: JinkyResumeNodeState | 'absent' = c ? c.state : 'absent';
+    const bFp = outputFingerprint(b?.output);
+    const cFp = outputFingerprint(c?.output);
+    const outputFingerprintChanged = Boolean((bFp || cFp) && bFp !== cFp);
+    return {
+      nodeId,
+      baseState,
+      candidateState,
+      changed: baseState !== candidateState || outputFingerprintChanged,
+      baseAssetCount: b?.output?.assets.length ?? 0,
+      candidateAssetCount: c?.output?.assets.length ?? 0,
+      outputFingerprintChanged,
+    };
+  });
+
+  const baseCaps = [...new Set(base.capabilityIds ?? [])].sort().join(',');
+  const candCaps = [...new Set(candidate.capabilityIds ?? [])].sort().join(',');
+  const sameNodeOrder =
+    basePlan.nodes.length === candidatePlan.nodes.length &&
+    basePlan.nodes.every((n, idx) => candidatePlan.nodes[idx]?.nodeId === n.nodeId);
+
+  const improved = nodes.filter((n) => n.baseState !== 'completed' && n.candidateState === 'completed').length;
+  const regressed = nodes.filter((n) => n.baseState === 'completed' && n.candidateState !== 'completed').length;
+  const hashChanged = nodes.filter((n) => n.outputFingerprintChanged).length;
+  const unchanged = nodes.filter((n) => !n.changed).length;
+  const parts: string[] = [];
+  if (improved > 0) parts.push(`${improved} completed newly`);
+  if (regressed > 0) parts.push(`${regressed} no longer complete`);
+  if (hashChanged > 0) parts.push(`${hashChanged} output changed`);
+  if (unchanged > 0) parts.push(`${unchanged} unchanged`);
+
+  return {
+    baseJobId: base.id,
+    candidateJobId: candidate.id,
+    sameNodeOrder,
+    sameCapabilities: baseCaps === candCaps,
+    statusChange: `${base.status} -> ${candidate.status}`,
+    nodes,
+    summary: parts.length > 0 ? parts.join(', ') : 'No steps recorded.',
   };
 }

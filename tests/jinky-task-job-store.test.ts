@@ -84,3 +84,54 @@ test('marks a persisted running job from a previous server process as interrupte
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+test('retains sanitized public node output asset refs and strips private paths or blobs', async () => {
+  const { recordJinkyTaskNodeOutput, sanitizeJinkyNodeOutputSummary } = await import('../server/services/jinky-task-job-store.ts');
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-task-outputs-'));
+  const previous = process.env.JINKY_TASK_HISTORY_DIR;
+  process.env.JINKY_TASK_HISTORY_DIR = directory;
+  try {
+    const job = await createJinkyTaskJob({
+      summary: 'Retained outputs task',
+      capabilityIds: ['blender'],
+      nodeIds: ['blender-step', 'publish-step'],
+    });
+    const sha = 'a'.repeat(64);
+    const sanitized = sanitizeJinkyNodeOutputSummary({
+      capabilityId: 'blender',
+      operation: 'create-styled-asset',
+      output: {
+        jobId: '22222222-2222-4222-8222-222222222222',
+        message: 'Done',
+        dataUrl: 'data:image/png;base64,AAAA',
+        prompt: 'private prompt text',
+        assets: [
+          {
+            assetId: 'asset-cube-1',
+            version: 2,
+            name: 'C:/private/dir/cube_bevel_brushed_steel.png',
+            mediaFamily: 'image',
+            sha256: sha,
+            sizeBytes: 4096,
+            storagePath: 'C:/private/storage/cube.png',
+          },
+          { assetId: '../bad', version: 1, name: 'x.png', sha256: sha },
+        ],
+      },
+    });
+    await recordJinkyTaskNodeOutput(job.id, 'blender-step', sanitized);
+    await recordJinkyTaskNodeOutput(job.id, 'unknown-node', sanitized);
+    const stored = await getJinkyTaskJob(job.id);
+    assert.ok(stored?.nodeOutputs?.['blender-step']);
+    assert.equal(stored?.nodeOutputs?.['unknown-node'], undefined);
+    assert.equal(stored!.nodeOutputs!['blender-step'].assets.length, 1);
+    assert.equal(stored!.nodeOutputs!['blender-step'].assets[0].name, 'cube_bevel_brushed_steel.png');
+    assert.equal(stored!.nodeOutputs!['blender-step'].assets[0].sha256, sha);
+    const raw = await fs.readFile(path.join(directory, job.id + '.json'), 'utf8');
+    assert.doesNotMatch(raw, /storagePath|dataUrl|base64|private prompt|C:\/private/i);
+  } finally {
+    if (previous === undefined) delete process.env.JINKY_TASK_HISTORY_DIR;
+    else process.env.JINKY_TASK_HISTORY_DIR = previous;
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});

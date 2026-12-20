@@ -1,0 +1,38 @@
+{
+  "id": "aab0fd8d-75ab-4723-9451-c9187bdb5913",
+  "processId": 1257,
+  "summary": "Generate a reviewed still.",
+  "capabilityIds": [
+    "image-studio"
+  ],
+  "nodeIds": [
+    "image-generation"
+  ],
+  "status": "failed",
+  "createdAt": "2026-12-20T20:23:51.084Z",
+  "updatedAt": "2026-12-20T20:23:51.140Z",
+  "finishedAt": "2026-12-20T20:23:51.140Z",
+  "completedNodeIds": [],
+  "totalNodes": 1,
+  "events": [
+    {
+      "sequence": 1,
+      "at": "2026-12-20T20:23:51.137Z",
+      "stage": "preflight",
+      "nodeId": null,
+      "message": "Checking capability availability and live resource telemetry before dispatch.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    },
+    {
+      "sequence": 2,
+      "at": "2026-12-20T20:23:51.140Z",
+      "stage": "failed",
+      "nodeId": null,
+      "message": "Capability image-studio is unavailable; no task nodes were started.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    }
+  ],
+  "errorCode": "capability-unavailable"
+}

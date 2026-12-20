@@ -16,6 +16,24 @@ export interface JinkyTaskJobEvent {
   totalNodes: number;
 }
 
+export interface JinkyTaskNodeOutputAsset {
+  assetId: string;
+  version: number;
+  name: string;
+  mediaFamily: string;
+  sha256: string;
+  sizeBytes: number;
+}
+
+export interface JinkyTaskNodeOutputSummary {
+  capabilityId: string;
+  operation: string;
+  recordedAt: string;
+  jobId?: string;
+  message?: string;
+  assets: JinkyTaskNodeOutputAsset[];
+}
+
 export interface JinkyTaskJobRecord {
   id: string;
   processId: number;
@@ -30,6 +48,7 @@ export interface JinkyTaskJobRecord {
   totalNodes: number;
   events: JinkyTaskJobEvent[];
   errorCode: string | null;
+  nodeOutputs?: Record<string, JinkyTaskNodeOutputSummary>;
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -137,6 +156,96 @@ export async function finishJinkyTaskJob(
       });
     }
     if (record.events.length > MAX_EVENTS) record.events.splice(0, record.events.length - MAX_EVENTS);
+  });
+}
+
+const SAFE_ASSET_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
+const SAFE_SHA256 = /^[a-f0-9]{64}$/i;
+const SAFE_JOB_REF = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
+
+/**
+ * Extract only bounded, public asset/status metadata from a completed node output.
+ * Never stores storagePath, dataUrl, base64 payloads, prompts, or arbitrary nested blobs.
+ */
+export function sanitizeJinkyNodeOutputSummary(info: {
+  capabilityId: string;
+  operation: string;
+  output: unknown;
+}): JinkyTaskNodeOutputSummary {
+  const summary: JinkyTaskNodeOutputSummary = {
+    capabilityId: String(info.capabilityId || '').slice(0, 80),
+    operation: String(info.operation || '').slice(0, 80),
+    recordedAt: new Date().toISOString(),
+    assets: [],
+  };
+  if (!info.output || typeof info.output !== 'object' || Array.isArray(info.output)) {
+    return summary;
+  }
+  const raw = info.output as Record<string, unknown>;
+  if (typeof raw.jobId === 'string' && SAFE_JOB_REF.test(raw.jobId)) {
+    summary.jobId = raw.jobId;
+  }
+  if (typeof raw.message === 'string' && raw.message.trim()) {
+    summary.message = raw.message.trim().slice(0, 240);
+  }
+  const rawAssets = Array.isArray(raw.assets)
+    ? raw.assets
+    : (raw.asset && typeof raw.asset === 'object' && !Array.isArray(raw.asset) ? [raw.asset] : []);
+  const assets: JinkyTaskNodeOutputAsset[] = [];
+  for (const item of rawAssets.slice(0, 20)) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    if (
+      typeof entry.assetId !== 'string' ||
+      !SAFE_ASSET_ID.test(entry.assetId) ||
+      typeof entry.version !== 'number' ||
+      !Number.isSafeInteger(entry.version) ||
+      entry.version < 1 ||
+      typeof entry.name !== 'string' ||
+      !entry.name.trim() ||
+      typeof entry.sha256 !== 'string' ||
+      !SAFE_SHA256.test(entry.sha256)
+    ) {
+      continue;
+    }
+    assets.push({
+      assetId: entry.assetId,
+      version: entry.version,
+      name: path.basename(entry.name.trim()).slice(0, 120),
+      mediaFamily: typeof entry.mediaFamily === 'string' ? entry.mediaFamily.slice(0, 40) : 'other',
+      sha256: entry.sha256.toLowerCase(),
+      sizeBytes: typeof entry.sizeBytes === 'number' && Number.isSafeInteger(entry.sizeBytes) && entry.sizeBytes >= 0 ? entry.sizeBytes : 0,
+    });
+  }
+  summary.assets = assets;
+  return summary;
+}
+
+export async function recordJinkyTaskNodeOutput(
+  id: string,
+  nodeId: string,
+  summary: JinkyTaskNodeOutputSummary,
+): Promise<void> {
+  if (!nodeId || typeof nodeId !== 'string') return;
+  await mutateRunningJob(id, record => {
+    if (!record.nodeIds.includes(nodeId)) return;
+    record.updatedAt = new Date().toISOString();
+    if (!record.nodeOutputs) record.nodeOutputs = {};
+    record.nodeOutputs[nodeId] = {
+      capabilityId: String(summary.capabilityId || '').slice(0, 80),
+      operation: String(summary.operation || '').slice(0, 80),
+      recordedAt: summary.recordedAt || record.updatedAt,
+      ...(summary.jobId && SAFE_JOB_REF.test(summary.jobId) ? { jobId: summary.jobId } : {}),
+      ...(typeof summary.message === 'string' && summary.message.trim() ? { message: summary.message.trim().slice(0, 240) } : {}),
+      assets: Array.isArray(summary.assets) ? summary.assets.slice(0, 20).map(a => ({
+        assetId: a.assetId,
+        version: a.version,
+        name: path.basename(String(a.name || '')).slice(0, 120),
+        mediaFamily: String(a.mediaFamily || 'other').slice(0, 40),
+        sha256: String(a.sha256 || '').toLowerCase(),
+        sizeBytes: Number.isSafeInteger(a.sizeBytes) && a.sizeBytes >= 0 ? a.sizeBytes : 0,
+      })) : [],
+    };
   });
 }
 

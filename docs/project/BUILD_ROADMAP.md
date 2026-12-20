@@ -1649,7 +1649,7 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - [ ] Ensure generated assets are returned to the conversation and can be routed between compatible studios without temporary-path shortcuts.
 - [ ] Enforce health/resource checks, allowlists, path boundaries, user approvals and one-use execution tickets.
 - [ ] Preserve outputs and completed work on failure; do not silently repeat non-idempotent actions.
-- [ ] Finish safe interrupted-job recovery: inspect prior outputs, skip only verified completed steps, require fresh approval for remaining actions and provide replay/run comparison.
+- [ ] **Implemented — validation pending (`v1.6.321`, 2026-12-20):** Finish safe interrupted-job recovery: inspect prior outputs, skip only verified completed steps, require fresh approval for remaining actions and provide replay/run comparison. *(Added privacy-safe `nodeOutputs` retention stripping paths/base64/prompts, `skippableVerifiedNodeIds`, pure `compareJinkyTaskRuns()` + `GET /api/jinky/tasks/jobs/:baseJobId/compare/:candidateJobId`, and Task History retained-output & Compare UI; always requires fresh one-use approval and never auto-executes. Full automated suite pending final run; hosted CI & Windows acceptance pending.)*
 - [ ] Keep tool selection contextual: provide independent tool choices for image, audio, music, website, game, Blender and other functions plus an appropriate all-tools/automatic option; do not force unrelated tools into every task.
 
 ### Five Jinky Studio modes

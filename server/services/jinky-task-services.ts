@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import { validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
-import { planJinkyTaskResume } from './jinky-task-resume.ts';
+import { compareJinkyTaskRuns, planJinkyTaskResume } from './jinky-task-resume.ts';
 import { listRegisteredCreativeCapabilities } from './jinky-capability-registry.ts';
 import { registerJinkyAudioDeckTaskExecutor } from './jinky-audio-deck-task-adapter.ts';
 import { registerJinkyAudioDeckProjectSummaryExecutor } from './jinky-audio-deck-project-summary-adapter.ts';
@@ -49,7 +49,7 @@ import { registerJinkyMusicStudioCancelExecutor } from './jinky-music-studio-can
 import { registerJinkyImageStudioInpaintExecutor } from './jinky-image-studio-inpaint-adapter.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError, listRegisteredJinkyTaskExecutors } from './jinky-task-execution.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
-import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs } from './jinky-task-job-store.ts';
+import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs, recordJinkyTaskNodeOutput, sanitizeJinkyNodeOutputSummary } from './jinky-task-job-store.ts';
 
 let audioDeckExecutorUnregister: (() => void) | null = null;
 let audioDeckSummaryExecutorUnregister: (() => void) | null = null;
@@ -282,6 +282,18 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     return res.json({ resumePlan: planJinkyTaskResume(job) });
   });
 
+  // Read-only side-by-side comparison of two recorded task runs.
+  app.get('/api/jinky/tasks/jobs/:baseJobId/compare/:candidateJobId', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history is available only on this PC.' });
+    const [base, candidate] = await Promise.all([
+      getJinkyTaskJob(req.params.baseJobId),
+      getJinkyTaskJob(req.params.candidateJobId),
+    ]);
+    if (!base || !candidate) return res.status(404).json({ error: 'One or both task history records were not found.' });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ comparison: compareJinkyTaskRuns(base, candidate) });
+  });
+
   app.post('/api/jinky/tasks/prepare', (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task planning is available only on this PC.' });
     const preview = validateJinkyTaskPlan(req.body?.plan);
@@ -336,6 +348,12 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
       const result = await executeJinkyTaskPlan(approval.preview, {
         approvedNodeIds: approval.preview.approvalsRequired.map(item => item.nodeId),
         signal: controller.signal,
+        onNodeComplete: info => {
+          const summary = sanitizeJinkyNodeOutputSummary(info);
+          void recordJinkyTaskNodeOutput(job.id, info.nodeId, summary).catch(error =>
+            deps.appendDebugLog?.('Jinky / Project tools', 'error', 'Unable to persist completed node output summary.', error instanceof Error ? error.message : 'task-output-write-error'),
+          );
+        },
         onProgress: progress => {
           void appendJinkyTaskJobProgress(job.id, progress).catch(error => deps.appendDebugLog?.('Jinky / Project tools', 'error', 'Unable to persist task progress.', error instanceof Error ? error.message : 'task-history-write-error'));
           deps.appendDebugLog?.(

@@ -120,8 +120,20 @@ test('approval stream emits real preflight, node progress and completed task out
     assert.equal(resumePayload.resumePlan.resumable, false);
     assert.equal(resumePayload.resumePlan.autoExecutes, false);
     assert.equal(resumePayload.resumePlan.requiresFreshApproval, true);
-    assert.equal(resumePayload.resumePlan.outputsRetained, false);
+    assert.equal(resumePayload.resumePlan.outputsRetained, true);
+    assert.deepEqual(resumePayload.resumePlan.skippableVerifiedNodeIds, ['stream-node']);
     assert.deepEqual(resumePayload.resumePlan.nodes.map((node: any) => node.state), ['completed']);
+
+    const compareSelf = await fetch(`${base}/api/jinky/tasks/jobs/${completedPayload.jobId}/compare/${completedPayload.jobId}`);
+    assert.equal(compareSelf.status, 200);
+    assert.match(compareSelf.headers.get('cache-control') || '', /no-store/);
+    const comparePayload = await compareSelf.json() as any;
+    assert.equal(comparePayload.comparison.statusChange, 'completed -> completed');
+    assert.equal(comparePayload.comparison.sameNodeOrder, true);
+    assert.equal(comparePayload.comparison.nodes[0].changed, false);
+
+    const compareMissing = await fetch(`${base}/api/jinky/tasks/jobs/${completedPayload.jobId}/compare/not-a-real-job`);
+    assert.equal(compareMissing.status, 404);
 
     const missingResume = await fetch(`${base}/api/jinky/tasks/jobs/not-a-real-job/resume-plan`);
     assert.equal(missingResume.status, 404);

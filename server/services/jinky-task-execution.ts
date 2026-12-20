@@ -29,6 +29,7 @@ export interface JinkyTaskExecutionOptions {
   approvedNodeIds: readonly string[];
   signal?: AbortSignal;
   onProgress?: (progress: JinkyTaskExecutionProgress) => void;
+  onNodeComplete?: (info: { nodeId: string; capabilityId: string; operation: string; output: unknown }) => void;
 }
 
 export interface JinkyTaskExecutionResult {
@@ -207,6 +208,7 @@ export async function executeJinkyTaskPlan(
       }
       results.set(id, output);
       completedNodeIds.push(id);
+      options.onNodeComplete?.({ nodeId: id, capabilityId: node.capabilityId, operation: node.operation, output });
       emit(options, 'completed', `Completed ${node.capabilityId}:${node.operation}.`, completedNodeIds, nodes.size, node);
     } catch (error) {
       if (error instanceof JinkyTaskExecutionError) throw error;

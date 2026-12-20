@@ -516,11 +516,11 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
   {
     id: 'jinky-task-history-resume',
     section: 'Jinky Modes & Roles',
-    name: 'Task Execution History & Read-Only Resume Plans',
-    whatItIs: 'The Task Execution History panel in Jinkymark Studio backed by local-only GET /api/jinky/tasks/jobs and GET /api/jinky/tasks/jobs/:jobId/resume-plan routes.',
-    whatItDoes: 'Lists the latest 30 persisted Jinky task runs with status, step progress, and timestamps. Expanding a job loads an advisory read-only plan classifying each step as completed, failed, unconfirmed, or not-started. Never auto-executes, never claims step outputs are retained, and always requires fresh one-use approval for any future continuation.',
-    howToUseIt: 'Open Jinkymark Studio -> Task Execution History and click Inspect plan on any recorded job.',
-    example: 'Inspect an interrupted task run to see which step must be checked in its studio before planning a fresh run.',
+    name: 'Task Execution History, Retained Output Refs & Run Comparison',
+    whatItIs: 'The Task Execution History panel in Jinkymark Studio backed by local-only GET /api/jinky/tasks/jobs, GET /api/jinky/tasks/jobs/:jobId/resume-plan, and GET /api/jinky/tasks/jobs/:baseJobId/compare/:candidateJobId routes.',
+    whatItDoes: 'Lists the latest 30 persisted Jinky task runs with status, step progress, and timestamps. Completed nodes now retain sanitized public asset references (ID, version, filename, SHA-256; never storagePath, base64, or raw prompts). Expanding a job loads an advisory read-only continuation plan classifying each step as completed, failed, unconfirmed, or not-started, and lists completed nodes with retained output records. Compare runs shows a read-only side-by-side step and SHA-256 delta between any two runs. Never auto-executes and always requires fresh one-use approval.',
+    howToUseIt: 'Open Jinkymark Studio -> Task Execution History, click Inspect plan on any recorded job, or pick two runs in Compare runs (read-only) and click Compare.',
+    example: 'Inspect an interrupted task run to verify retained SHA-256 asset refs before planning a fresh continuation, or compare a failed run against its retry.',
   },
   {
     id: 'voice-generator-warmup',

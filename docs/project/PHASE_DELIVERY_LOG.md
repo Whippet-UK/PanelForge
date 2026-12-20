@@ -1844,3 +1844,10 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (`py_compile` OK, `npx tsx --test` 58/58 passed; `compile_applet` and `tsc --noEmit` run together before final reply). Ready for user push / hosted Windows CI. No `.git` directory in container.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+## Local pending batch — v1.6.321 (2026-12-20) — Section C: Retained node output references & read-only run comparison
+- **Updated source:** `server/services/jinky-task-execution.ts`, `server/services/jinky-task-job-store.ts`, `server/services/jinky-task-resume.ts`, `server/services/jinky-task-services.ts`, `src/components/jinky/JinkyTaskHistoryPanel.tsx`, `src/data/featureCatalog.ts`.
+- **Updated tests:** `tests/jinky-task-job-store.test.ts`, `tests/jinky-task-resume.test.ts`, `tests/jinky-task-services.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`npx tsx --test` 24/24, `compile_applet` and `tsc --noEmit` passed, dev server restarted). Ready for user push / hosted Windows CI. No `.git` directory in container.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
