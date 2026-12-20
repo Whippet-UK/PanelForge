@@ -4562,3 +4562,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - FFprobe detected the audio stream and valid duration; the test passed (15/15 Voice Generator tests, zero skips).
 - Full Windows run [50616244434](https://github.com/Whippet-UK/PanelForge/actions/runs/50616244434) passed all 77 workflow steps on `d875c4fb593bd276cbd77f908657fb5d17e38a1c`.
 - Actual Gina-local Bark/XTTS generation and desktop visual acceptance remain outstanding.
+
+ 
+## v1.6.280 — Reject unsupported Voice Generator engines (2026-12-20)
+- Fixed a silent-fallback edge case: an explicit unsupported Standard generation or preview engine could previously be interpreted as Bark. The API now returns HTTP 400 for invalid engine identifiers.
+- Preserved backward-compatible Bark default when the engine field is omitted; supported frontend identifiers `bark` and `xtts_v2` were confirmed in the Voice Generator workspace.
+- Added API regression tests for invalid generation and preview engine values. Hybrid row validation remains strict as before.
+- Commits: `8b81aa7c0fdc8aa6cf7e5ddb76b99546f644d750` (service), `d94e197eea216499cfd5f72dae1d817dedc67d84` (tests).
+- Hosted Actions validation pending. No dependency/model downloads or Gina_AI modifications.
