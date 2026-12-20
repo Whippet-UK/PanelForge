@@ -2224,3 +2224,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation:** Not yet run locally or in CI for this latest change. Do not claim runtime verification. No LHM settings or `C:\Gina_AI` files were changed.
 - Follow-up: wired `tests/telemetry-engine.test.ts` into `package.json` as `test:telemetry-engine` and added a dedicated Windows validation workflow step before production build. The earlier validation run was superseded by these CI wiring commits; check the newest run for the final result.
 
+## 2026-12-20 — Power & Electricity tariff configuration supplied
+- User supplied their electricity tariff for the planned PanelForge Power & Electricity monitor: day rate **32.23 p/kWh**, night rate **14.04 p/kWh**, and standing charge **52.48 p/day**.
+- Treat these as the user's initial configurable tariff values, not universal UK defaults and not hard-coded constants. Store/edit them in user settings; calculate consumption charges from measured/estimated kWh and add the daily standing charge separately to total cost.
+- Keep estimated PC/component electricity cost distinct from whole-house meter readings and cloud/API charges. CPU/GPU sensor wattage is not whole-system wall power; clearly label estimates and support a measured smart-plug/meter input if available.
+- Day/night switching cannot be calculated accurately until the user's night-rate time window is known. Ask for the exact start/end times before implementing automatic tariff selection. No code implementation or runtime validation was performed in this tariff-recording step.
