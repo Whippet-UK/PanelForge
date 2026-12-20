@@ -155,7 +155,7 @@ async function enrichPayload(input: any): Promise<any> {
       if (voice) {
         const compatibility = engine === 'bark' ? 'bark' : 'xtts';
         if (!voice.engine_compatibility.includes(compatibility)) throw new Error(voice.speaker_name + ' is not compatible with ' + engine + '.');
-        row.speaker = voice.speaker_name;
+        row.speaker = engine === 'xtts_v2' ? (voice.speaker_name_xtts || voice.speaker_name) : voice.speaker_name;
         row.voice_preset = voice.bark_prompt_path || (engine === 'bark' ? voice.speaker_name : undefined);
         if (engine === 'xtts_v2') row.speaker_wav = storedClonePath(voice.xtts_embedding_path);
       }
@@ -169,7 +169,7 @@ async function enrichPayload(input: any): Promise<any> {
     if (voice) {
       const compatibility = engine === 'bark' ? 'bark' : 'xtts';
       if (!voice.engine_compatibility.includes(compatibility)) throw new Error(voice.speaker_name + ' is not compatible with ' + engine + '.');
-      payload.speaker = voice.speaker_name;
+      payload.speaker = engine === 'xtts_v2' ? (voice.speaker_name_xtts || voice.speaker_name) : voice.speaker_name;
       payload.voice_preset = voice.bark_prompt_path || (engine === 'bark' ? voice.speaker_name : undefined);
       if (engine === 'xtts_v2') payload.speaker_wav = storedClonePath(voice.xtts_embedding_path);
     }
@@ -354,6 +354,8 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
       if (cloneRelative && path.isAbsolute(cloneRelative)) return res.status(400).json({ ok: false, error: 'Voice reference paths must be inside PanelForge storage.' });
       const cloneAbsolute = cloneRelative ? path.resolve(audioRoot, cloneRelative) : null;
       if (cloneAbsolute && (!isInside(cloneRoot, cloneAbsolute) || !fsSync.existsSync(cloneAbsolute))) return res.status(400).json({ ok: false, error: 'The selected reference file is not a valid PanelForge-owned clone sample.' });
+      const speakerNameXtts = String(body.speaker_name_xtts || '').trim();
+      if (compatibility.includes('xtts') && !cloneRelative && !speakerNameXtts) return res.status(400).json({ ok: false, error: 'XTTS voices require a model speaker ID or an uploaded reference sample.' });
       const voice = await upsertVoice({
         voice_id: String(body.voice_id || ('custom_' + Date.now())), speaker_name: speakerName,
         gender: (String(body.gender || '').toLowerCase() === 'male' ? 'Male' : String(body.gender || '').toLowerCase() === 'female' ? 'Female' : 'Non-binary') as VoiceRecord['gender'],
@@ -413,7 +415,7 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
         const relative = path.relative(audioRoot, target);
         const voice = await upsertVoice({
           voice_id: 'clone_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          speaker_name: path.basename(original, ext), gender: 'Non-binary', age_group: 'Young Adult',
+          speaker_name: path.basename(original, ext), speaker_name_xtts: null, gender: 'Non-binary', age_group: 'Young Adult',
           primary_language: 'en', accent_dialect: 'Custom', tone_tags: ['Cloned', 'Custom'],
           engine_compatibility: ['xtts'], xtts_embedding_path: relative, bark_prompt_path: null,
           preview_audio_url: null, category: 'cloned', favorite: false,
@@ -438,7 +440,7 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
         text: 'Hello. This is a PanelForge voice preview. The selected voice is ready for speech generation.',
         voice_id: voice?.voice_id,
         voice_preset: voice?.bark_prompt_path || 'v2/en_speaker_6',
-        speaker: voice?.speaker_name,
+        speaker: voice ? (voice.speaker_name_xtts || voice.speaker_name) : undefined,
         speaker_wav: engine === 'xtts_v2' && voice ? storedClonePath(voice.xtts_embedding_path) : undefined,
         output_format: 'wav', normalize: true, trim_silence: true, temperature: 0.7,
       };
