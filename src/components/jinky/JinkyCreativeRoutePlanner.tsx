@@ -144,7 +144,7 @@ type CuaRuntimeStatus = {
   approvalNote: string;
 };
 
-export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string }> = ({ initialBrief, projectId }) => {
+export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string; autoPrepareImage?: boolean }> = ({ initialBrief, projectId, autoPrepareImage = false }) => {
   const [brief, setBrief] = useState(initialBrief);
   const [generationPrompts, setGenerationPrompts] = useState<string[]>([initialBrief]);
   const [routes, setRoutes] = useState<ReturnType<typeof planCreativeRequest> | null>(() => planCreativeRequest(initialBrief));
@@ -489,6 +489,10 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       setTaskError(error instanceof Error ? error.message : 'Unable to prepare the Image Studio task.');
     }
   };
+
+  useEffect(() => {
+    if (autoPrepareImage && initialBrief.trim()) void prepareImageTask();
+  }, [autoPrepareImage, initialBrief]);
 
   const prepareInpaintTask = async () => {
     try {
