@@ -109,7 +109,7 @@ test('Voice creation rejects traversal outside PanelForge clone storage', async 
 
 test('Voice CRUD routes create, favourite, categorize and delete custom voices', async () => {
   const created = await invoke('POST /api/voice-generator/voices', {
-    body: { speaker_name: 'PanelForge API Test', engine_compatibility: ['bark'], bark_prompt_path: 'v2/en_speaker_6' },
+    body: { voice_id: 'test_api_bark_voice', speaker_name: 'PanelForge API Test', engine_compatibility: ['bark'], bark_prompt_path: 'v2/en_speaker_6' },
   });
   assert.equal(created.statusCode, 201);
   const voiceId = created.body.voice.voice_id;
@@ -131,7 +131,7 @@ test('Voice CRUD routes create, favourite, categorize and delete custom voices',
   assert.equal(forbiddenDelete.statusCode, 403);
 
   const custom = await invoke('POST /api/voice-generator/voices', {
-    body: { speaker_name: 'PanelForge Clone Test', engine_compatibility: ['bark'] },
+    body: { voice_id: 'test_api_clone_voice', speaker_name: 'PanelForge Clone Test', engine_compatibility: ['bark'] },
   });
   const customId = custom.body.voice.voice_id;
   const deleted = await invoke('DELETE /api/voice-generator/voices/:voiceId', { params: { voiceId: customId } });
