@@ -374,8 +374,12 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
 
   app.delete('/api/voice-generator/voices/:voiceId', async (req, res) => {
     if (!localOnly(deps, req, res)) return;
-    try { return deleteVoice(req.params.voiceId) ? res.json({ ok: true }) : res.status(404).json({ ok: false, error: 'Voice not found.' }); }
-    catch (error: any) { return res.status(500).json({ ok: false, error: error?.message || 'Failed to delete voice.' }); }
+    try {
+      const voice = await findVoice(req.params.voiceId);
+      if (!voice) return res.status(404).json({ ok: false, error: 'Voice not found.' });
+      if (voice.category !== 'cloned') return res.status(403).json({ ok: false, error: 'Only custom cloned voices can be deleted. Built-in and shared presets can be moved between categories instead.' });
+      return deleteVoice(req.params.voiceId) ? res.json({ ok: true }) : res.status(404).json({ ok: false, error: 'Voice not found.' });
+    } catch (error: any) { return res.status(500).json({ ok: false, error: error?.message || 'Failed to delete voice.' }); }
   });
 
   app.post('/api/voice-generator/voice-clone', async (req, res, next) => {
