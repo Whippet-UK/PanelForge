@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:audiodeck": "tsx --test tests/unified-audio-deck-api.test.ts",
-    "test:voice-generator": "tsx --test tests/voice-generator-database.test.ts",
+    "test:voice-generator": "tsx --test tests/voice-generator-database.test.ts tests/voice-generator-services.test.ts",
     "test:jinky-projects": "tsx --test tests/jinky-project-services.test.ts",
     "test:jinky-website-reference": "tsx --test tests/jinky-website-reference.test.ts",
     "test:jinky-github-research": "tsx --test tests/jinky-github-research.test.ts",
