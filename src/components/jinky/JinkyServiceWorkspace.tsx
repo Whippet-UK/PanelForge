@@ -19,6 +19,7 @@ import {
 } from '../../utils/jinkyVoice';
 import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { WireframeVoiceAvatar } from '../WireframeVoiceAvatar';
+import { resolveDirectJinkyCreativeJob } from '../../utils/jinky-direct-job-routing';
 
 interface JinkyModelOption {
   path: string;
@@ -206,6 +207,7 @@ interface ChatMessage {
   awaitingBuildClarification?: boolean;
   sources?: WebSource[];
   actionSummary?: TurnActionSummary;
+  creativeTask?: 'image-generation';
 }
 
 interface ActivityGroupItem {
@@ -1799,6 +1801,39 @@ export const JinkyServiceWorkspace: React.FC = () => {
       firstToken === '/?' ||
       ((firstToken === '/lhm' || firstToken === '/fps' || firstToken === '/forge') &&
         !/(?:^|\s)--ask(?:\s|$)/i.test(promptText));
+    const directCreativeJob = !options.patchRequestedOverride ? resolveDirectJinkyCreativeJob(jobMode, promptText) : null;
+    if (directCreativeJob && !generating && !pendingPatch) {
+      cancelVoiceOutput();
+      const userMessage: ChatMessage = { id: makeMessageId(), role: 'user', content: promptText };
+      const assistantMessage: ChatMessage = {
+        id: makeMessageId(), role: 'assistant',
+        content: 'Routed directly to Image Studio. Review the prepared image task below; generation will not start until you approve it.',
+        creativeTask: 'image-generation',
+      };
+      lastAssistantTurnIdRef.current = assistantMessage.id;
+      setMessages((current) => [
+        ...current.map((message) => !patchRequested && message.buildPlan ? { ...message, buildPlan: false } : message),
+        userMessage, assistantMessage,
+      ].slice(-MAX_SAVED_MESSAGES));
+      if (options.clearInput) {
+        setPrompt('');
+        setPromptHistory((current) => [promptText, ...current.filter((item) => item !== promptText)].slice(0, 20));
+      }
+      setAutocompleteDismissed(false); setShowCommandsCard(false); setPatchRequestArmed(false);
+      setPendingPatch(null); setMetrics(null); setError(null);
+      setNotice('Image Studio selected automatically. Review and approve the task before generation.');
+      recordActivity('Creative request routed before inference', 'Image Studio · no unrelated tools selected · awaiting explicit task approval.', 'success');
+      if (activeProject && activeProjectSessionId) {
+        try {
+          await persistProjectEvent('user.prompt', { prompt: promptText, jobMode, routedTask: directCreativeJob });
+          await persistProjectEvent('assistant.response', { content: assistantMessage.content, routedTask: directCreativeJob, approvalRequired: true });
+          await persistProjectEvent('turn.completed', { jobMode, routedTask: directCreativeJob, executionStarted: false });
+        } catch (historyError) {
+          recordActivity('Project route history save failed', historyError instanceof Error ? historyError.message : 'History save failed.', 'error');
+        }
+      }
+      return;
+    }
     if ((!status?.ready && !isDirectHelp) || generating) return;
     cancelVoiceOutput();
 
@@ -3090,7 +3125,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   {messages.map((message, messageIndex) => {
                     const precedingMessage = messages[messageIndex - 1];
                     const creativeBrief = precedingMessage?.role === 'user' ? precedingMessage.content : '';
-                    const showCreativePlanner = message.role === 'assistant' && message.state !== 'streaming' && /\b(image|illustration|picture|artwork|music|song|soundtrack|dubstep|audio|gif|animation)\b/i.test(creativeBrief) && /\b(create|make|generate|produce|compose|draw|design|animate|build)\b/i.test(creativeBrief);
+                    const showCreativePlanner = message.role === 'assistant' && message.state !== 'streaming' && (message.creativeTask === 'image-generation' || (/\b(image|illustration|picture|artwork|music|song|soundtrack|dubstep|audio|gif|animation)\b/i.test(creativeBrief) && /\b(create|make|generate|produce|compose|draw|design|animate|build)\b/i.test(creativeBrief)));
                     const parsed = message.role === 'assistant'
                       ? splitThinkTags(message.content, message.reasoning)
                       : { reasoning: '', content: message.content };
@@ -3289,7 +3324,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                         </details>
                       )}
                       {parsed.content && <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-200">{parsed.content}</pre>}
-                      {showCreativePlanner && <JinkyCreativeRoutePlanner initialBrief={creativeBrief} projectId={activeProject?.id} />}
+                      {showCreativePlanner && <JinkyCreativeRoutePlanner initialBrief={creativeBrief} projectId={activeProject?.id} autoPrepareImage={message.creativeTask === 'image-generation'} />}
                       {message.sources && message.sources.length > 0 && (
                         <div className="mt-2.5 border-t border-slate-800/80 pt-2">
                           <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-emerald-300">
