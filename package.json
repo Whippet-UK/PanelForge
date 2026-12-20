@@ -73,7 +73,8 @@
     "test:license-register": "tsx --test tests/license-register.test.ts",
     "test:jinky-mmproj": "tsx --test tests/jinky-mmproj-matching.test.ts",
     "test:image-studio-vision": "tsx --test tests/image-studio-vision-description.test.ts",
-    "test:telemetry-engine": "tsx --test tests/telemetry-engine.test.ts"
+    "test:telemetry-engine": "tsx --test tests/telemetry-engine.test.ts",
+    "test:jinky-gif-story-generate-panel": "tsx --test tests/jinky-gif-story-generate-panel-adapter.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",

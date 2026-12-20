@@ -34,6 +34,7 @@ import { clearCuaAuditEntries, listCuaAuditEntries } from './cua/cua-audit.ts';
 import { registerJinkyGifStoryStatusExecutor } from './jinky-gif-story-status-adapter.ts';
 import { registerJinkyGifStoryRunStatusExecutor } from './jinky-gif-story-run-status-adapter.ts';
 import { registerJinkyGifStoryProjectsExecutor } from './jinky-gif-story-projects-adapter.ts';
+import { registerJinkyGifStoryGeneratePanelExecutor } from './jinky-gif-story-generate-panel-adapter.ts';
 import {
   createJinkyStreamInjectProjectsExecutor,
   createJinkyStreamInjectStatusExecutor,
@@ -72,6 +73,7 @@ let creativeAssetVerifyExecutorUnregister: (() => void) | null = null;
 let gifStoryStatusExecutorUnregister: (() => void) | null = null;
 let gifStoryRunStatusExecutorUnregister: (() => void) | null = null;
 let gifStoryProjectsExecutorUnregister: (() => void) | null = null;
+let gifStoryGeneratePanelExecutorUnregister: (() => void) | null = null;
 let streamInjectStatusExecutorUnregister: (() => void) | null = null;
 let streamInjectProjectsExecutorUnregister: (() => void) | null = null;
 let musicStudioGenerateExecutorUnregister: (() => void) | null = null;
@@ -102,6 +104,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!gifStoryStatusExecutorUnregister) gifStoryStatusExecutorUnregister = registerJinkyGifStoryStatusExecutor();
   if (!gifStoryRunStatusExecutorUnregister) gifStoryRunStatusExecutorUnregister = registerJinkyGifStoryRunStatusExecutor();
   if (!gifStoryProjectsExecutorUnregister) gifStoryProjectsExecutorUnregister = registerJinkyGifStoryProjectsExecutor();
+  if (!gifStoryGeneratePanelExecutorUnregister) gifStoryGeneratePanelExecutorUnregister = registerJinkyGifStoryGeneratePanelExecutor();
   if (!streamInjectStatusExecutorUnregister) streamInjectStatusExecutorUnregister = registerJinkyStreamInjectStatusExecutor();
   if (!streamInjectProjectsExecutorUnregister) streamInjectProjectsExecutorUnregister = registerJinkyStreamInjectProjectsExecutor();
   if (!renderStudioStatusExecutorUnregister) renderStudioStatusExecutorUnregister = registerJinkyRenderStudioStatusExecutor();

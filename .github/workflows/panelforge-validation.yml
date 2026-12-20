@@ -139,6 +139,9 @@ jobs:
         run: npm run test:jinky-gif-story-run-status
       - name: Test read-only GIF Maker project index adapter
         run: npm run test:jinky-gif-story-projects
+
+      - name: Test Jinky GIF Story still generation adapter
+        run: npm run test:jinky-gif-story-generate-panel
       - name: Test approval-gated MusicGen Small generation adapter
         run: npm run test:jinky-music-studio-generate
       - name: Test approval-gated MusicGen worker cancellation
