@@ -4264,3 +4264,19 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - The new source change is committed directly to `main` as `569423434104aa0200886fe7c402e79868dd1bea`.
 - This is a second targeted PanelForge-side mitigation. The previous pipe-removal change did not fix the user's retest, so the precise Windows handle behaviour is not yet confirmed.
 - No local build/test or Windows runtime verification was possible in this session. The updated PanelForge code must be synced and ComfyUI fully restarted before retesting.
+
+
+## v1.6.263 — 2026-12-20 — Correct Image Studio UNET/GGUF model selection
+
+### What changed
+- Fixed the model picker falling back to the opposite diffusion-model lane when the active lane's catalogue is empty.
+- Fixed lane switching so a selected GGUF model is not reused as a UNET model (and vice versa); the target lane's current valid model is preserved, otherwise its first available model is selected.
+- Fixed initial catalogue selection so the active UNET/GGUF lane receives a model from its own catalogue instead of defaulting to the first GGUF entry.
+
+### Affected files
+- `src/components/imageStudio/ImageSettingsTabs.tsx`
+- `src/components/imageStudio/ImageStudioWorkspace.tsx`
+
+### Verification and limitations
+- Commits: `14bce2ce84f68eb0e6e67abddeaf40b6ca9ba993`, `c69d4e658fb86f4df341705f5d1de76afa5fdc31`.
+- Source-level correction committed directly to `main`. No local lint/build or Windows runtime verification was available; user confirmation is still required.
