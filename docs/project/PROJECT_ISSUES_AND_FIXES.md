@@ -1344,4 +1344,5 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Finding:** The Express API accepted `hybrid / stitched` as a supported compatibility alias, but the worker's `replace(" ", "_")` normalization converted it to `hybrid_/_stitched`, which was absent from the Hybrid mode set. A request with this alias could enter the Standard branch.
 - **Correction:** Normalize whitespace around the slash first, then normalize remaining spaces. The worker now receives `hybrid/stitched`.
 - **Regression coverage:** Model-free worker test exercises the spaced alias with XTTS and Bark rows and asserts both row dispatch and normalized result mode.
+- **Source correction:** A source read-back caught and corrected an over-escaped regex literal in follow-up commit `234ae212c4ad48e49a5ede72a547d7ba4cd14510` before validation.
 - **Validation:** Hosted Windows CI pending. Local runtime testing remains reserved for the final project-wide test stage. No Gina_AI or dependency/model changes.

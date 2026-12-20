@@ -4627,4 +4627,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Fixed a compatibility mismatch where the API accepted `hybrid / stitched` but the Python worker normalized it to an unrecognised string and fell through to Standard mode.
 - The worker now normalizes whitespace around the slash before matching the Hybrid aliases.
 - Added model-free regression coverage confirming XTTS/Bark timeline rows execute and the result mode normalizes to `hybrid/stitched`.
+- Follow-up commit `234ae212c4ad48e49a5ede72a547d7ba4cd14510` corrected the regex literal escaping before validation.
 - No dependencies, model downloads, Python environment changes or Gina_AI modifications. Hosted Windows CI pending.
