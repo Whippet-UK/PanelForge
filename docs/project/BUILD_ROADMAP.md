@@ -1496,10 +1496,10 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 
 
 ## Phase 23 checkpoint — draggable Live Telemetry Matrix and CI correction (v1.6.298–v1.6.299, 2026-12-20)
-- **Status:** implemented in source, not confirmed. New `src/utils/telemetryMatrix.ts` (pure layout, persistence, freshness and sparkline logic), `src/components/sensors/TelemetryMatrix.tsx`, `tests/telemetry-matrix.test.ts`; wired into `SensorsWorkspace.tsx`.
+- **Status:** source implementation and hosted regression coverage passed in Windows run [50645588731](https://github.com/Whippet-UK/PanelForge/actions/runs/50645588731). New `src/utils/telemetryMatrix.ts` (pure layout, persistence, freshness and sparkline logic), `src/components/sensors/TelemetryMatrix.tsx`, `tests/telemetry-matrix.test.ts`; wired into `SensorsWorkspace.tsx). Browser visual acceptance remains final-stage.
 - **Rules honoured:** truthful telemetry (value only for readings ≤10 s old; Unavailable/Stale otherwise; sparklines from recorded history only), Live Action Feed logging of real actions and transitions, UI explanation standard (header text, tooltip, labelled controls).
 - **CI:** added the missing token-speed watchdog step and a matrix test step to `.github/workflows/panelforge-validation.yml`.
-- **Still outstanding in Phase 23:** "Uncensored Direct" (needs your behaviour definition), RAG panel, resumable checkpoint store, lint/build repair loop, MCP adapter, Profile Shortcodes, hosted Windows CI for v1.6.295–v1.6.299, and final local acceptance.
+- **Still outstanding in Phase 23:** "Uncensored Direct" (needs your behaviour definition), RAG panel, complete resumable checkpoint store / true step-skipping resume, lint/build repair loop, MCP adapter, Profile Shortcodes and final local acceptance. Hosted Windows regressions for v1.6.295–v1.6.299 passed in run [50645588731](https://github.com/Whippet-UK/PanelForge/actions/runs/50645588731).
 - **v1.6.300:** per-tile alerts implemented by reusing the existing alert rules (tile shows the rule; bell opens the existing editor). The user delegated this choice ("you decide").
 - **Open decisions for the user:** ordered grid vs free canvas placement for the matrix; definitions for RAG panel, MCP adapter, Profile Shortcodes and Uncensored Direct; approval of a resumable-checkpoint design.
 
@@ -1515,7 +1515,7 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - Reconciled the recent user uploads on `main`: v1.6.295–v1.6.301 source/docs are present, and Phase 8 is explicitly set to **No** by the latest roadmap decision commit. Do not reintroduce Phase 8.
 - The v1.6.302 Windows run [50632141620](https://github.com/Whippet-UK/PanelForge/actions/runs/50632141620) passed its configured tests, TypeScript and production build. Audit found three new dedicated suites were missing from the workflow despite prior notes; v1.6.303 adds watchdog, Telemetry Matrix and resume-planner steps.
 - Added Express HTTP integration coverage for the read-only task-resume route, including no-store, no-auto-execution/fresh-approval/output flags and missing-job handling.
-- Fresh hosted CI pending. Continue with task-history UI for the resume plan after CI. Local Windows acceptance remains last; Video Studio stays on standby; licensing remains deferred.
+- Hosted Windows run [50645588731](https://github.com/Whippet-UK/PanelForge/actions/runs/50645588731) passed the new suites and route test. Task-history UI is now implemented in v1.6.304. Local Windows acceptance remains last; Video Studio stays on standby; licensing remains deferred.
 
 ## v1.6.304 — Jinky task history UI (2026-12-20)
 - Added a task-history panel to Jinkymark Studio, backed by the existing local-only task list and read-only resume-plan routes.
