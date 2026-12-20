@@ -47,8 +47,8 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   const [generationProgress, setGenerationProgress] = useState<{stage:string; percent:number; message:string; engine?:string; row?:number; totalRows?:number} | null>(null);
   const [error, setError] = useState<string|null>(null);
   const [audioDiagnostics, setAudioDiagnostics] = useState<{ok:boolean; pythonVersion?:string|null; engines?:{bark?:{ready:boolean;package?:boolean;cache?:boolean};xtts_v2?:{ready:boolean;package?:boolean;cache?:boolean}}; ffmpeg?:boolean; ffprobe?:boolean; databaseReady?:boolean; error?:string|null} | null>(null);
-  const [result, setResult] = useState<{url:string; path:string; bytes:number; seed:number}|null>(null);
-  const [batchResults, setBatchResults] = useState<Array<{url:string;path:string;bytes:number;seed:number}>>([]);
+  const [result, setResult] = useState<{url:string; path:string; bytes:number; seed:number; assetId?:string|null; assetVersion?:number|null; assetRegistrationError?:string|null}|null>(null);
+  const [batchResults, setBatchResults] = useState<Array<{url:string;path:string;bytes:number;seed:number;assetId?:string|null;assetVersion?:number|null;assetRegistrationError?:string|null}>>([]);
   const [previewUrl, setPreviewUrl] = useState<string|null>(null);
   const [activeRowId, setActiveRowId] = useState('row_1');
   const [showAddVoiceModal, setShowAddVoiceModal] = useState(false);
@@ -332,7 +332,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
           setGenerationProgress({stage:'DOWNLOADING', percent:100, message:'Generation complete; receiving audio…'});
           const blob = await r.blob();
           const url = URL.createObjectURL(blob);
-          results.push({ok:true,url,path:'streamed',bytes:blob.size,seed:Number(payload.seed)});
+          results.push({ok:true,url,path:'streamed',bytes:blob.size,seed:Number(payload.seed),assetId:r.headers.get('X-Creative-Asset-Id'),assetVersion:Number(r.headers.get('X-Creative-Asset-Version') || 0) || null,assetRegistrationError:r.headers.get('X-Creative-Asset-Registration-Error')});
         } else {
           if (!r.ok || !r.body) { const failure = await r.json().catch(() => ({})); throw new Error(failure.error || `Generation failed (HTTP ${r.status})`); }
           const reader = r.body.getReader();
@@ -742,6 +742,17 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
           {generating ? <><Sparkles className="w-4 h-4 animate-pulse"/> Generating locally…</> : <><Wand2 className="w-4 h-4"/> Generate Audio</>}
         </button>
 
+        {result && (
+          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[9px] font-bold uppercase tracking-widest text-emerald-300">Generated Audio · {result.path}</div>
+              <a href={result.url} download className="text-[9px] text-emerald-300 hover:underline flex items-center gap-1"><Download className="w-3 h-3"/>Download</a>
+            </div>
+            <audio controls src={result.url} className="w-full"/>
+            {result.assetId ? <p className="text-[9px] text-emerald-300">Registered in Creative Assets · {result.assetId.slice(0,8)} · v{result.assetVersion || 1}. Available to other studios.</p> : result.assetRegistrationError ? <p className="text-[9px] text-amber-300">Audio generated, but Creative Asset registration failed: {result.assetRegistrationError}</p> : <p className="text-[9px] text-slate-500">Local audio output is ready.</p>}
+          </div>
+        )}
+
         {batchResults.length > 0 && (
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
             <div className="text-[9px] uppercase tracking-widest text-emerald-300 font-bold mb-2">Batch Matrix · {batchResults.length} variation{batchResults.length===1?'':'s'}</div>
@@ -749,7 +760,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
               {batchResults.map((item,index)=>(
                 <div key={`${item.seed}-${index}`} className="rounded border border-slate-800 bg-slate-950 p-2">
                   <div className="flex items-center justify-between text-[8px] font-mono text-slate-500">
-                    <span>Variation {index+1} · Seed {item.seed}</span>
+                    <span>Variation {index+1} · Seed {item.seed}{item.assetId ? ' · Asset v' + (item.assetVersion || 1) : ''}</span>
                     <a href={item.url} download className="text-emerald-300 flex items-center gap-1 hover:underline"><Download className="w-3 h-3"/>Save</a>
                   </div>
                   <audio controls src={item.url} className="w-full mt-2"/>
