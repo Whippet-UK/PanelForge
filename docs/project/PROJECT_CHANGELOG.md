@@ -4448,3 +4448,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added configurable ACE-Step root/script settings and aligned the default API port to the supplied Gina launcher (8101). Existing 8001 installations can override `ACESTEP_API_URL`.
 - Added separate API/DiT/LLM readiness reporting. No Gina files are edited, no packages/models are downloaded, and no processes are killed.
 - CI and Windows runtime acceptance pending for this change.
+
+
+### Unified AudioDeck searchable installed voice picker (2026-12-20)
+- Improved Speaker Library voice assignment with a searchable installed-voice list, explicit target-speaker selector, one-click assignment and selected-speaker summary.
+- The list is sourced only from voices reported by a ready local speech engine. No fabricated catalogue entries or unsupported audition control is shown; current Kokoro adapter has no preview-only endpoint.
+- Existing speaker profiles, editable voice IDs, script-row assignments and synthesis routes remain in place. No engine/model/dependency/download changes and no Gina_AI edits.
+- Commit: `d32a0d512383653ebffe949d0ef496d83282b00a`.
+- Validation: GitHub write/read-back only; TypeScript, build, automated tests and Windows runtime/visual checks remain outstanding.
