@@ -360,6 +360,7 @@ export function SystemHubWorkspace({
                   <div className="flex items-center gap-2">
                     <Shield className="h-4 w-4 text-amber-400" />
                     <h3 className="text-sm font-semibold text-slate-100">VRAMGuard Breath (5s Swap Cooldown)</h3>
+                    <InfoTooltip label="VRAMGuard Breath" description="Coordinates a brief cooldown when switching heavy local GPU models on 8 GB VRAM cards so memory clears cleanly before the next engine loads." />
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
                     {status?.vramGuard.hardwareProfile ?? 'RTX 3070 Ti 8 GB · Ryzen 5 5600X · 32 GB RAM'}
@@ -420,6 +421,7 @@ export function SystemHubWorkspace({
                 <div className="flex items-center gap-2">
                   <Activity className="h-4 w-4 text-emerald-400" />
                   <h3 className="text-sm font-semibold">Prometheus Metrics (/api/metrics)</h3>
+                  <InfoTooltip label="Prometheus Metrics" description="Live server-side exposition of measured Node memory, registered asset counts, and runtime telemetry. Offline hardware metrics are never fabricated." />
                 </div>
                 <div className="flex gap-1.5">
                   <button
@@ -451,6 +453,7 @@ export function SystemHubWorkspace({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-semibold">OpenAPI Explorer ({openApi?.openapi ?? '3.1.0'})</h3>
+                  <InfoTooltip label="OpenAPI Explorer" description="Live machine-readable list of local PanelForge HTTP API routes for inspecting studios, asset recovery, licensing, and diagnostics." />
                   {openApi && (
                     <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
                       v{openApi.info.version} · {openApiRows.length} routes
@@ -496,7 +499,10 @@ export function SystemHubWorkspace({
             <div className="rounded-xl border border-slate-800 bg-[#0F131A] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold">ComfyUI Workflow & Local Studio Pre-Warm Readiness</h3>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-sm font-semibold">ComfyUI Workflow & Local Studio Pre-Warm Readiness</h3>
+                    <InfoTooltip label="Studio Pre-Warm Readiness" description="Runs read-only health probes against local studio services without starting engines or loading model weights into VRAM." />
+                  </div>
                   <p className="mt-0.5 text-xs text-slate-400">
                     Queries live local studio endpoints read-only. Never loads models or displays fabricated node graphs when offline.
                   </p>

@@ -343,7 +343,7 @@
 ## 124. Shared Creative Asset System & Phase 24 Asset Library — 2026-12-21
 
 - **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.368` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, and `v1.6.368` Video Studio core).
-- **GitHub push status (`v1.6.369`):** **Completed** — local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.369`):** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous full project updates `v1.6.1`–`v1.6.368`, all Completed & pushed).
 - **Completed in this update (`v1.6.369`):**
   - `src/types/creativeAssets.ts` & `server/services/creative-asset-services.ts`: added `STUDIO_CAPABILITY_MATRIX` (all 10 studios), `.mov`/`.svg`/`.jxl` MIME types, `GET /api/creative-assets/capabilities`, `POST /api/creative-assets/verify-all`, `GET /api/creative-assets/:assetId/:version/lineage`, and non-destructive `POST /api/creative-assets/:assetId/:version/recover` (exact SHA-256 restores `vN`; differing bytes preserve `vN` untouched and register derived `vN+1`).
   - `src/types/videoStudio.ts` & `server/services/video-studio-services.ts`: added `outputAssetRef` on `VideoRenderJob` and non-fatal auto-registration of completed MP4/WebP renders in the Shared Creative Asset registry via `registerCreativeAssetFile()`.
@@ -352,4 +352,17 @@
   - `tests/creative-asset-buffer.test.ts`: added tests for 10-studio capabilities (+ 403 remote guard), batch `verify-all`, 3-node lineage traversal, and `recover` exact-match vs non-destructive `v2` creation.
 - **Verified checks:** `npx tsx --test tests/creative-asset-buffer.test.ts tests/video-studio.test.ts tests/jinky-creative-asset-inspect-adapter.test.ts tests/jinky-creative-asset-verify-adapter.test.ts` (`20/20` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), `restart_dev_server`, and live HTTP probes (`capabilities` 10 studios, `verify-all`).
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
-- **Next action:** once user confirms `v1.6.369` pushed, continue remaining build items (**Help, descriptions and interface consistency** and **Licensing and third-party notices**).
+- **Next action:** see §125.
+
+
+## 125. Help, Descriptions, Feature Catalogue & Interface Consistency Sync — 2026-12-21
+
+- **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.369` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, and `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core).
+- **GitHub push status (`v1.6.370`):** **Completed** — local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.370`):**
+  - `src/data/featureCatalog.ts` & `docs/project/PROJECT_FEATURE_CATALOG.md`: synced all 8 stale workspace entries (`ws-audio-deck`, `ws-voice-generator`, `ws-image-studio`, `ws-jinky`, `ws-gifstory`, `ws-video-studio`, `phase24-asset-library`, `phase22-stream-inject`) with `v1.6.357`–`v1.6.369`, explicitly superseding the outdated Video Studio block-swap limitation wording.
+  - `src/components/help/HelpDrawer.tsx`: added live `Showing X of Y entries` counter and `Press Esc to close` hint.
+  - `src/components/musicStudio/MusicStudioWorkspace.tsx` & `src/components/systemHub/SystemHubWorkspace.tsx`: added 7 keyboard-accessible `InfoTooltip` explanations on operational headings (`ACE-Step 1.5`, `AudioCraft & Demucs`, `Track Library`, `VRAMGuard Breath`, `Prometheus Metrics`, `OpenAPI Explorer`, `ComfyUI Workflow & Local Studio Pre-Warm Readiness`).
+- **Verified checks:** `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
+- **Next action:** once user confirms `v1.6.370` pushed, proceed to **Licensing and third-party notices** (complete register, links, non-commercial limitations, and UI warnings).

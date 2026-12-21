@@ -69,7 +69,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
             <div>
               <h2 className="text-sm font-bold text-slate-100">Jinkymark Studio Offline Feature Guide</h2>
               <p className="text-[11px] text-slate-400">
-                Local built-in reference synced with PROJECT_FEATURE_CATALOG.md · 0 AI tokens
+                Showing {filtered.length} of {FEATURE_CATALOG_ENTRIES.length} entries · synced with PROJECT_FEATURE_CATALOG.md · Press Esc to close
               </p>
             </div>
           </div>

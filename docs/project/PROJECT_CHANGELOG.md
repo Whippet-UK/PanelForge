@@ -348,7 +348,7 @@
 
 ## v1.6.369 — 2026-12-21 — Shared Creative Asset System & Phase 24 Asset Library (Capabilities, Batch Verify, Lineage, Recovery & Video Studio Handoffs)
 
-- **Status:** **Completed — local pending (not yet pushed).**
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.368`).
 - **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.368` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, and `v1.6.368` Video Studio core).
 - **Shared asset contract & backend (`src/types/creativeAssets.ts`, `server/services/creative-asset-services.ts`):**
   - Added `CreativeAssetLineageNode`, `CreativeAssetLineageGraph`, `CreativeAssetBatchVerifySummary`, `CreativeAssetRecoveryResult`, and optional `label` on `CreativeStudioCapabilities`.
@@ -364,4 +364,20 @@
 - **Tests & verification:** expanded `tests/creative-asset-buffer.test.ts` covering 10-studio capabilities (+ 403 remote block), batch `verify-all` (available/missing/tampered), 3-node lineage graph, and `recover` (exact SHA-256 restore + non-destructive `v2` creation); verified `20/20` tests pass across `creative-asset-buffer`, `jinky-creative-asset-inspect-adapter`, `jinky-creative-asset-verify-adapter`, and `video-studio`, plus `compile_applet`, `lint_applet` (`tsc --noEmit`), `restart_dev_server`, and live HTTP probes (`capabilities`, `verify-all`).
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `src/types/creativeAssets.ts`, `server/services/creative-asset-services.ts`, `src/types/videoStudio.ts`, `server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `src/components/assets/AssetLibraryWorkspace.tsx`, `src/App.tsx`, `tests/creative-asset-buffer.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.368`).
+
+
+## v1.6.370 — 2026-12-21 — Help, Descriptions, Feature Catalogue & Interface Consistency Sync
+
+- **Status:** **Completed — local pending (not yet pushed).**
+- **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.369` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, and `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core).
+- **Offline Help Drawer & Feature Catalogue (`src/data/featureCatalog.ts`, `src/components/help/HelpDrawer.tsx`, `docs/project/PROJECT_FEATURE_CATALOG.md`):**
+  - Updated all 8 stale workspace descriptions (`ws-audio-deck`, `ws-voice-generator`, `ws-image-studio`, `ws-jinky`, `ws-gifstory`, `ws-video-studio`, `phase24-asset-library`, `phase22-stream-inject`) to match `v1.6.357`–`v1.6.369`, explicitly removing the outdated Video Studio block-swap fallback wording.
+  - Added a live match count (`Showing X of Y entries`) and `Press Esc to close` hint to `HelpDrawer.tsx`.
+  - Appended a `v1.6.370` sync addendum to `docs/project/PROJECT_FEATURE_CATALOG.md` superseding the earlier Phase 19 block-swap limitation note.
+- **Contextual tooltips (`src/components/musicStudio/MusicStudioWorkspace.tsx`, `src/components/systemHub/SystemHubWorkspace.tsx`):**
+  - Added keyboard-accessible `InfoTooltip` explanations on Music Studio (`ACE-Step 1.5 · Local audio engine`, `AudioCraft & Demucs · Offline inventory`, `Track Library`) and System Hub (`VRAMGuard Breath`, `Prometheus Metrics`, `OpenAPI Explorer`, `ComfyUI Workflow & Local Studio Pre-Warm Readiness`).
+- **Verification:** `compile_applet` (succeeded) and `lint_applet` (`tsc --noEmit`, clean), plus `restart_dev_server`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `src/data/featureCatalog.ts`, `src/components/help/HelpDrawer.tsx`, `src/components/musicStudio/MusicStudioWorkspace.tsx`, `src/components/systemHub/SystemHubWorkspace.tsx`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).
