@@ -292,7 +292,7 @@ function configureReadyDiagnostics() {
   const availableDiagnostics = {
     ...unavailableDiagnostics,
     ok: true,
-    modules: { bark: true, TTS: true, pydub: true, torch: true, transformers: true, numpy: true, scipy: true },
+    modules: { bark: true, TTS: true, pydub: true, torch: true, transformers: true, numpy: true, scipy: true, encodec: true },
     models: { bark: { cache_detected: true }, xtts_v2: { cache_detected: true } },
     ffmpeg: true, ffprobe: true, coqui_terms_accepted: true,
   };
