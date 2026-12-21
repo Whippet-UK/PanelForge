@@ -2366,6 +2366,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           </div>
         </aside>
       </div>
+      </div>
       <AdvancedRenderDrawer
         project={project}
         selectedPanel={selectedPanel}
