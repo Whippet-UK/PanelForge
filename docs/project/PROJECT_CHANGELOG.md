@@ -4179,3 +4179,10 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Evidence:** PR #90 prior run failed `npm run lint` with TS17008/TS1381/TS1005; PR #91 prior run failed one StreamInject test assertion. Both branch fixes are authored, but no post-fix CI run has been observed yet.
 - **Validation:** Pending updated Windows CI for PR #90 and #91. PR #92 Windows CI is running separately.
 - **Affected files:** PR #90 `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`; PR #91 `tests/stream-inject.test.ts`; project roadmap, issue register and changelog.
+
+
+## v1.6.348 — 2026-12-21 — Rebase Image Studio style parity and GIF Maker layout onto current main
+
+- **Why:** Original PR #90 was based on an older main head, its first Windows CI exposed a missing JSX wrapper, and subsequent merges left the branch needing reconciliation. The user expects the 175-style catalogue in Image Studio and the compact GIF Maker layout to be retained.
+- **Changed:** current-main branch `fix/image-studio-styles-gif-layout-v2` ports `ImageSettingsTabs.tsx` and the corrected `GifStoryStudio.tsx`; applies the shared `GIF_VISUAL_STYLES` selection to `ImageStudioWorkspace.tsx` without reverting PR #92 style-first prompt composition. PR #95 is the current delivery vehicle.
+- **Validation:** hosted Windows CI pending; no local visual testing. No dependencies, models, downloads, Python environment changes or Gina_AI modifications.
