@@ -131,13 +131,12 @@ test('Voice Generator diagnostics report unavailable engines without attempting 
   assert.equal(result.body.engines.xtts_v2.ready, false);
   assert.equal(result.body.ok, false);
   assert.equal(result.body.error, null);
-  assert.ok(result.body.engines.bark.blockers.some((item: string) => /module 'bark' is missing/i.test(item)));
-  assert.ok(result.body.engines.bark.blockers.some((item: string) => /incomplete; missing checkpoint\(s\): codec/i.test(item)));
+  assert.ok(result.body.engines.bark.blockers.some((item: string) => /module 'pydub' is missing/i.test(item)));
   assert.ok(result.body.engines.xtts_v2.blockers.some((item: string) => /Coqui XTTS terms have not been explicitly acknowledged/i.test(item)));
   assert.deepEqual(result.body.engines.bark.cacheSearch, ['C:/test/bark-cache']);
   assert.deepEqual(result.body.engines.bark.modelFilesFound, ['text', 'coarse', 'fine']);
-  assert.deepEqual(result.body.engines.bark.modelFilesMissing, ['codec']);
-  assert.ok(result.body.engines.bark.blockers.some((item: string) => /missing checkpoint\(s\): codec/i.test(item)));
+  assert.deepEqual(result.body.engines.bark.modelFilesMissing, []);
+  assert.ok(!result.body.engines.bark.blockers.some((item: string) => /codec checkpoint/i.test(item)));
 });
 
 test('Voice Generator startup warms selected engines without saving audio or downloading models', async () => {
