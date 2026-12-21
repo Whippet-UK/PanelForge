@@ -33,3 +33,13 @@
 - The remaining six branch-only commits are documentation-only records. They describe the code as a current-main port and refer to replacement PR #96, but the actual branch merge base is 945b997e, it is 15 commits behind current main, and the five code commits materially delete newer mainline functionality. The description 'ported onto current main' is therefore not supported by the actual ancestry/diff.
 - A repository-scoped GitHub PR search for 96 returned no result, and the direct PR #96 API lookup returned 404 at review time. Do not treat PR #96 as an existing review/CI/merge gate without a real PR record.
 - These six docs commits do not contain an additional application feature. Their status/version/PR claims are stale branch-local notes and are not authoritative over current main's source and records.
+
+
+## 101. Voice Generator actionable diagnostics ported to current main — 2026-12-21
+
+- User's latest supplied status remains: Python 3.12.10, FFmpeg/FFprobe and Voice DB ready; Bark and XTTS v2 unavailable; Coqui terms not acknowledged. The user separately confirmed the Gina Bark package directory exists, speaker presets are under assets/prompts, and the Bark cache contains text.pt, coarse.pt and fine.pt. Those three files alone do not prove Bark readiness; the codec checkpoint is also required.
+- Audited PR #93 (fix/voice-generator-diagnostics-transparency). It remains open at head 314204e, but is based on an older mainline snapshot and diverges 27 commits ahead / 28 behind current main. The previous green run 50756895770 was for older head 0280029, not the current PR head. Do not merge the stale branch wholesale.
+- Ported the diagnostics improvement directly to current main: scripts/voice_generator_diagnostics.py reports partial Bark checkpoint inventory, XTTS cache roots, active interpreter and per-engine blockers; voice-generator-services.ts returns those fields; VoiceGeneratorWorkspace.tsx renders expandable per-engine blockers/cache locations; voice-generator-services.test.ts covers the partial Bark cache and XTTS consent/cache blockers.
+- Corrected a mismatch in the PR test assertion: a partial cache produces the explicit incomplete-checkpoint message, not the separate no-model-files message.
+- Mainline commits: diagnostics script 57912ed; API service 7c3dcaa; UI f7e1999; tests 5754514. Current main CI run 50765749059 is pending on exact test head 5754514c. An earlier run for this batch is cancelled/stale; wait for the final-head run before marking hosted validation green.
+- **Safety:** no package installs, downloads, model/cache writes, environment changes, Coqui terms acknowledgement, or Gina-AI modifications. No local engine test was run. Final Windows/GPU/model and visual acceptance remains last.
