@@ -317,6 +317,21 @@ export function buildOpenApiSpec() {
       '/api/image-studio/vectorize': {
         post: { summary: 'Vectorize a raster PNG/JPEG/WebP image into safe static SVG paths using deterministic k-means quantization and contour tracing', tags: ['Image Studio'], responses: { '200': { description: 'Vectorized SVG markup, data URL and stats' }, '400': { description: 'Invalid image payload' }, '422': { description: 'Image could not be traced' } } },
       },
+      '/api/video-studio/mux-audio': {
+        post: { summary: 'Non-destructively mux a pinned Video Studio MP4 with a pinned AudioDeck/shared audio asset into a derived MP4 with preserved lineage', tags: ['Video Studio'], responses: { '200': { description: 'Derived MP4 asset reference and metadata' }, '400': { description: 'Invalid asset reference or options' } } },
+      },
+      '/api/gif-story/media/analyze': {
+        post: { summary: 'Read-only FFprobe media analysis with warnings and recommended export format', tags: ['GIF Story'], responses: { '200': { description: 'Media analysis snapshot' }, '400': { description: 'Invalid upload or media payload' } } },
+      },
+      '/api/creative-assets/capabilities': {
+        get: { summary: 'Read the 10-studio Shared Creative Asset capability matrix', tags: ['Creative Assets'], responses: { '200': { description: 'Studio capability matrix' } } },
+      },
+      '/api/creative-assets/verify-all': {
+        post: { summary: 'Batch SHA-256 integrity scan across all registered Shared Creative Assets', tags: ['Creative Assets'], responses: { '200': { description: 'Aggregate health counts and per-asset results' } } },
+      },
+      '/api/unified-audio-deck/engines/kokoro-onnx-cpu/preview': {
+        post: { summary: 'Local Kokoro CPU voice audition preview returning WAV audio bytes', tags: ['AudioDeck'], responses: { '200': { description: 'Audition WAV audio' }, '503': { description: 'Kokoro engine unavailable' } } },
+      },
       '/api/stream-inject/capabilities': {
         get: { summary: 'Probe local FFmpeg encoders and filters for StreamInject rendering', tags: ['StreamInject'], responses: { '200': { description: 'FFmpeg capabilities' } } },
       },

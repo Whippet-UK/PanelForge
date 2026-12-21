@@ -438,6 +438,22 @@
 - **Next action:** `v1.6.375` is confirmed pushed (ALL previous full project updates `v1.6.1`–`v1.6.375` are Completed & pushed). All feature build items 1–9 are Completed and pushed; only standing per-slice catalogue sync (after any future code slice) and **Item 10: Final consolidated Windows/GPU/FFmpeg/ComfyUI/Forge/ACE-Step/Bark/XTTS/Kokoro/Blender/CUA live runtime & visual acceptance** remain unmarked.
 
 
+## 131. Item 1 Full Parity Sync — Catalogue, Executors, Planners, OpenAPI & Help — 2026-12-21
+
+- **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.375` are Completed and user-confirmed pushed to GitHub.
+- **GitHub push status (`v1.6.376`):** Implemented & verified locally; **pending user push confirmation**.
+- **Completed in this update (`v1.6.376`):**
+  - Audited live `GET /api/jinky/tasks/catalogue`: **29** capabilities, **44** registered executors, **26** typed task-plan builders (`25` in `jinky-studio-task-plans.ts` + `1` standalone `createJinkyImageStudioTaskPlan`), and **36** DAG clause rules (`34/36` executor-backed; `github-research:repository-research` & `project-workspace:project-files` routed to dedicated panels).
+  - Updated `src/data/featureCatalog.ts` (`ws-audio-deck`, `ws-jinky`, `ws-video-studio`, `jinky-studio-task-builders` stale `23` → `25` + `1` standalone = `26`, and `phase22-stream-inject`).
+  - Appended `v1.6.376` addendum to `docs/project/PROJECT_FEATURE_CATALOG.md` reconciling `v1.6.371`–`v1.6.375`.
+  - Added 5 missing routes to OpenAPI 3.1.0 explorer (`server/services/phase24-system-hub-services.ts`): `/api/video-studio/mux-audio`, `/api/gif-story/media/analyze`, `/api/creative-assets/capabilities`, `/api/creative-assets/verify-all`, `/api/unified-audio-deck/engines/kokoro-onnx-cpu/preview`.
+  - Fixed stale `computer-use` `'deferred'` assertion in `tests/jinky-capability-registry.test.ts` (asserts `computer-use === 'partial'` and `video-studio === 'deferred'`).
+- **Verified checks:** `npx tsx --test tests/phase24-system-hub.test.ts tests/jinky-creative-capabilities.test.ts tests/jinky-task-orchestrator.test.ts tests/jinky-studio-task-plans.test.ts tests/svg-vectorizer.test.ts tests/jinky-capability-registry.test.ts` (`64/64` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
+- **Next action:** Push **`v1.6.376`** and confirm `"pushed"`. Once pushed, **Items 1–9 are ALL Completed and pushed**; only **Item 10 (Final consolidated Windows/GPU/FFmpeg/ComfyUI/Forge/ACE-Step/Bark/XTTS/Kokoro/Blender/CUA live runtime & visual acceptance)** remains unmarked.
+
+
+
 
 
 

@@ -9,7 +9,8 @@ test('existing PanelForge features register discoverable capability metadata', (
   assert.ok(ids.includes('image-studio'));
   assert.ok(ids.includes('creative-asset-registry'));
   assert.ok(ids.includes('computer-use'));
-  assert.equal(getRegisteredCreativeCapability('computer-use')?.availability, 'deferred');
+  assert.equal(getRegisteredCreativeCapability('computer-use')?.availability, 'partial');
+  assert.equal(getRegisteredCreativeCapability('video-studio')?.availability, 'deferred');
   assert.equal(CREATIVE_CAPABILITIES.length, ids.length);
 });
 

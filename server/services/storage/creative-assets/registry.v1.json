@@ -240,6 +240,126 @@
       },
       "availability": "available",
       "storagePath": "/tmp/panelforge-vec-4aXhSa/out/vector_4c_smooth_mxxqzg2r_73983316.svg"
+    },
+    {
+      "assetId": "9bd1d906-c36b-4cf8-81e7-9eb63f3f516f",
+      "version": 1,
+      "schemaVersion": 1,
+      "name": "Hollow Badge",
+      "originalFileName": "badge.png",
+      "mediaFamily": "image",
+      "mimeType": "image/png",
+      "extension": ".png",
+      "sizeBytes": 202,
+      "sha256": "30ea5e4c6b3ecbaea73cfe433fdd7c263f4dfa336890958ad036dedf25f8864b",
+      "createdAt": "2026-12-21T20:54:48.754Z",
+      "registeredAt": "2026-12-21T20:54:48.758Z",
+      "modifiedAt": "2026-12-21T20:54:48.755Z",
+      "source": {
+        "studio": "image-studio",
+        "operation": "import"
+      },
+      "origin": "imported",
+      "licensing": {
+        "status": "non-commercial-only",
+        "warning": "Test NC restriction."
+      },
+      "availability": "available",
+      "storagePath": "/tmp/panelforge-vec-Ht31Ud/src/badge.png"
+    },
+    {
+      "assetId": "0b0910eb-7e23-45c1-83fa-90891687eff5",
+      "version": 1,
+      "schemaVersion": 1,
+      "name": "Hollow Badge (SVG 2c)",
+      "originalFileName": "vector_4c_smooth_mxxr716s_93e1a6f2.svg",
+      "mediaFamily": "image",
+      "mimeType": "image/svg+xml",
+      "extension": ".svg",
+      "sizeBytes": 362,
+      "sha256": "3c86002ba7e29cf57c7ca0c0f9cd325e782b9014864a2ebf4823dbcadd994ae0",
+      "createdAt": "2026-12-21T20:54:48.773Z",
+      "registeredAt": "2026-12-21T20:54:48.775Z",
+      "modifiedAt": "2026-12-21T20:54:48.774Z",
+      "source": {
+        "studio": "image-studio",
+        "operation": "vectorize"
+      },
+      "origin": "derived",
+      "parent": {
+        "assetId": "9bd1d906-c36b-4cf8-81e7-9eb63f3f516f",
+        "version": 1
+      },
+      "technical": {
+        "width": 48,
+        "height": 48
+      },
+      "licensing": {
+        "status": "non-commercial-only",
+        "warning": "Source asset is marked non-commercial-only; vectorized SVG derivative inherits that restriction."
+      },
+      "availability": "available",
+      "storagePath": "/tmp/panelforge-vec-Ht31Ud/out/vector_4c_smooth_mxxr716s_93e1a6f2.svg"
+    },
+    {
+      "assetId": "20391024-a1ba-4e54-b4fc-599e0a14030c",
+      "version": 1,
+      "schemaVersion": 1,
+      "name": "Hollow Badge",
+      "originalFileName": "badge.png",
+      "mediaFamily": "image",
+      "mimeType": "image/png",
+      "extension": ".png",
+      "sizeBytes": 202,
+      "sha256": "30ea5e4c6b3ecbaea73cfe433fdd7c263f4dfa336890958ad036dedf25f8864b",
+      "createdAt": "2026-12-21T20:55:07.474Z",
+      "registeredAt": "2026-12-21T20:55:07.478Z",
+      "modifiedAt": "2026-12-21T20:55:07.475Z",
+      "source": {
+        "studio": "image-studio",
+        "operation": "import"
+      },
+      "origin": "imported",
+      "licensing": {
+        "status": "non-commercial-only",
+        "warning": "Test NC restriction."
+      },
+      "availability": "available",
+      "storagePath": "/tmp/panelforge-vec-4Bv4iQ/src/badge.png"
+    },
+    {
+      "assetId": "71177a15-4687-48b8-b963-f87a7101fb35",
+      "version": 1,
+      "schemaVersion": 1,
+      "name": "Hollow Badge (SVG 2c)",
+      "originalFileName": "vector_4c_smooth_mxxr7fmp_630235a0.svg",
+      "mediaFamily": "image",
+      "mimeType": "image/svg+xml",
+      "extension": ".svg",
+      "sizeBytes": 362,
+      "sha256": "3c86002ba7e29cf57c7ca0c0f9cd325e782b9014864a2ebf4823dbcadd994ae0",
+      "createdAt": "2026-12-21T20:55:07.491Z",
+      "registeredAt": "2026-12-21T20:55:07.492Z",
+      "modifiedAt": "2026-12-21T20:55:07.491Z",
+      "source": {
+        "studio": "image-studio",
+        "operation": "vectorize"
+      },
+      "origin": "derived",
+      "parent": {
+        "assetId": "20391024-a1ba-4e54-b4fc-599e0a14030c",
+        "version": 1
+      },
+      "technical": {
+        "width": 48,
+        "height": 48
+      },
+      "licensing": {
+        "status": "non-commercial-only",
+        "warning": "Source asset is marked non-commercial-only; vectorized SVG derivative inherits that restriction."
+      },
+      "availability": "available",
+      "storagePath": "/tmp/panelforge-vec-4Bv4iQ/out/vector_4c_smooth_mxxr7fmp_630235a0.svg"
     }
   ]
 }
