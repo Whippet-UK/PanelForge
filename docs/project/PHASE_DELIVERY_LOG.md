@@ -2072,7 +2072,7 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - Added Bark three-checkpoint inventory (text/coarse/fine) with separate Encodec module detection, XTTS v2 model-cache detection, configured/default cache search roots, interpreter path and per-engine dependency/consent blockers.
 - API now forwards the diagnostic details; Voice Generator workspace renders per-engine blocker panels, cache paths and checkpoint status.
 - Added a regression test for the three-checkpoint Bark cache observed by the user and XTTS consent/cache blockers; corrected the partial-cache message assertion.
-- Commits: 57912ed (diagnostics), 7c3dcaa (API), f7e1999 (UI), 5754514 (tests). Hosted Windows run 50765972503 pending on exact test head. No local model/runtime test performed.
+- Commits: 57912ed (diagnostics), 7c3dcaa (API), f7e1999 (UI), 5754514 (tests) were intermediate commits. The first exact-head run was cancelled by subsequent pushes; final exact-main Windows run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. No local model/runtime test performed.
 - No installs, downloads, model/cache writes, Python environment changes or Gina-AI modifications. Final local acceptance remains last.
 
 
