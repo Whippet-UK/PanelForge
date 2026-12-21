@@ -129,7 +129,7 @@ test('buildSrtContent and buildStreamInjectFiltergraph include colorkey, drawtex
   assert.match(graph.filterComplex, /sidechaincompress=threshold=0\.030:ratio=8\.0/);
   assert.match(graph.filterComplex, /drawbox=/);
   assert.equal(graph.videoMap, '[vout]');
-  assert.equal(graph.audioMap, '[aout]');
+  assert.equal(graph.audioMap, '[abase]');
 });
 
 test('StreamInject HTTP routes enforce CRUD, localhost guard, and perform a real FFmpeg render when available', async () => {
