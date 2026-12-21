@@ -170,10 +170,14 @@ test('connected-route catalogue reports exact registered executors instead of ca
     assert.equal(typeof catalogue.registeredExecutorCount, 'number');
     assert.ok(catalogue.registeredExecutorCount > 0);
     assert.match(response.headers.get('cache-control') || '', /no-store/);
+    const capability = (capabilityId: string) => {
+      const found = catalogue.capabilities.find((item: any) => item.id === capabilityId);
+      assert.ok(found, `missing capability ${capabilityId}`);
+      assert.ok(['available', 'unavailable', 'unknown'].includes(found.health), `invalid health state for ${capabilityId}`);
+      return found;
+    };
     const operation = (capabilityId: string, operationId: string) => {
-      const capability = catalogue.capabilities.find((item: any) => item.id === capabilityId);
-      assert.ok(capability, `missing capability ${capabilityId}`);
-      const found = capability.operations.find((item: any) => item.id === operationId);
+      const found = capability(capabilityId).operations.find((item: any) => item.id === operationId);
       assert.ok(found, `missing operation ${capabilityId}:${operationId}`);
       return found.executorRegistered;
     };
@@ -183,6 +187,8 @@ test('connected-route catalogue reports exact registered executors instead of ca
     assert.equal(operation('gif-story', 'animation'), false);
     assert.equal(operation('website-builder', 'web-app'), false);
     assert.equal(operation('game-builder', 'game'), false);
+    assert.ok(['available', 'unavailable'].includes(capability('image-studio').health), 'Image Studio has an authoritative live health probe');
+    assert.equal(capability('website-builder').health, 'unknown', 'Website Builder has no health probe and must not be assumed healthy');
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
