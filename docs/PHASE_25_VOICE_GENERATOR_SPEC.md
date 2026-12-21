@@ -106,10 +106,10 @@ Phase 25 local model/runtime and desktop visual acceptance is part of the final 
 
 ## Actionable per-engine diagnostics — 2026-12-21
 
-- The read-only diagnostics now report Bark's individual `text`, `coarse`, `fine` and `codec` checkpoints, including partial-cache state; XTTS v2 model-cache detection; configured/default cache roots searched; the active Python executable; missing package/dependency requirements; FFmpeg/FFprobe readiness; and explicit Coqui terms state.
+- The read-only diagnostics now report Bark's three GPT checkpoints (`text`, `coarse`, `fine`); codec decoding is supplied by the separate Encodec package, which is checked independently, including partial-cache state; XTTS v2 model-cache detection; configured/default cache roots searched; the active Python executable; missing package/dependency requirements; FFmpeg/FFprobe readiness; and explicit Coqui terms state.
 - The API exposes these details independently for Bark and XTTS v2. The workspace shows per-engine blocker lists, detected cache paths, Bark checkpoint inventory and searched locations.
 - This is diagnostic visibility only. It does not import model weights, install packages, download models, repair the Gina environment, write caches or accept Coqui terms. The Start Engine action remains an explicit, local-only warm-up and its real runtime outcome is still part of final local acceptance.
-- Added a regression case for the user's observed partial Bark cache (text/coarse/fine present, codec missing) and XTTS terms/cache blockers. Hosted Windows validation for the new mainline commit is pending; do not reuse the older PR #93 run as evidence for this head.
+- Added a regression case for the user's observed partial Bark cache (text/coarse/fine present; Encodec dependency checked separately) and XTTS terms/cache blockers. Hosted Windows validation for the new mainline commit is pending; do not reuse the older PR #93 run as evidence for this head.
 
 
 ### Final branch/CI recheck — 2026-12-21 09:05 UTC
@@ -118,3 +118,12 @@ Phase 25 local model/runtime and desktop visual acceptance is part of the final 
 - StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
 - Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
 - Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
+
+
+## Bark cache detection correction and hosted validation — 2026-12-21
+
+- Confirmed against the upstream Bark implementation: `bark_v0` contains three GPT checkpoint files (`text.pt`, `coarse.pt`, `fine.pt`). Audio codec decoding uses `EncodecModel`; there is no fourth `codec*.pt` checkpoint required in the Bark cache. <https://github.com/suno-ai/bark/blob/main/bark/generation.py>
+- Corrected the read-only detector to recognise those three files and report the separate `encodec` Python dependency. Bark readiness now requires the Encodec module independently from the three-file cache check.
+- Updated the service test fixture to represent the user's actual three-file cache and assert that a nonexistent fourth checkpoint is not reported as missing.
+- Exact-main Windows validation passed: [run 50767382240](https://github.com/Whippet-UK/PanelForge/actions/runs/50767382240), head `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. TypeScript, Voice Generator DB/diagnostics tests, StreamInject tests and production build all passed in that run.
+- Local Bark/XTTS runtime and desktop visual acceptance remain reserved for the final project-wide test stage. No Gina environment changes, installs, downloads, cache writes or terms acknowledgement were performed.
