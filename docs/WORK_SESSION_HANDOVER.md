@@ -43,3 +43,11 @@
 - Corrected a mismatch in the PR test assertion: a partial cache produces the explicit incomplete-checkpoint message, not the separate no-model-files message.
 - Mainline commits: diagnostics script 57912ed; API service 7c3dcaa; UI f7e1999; tests 5754514. Current main CI run 50765972503 is pending on exact test head 5754514c. An earlier run for this batch is cancelled/stale; wait for the final-head run before marking hosted validation green.
 - **Safety:** no package installs, downloads, model/cache writes, environment changes, Coqui terms acknowledgement, or Gina-AI modifications. No local engine test was run. Final Windows/GPU/model and visual acceptance remains last.
+
+
+### Final branch/CI recheck — 2026-12-21 09:05 UTC
+
+- Current main head at this recheck: 4377ba90845db7649208913f326b23a66775cbe6.
+- StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
+- Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
+- Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
