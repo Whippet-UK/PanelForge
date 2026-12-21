@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   ChevronUp,
+  Copy,
   Download,
   Eye,
   EyeOff,
   Film,
   Layers,
+  Maximize2,
   Pause,
   Play,
   Plus,
   RefreshCw,
   Save,
+  Scissors,
   Sparkles,
   Subtitles,
   Trash2,
   Upload,
   Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type { CreativeAssetPublicRecord } from '../../types/creativeAssets';
 import type {
@@ -87,37 +93,48 @@ function TimedVideoPreview({
   playing,
   hasAudio,
   audioGain,
+  muted,
+  fitMode,
+  sourceDurationSec,
 }: {
   src: string;
   targetTime: number;
   playing: boolean;
   hasAudio: boolean;
   audioGain: number;
+  muted: boolean;
+  fitMode: 'contain' | 'cover';
+  sourceDurationSec?: number;
 }) {
   const ref = useRef<HTMLVideoElement | null>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.muted = !hasAudio || audioGain <= 0.001;
-    el.volume = Math.max(0, Math.min(1, audioGain));
-  }, [hasAudio, audioGain]);
+  const pastEnd = sourceDurationSec !== undefined && sourceDurationSec > 0 && targetTime > sourceDurationSec - 0.02;
+  const clampedTarget = sourceDurationSec !== undefined && sourceDurationSec > 0
+    ? Math.max(0, Math.min(sourceDurationSec - 0.02, targetTime))
+    : Math.max(0, targetTime);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (Number.isFinite(targetTime) && Math.abs(el.currentTime - targetTime) > 0.3) {
+    el.muted = muted || !hasAudio || audioGain <= 0.001;
+    el.volume = Math.max(0, Math.min(1, audioGain));
+  }, [hasAudio, audioGain, muted]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (Number.isFinite(clampedTarget) && Math.abs(el.currentTime - clampedTarget) > 0.3) {
       try {
-        el.currentTime = Math.max(0, targetTime);
+        el.currentTime = clampedTarget;
       } catch {
         // Ignore seek errors before metadata loads.
       }
     }
-    if (playing) {
+    if (playing && !pastEnd) {
       void el.play().catch(() => undefined);
     } else {
       el.pause();
     }
-  }, [playing, targetTime]);
+  }, [playing, clampedTarget, pastEnd]);
 
   return (
     <video
@@ -125,7 +142,7 @@ function TimedVideoPreview({
       src={src}
       playsInline
       preload="metadata"
-      className="h-full w-full object-cover pointer-events-none"
+      className={`h-full w-full pointer-events-none ${fitMode === 'cover' ? 'object-cover' : 'object-contain'}`}
     />
   );
 }
@@ -135,37 +152,49 @@ function TimedAudioPreview({
   targetTime,
   playing,
   audioGain,
+  muted,
+  loop,
+  sourceDurationSec,
 }: {
   src: string;
   targetTime: number;
   playing: boolean;
   audioGain: number;
+  muted?: boolean;
+  loop?: boolean;
+  sourceDurationSec?: number;
 }) {
   const ref = useRef<HTMLAudioElement | null>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.volume = Math.max(0, Math.min(1, audioGain));
-  }, [audioGain]);
+  const pastEnd = !loop && sourceDurationSec !== undefined && sourceDurationSec > 0 && targetTime > sourceDurationSec - 0.02;
+  const effectiveTarget = loop && sourceDurationSec && sourceDurationSec > 0
+    ? targetTime % sourceDurationSec
+    : Math.max(0, targetTime);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (Number.isFinite(targetTime) && Math.abs(el.currentTime - targetTime) > 0.35) {
+    el.muted = Boolean(muted) || audioGain <= 0.001;
+    el.volume = Math.max(0, Math.min(1, audioGain));
+  }, [audioGain, muted]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (Number.isFinite(effectiveTarget) && Math.abs(el.currentTime - effectiveTarget) > 0.35) {
       try {
-        el.currentTime = Math.max(0, targetTime);
+        el.currentTime = Math.max(0, effectiveTarget);
       } catch {
         // Ignore seek errors before metadata loads.
       }
     }
-    if (playing && audioGain > 0.001) {
+    if (playing && !muted && !pastEnd && audioGain > 0.001) {
       void el.play().catch(() => undefined);
     } else {
       el.pause();
     }
-  }, [playing, targetTime, audioGain]);
+  }, [playing, effectiveTarget, muted, pastEnd, audioGain]);
 
-  return <audio ref={ref} src={src} preload="metadata" className="hidden" />;
+  return <audio ref={ref} src={src} loop={loop} preload="metadata" className="hidden" />;
 }
 
 export interface StreamInjectIncomingAsset {
@@ -197,11 +226,14 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
   const [busyRender, setBusyRender] = useState(false);
   const [cancellingJobId, setCancellingJobId] = useState<string | null>(null);
   const [busyUpload, setBusyUpload] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [dropActive, setDropActive] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [feedOpen, setFeedOpen] = useState(true);
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const timelineRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ layerId: string; offsetX: number; offsetY: number } | null>(null);
 
   const loadWorkspace = useCallback(async () => {
@@ -562,6 +594,167 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
     setSelectedLayerId(id);
   };
 
+  const duplicateLayer = useCallback((layerId: string) => {
+    if (!project) return;
+    const source = project.layers.find((l) => l.id === layerId);
+    if (!source) return;
+    const id = `layer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const maxZ = project.layers.reduce((m, l) => Math.max(m, l.zIndex), 10);
+    const copy: StreamInjectLayer = {
+      ...source,
+      id,
+      label: `${source.label} Copy`.slice(0, 80),
+      x: Math.min(0.92, source.x + 0.03),
+      y: Math.min(0.92, source.y + 0.03),
+      zIndex: maxZ + 5,
+      motion: { ...source.motion },
+      ...(source.chromaKey ? { chromaKey: { ...source.chromaKey } } : {}),
+      ...(source.pulseRing ? { pulseRing: { ...source.pulseRing } } : {}),
+      ...(source.assetRef ? { assetRef: { ...source.assetRef } } : {}),
+    };
+    updateProject((prev) => ({ ...prev, layers: [...prev.layers, copy] }));
+    setSelectedLayerId(id);
+    setNotice(`Duplicated "${source.label}".`);
+  }, [project, updateProject]);
+
+  const moveLayerOrder = useCallback((layerId: string, direction: 'up' | 'down') => {
+    updateProject((prev) => {
+      const sorted = prev.layers.slice().sort((a, b) => a.zIndex - b.zIndex);
+      const idx = sorted.findIndex((l) => l.id === layerId);
+      if (idx === -1) return prev;
+      const swapIdx = direction === 'up' ? idx + 1 : idx - 1;
+      if (swapIdx < 0 || swapIdx >= sorted.length) return prev;
+      const swapped = sorted.slice();
+      [swapped[idx], swapped[swapIdx]] = [swapped[swapIdx], swapped[idx]];
+      const zMap = new Map(swapped.map((l, i) => [l.id, (i + 1) * 10]));
+      return {
+        ...prev,
+        layers: prev.layers.map((l) => ({ ...l, zIndex: zMap.get(l.id) ?? l.zIndex })),
+      };
+    });
+  }, [updateProject]);
+
+  const splitLayerAtPlayhead = useCallback((layerId: string) => {
+    if (!project) return;
+    const source = project.layers.find((l) => l.id === layerId);
+    if (!source) return;
+    const win = getLayerBounds(source, project.durationSec);
+    if (playheadSec <= win.startSec + 0.1 || playheadSec >= win.endSec - 0.1) {
+      setNotice('Move the playhead inside the selected layer window (at least 0.1s from edges) to split.');
+      return;
+    }
+    const splitAt = Math.round(playheadSec * 1000) / 1000;
+    const secondId = `layer-${Date.now().toString(36)}-b`;
+    const offsetDelta = Math.round((splitAt - win.startSec) * 1000) / 1000;
+    const secondHalf: StreamInjectLayer = {
+      ...source,
+      id: secondId,
+      label: `${source.label} (Part 2)`.slice(0, 80),
+      startSec: splitAt,
+      endSec: win.endSec,
+      inPointSec: Math.round((win.inPointSec + offsetDelta) * 1000) / 1000,
+      zIndex: Math.min(100, source.zIndex + 1),
+      motion: { ...source.motion },
+      ...(source.chromaKey ? { chromaKey: { ...source.chromaKey } } : {}),
+      ...(source.pulseRing ? { pulseRing: { ...source.pulseRing } } : {}),
+      ...(source.assetRef ? { assetRef: { ...source.assetRef } } : {}),
+    };
+    updateProject((prev) => ({
+      ...prev,
+      layers: prev.layers.flatMap((l) => (l.id === layerId ? [{ ...l, endSec: splitAt }, secondHalf] : [l])),
+    }));
+    setSelectedLayerId(secondId);
+    setNotice(`Split "${source.label}" at ${splitAt.toFixed(2)}s.`);
+  }, [playheadSec, project, updateProject]);
+
+  const setProjectDuration = useCallback((nextRaw: number) => {
+    const nextDur = Math.max(1, Math.min(300, Math.round((Number.isFinite(nextRaw) ? nextRaw : 6) * 10) / 10));
+    setPlayheadSec((curr) => Math.min(curr, nextDur));
+    updateProject((p) => ({
+      ...p,
+      durationSec: nextDur,
+      layers: p.layers.map((l) => {
+        if (l.startSec === undefined && l.endSec === undefined) return l;
+        const startSec = Math.max(0, Math.min(nextDur - 0.05, l.startSec ?? 0));
+        const endSec = Math.max(Math.min(nextDur, startSec + 0.05), Math.min(nextDur, l.endSec ?? nextDur));
+        return {
+          ...l,
+          startSec: Math.round(startSec * 1000) / 1000,
+          endSec: Math.round(endSec * 1000) / 1000,
+        };
+      }),
+      captions: p.captions.map((c) => {
+        const startSec = Math.max(0, Math.min(nextDur - 0.1, c.startSec));
+        const endSec = Math.max(Math.min(nextDur, startSec + 0.1), Math.min(nextDur, c.endSec));
+        return { ...c, startSec: Math.round(startSec * 100) / 100, endSec: Math.round(endSec * 100) / 100 };
+      }),
+      audio: {
+        ...p.audio,
+        ...(p.audio.primaryOffsetSec !== undefined ? { primaryOffsetSec: Math.min(nextDur, p.audio.primaryOffsetSec) } : {}),
+        ...(p.audio.bgmOffsetSec !== undefined ? { bgmOffsetSec: Math.min(nextDur, p.audio.bgmOffsetSec) } : {}),
+      },
+    }));
+  }, [updateProject]);
+
+  const createNewProject = useCallback(() => {
+    const id = `scene-${Date.now().toString(36)}`;
+    const next: StreamInjectProject = {
+      id,
+      name: `Scene ${projects.length + 1}`,
+      aspect: project?.aspect ?? '16:9',
+      width: project?.aspect === '9:16' ? 1080 : 1920,
+      height: project?.aspect === '9:16' ? 1920 : 1080,
+      fps: 30,
+      durationSec: 6,
+      backgroundColor: '#0A0F18',
+      layers: [],
+      captions: [],
+      watermark: { enabled: false, text: '', corner: 'top-right', opacity: 0.7, fontSize: 22 },
+      audio: {
+        primaryVolume: 1,
+        bgmVolume: 0.35,
+        autoDucking: { enabled: true, threshold: 0.03, ratio: 8, releaseMs: 350 },
+      },
+      updatedAt: new Date().toISOString(),
+    };
+    setProjects((prev) => [next, ...prev]);
+    setProject(next);
+    setSelectedLayerId(null);
+    setPlayheadSec(0);
+    setConfirmDeleteId(null);
+    setNotice('Created new empty scene. Upload media or add layers, then click Save.');
+  }, [project?.aspect, projects.length]);
+
+  const deleteCurrentProject = useCallback(async (id: string) => {
+    try {
+      const res = await fetch(`/api/stream-inject/projects/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const remaining = projects.filter((p) => p.id !== id);
+      setProjects(remaining);
+      setConfirmDeleteId(null);
+      if (remaining.length > 0) {
+        setProject(remaining[0]);
+        setSelectedLayerId(remaining[0].layers[0]?.id ?? null);
+      } else {
+        setProject(null);
+        await loadWorkspace();
+      }
+      setNotice('Deleted scene project (source assets untouched).');
+      await refreshEventsAndJobs();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Failed to delete project.');
+    }
+  }, [loadWorkspace, projects, refreshEventsAndJobs]);
+
+  const scrubTimelineAtClientX = useCallback((clientX: number) => {
+    if (!timelineRef.current || !project) return;
+    const rect = timelineRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    setPlaying(false);
+    setPlayheadSec(Math.round(ratio * project.durationSec * 100) / 100);
+  }, [project]);
+
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragRef.current || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
@@ -610,7 +803,15 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
               </p>
             </div>
 
-            {projects.length > 1 && (
+            <input
+              type="text"
+              value={project.name}
+              aria-label="Scene project name"
+              title="Edit the scene name, then click Save to persist"
+              onChange={(e) => updateProject((prev) => ({ ...prev, name: e.target.value.slice(0, 120) }))}
+              className="w-40 rounded-md border border-slate-700/80 bg-[#0A0C10] px-2 py-1 text-xs text-slate-100 focus:border-red-500 focus:outline-none"
+            />
+            {projects.length > 0 && (
               <select
                 value={project.id}
                 onChange={(e) => {
@@ -618,6 +819,8 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                   if (found) {
                     setProject(found);
                     setSelectedLayerId(found.layers[0]?.id ?? null);
+                    setPlayheadSec(0);
+                    setConfirmDeleteId(null);
                   }
                 }}
                 aria-label="Select StreamInject project"
@@ -627,6 +830,44 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>
+            )}
+            <button
+              type="button"
+              onClick={createNewProject}
+              title="Start a new StreamInject scene project"
+              className="flex items-center gap-1 rounded-md border border-slate-700 bg-[#141A24] px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800 cursor-pointer"
+            >
+              <Plus className="h-3 w-3" />
+              New
+            </button>
+            {confirmDeleteId === project.id ? (
+              <div className="flex items-center gap-1 rounded-md border border-red-500/60 bg-red-950/40 px-2 py-1 text-[11px]">
+                <span className="text-red-200">Delete?</span>
+                <button
+                  type="button"
+                  onClick={() => void deleteCurrentProject(project.id)}
+                  className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold text-white cursor-pointer"
+                >
+                  Yes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(null)}
+                  className="rounded border border-slate-600 px-1.5 py-0.5 text-[10px] text-slate-200 cursor-pointer"
+                >
+                  No
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteId(project.id)}
+                title="Delete this scene JSON (shared source assets remain untouched)"
+                className="rounded-md border border-slate-700 bg-[#141A24] p-1.5 text-slate-400 hover:border-red-500/60 hover:text-red-300 cursor-pointer"
+                aria-label="Delete current scene"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
             )}
           </div>
 
@@ -781,9 +1022,16 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                           playing={playing}
                           hasAudio={Boolean(layer.hasAudio)}
                           audioGain={win.audioGain}
+                          muted={Boolean(layer.muted)}
+                          fitMode={layer.fitMode ?? 'contain'}
+                          sourceDurationSec={layer.sourceDurationSec}
                         />
                       ) : mediaUrl ? (
-                        <img src={mediaUrl} alt={layer.label} className="h-full w-full object-cover pointer-events-none" />
+                        <img
+                          src={mediaUrl}
+                          alt={layer.label}
+                          className={`h-full w-full pointer-events-none ${layer.fitMode === 'cover' ? 'object-cover' : 'object-contain'}`}
+                        />
                       ) : (
                         <div
                           style={{
@@ -847,9 +1095,32 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                       targetTime={win.inPointSec + Math.max(0, playheadSec - win.startSec)}
                       playing={active}
                       audioGain={win.audioGain}
+                      muted={Boolean(layer.muted)}
+                      sourceDurationSec={layer.sourceDurationSec}
                     />
                   );
                 })}
+
+              {/* Synced global primary voice & BGM preview audio */}
+              {project.audio.primaryTrack && (
+                <TimedAudioPreview
+                  src={`/api/creative-assets/${encodeURIComponent(project.audio.primaryTrack.assetId)}/${project.audio.primaryTrack.version}/content`}
+                  targetTime={Math.max(0, playheadSec - (project.audio.primaryOffsetSec ?? 0))}
+                  playing={playing && playheadSec >= (project.audio.primaryOffsetSec ?? 0)}
+                  audioGain={project.audio.primaryVolume}
+                  muted={Boolean(project.audio.primaryMuted)}
+                />
+              )}
+              {project.audio.bgmTrack && (
+                <TimedAudioPreview
+                  src={`/api/creative-assets/${encodeURIComponent(project.audio.bgmTrack.assetId)}/${project.audio.bgmTrack.version}/content`}
+                  targetTime={Math.max(0, playheadSec - (project.audio.bgmOffsetSec ?? 0))}
+                  playing={playing && playheadSec >= (project.audio.bgmOffsetSec ?? 0)}
+                  audioGain={project.audio.bgmVolume}
+                  muted={Boolean(project.audio.bgmMuted)}
+                  loop
+                />
+              )}
             </div>
 
             {/* Playback Controls */}
@@ -879,51 +1150,132 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
               </span>
             </div>
 
-            {/* Compact Timed Layer Timeline */}
+            {/* Interactive Timed Layer Timeline */}
             <div className="mt-2 w-full max-w-[780px] rounded-lg border border-slate-800 bg-[#0F131A] px-3 py-2 text-[10px]">
-              <div className="mb-1.5 flex items-center justify-between text-slate-400">
-                <span className="font-semibold uppercase tracking-wide">Timeline (Active Windows)</span>
-                <span className="tabular-nums">0s → {project.durationSec}s</span>
-              </div>
-              <div className="relative space-y-1">
-                {project.layers.map((layer) => {
-                  const win = getLayerBounds(layer, project.durationSec);
-                  const leftPct = (win.startSec / Math.max(1, project.durationSec)) * 100;
-                  const widthPct = Math.max(2, ((win.endSec - win.startSec) / Math.max(1, project.durationSec)) * 100);
-                  const activeNow = layer.visible && playheadSec >= win.startSec && playheadSec <= win.endSec;
-                  const barColor =
-                    layer.kind === 'audio'
-                      ? 'bg-emerald-500/70'
-                      : layer.kind === 'video'
-                      ? 'bg-sky-500/70'
-                      : layer.kind === 'image'
-                      ? 'bg-violet-500/70'
-                      : layer.kind === 'text'
-                      ? 'bg-amber-500/70'
-                      : 'bg-slate-500/70';
-                  return (
-                    <button
-                      key={layer.id}
-                      type="button"
-                      onClick={() => setSelectedLayerId(layer.id)}
-                      className={`relative flex h-5 w-full items-center rounded bg-[#090C11] text-left cursor-pointer ${
-                        selectedLayerId === layer.id ? 'ring-1 ring-red-500/70' : ''
-                      } ${!layer.visible ? 'opacity-40' : ''}`}
-                      title={`${layer.label}: ${win.startSec.toFixed(2)}s – ${win.endSec.toFixed(2)}s`}
-                    >
-                      <div
-                        style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                        className={`absolute top-0.5 bottom-0.5 rounded px-1.5 flex items-center overflow-hidden ${barColor} ${
-                          activeNow ? 'ring-1 ring-white/60' : ''
-                        }`}
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-slate-400">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold uppercase tracking-wide">Timeline</span>
+                  <InfoTooltip
+                    label="Interactive Timeline"
+                    description="Click the ruler or bar lanes to scrub the playhead. Select a layer to snap its In/Out bounds to the playhead, split it into two timed clips, or fit its end time to the probed source duration."
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {selectedLayer && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const win = getLayerBounds(selectedLayer, project.durationSec);
+                          const nextStart = Math.max(0, Math.min(win.endSec - 0.05, playheadSec));
+                          updateLayer(selectedLayer.id, { startSec: Math.round(nextStart * 1000) / 1000 });
+                        }}
+                        className="rounded border border-slate-700 bg-[#141A24] px-1.5 py-0.5 text-[9px] text-slate-200 hover:bg-slate-800 cursor-pointer"
+                        title="Set selected layer Start to current playhead"
                       >
-                        <span className="truncate text-[9px] font-medium text-white drop-shadow">
-                          {layer.label} ({win.startSec.toFixed(1)}–{win.endSec.toFixed(1)}s)
-                        </span>
+                        In = {playheadSec.toFixed(1)}s
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const win = getLayerBounds(selectedLayer, project.durationSec);
+                          const nextEnd = Math.max(Math.min(project.durationSec, win.startSec + 0.05), Math.min(project.durationSec, playheadSec));
+                          updateLayer(selectedLayer.id, { endSec: Math.round(nextEnd * 1000) / 1000 });
+                        }}
+                        className="rounded border border-slate-700 bg-[#141A24] px-1.5 py-0.5 text-[9px] text-slate-200 hover:bg-slate-800 cursor-pointer"
+                        title="Set selected layer End to current playhead"
+                      >
+                        Out = {playheadSec.toFixed(1)}s
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => splitLayerAtPlayhead(selectedLayer.id)}
+                        className="inline-flex items-center gap-0.5 rounded border border-slate-700 bg-[#141A24] px-1.5 py-0.5 text-[9px] text-slate-200 hover:bg-slate-800 cursor-pointer"
+                        title="Split selected layer into two timed segments at the playhead"
+                      >
+                        <Scissors className="h-2.5 w-2.5" />
+                        Split
+                      </button>
+                      {selectedLayer.sourceDurationSec !== undefined && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const win = getLayerBounds(selectedLayer, project.durationSec);
+                            const remaining = Math.max(0.05, selectedLayer.sourceDurationSec! - win.inPointSec);
+                            const fittedEnd = Math.min(project.durationSec, win.startSec + remaining);
+                            updateLayer(selectedLayer.id, { endSec: Math.round(fittedEnd * 1000) / 1000 });
+                          }}
+                          className="rounded border border-sky-500/50 bg-sky-950/40 px-1.5 py-0.5 text-[9px] text-sky-200 hover:bg-sky-900/50 cursor-pointer"
+                          title="Snap layer End to match remaining source duration after In-point"
+                        >
+                          Fit Src
+                        </button>
+                      )}
+                    </>
+                  )}
+                  <span className="tabular-nums pl-1">0s → {project.durationSec}s</span>
+                </div>
+              </div>
+              <div
+                ref={timelineRef}
+                onClick={(e) => scrubTimelineAtClientX(e.clientX)}
+                className="relative space-y-1 cursor-crosshair"
+              >
+                {project.layers.length === 0 ? (
+                  <p className="rounded bg-[#090C11] px-2 py-2 text-center text-[10px] text-slate-500">
+                    No layers yet — upload media or add a layer from the inspector.
+                  </p>
+                ) : (
+                  project.layers.map((layer) => {
+                    const win = getLayerBounds(layer, project.durationSec);
+                    const leftPct = (win.startSec / Math.max(1, project.durationSec)) * 100;
+                    const widthPct = Math.max(2, ((win.endSec - win.startSec) / Math.max(1, project.durationSec)) * 100);
+                    const activeNow = layer.visible && playheadSec >= win.startSec && playheadSec <= win.endSec;
+                    const barColor =
+                      layer.kind === 'audio'
+                        ? layer.muted ? 'bg-slate-600/70' : 'bg-emerald-500/70'
+                        : layer.kind === 'video'
+                        ? 'bg-sky-500/70'
+                        : layer.kind === 'image'
+                        ? 'bg-violet-500/70'
+                        : layer.kind === 'text'
+                        ? 'bg-amber-500/70'
+                        : 'bg-slate-500/70';
+                    return (
+                      <div
+                        key={layer.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedLayerId(layer.id);
+                          scrubTimelineAtClientX(e.clientX);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedLayerId(layer.id);
+                          }
+                        }}
+                        className={`relative flex h-5 w-full items-center rounded bg-[#090C11] text-left cursor-pointer ${
+                          selectedLayerId === layer.id ? 'ring-1 ring-red-500/70' : ''
+                        } ${!layer.visible ? 'opacity-40' : ''}`}
+                        title={`${layer.label}: ${win.startSec.toFixed(2)}s – ${win.endSec.toFixed(2)}s${layer.muted ? ' (muted)' : ''}`}
+                      >
+                        <div
+                          style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                          className={`absolute top-0.5 bottom-0.5 rounded px-1.5 flex items-center overflow-hidden ${barColor} ${
+                            activeNow ? 'ring-1 ring-white/60' : ''
+                          }`}
+                        >
+                          <span className="truncate text-[9px] font-medium text-white drop-shadow">
+                            {layer.label} ({win.startSec.toFixed(1)}–{win.endSec.toFixed(1)}s{layer.muted ? ' · muted' : ''})
+                          </span>
+                        </div>
                       </div>
-                    </button>
-                  );
-                })}
+                    );
+                  })
+                )}
                 <div
                   style={{ left: `${Math.min(100, (playheadSec / Math.max(1, project.durationSec)) * 100)}%` }}
                   className="pointer-events-none absolute top-0 bottom-0 w-px bg-red-500"
@@ -1028,12 +1380,28 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
               }}
             />
             {tab === 'layers' && (
-              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+              <div
+                className={`grid grid-cols-1 gap-3 xl:grid-cols-2 ${dropActive ? 'rounded-lg ring-2 ring-sky-400/80' : ''}`}
+                onDragOver={(e) => {
+                  if (e.dataTransfer.types.includes('Files')) {
+                    e.preventDefault();
+                    setDropActive(true);
+                  }
+                }}
+                onDragLeave={() => setDropActive(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDropActive(false);
+                  const file = e.dataTransfer.files?.[0];
+                  if (file) void uploadMediaFile(file);
+                }}
+              >
                 <div className="flex flex-wrap items-center gap-1.5 xl:col-span-2">
                   <button
                     type="button"
                     disabled={busyUpload}
                     onClick={() => uploadInputRef.current?.click()}
+                    title="Upload image, video, or audio (up to 160 MB). You can also drag and drop a file onto this panel."
                     className="flex items-center gap-1 rounded border border-sky-500/60 bg-sky-950/40 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-900/50 disabled:opacity-50 cursor-pointer"
                   >
                     <Upload className="h-3 w-3" />
@@ -1047,54 +1415,120 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                 </div>
 
                 <div className="space-y-1">
-                  {project.layers.map((layer) => {
-                    const win = getLayerBounds(layer, project.durationSec);
-                    return (
-                    <div
-                      key={layer.id}
-                      onClick={() => setSelectedLayerId(layer.id)}
-                      className={`flex items-center justify-between rounded border px-2.5 py-1.5 cursor-pointer ${
-                        layer.id === selectedLayerId ? 'border-red-500/60 bg-red-950/20' : 'border-slate-800 bg-[#121721]'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-medium">{layer.label}</p>
-                        <p className="text-[10px] text-slate-500">
-                          {layer.track} · {layer.kind} · {win.startSec.toFixed(1)}–{win.endSec.toFixed(1)}s
-                          {layer.kind !== 'audio' && layer.motion.preset !== 'none' ? ` · ${layer.motion.preset}` : ''}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateLayer(layer.id, { visible: !layer.visible });
-                          }}
-                          className="p-1 text-slate-400 hover:text-slate-100 cursor-pointer"
+                  <div className="flex items-center justify-between text-[10px] text-slate-400">
+                    <span>Layer Stack (top = front)</span>
+                    <span className="text-[9px] text-slate-500">Drop file to upload</span>
+                  </div>
+                  {project.layers
+                    .slice()
+                    .sort((a, b) => b.zIndex - a.zIndex)
+                    .map((layer) => {
+                      const win = getLayerBounds(layer, project.durationSec);
+                      const showMute = layer.kind === 'audio' || (layer.kind === 'video' && Boolean(layer.hasAudio));
+                      return (
+                        <div
+                          key={layer.id}
+                          onClick={() => setSelectedLayerId(layer.id)}
+                          className={`flex items-center justify-between rounded border px-2 py-1.5 cursor-pointer ${
+                            layer.id === selectedLayerId ? 'border-red-500/60 bg-red-950/20' : 'border-slate-800 bg-[#121721]'
+                          }`}
                         >
-                          {layer.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateProject((prev) => ({ ...prev, layers: prev.layers.filter((l) => l.id !== layer.id) }));
-                            if (selectedLayerId === layer.id) setSelectedLayerId(null);
-                          }}
-                          className="p-1 text-slate-500 hover:text-red-300 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                    );
-                  })}
+                          <div className="min-w-0 pr-1">
+                            <p className="truncate font-medium">{layer.label}</p>
+                            <p className="text-[10px] text-slate-500">
+                              z{layer.zIndex} · {layer.kind} · {win.startSec.toFixed(1)}–{win.endSec.toFixed(1)}s
+                              {layer.muted ? ' · muted' : ''}
+                              {layer.kind !== 'audio' && layer.motion.preset !== 'none' ? ` · ${layer.motion.preset}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                moveLayerOrder(layer.id, 'up');
+                              }}
+                              title="Bring layer forward (higher z-index)"
+                              className="p-0.5 text-slate-400 hover:text-slate-100 cursor-pointer"
+                            >
+                              <ArrowUp className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                moveLayerOrder(layer.id, 'down');
+                              }}
+                              title="Send layer backward (lower z-index)"
+                              className="p-0.5 text-slate-400 hover:text-slate-100 cursor-pointer"
+                            >
+                              <ArrowDown className="h-3 w-3" />
+                            </button>
+                            {showMute && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  updateLayer(layer.id, { muted: !layer.muted });
+                                }}
+                                title={layer.muted ? 'Unmute layer audio' : 'Mute layer audio'}
+                                className={`p-0.5 cursor-pointer ${layer.muted ? 'text-amber-300' : 'text-emerald-300 hover:text-emerald-200'}`}
+                              >
+                                {layer.muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                duplicateLayer(layer.id);
+                              }}
+                              title="Duplicate layer"
+                              className="p-0.5 text-slate-400 hover:text-slate-100 cursor-pointer"
+                            >
+                              <Copy className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateLayer(layer.id, { visible: !layer.visible });
+                              }}
+                              title={layer.visible ? 'Hide layer' : 'Show layer'}
+                              className="p-0.5 text-slate-400 hover:text-slate-100 cursor-pointer"
+                            >
+                              {layer.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateProject((prev) => ({ ...prev, layers: prev.layers.filter((l) => l.id !== layer.id) }));
+                                if (selectedLayerId === layer.id) setSelectedLayerId(null);
+                              }}
+                              title="Remove layer"
+                              className="p-0.5 text-slate-500 hover:text-red-300 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                 </div>
 
                 {selectedLayer && (
                   <div className="space-y-2.5 rounded-lg border border-slate-800 bg-[#121721] p-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-300">Selected: {selectedLayer.label}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-slate-300">Selected: {selectedLayer.label}</p>
+                      <span className="shrink-0 text-[9px] text-slate-500">z{selectedLayer.zIndex}</span>
+                    </div>
+                    {selectedLayer.originalFileName && (
+                      <p className="truncate rounded bg-[#0A0C10]/80 px-2 py-1 text-[9px] text-slate-400" title={selectedLayer.originalFileName}>
+                        File: {selectedLayer.originalFileName}
+                        {selectedLayer.mediaMimeType ? ` · ${selectedLayer.mediaMimeType}` : ''}
+                      </p>
+                    )}
                     <label className="block text-[10px] text-slate-400">
                       Label
                       <input
@@ -1115,17 +1549,28 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                             className="mt-0.5 w-full rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs"
                           />
                         </label>
-                        <label className="block text-[10px] text-slate-400">
-                          Font size ({selectedLayer.fontSize ?? 48}px)
-                          <input
-                            type="range"
-                            min={16}
-                            max={120}
-                            value={selectedLayer.fontSize ?? 48}
-                            onChange={(e) => updateLayer(selectedLayer.id, { fontSize: Number(e.target.value) })}
-                            className="w-full accent-red-500"
-                          />
-                        </label>
+                        <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+                          <label className="block text-[10px] text-slate-400">
+                            Font size ({selectedLayer.fontSize ?? 48}px)
+                            <input
+                              type="range"
+                              min={16}
+                              max={120}
+                              value={selectedLayer.fontSize ?? 48}
+                              onChange={(e) => updateLayer(selectedLayer.id, { fontSize: Number(e.target.value) })}
+                              className="w-full accent-red-500"
+                            />
+                          </label>
+                          <label className="block text-[10px] text-slate-400">
+                            Color
+                            <input
+                              type="color"
+                              value={selectedLayer.color}
+                              onChange={(e) => updateLayer(selectedLayer.id, { color: e.target.value })}
+                              className="mt-0.5 block h-6 w-10 cursor-pointer rounded border border-slate-700 bg-[#0A0C10]"
+                            />
+                          </label>
+                        </div>
                       </>
                     ) : selectedLayer.kind === 'audio' ? (
                       <label className="block text-[10px] text-slate-400">
@@ -1186,10 +1631,125 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                       </label>
                     )}
 
+                    {/* Composition / Transform Controls */}
+                    {selectedLayer.kind !== 'audio' && (
+                      <div className="space-y-2 rounded border border-slate-800/90 bg-[#0A0C10]/60 p-2">
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="font-semibold uppercase tracking-wide text-slate-300">Composition</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => updateLayer(selectedLayer.id, { x: 0.5, y: 0.5 })}
+                              className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-slate-800 cursor-pointer"
+                              title="Center layer on canvas"
+                            >
+                              Center
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateLayer(selectedLayer.id, { x: 0.5, y: 0.5, width: 1, height: 1 })}
+                              className="inline-flex items-center gap-0.5 rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-slate-800 cursor-pointer"
+                              title="Expand layer to fill the entire canvas"
+                            >
+                              <Maximize2 className="h-2.5 w-2.5" />
+                              Fill
+                            </button>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="text-[10px] text-slate-400">
+                            X ({Math.round(selectedLayer.x * 100)}%)
+                            <input
+                              type="range"
+                              min={0.02}
+                              max={0.98}
+                              step={0.01}
+                              value={selectedLayer.x}
+                              onChange={(e) => updateLayer(selectedLayer.id, { x: Number(e.target.value) })}
+                              className="mt-1 w-full accent-red-500"
+                            />
+                          </label>
+                          <label className="text-[10px] text-slate-400">
+                            Y ({Math.round(selectedLayer.y * 100)}%)
+                            <input
+                              type="range"
+                              min={0.02}
+                              max={0.98}
+                              step={0.01}
+                              value={selectedLayer.y}
+                              onChange={(e) => updateLayer(selectedLayer.id, { y: Number(e.target.value) })}
+                              className="mt-1 w-full accent-red-500"
+                            />
+                          </label>
+                          <label className="text-[10px] text-slate-400">
+                            Width ({Math.round(selectedLayer.width * 100)}%)
+                            <input
+                              type="range"
+                              min={0.05}
+                              max={1}
+                              step={0.01}
+                              value={selectedLayer.width}
+                              onChange={(e) => updateLayer(selectedLayer.id, { width: Number(e.target.value) })}
+                              className="mt-1 w-full accent-red-500"
+                            />
+                          </label>
+                          <label className="text-[10px] text-slate-400">
+                            Height ({Math.round(selectedLayer.height * 100)}%)
+                            <input
+                              type="range"
+                              min={0.05}
+                              max={1}
+                              step={0.01}
+                              value={selectedLayer.height}
+                              onChange={(e) => updateLayer(selectedLayer.id, { height: Number(e.target.value) })}
+                              className="mt-1 w-full accent-red-500"
+                            />
+                          </label>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 items-end">
+                          <label className="text-[10px] text-slate-400">
+                            Opacity ({Math.round(selectedLayer.opacity * 100)}%)
+                            <input
+                              type="range"
+                              min={0.05}
+                              max={1}
+                              step={0.01}
+                              value={selectedLayer.opacity}
+                              onChange={(e) => updateLayer(selectedLayer.id, { opacity: Number(e.target.value) })}
+                              className="mt-1 w-full accent-red-500"
+                            />
+                          </label>
+                          {(selectedLayer.kind === 'image' || selectedLayer.kind === 'video' || selectedLayer.kind === 'pip-window' || selectedLayer.kind === 'profile-circle') ? (
+                            <label className="text-[10px] text-slate-400">
+                              Media fit
+                              <select
+                                value={selectedLayer.fitMode ?? 'contain'}
+                                onChange={(e) => updateLayer(selectedLayer.id, { fitMode: e.target.value as 'contain' | 'cover' })}
+                                className="mt-0.5 w-full rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs"
+                              >
+                                <option value="contain">Contain (no crop)</option>
+                                <option value="cover">Cover (fill &amp; crop)</option>
+                              </select>
+                            </label>
+                          ) : (
+                            <label className="text-[10px] text-slate-400">
+                              Slot color
+                              <input
+                                type="color"
+                                value={selectedLayer.backgroundColor ?? selectedLayer.color}
+                                onChange={(e) => updateLayer(selectedLayer.id, { backgroundColor: e.target.value })}
+                                className="mt-0.5 block h-6 w-full cursor-pointer rounded border border-slate-700 bg-[#0A0C10]"
+                              />
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Timing & Audio Controls */}
                     <div className="space-y-2 rounded border border-slate-800/90 bg-[#0A0C10]/60 p-2">
                       <div className="flex items-center justify-between text-[10px]">
-                        <span className="font-semibold uppercase tracking-wide text-slate-300">Timing</span>
+                        <span className="font-semibold uppercase tracking-wide text-slate-300">Timing &amp; Audio</span>
                         {selectedLayer.sourceDurationSec !== undefined && (
                           <span className="text-slate-400">Source: {selectedLayer.sourceDurationSec.toFixed(2)}s</span>
                         )}
@@ -1233,48 +1793,77 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                           />
                         </label>
                       </div>
-                      {(selectedLayer.kind === 'video' || selectedLayer.kind === 'audio') && (
-                        <>
-                          <label className="block text-[10px] text-slate-400">
-                            Source in-point (s)
-                            <input
-                              type="number"
-                              min={0}
-                              max={selectedLayer.sourceDurationSec ? Math.max(0, selectedLayer.sourceDurationSec - 0.05) : 3600}
-                              step={0.1}
-                              value={getLayerBounds(selectedLayer, project.durationSec).inPointSec}
-                              onChange={(e) => {
-                                const maxIn = selectedLayer.sourceDurationSec ? Math.max(0, selectedLayer.sourceDurationSec - 0.05) : 3600;
-                                const nextIn = Math.max(0, Math.min(maxIn, Number(e.target.value) || 0));
-                                updateLayer(selectedLayer.id, { inPointSec: Math.round(nextIn * 1000) / 1000 });
-                              }}
-                              className="mt-0.5 w-full rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs"
-                            />
-                          </label>
-                          <label className="block text-[10px] text-slate-400">
-                            Layer audio gain ({Math.round(getLayerBounds(selectedLayer, project.durationSec).audioGain * 100)}%)
-                            <input
-                              type="range"
-                              min={0}
-                              max={2}
-                              step={0.05}
-                              value={getLayerBounds(selectedLayer, project.durationSec).audioGain}
-                              onChange={(e) => updateLayer(selectedLayer.id, { audioGain: Number(e.target.value) })}
-                              className="mt-1 w-full accent-emerald-500"
-                            />
-                          </label>
-                          {selectedLayer.kind === 'video' && (
-                            <p className="text-[10px] text-slate-400">
-                              {selectedLayer.hasAudio ? 'Audio track detected — mixed during export.' : 'No audio track detected (silent video).'}
-                            </p>
-                          )}
-                        </>
-                      )}
+                      {(selectedLayer.kind === 'video' || selectedLayer.kind === 'audio') && (() => {
+                        const win = getLayerBounds(selectedLayer, project.durationSec);
+                        const remainingSrc =
+                          selectedLayer.sourceDurationSec !== undefined
+                            ? Math.max(0, selectedLayer.sourceDurationSec - win.inPointSec)
+                            : undefined;
+                        const activeDur = win.endSec - win.startSec;
+                        const exceedsSrc = remainingSrc !== undefined && activeDur > remainingSrc + 0.05;
+                        return (
+                          <>
+                            <div className="flex items-end gap-2">
+                              <label className="flex-1 text-[10px] text-slate-400">
+                                Source in-point (s)
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={selectedLayer.sourceDurationSec ? Math.max(0, selectedLayer.sourceDurationSec - 0.05) : 3600}
+                                  step={0.1}
+                                  value={win.inPointSec}
+                                  onChange={(e) => {
+                                    const maxIn = selectedLayer.sourceDurationSec ? Math.max(0, selectedLayer.sourceDurationSec - 0.05) : 3600;
+                                    const nextIn = Math.max(0, Math.min(maxIn, Number(e.target.value) || 0));
+                                    updateLayer(selectedLayer.id, { inPointSec: Math.round(nextIn * 1000) / 1000 });
+                                  }}
+                                  className="mt-0.5 w-full rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs"
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => updateLayer(selectedLayer.id, { muted: !selectedLayer.muted })}
+                                className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-medium cursor-pointer ${
+                                  selectedLayer.muted
+                                    ? 'border-amber-500/60 bg-amber-950/40 text-amber-200'
+                                    : 'border-slate-700 bg-[#141A24] text-slate-200 hover:bg-slate-800'
+                                }`}
+                                title="Mute or unmute this layer's audio without changing its gain slider"
+                              >
+                                {selectedLayer.muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+                                {selectedLayer.muted ? 'Muted' : 'Mute'}
+                              </button>
+                            </div>
+                            {exceedsSrc && remainingSrc !== undefined && (
+                              <p className="text-[10px] text-amber-300">
+                                Window ({activeDur.toFixed(2)}s) exceeds remaining source ({remainingSrc.toFixed(2)}s). Use <strong>Fit Src</strong> above to trim.
+                              </p>
+                            )}
+                            <label className="block text-[10px] text-slate-400">
+                              Layer audio gain ({Math.round(win.audioGain * 100)}%){win.audioGain > 1 ? ' — boost >100% applied on export' : ''}
+                              <input
+                                type="range"
+                                min={0}
+                                max={2}
+                                step={0.05}
+                                value={win.audioGain}
+                                onChange={(e) => updateLayer(selectedLayer.id, { audioGain: Number(e.target.value) })}
+                                className="mt-1 w-full accent-emerald-500"
+                              />
+                            </label>
+                            {selectedLayer.kind === 'video' && (
+                              <p className="text-[10px] text-slate-400">
+                                {selectedLayer.hasAudio ? 'Audio track detected — mixed during export.' : 'No audio track detected (silent video).'}
+                              </p>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
 
                     {selectedLayer.kind !== 'audio' && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <label className="text-[10px] text-slate-400">
+                      <div className="space-y-2 rounded border border-slate-800/90 bg-[#0A0C10]/60 p-2">
+                        <label className="block text-[10px] text-slate-400">
                           Physics motion
                           <select
                             value={selectedLayer.motion.preset}
@@ -1290,51 +1879,154 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                             ))}
                           </select>
                         </label>
-                        <label className="text-[10px] text-slate-400">
-                          Amplitude ({selectedLayer.motion.amplitude}px)
-                          <input
-                            type="range"
-                            min={0}
-                            max={40}
-                            value={selectedLayer.motion.amplitude}
-                            onChange={(e) =>
-                              updateLayer(selectedLayer.id, {
-                                motion: { ...selectedLayer.motion, amplitude: Number(e.target.value) },
-                              })
-                            }
-                            className="mt-1 w-full accent-red-500"
-                          />
-                        </label>
+                        {selectedLayer.motion.preset !== 'none' && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="text-[10px] text-slate-400">
+                              Amplitude ({selectedLayer.motion.amplitude}px)
+                              <input
+                                type="range"
+                                min={0}
+                                max={40}
+                                value={selectedLayer.motion.amplitude}
+                                onChange={(e) =>
+                                  updateLayer(selectedLayer.id, {
+                                    motion: { ...selectedLayer.motion, amplitude: Number(e.target.value) },
+                                  })
+                                }
+                                className="mt-1 w-full accent-red-500"
+                              />
+                            </label>
+                            <label className="text-[10px] text-slate-400">
+                              Speed ({selectedLayer.motion.frequencyHz.toFixed(1)} Hz)
+                              <input
+                                type="range"
+                                min={0.1}
+                                max={4}
+                                step={0.1}
+                                value={selectedLayer.motion.frequencyHz}
+                                onChange={(e) =>
+                                  updateLayer(selectedLayer.id, {
+                                    motion: { ...selectedLayer.motion, frequencyHz: Number(e.target.value) },
+                                  })
+                                }
+                                className="mt-1 w-full accent-red-500"
+                              />
+                            </label>
+                          </div>
+                        )}
                       </div>
                     )}
 
                     {selectedLayer.chromaKey && (
-                      <label className="flex items-center gap-2 text-[11px] text-slate-300">
-                        <input
-                          type="checkbox"
-                          checked={selectedLayer.chromaKey.enabled}
-                          onChange={(e) =>
-                            updateLayer(selectedLayer.id, {
-                              chromaKey: { ...selectedLayer.chromaKey!, enabled: e.target.checked },
-                            })
-                          }
-                        />
-                        Enable chroma-key removal ({selectedLayer.chromaKey.colorHex})
-                      </label>
+                      <div className="space-y-1.5 rounded border border-slate-800/90 bg-[#0A0C10]/60 p-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 text-[11px] text-slate-300">
+                            <input
+                              type="checkbox"
+                              checked={selectedLayer.chromaKey.enabled}
+                              onChange={(e) =>
+                                updateLayer(selectedLayer.id, {
+                                  chromaKey: { ...selectedLayer.chromaKey!, enabled: e.target.checked },
+                                })
+                              }
+                            />
+                            Chroma-key removal
+                          </label>
+                          <input
+                            type="color"
+                            value={selectedLayer.chromaKey.colorHex}
+                            aria-label="Chroma key color"
+                            onChange={(e) =>
+                              updateLayer(selectedLayer.id, {
+                                chromaKey: { ...selectedLayer.chromaKey!, colorHex: e.target.value },
+                              })
+                            }
+                            className="h-5 w-8 cursor-pointer rounded border border-slate-700 bg-[#0A0C10]"
+                          />
+                        </div>
+                        {selectedLayer.chromaKey.enabled && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="text-[10px] text-slate-400">
+                              Similarity ({selectedLayer.chromaKey.similarity.toFixed(2)})
+                              <input
+                                type="range"
+                                min={0.05}
+                                max={0.8}
+                                step={0.01}
+                                value={selectedLayer.chromaKey.similarity}
+                                onChange={(e) =>
+                                  updateLayer(selectedLayer.id, {
+                                    chromaKey: { ...selectedLayer.chromaKey!, similarity: Number(e.target.value) },
+                                  })
+                                }
+                                className="mt-1 w-full accent-emerald-500"
+                              />
+                            </label>
+                            <label className="text-[10px] text-slate-400">
+                              Blend ({selectedLayer.chromaKey.blend.toFixed(2)})
+                              <input
+                                type="range"
+                                min={0}
+                                max={0.4}
+                                step={0.01}
+                                value={selectedLayer.chromaKey.blend}
+                                onChange={(e) =>
+                                  updateLayer(selectedLayer.id, {
+                                    chromaKey: { ...selectedLayer.chromaKey!, blend: Number(e.target.value) },
+                                  })
+                                }
+                                className="mt-1 w-full accent-emerald-500"
+                              />
+                            </label>
+                          </div>
+                        )}
+                      </div>
                     )}
                     {selectedLayer.pulseRing && (
-                      <label className="flex items-center gap-2 text-[11px] text-slate-300">
-                        <input
-                          type="checkbox"
-                          checked={selectedLayer.pulseRing.enabled}
-                          onChange={(e) =>
-                            updateLayer(selectedLayer.id, {
-                              pulseRing: { ...selectedLayer.pulseRing!, enabled: e.target.checked },
-                            })
-                          }
-                        />
-                        Enable pulsing profile ring
-                      </label>
+                      <div className="space-y-1.5 rounded border border-slate-800/90 bg-[#0A0C10]/60 p-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 text-[11px] text-slate-300">
+                            <input
+                              type="checkbox"
+                              checked={selectedLayer.pulseRing.enabled}
+                              onChange={(e) =>
+                                updateLayer(selectedLayer.id, {
+                                  pulseRing: { ...selectedLayer.pulseRing!, enabled: e.target.checked },
+                                })
+                              }
+                            />
+                            Pulsing profile ring
+                          </label>
+                          <input
+                            type="color"
+                            value={selectedLayer.pulseRing.colorHex}
+                            aria-label="Pulse ring color"
+                            onChange={(e) =>
+                              updateLayer(selectedLayer.id, {
+                                pulseRing: { ...selectedLayer.pulseRing!, colorHex: e.target.value },
+                              })
+                            }
+                            className="h-5 w-8 cursor-pointer rounded border border-slate-700 bg-[#0A0C10]"
+                          />
+                        </div>
+                        {selectedLayer.pulseRing.enabled && (
+                          <label className="block text-[10px] text-slate-400">
+                            Ring thickness ({selectedLayer.pulseRing.thicknessPx}px)
+                            <input
+                              type="range"
+                              min={1}
+                              max={20}
+                              value={selectedLayer.pulseRing.thicknessPx}
+                              onChange={(e) =>
+                                updateLayer(selectedLayer.id, {
+                                  pulseRing: { ...selectedLayer.pulseRing!, thicknessPx: Number(e.target.value) },
+                                })
+                              }
+                              className="mt-1 w-full accent-red-500"
+                            />
+                          </label>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
@@ -1368,6 +2060,31 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                       <option key={c.id} value={c.id}>{c.label}</option>
                     ))}
                   </select>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <label className="text-[10px] text-slate-400">
+                      Opacity ({Math.round(project.watermark.opacity * 100)}%)
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={1}
+                        step={0.05}
+                        value={project.watermark.opacity}
+                        onChange={(e) => updateProject((p) => ({ ...p, watermark: { ...p.watermark, opacity: Number(e.target.value) } }))}
+                        className="mt-1 w-full accent-red-500"
+                      />
+                    </label>
+                    <label className="text-[10px] text-slate-400">
+                      Size ({project.watermark.fontSize}px)
+                      <input
+                        type="range"
+                        min={12}
+                        max={72}
+                        value={project.watermark.fontSize}
+                        onChange={(e) => updateProject((p) => ({ ...p, watermark: { ...p.watermark, fontSize: Number(e.target.value) } }))}
+                        className="mt-1 w-full accent-red-500"
+                      />
+                    </label>
+                  </div>
                 </div>
 
                 <div className="space-y-2 rounded-lg border border-slate-800 bg-[#121721] p-3">
@@ -1376,22 +2093,26 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                     <button
                       type="button"
                       onClick={() =>
-                        updateProject((p) => ({
-                          ...p,
-                          captions: [
-                            ...p.captions,
-                            {
-                              id: `cue-${Date.now()}`,
-                              startSec: Math.min(p.durationSec - 1, p.captions.length * 2),
-                              endSec: Math.min(p.durationSec, p.captions.length * 2 + 2),
-                              text: 'New caption cue',
-                            },
-                          ],
-                        }))
+                        updateProject((p) => {
+                          const startSec = Math.max(0, Math.min(p.durationSec - 0.5, Math.round(playheadSec * 10) / 10));
+                          const endSec = Math.min(p.durationSec, Math.round((startSec + 2) * 10) / 10);
+                          return {
+                            ...p,
+                            captions: [
+                              ...p.captions,
+                              {
+                                id: `cue-${Date.now()}`,
+                                startSec,
+                                endSec: Math.max(startSec + 0.1, endSec),
+                                text: 'New caption cue',
+                              },
+                            ],
+                          };
+                        })
                       }
                       className="rounded border border-slate-700 px-2 py-0.5 text-[10px] hover:bg-slate-800 cursor-pointer"
                     >
-                      + Cue
+                      + Cue at playhead
                     </button>
                   </div>
                   {project.captions.map((cue) => (
@@ -1400,13 +2121,17 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                         <input
                           type="number"
                           min={0}
-                          max={project.durationSec}
-                          step={0.5}
+                          max={Math.max(0, project.durationSec - 0.1)}
+                          step={0.1}
                           value={cue.startSec}
                           onChange={(e) =>
                             updateProject((p) => ({
                               ...p,
-                              captions: p.captions.map((c) => (c.id === cue.id ? { ...c, startSec: Number(e.target.value) } : c)),
+                              captions: p.captions.map((c) => {
+                                if (c.id !== cue.id) return c;
+                                const nextStart = Math.max(0, Math.min(p.durationSec - 0.1, Number(e.target.value) || 0));
+                                return { ...c, startSec: nextStart, endSec: Math.max(c.endSec, Math.min(p.durationSec, nextStart + 0.1)) };
+                              }),
                             }))
                           }
                           className="w-16 rounded border border-slate-700 bg-[#121721] px-1.5 py-0.5"
@@ -1416,12 +2141,16 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                           type="number"
                           min={0.1}
                           max={project.durationSec}
-                          step={0.5}
+                          step={0.1}
                           value={cue.endSec}
                           onChange={(e) =>
                             updateProject((p) => ({
                               ...p,
-                              captions: p.captions.map((c) => (c.id === cue.id ? { ...c, endSec: Number(e.target.value) } : c)),
+                              captions: p.captions.map((c) => {
+                                if (c.id !== cue.id) return c;
+                                const nextEnd = Math.max(Math.min(p.durationSec, c.startSec + 0.1), Math.min(p.durationSec, Number(e.target.value) || c.startSec + 0.1));
+                                return { ...c, endSec: nextEnd };
+                              }),
                             }))
                           }
                           className="w-16 rounded border border-slate-700 bg-[#121721] px-1.5 py-0.5"
@@ -1465,9 +2194,23 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                     {busyUpload ? 'Uploading…' : 'Upload Audio'}
                   </button>
                 </div>
-                <div className="space-y-2 rounded-lg border border-slate-800 bg-[#121721] p-3">
-                  <label className="block text-[10px] text-slate-400">
-                    Primary voice / narration track
+                <div className="space-y-3 rounded-lg border border-slate-800 bg-[#121721] p-3">
+                  <div className="space-y-1.5 rounded border border-slate-800/90 bg-[#0A0C10]/60 p-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-300">Primary Voice / Narration</span>
+                      <button
+                        type="button"
+                        onClick={() => updateProject((p) => ({ ...p, audio: { ...p.audio, primaryMuted: !p.audio.primaryMuted } }))}
+                        className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] cursor-pointer ${
+                          project.audio.primaryMuted
+                            ? 'border-amber-500/60 bg-amber-950/40 text-amber-200'
+                            : 'border-slate-700 bg-[#141A24] text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        {project.audio.primaryMuted ? <VolumeX className="h-2.5 w-2.5" /> : <Volume2 className="h-2.5 w-2.5" />}
+                        {project.audio.primaryMuted ? 'Muted' : 'Mute'}
+                      </button>
+                    </div>
                     <select
                       value={project.audio.primaryTrack ? `${project.audio.primaryTrack.assetId}@${project.audio.primaryTrack.version}` : ''}
                       onChange={(e) => {
@@ -1477,7 +2220,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                           updateProject((p) => ({ ...p, audio: { ...p.audio, primaryTrack: { assetId, version: Number(v) } } }));
                         }
                       }}
-                      className="mt-0.5 w-full rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs"
+                      className="w-full rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs"
                     >
                       <option value="">None (video-only)</option>
                       {audioAssets.map((a) => (
@@ -1486,9 +2229,55 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                         </option>
                       ))}
                     </select>
-                  </label>
-                  <label className="block text-[10px] text-slate-400">
-                    Background music (BGM) track
+                    <div className="grid grid-cols-[1fr_4.5rem] items-end gap-2">
+                      <label className="text-[10px] text-slate-400">
+                        Gain ({Math.round(project.audio.primaryVolume * 100)}%){project.audio.primaryVolume > 1 ? ' · >100% export' : ''}
+                        <input
+                          type="range"
+                          min={0}
+                          max={2}
+                          step={0.05}
+                          value={project.audio.primaryVolume}
+                          onChange={(e) => updateProject((p) => ({ ...p, audio: { ...p.audio, primaryVolume: Number(e.target.value) } }))}
+                          className="mt-1 w-full accent-emerald-500"
+                        />
+                      </label>
+                      <label className="text-[10px] text-slate-400">
+                        Sync (s)
+                        <input
+                          type="number"
+                          min={0}
+                          max={project.durationSec}
+                          step={0.1}
+                          value={project.audio.primaryOffsetSec ?? 0}
+                          onChange={(e) =>
+                            updateProject((p) => ({
+                              ...p,
+                              audio: { ...p.audio, primaryOffsetSec: Math.max(0, Math.min(p.durationSec, Number(e.target.value) || 0)) },
+                            }))
+                          }
+                          className="mt-0.5 w-full rounded border border-slate-700 bg-[#0A0C10] px-1.5 py-0.5 text-[11px]"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 rounded border border-slate-800/90 bg-[#0A0C10]/60 p-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-300">Background Music (BGM)</span>
+                      <button
+                        type="button"
+                        onClick={() => updateProject((p) => ({ ...p, audio: { ...p.audio, bgmMuted: !p.audio.bgmMuted } }))}
+                        className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] cursor-pointer ${
+                          project.audio.bgmMuted
+                            ? 'border-amber-500/60 bg-amber-950/40 text-amber-200'
+                            : 'border-slate-700 bg-[#141A24] text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        {project.audio.bgmMuted ? <VolumeX className="h-2.5 w-2.5" /> : <Volume2 className="h-2.5 w-2.5" />}
+                        {project.audio.bgmMuted ? 'Muted' : 'Mute'}
+                      </button>
+                    </div>
                     <select
                       value={project.audio.bgmTrack ? `${project.audio.bgmTrack.assetId}@${project.audio.bgmTrack.version}` : ''}
                       onChange={(e) => {
@@ -1498,7 +2287,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                           updateProject((p) => ({ ...p, audio: { ...p.audio, bgmTrack: { assetId, version: Number(v) } } }));
                         }
                       }}
-                      className="mt-0.5 w-full rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs"
+                      className="w-full rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs"
                     >
                       <option value="">None</option>
                       {audioAssets.map((a) => (
@@ -1507,22 +2296,76 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                         </option>
                       ))}
                     </select>
-                  </label>
+                    <div className="grid grid-cols-[1fr_4.5rem] items-end gap-2">
+                      <label className="text-[10px] text-slate-400">
+                        Gain ({Math.round(project.audio.bgmVolume * 100)}%){project.audio.bgmVolume > 1 ? ' · >100% export' : ''}
+                        <input
+                          type="range"
+                          min={0}
+                          max={2}
+                          step={0.05}
+                          value={project.audio.bgmVolume}
+                          onChange={(e) => updateProject((p) => ({ ...p, audio: { ...p.audio, bgmVolume: Number(e.target.value) } }))}
+                          className="mt-1 w-full accent-emerald-500"
+                        />
+                      </label>
+                      <label className="text-[10px] text-slate-400">
+                        Sync (s)
+                        <input
+                          type="number"
+                          min={0}
+                          max={project.durationSec}
+                          step={0.1}
+                          value={project.audio.bgmOffsetSec ?? 0}
+                          onChange={(e) =>
+                            updateProject((p) => ({
+                              ...p,
+                              audio: { ...p.audio, bgmOffsetSec: Math.max(0, Math.min(p.durationSec, Number(e.target.value) || 0)) },
+                            }))
+                          }
+                          className="mt-0.5 w-full rounded border border-slate-700 bg-[#0A0C10] px-1.5 py-0.5 text-[11px]"
+                        />
+                      </label>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="space-y-2 rounded-lg border border-slate-800 bg-[#121721] p-3">
-                  <label className="flex items-center gap-2 font-semibold text-slate-200">
+                  <div className="flex items-center gap-2">
+                    <label className="flex items-center gap-2 font-semibold text-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={project.audio.autoDucking.enabled}
+                        onChange={(e) =>
+                          updateProject((p) => ({
+                            ...p,
+                            audio: { ...p.audio, autoDucking: { ...p.audio.autoDucking, enabled: e.target.checked } },
+                          }))
+                        }
+                      />
+                      Auto-duck BGM under voice
+                    </label>
+                    <InfoTooltip
+                      label="BGM Auto-Ducking"
+                      description="Uses FFmpeg sidechaincompress during MP4 export to automatically lower background music whenever the primary narration track crosses the threshold. Live browser preview caps individual track volume at 100%."
+                    />
+                  </div>
+                  <label className="block text-[10px] text-slate-400">
+                    Threshold ({project.audio.autoDucking.threshold.toFixed(3)})
                     <input
-                      type="checkbox"
-                      checked={project.audio.autoDucking.enabled}
+                      type="range"
+                      min={0.005}
+                      max={0.25}
+                      step={0.005}
+                      value={project.audio.autoDucking.threshold}
                       onChange={(e) =>
                         updateProject((p) => ({
                           ...p,
-                          audio: { ...p.audio, autoDucking: { ...p.audio.autoDucking, enabled: e.target.checked } },
+                          audio: { ...p.audio, autoDucking: { ...p.audio.autoDucking, threshold: Number(e.target.value) } },
                         }))
                       }
+                      className="w-full accent-red-500"
                     />
-                    Auto-duck BGM under voice (sidechaincompress)
                   </label>
                   <label className="block text-[10px] text-slate-400">
                     Ratio ({project.audio.autoDucking.ratio}:1)
@@ -1557,6 +2400,9 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                       className="w-full accent-red-500"
                     />
                   </label>
+                  <p className="text-[10px] text-slate-500">
+                    Sync offsets delay track playback with FFmpeg <code className="text-slate-400">adelay</code> and apply in live preview.
+                  </p>
                 </div>
               </div>
             )}
@@ -1575,15 +2421,16 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                       Refresh
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     <label className="text-[10px] text-slate-400">
                       Duration (sec)
                       <input
                         type="number"
                         min={1}
-                        max={120}
+                        max={300}
+                        step={0.5}
                         value={project.durationSec}
-                        onChange={(e) => updateProject((p) => ({ ...p, durationSec: Math.max(1, Math.min(120, Number(e.target.value) || 6)) }))}
+                        onChange={(e) => setProjectDuration(Number(e.target.value))}
                         className="mt-0.5 w-full rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs"
                       />
                     </label>
@@ -1596,6 +2443,15 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                       >
                         {[24, 30, 60].map((f) => <option key={f} value={f}>{f} fps</option>)}
                       </select>
+                    </label>
+                    <label className="text-[10px] text-slate-400">
+                      Background
+                      <input
+                        type="color"
+                        value={project.backgroundColor}
+                        onChange={(e) => updateProject((p) => ({ ...p, backgroundColor: e.target.value }))}
+                        className="mt-0.5 block h-[26px] w-full cursor-pointer rounded border border-slate-700 bg-[#0A0C10]"
+                      />
                     </label>
                   </div>
                   {caps && caps.notes.length > 0 && (

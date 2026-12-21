@@ -281,7 +281,7 @@
 
 ## v1.6.366 — 2026-12-21 — GIF Maker Analyser, Capabilities, QuickLayout Dedup & Image Studio Vision Accuracy
 
-- **Status:** **Completed — local pending (not yet pushed).**
+- **Status:** **Completed and user-confirmed pushed to GitHub** (joining ALL previous full project updates `v1.6.1`–`v1.6.365`, all Completed & pushed).
 - **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.365` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, and `v1.6.365` Phase 25 Voice Generator core).
 - **GIF Maker backend & API (`gif-story-maker/backend/ffmpeg_engine.py`, `gif-story-maker/backend/bridge_cli.py`, `server.ts`):**
   - Added read-only FFprobe `analyze_media()` reporting exact codec, pixel format, dimensions, FPS, duration, frame count (`container`/`counted`/`estimated`), file size, bitrate, alpha/audio flags, warnings (large/long/high-FPS GIFs, >1280p), and truthful format recommendations backed by `probe_ffmpeg_capabilities()`.
@@ -301,6 +301,28 @@
 - **Tests & verification:** added regression checks in `tests/gif-maker-formats.test.ts` (including live FFmpeg GIF encode + `analyze_media()` smoke test) and `tests/image-studio-vision-description.test.ts`; verified `13/13` tests pass (`gif-maker-formats`, `image-studio-vision-description`, `visual-styles`), `python3 -m py_compile`, `compile_applet`, and `lint_applet` (`tsc --noEmit`).
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `gif-story-maker/backend/ffmpeg_engine.py`, `gif-story-maker/backend/bridge_cli.py`, `server.ts`, `server/services/image-studio-services.ts`, `gif-story-maker/frontend/src/types.ts`, `gif-story-maker/frontend/src/api.ts`, `gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `src/components/imageStudio/ImageInputDeck.tsx`, `tests/gif-maker-formats.test.ts`, `tests/image-studio-vision-description.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.365`).
+
+
+## v1.6.367 — 2026-12-21 — StreamInject Interactive Timeline, Composition Controls, Fit/Mute & Global Audio Sync
+
+- **Status:** **Completed — local pending (not yet pushed).**
+- **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.366` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, and `v1.6.366` GIF Maker & Image Studio core).
+- **Types & FFmpeg engine (`src/types/streamInject.ts`, `server/services/stream-inject-engine.ts`):**
+  - Added optional `fitMode?: 'contain' | 'cover'` and `muted?: boolean` to `StreamInjectLayer`.
+  - Added optional `primaryMuted?: boolean`, `primaryOffsetSec?: number`, `bgmMuted?: boolean`, and `bgmOffsetSec?: number` to `StreamInjectAudioConfig`.
+  - Updated `sanitizeStreamInjectProject()` to preserve and clamp the new fields safely (sync offsets bounded to `0..durationSec`).
+  - Updated `buildStreamInjectFiltergraph()` to emit `scale=W:H:force_original_aspect_ratio=increase,crop=W:H,format=rgba` for `cover` fit mode, skip muted audio/video layer audio branches, exclude muted global Primary/BGM tracks (disabling sidechain ducking when either is muted), and apply `adelay` + `atrim` sync offsets to global audio tracks.
+- **Workspace UI (`src/components/streamInject/StreamInjectWorkspace.tsx`):**
+  - Aligned live preview media scaling to match FFmpeg (`object-contain` default, `object-cover` when selected), clamped preview seeks to `sourceDurationSec`, and added live synced preview `<audio>` playback for global Primary Voice and BGM tracks (with loop + offset + mute).
+  - Added inline scene **Rename**, **New**, and **Delete** (inline confirmation, no browser `window.confirm`) plus canvas **Background** color picker and duration clamping across layers, captions, playhead, and audio offsets.
+  - Upgraded Timeline to support click-to-scrub playhead positioning, **In = playhead**, **Out = playhead**, **Split** at playhead (preserving source `inPointSec` continuity), and **Fit Src** (when `sourceDurationSec` is known) plus remaining-source overrun warning.
+  - Added drag-and-drop media upload onto the Layers panel, uploaded filename/MIME readout, layer **Move Up / Down** (`zIndex`), **Duplicate**, and **Mute / Unmute** buttons.
+  - Added full **Composition** inspector controls (X, Y, Width, Height, Opacity, Fit Mode, Slot Color, **Center**, **Fill**), Text color picker, Physics **Speed (Hz)** slider, Chroma-key color/similarity/blend controls, Pulse ring color/thickness controls, Watermark opacity/size sliders, clamped SRT caption editing (**+ Cue at playhead**), and full global Audio **Gain / Mute / Sync (s)** + Auto-duck **Threshold** controls with `InfoTooltip` explanations.
+- **Tests & verification:** added regression test in `tests/stream-inject.test.ts` verifying `fitMode: 'cover'`, muted layer/global track exclusion, and global `adelay` sync offsets; verified `15/15` tests pass (`stream-inject.test.ts`, `jinky-stream-inject-adapter.test.ts`), `compile_applet`, and `lint_applet` (`tsc --noEmit`).
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `src/types/streamInject.ts`, `server/services/stream-inject-engine.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `tests/stream-inject.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).
+
 
 

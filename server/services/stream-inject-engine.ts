@@ -242,6 +242,8 @@ export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): 
       l.audioGain !== undefined && Number.isFinite(Number(l.audioGain))
         ? Math.round(clamp(Number(l.audioGain), 0, 2, 1) * 100) / 100
         : undefined;
+    const muted = typeof l.muted === 'boolean' ? l.muted : undefined;
+    const fitMode = l.fitMode === 'cover' || l.fitMode === 'contain' ? l.fitMode : undefined;
     const hasAudio = typeof l.hasAudio === 'boolean' ? l.hasAudio : undefined;
     const mediaMimeType =
       typeof l.mediaMimeType === 'string' && l.mediaMimeType.trim()
@@ -270,6 +272,8 @@ export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): 
       ...(timing && l.inPointSec !== undefined ? { inPointSec: timing.inPointSec } : {}),
       ...(sourceDurationSec !== undefined ? { sourceDurationSec } : {}),
       ...(audioGain !== undefined ? { audioGain } : {}),
+      ...(muted !== undefined ? { muted } : {}),
+      ...(fitMode !== undefined ? { fitMode } : {}),
       ...(hasAudio !== undefined ? { hasAudio } : {}),
       ...(mediaMimeType ? { mediaMimeType } : {}),
       ...(originalFileName ? { originalFileName } : {}),
@@ -345,6 +349,16 @@ export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): 
 
   const primaryTrack = parseAudioRef(rawAudio.primaryTrack);
   const bgmTrack = parseAudioRef(rawAudio.bgmTrack);
+  const primaryMuted = typeof rawAudio.primaryMuted === 'boolean' ? rawAudio.primaryMuted : undefined;
+  const bgmMuted = typeof rawAudio.bgmMuted === 'boolean' ? rawAudio.bgmMuted : undefined;
+  const primaryOffsetSec =
+    rawAudio.primaryOffsetSec !== undefined && Number.isFinite(Number(rawAudio.primaryOffsetSec))
+      ? round3(clamp(Number(rawAudio.primaryOffsetSec), 0, durationSec, 0))
+      : undefined;
+  const bgmOffsetSec =
+    rawAudio.bgmOffsetSec !== undefined && Number.isFinite(Number(rawAudio.bgmOffsetSec))
+      ? round3(clamp(Number(rawAudio.bgmOffsetSec), 0, durationSec, 0))
+      : undefined;
 
   return {
     id,
@@ -361,8 +375,12 @@ export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): 
     audio: {
       ...(primaryTrack ? { primaryTrack } : {}),
       primaryVolume: clamp(Number(rawAudio.primaryVolume), 0, 2, 1),
+      ...(primaryMuted !== undefined ? { primaryMuted } : {}),
+      ...(primaryOffsetSec !== undefined ? { primaryOffsetSec } : {}),
       ...(bgmTrack ? { bgmTrack } : {}),
       bgmVolume: clamp(Number(rawAudio.bgmVolume), 0, 2, 0.35),
+      ...(bgmMuted !== undefined ? { bgmMuted } : {}),
+      ...(bgmOffsetSec !== undefined ? { bgmOffsetSec } : {}),
       autoDucking: {
         enabled: rawDuck.enabled !== undefined ? Boolean(rawDuck.enabled) : true,
         threshold: clamp(Number(rawDuck.threshold), 0.001, 0.5, 0.03),
@@ -527,7 +545,7 @@ export function buildStreamInjectFiltergraph(
 
     // Dedicated audio-only timeline layer
     if (layer.kind === 'audio') {
-      if (filePath && resolved.layerHasAudio?.[layer.id] !== false && win.audioGain > 0.001) {
+      if (!layer.muted && filePath && resolved.layerHasAudio?.[layer.id] !== false && win.audioGain > 0.001) {
         const idx = inputIdx++;
         if (win.inPointSec > 0.001) {
           inputs.push('-ss', win.inPointSec.toFixed(3));
@@ -579,7 +597,7 @@ export function buildStreamInjectFiltergraph(
         }
         inputs.push('-t', win.activeDurationSec.toFixed(3), '-i', filePath);
 
-        if (resolved.layerHasAudio?.[layer.id] === true && win.audioGain > 0.001) {
+        if (!layer.muted && resolved.layerHasAudio?.[layer.id] === true && win.audioGain > 0.001) {
           layerAudioEntries.push({
             inputIndex: idx,
             startSec: win.startSec,
@@ -589,7 +607,11 @@ export function buildStreamInjectFiltergraph(
         }
       }
       const scaledLabel = nextLabel('layer');
-      const parts: string[] = [`scale=${pxW}:${pxH}:force_original_aspect_ratio=decrease,format=rgba`];
+      const scaleFilter =
+        layer.fitMode === 'cover'
+          ? `scale=${pxW}:${pxH}:force_original_aspect_ratio=increase,crop=${pxW}:${pxH},format=rgba`
+          : `scale=${pxW}:${pxH}:force_original_aspect_ratio=decrease,format=rgba`;
+      const parts: string[] = [scaleFilter];
       if (layer.chromaKey?.enabled) {
         parts.push(`colorkey=${ffmpegHex(layer.chromaKey.colorHex)}:${layer.chromaKey.similarity.toFixed(2)}:${layer.chromaKey.blend.toFixed(2)}`);
       }
@@ -655,19 +677,32 @@ export function buildStreamInjectFiltergraph(
   let primaryAudioIdx: number | null = null;
   let bgmAudioIdx: number | null = null;
 
-  if (resolved.primaryAudioFile) {
+  const usePrimary = Boolean(resolved.primaryAudioFile) && !project.audio.primaryMuted && project.audio.primaryVolume > 0.001;
+  const useBgm = Boolean(resolved.bgmAudioFile) && !project.audio.bgmMuted && project.audio.bgmVolume > 0.001;
+  const primaryOffsetMs = Math.max(0, Math.round(Math.min(project.durationSec, project.audio.primaryOffsetSec ?? 0) * 1000));
+  const bgmOffsetMs = Math.max(0, Math.round(Math.min(project.durationSec, project.audio.bgmOffsetSec ?? 0) * 1000));
+  const buildGlobalAudioFilters = (volume: number, offsetMs: number) => [
+    `volume=${volume.toFixed(2)}`,
+    ...(offsetMs > 0 ? [`adelay=${offsetMs}|${offsetMs}`] : []),
+    `atrim=0:${project.durationSec.toFixed(3)}`,
+    'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo',
+  ].join(',');
+
+  if (usePrimary && resolved.primaryAudioFile) {
     primaryAudioIdx = inputIdx++;
-    inputs.push('-t', String(project.durationSec), '-i', resolved.primaryAudioFile);
+    const primWindow = Math.max(0.05, project.durationSec - primaryOffsetMs / 1000);
+    inputs.push('-t', primWindow.toFixed(3), '-i', resolved.primaryAudioFile);
   }
-  if (resolved.bgmAudioFile) {
+  if (useBgm && resolved.bgmAudioFile) {
     bgmAudioIdx = inputIdx++;
-    inputs.push('-stream_loop', '-1', '-t', String(project.durationSec), '-i', resolved.bgmAudioFile);
+    const bgmWindow = Math.max(0.05, project.durationSec - bgmOffsetMs / 1000);
+    inputs.push('-stream_loop', '-1', '-t', bgmWindow.toFixed(3), '-i', resolved.bgmAudioFile);
   }
 
   const audioBranches: string[] = [];
   if (primaryAudioIdx !== null && bgmAudioIdx !== null) {
-    chains.push(`[${primaryAudioIdx}:a]volume=${project.audio.primaryVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aprim]`);
-    chains.push(`[${bgmAudioIdx}:a]volume=${project.audio.bgmVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[abgm]`);
+    chains.push(`[${primaryAudioIdx}:a]${buildGlobalAudioFilters(project.audio.primaryVolume, primaryOffsetMs)}[aprim]`);
+    chains.push(`[${bgmAudioIdx}:a]${buildGlobalAudioFilters(project.audio.bgmVolume, bgmOffsetMs)}[abgm]`);
     const baseMixLabel = layerAudioEntries.length > 0 ? '[abase]' : '[aout]';
     if (project.audio.autoDucking.enabled && resolved.supportsSidechain) {
       chains.push(
@@ -680,11 +715,11 @@ export function buildStreamInjectFiltergraph(
     audioBranches.push(baseMixLabel);
   } else if (primaryAudioIdx !== null) {
     const label = layerAudioEntries.length > 0 ? '[aprim]' : '[aout]';
-    chains.push(`[${primaryAudioIdx}:a]volume=${project.audio.primaryVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo${label}`);
+    chains.push(`[${primaryAudioIdx}:a]${buildGlobalAudioFilters(project.audio.primaryVolume, primaryOffsetMs)}${label}`);
     audioBranches.push(label);
   } else if (bgmAudioIdx !== null) {
     const label = layerAudioEntries.length > 0 ? '[abgm]' : '[aout]';
-    chains.push(`[${bgmAudioIdx}:a]volume=${project.audio.bgmVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo${label}`);
+    chains.push(`[${bgmAudioIdx}:a]${buildGlobalAudioFilters(project.audio.bgmVolume, bgmOffsetMs)}${label}`);
     audioBranches.push(label);
   }
 

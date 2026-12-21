@@ -756,3 +756,101 @@ test('POST /api/stream-inject/jobs/:id/cancel rejects missing jobs and cleanly c
     await fs.promises.rm(tmpAssets, { recursive: true, force: true });
   }
 });
+
+test('sanitizeStreamInjectProject and buildStreamInjectFiltergraph support fitMode cover, mute flags, and global audio sync offsets', () => {
+  const project = sanitizeStreamInjectProject(
+    {
+      id: 'sync-fit-test',
+      name: 'Sync & Fit',
+      aspect: '16:9',
+      durationSec: 10,
+      layers: [
+        {
+          id: 'vid-cover',
+          track: 'media',
+          kind: 'video',
+          label: 'Cover Video',
+          visible: true,
+          x: 0.5,
+          y: 0.5,
+          width: 0.5,
+          height: 0.5,
+          opacity: 1,
+          zIndex: 10,
+          color: '#FFFFFF',
+          fitMode: 'cover',
+          muted: true,
+          hasAudio: true,
+          audioGain: 1.2,
+          motion: { preset: 'none', amplitude: 0, frequencyHz: 1 },
+        },
+        {
+          id: 'aud-muted',
+          track: 'audio',
+          kind: 'audio',
+          label: 'Muted Bed',
+          visible: true,
+          x: 0.5,
+          y: 0.5,
+          width: 0.5,
+          height: 0.1,
+          opacity: 1,
+          zIndex: 20,
+          color: '#34D399',
+          muted: true,
+          hasAudio: true,
+          audioGain: 1,
+          motion: { preset: 'none', amplitude: 0, frequencyHz: 1 },
+        },
+      ],
+      audio: {
+        primaryTrack: { assetId: 'voice-1', version: 1 },
+        primaryVolume: 1.25,
+        primaryMuted: false,
+        primaryOffsetSec: 1.5,
+        bgmTrack: { assetId: 'bgm-1', version: 1 },
+        bgmVolume: 0.4,
+        bgmMuted: true,
+        bgmOffsetSec: 99,
+        autoDucking: { enabled: true, threshold: 0.05, ratio: 6, releaseMs: 250 },
+      },
+    },
+    'sync-fit-test',
+  );
+
+  assert.equal(project.layers[0].fitMode, 'cover');
+  assert.equal(project.layers[0].muted, true);
+  assert.equal(project.audio.primaryOffsetSec, 1.5);
+  assert.equal(project.audio.bgmMuted, true);
+  assert.equal(project.audio.bgmOffsetSec, 10);
+
+  const graph = buildStreamInjectFiltergraph(project, {
+    layerFiles: {
+      'vid-cover': '/tmp/cover.mp4',
+      'aud-muted': '/tmp/muted.wav',
+    },
+    layerHasAudio: {
+      'vid-cover': true,
+      'aud-muted': true,
+    },
+    primaryAudioFile: '/tmp/voice.wav',
+    bgmAudioFile: '/tmp/bgm.wav',
+    supportsDrawtext: true,
+    supportsSubtitles: true,
+    supportsSidechain: true,
+  });
+
+  // Cover scaling + crop should be emitted
+  assert.match(graph.filterComplex, /scale=960:540:force_original_aspect_ratio=increase,crop=960:540,format=rgba/);
+  // Muted audio layer must not be added as an input
+  assert.ok(!graph.inputs.includes('/tmp/muted.wav'));
+  // Muted video audio must not produce [alayer...] branches
+  assert.ok(!graph.filterComplex.includes('[alayer'));
+  // Muted BGM track must be excluded
+  assert.ok(!graph.inputs.includes('/tmp/bgm.wav'));
+  assert.ok(!graph.filterComplex.includes('sidechaincompress'));
+  // Primary voice track should include adelay=1500|1500 and volume=1.25
+  assert.match(graph.filterComplex, /volume=1\.25,adelay=1500\|1500,atrim=0:10\.000/);
+  assert.equal(graph.audioMap, '[aout]');
+});
+

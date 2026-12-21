@@ -46,6 +46,10 @@ export interface StreamInjectLayer {
   sourceDurationSec?: number;
   /** Optional per-layer audio gain (0..2, default 1) */
   audioGain?: number;
+  /** Mute this layer's audio in preview and export without losing its gain setting */
+  muted?: boolean;
+  /** Media scaling mode shared by preview and FFmpeg export (default: 'contain') */
+  fitMode?: 'contain' | 'cover';
   /** Whether the linked source file includes an audio track */
   hasAudio?: boolean;
   /** Safe upload metadata for display */
@@ -92,8 +96,12 @@ export interface StreamInjectWatermarkConfig {
 export interface StreamInjectAudioConfig {
   primaryTrack?: StreamInjectAssetRef;
   primaryVolume: number;
+  primaryMuted?: boolean;
+  primaryOffsetSec?: number;
   bgmTrack?: StreamInjectAssetRef;
   bgmVolume: number;
+  bgmMuted?: boolean;
+  bgmOffsetSec?: number;
   autoDucking: {
     enabled: boolean;
     threshold: number;

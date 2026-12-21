@@ -296,7 +296,7 @@
 ## 121. GIF Maker Analyser, Capabilities, QuickLayout Dedup & Image Studio Vision Accuracy — 2026-12-21
 
 - **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.365` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, and `v1.6.365` Phase 25 Voice Generator core).
-- **GitHub push status (`v1.6.366`):** **Completed** — local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.366`):** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous full project updates `v1.6.1`–`v1.6.365`, all Completed & pushed).
 - **Completed in this update (`v1.6.366`):**
   - `gif-story-maker/backend/ffmpeg_engine.py`: added read-only FFprobe `analyze_media()` (codec, pixel format, dimensions, FPS, duration, frame count, size, bitrate, alpha/audio, warnings, truthful recommended format).
   - `gif-story-maker/backend/bridge_cli.py`: added `"capabilities"` to `health`, `.svg` `svg_input` guard to `ingest_upload`, and `analyze_media` action.
@@ -307,6 +307,21 @@
   - `server/services/image-studio-services.ts` & `src/components/imageStudio/ImageInputDeck.tsx`: stripped markdown code fences in `parseVisionDescription()`, tightened anti-hallucination system prompt (`temperature: 0.2`), added bounded optional `focusHint`, Clear button, and `modelUsed` / `mmprojUsed` provenance badges.
   - Tests: added regressions in `tests/gif-maker-formats.test.ts` and `tests/image-studio-vision-description.test.ts` (`13/13` pass across `gif-maker-formats`, `image-studio-vision-description`, `visual-styles`; `py_compile`, `compile_applet`, and `lint_applet` pass).
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU/ComfyUI/vision-GGUF tests run.
-- **Next action:** once user confirms `v1.6.366` pushed, proceed to **Section 5 — StreamInject** (finish media-layer upload/duration/timeline/in-point, gain/sync, and composition controls) or continue remaining items.
+- **Next action:** see §122.
+
+
+## 122. StreamInject Interactive Timeline, Composition Controls, Fit/Mute & Global Audio Sync — 2026-12-21
+
+- **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.366` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, and `v1.6.366` GIF Maker & Image Studio core).
+- **GitHub push status (`v1.6.367`):** **Completed** — local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.367`):**
+  - `src/types/streamInject.ts`: added `fitMode?: 'contain' | 'cover'` and `muted?: boolean` on `StreamInjectLayer`, and `primaryMuted`/`primaryOffsetSec`/`bgmMuted`/`bgmOffsetSec` on `StreamInjectAudioConfig`.
+  - `server/services/stream-inject-engine.ts`: sanitized/clamped new fields, added `cover` scaling/crop FFmpeg branch, skipped muted layer/global audio tracks, and applied `adelay` + `atrim` sync offsets to global audio branches.
+  - `src/components/streamInject/StreamInjectWorkspace.tsx`: `object-contain` preview parity with FFmpeg, synced global primary/BGM preview audio, inline scene rename/new/delete, canvas background color picker, duration clamping across layers/captions/offsets, interactive timeline click-scrubbing + `In`/`Out`/`Split`/`Fit Src`, drag-and-drop media upload, layer z-order/duplicate/mute controls, full X/Y/W/H/opacity/fit/Center/Fill composition controls, text color, physics frequency (Hz), chroma-key color/similarity/blend, pulse ring color/thickness, watermark opacity/size, clamped captions (`+ Cue at playhead`), global audio gain/mute/sync/ducking threshold, and `InfoTooltip` guidance.
+  - `tests/stream-inject.test.ts`: added regression test covering `fitMode: 'cover'`, muted layer/global track exclusion, and global `adelay` sync offsets.
+- **Verified checks:** `npx tsx --test tests/stream-inject.test.ts tests/jinky-stream-inject-adapter.test.ts` (`15/15` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
+- **Next action:** once user confirms `v1.6.367` pushed, proceed to **Video Studio (Phase 19)** (genuine 12 GB transformer block swap, remaining Wan workflow integrations, end-to-end multi-segment continuation/assembly and export).
+
 
 
