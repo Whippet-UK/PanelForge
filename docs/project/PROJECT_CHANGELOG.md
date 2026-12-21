@@ -64,3 +64,11 @@
 - Corrected the stale Phase 25 CI entry: exact-main Windows run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. New documentation-only head `d369896` has a separate run `50768652134` in progress at the time of this update.
 - Added an explicit outstanding-work crosswalk for Phase 23 pre-response dispatch, multi-stage DAG orchestration, partial specialist adapters, resumable execution, Git lifecycle/recovery, final-stage CUA, UI discoverability, shared-asset acceptance, Phase 21/25 final local acceptance, deferred licensing and Phase 19 Video Studio standby.
 - No application source, dependency, model, local environment or Gina_AI file changed. No local Windows/GPU/FFmpeg/model testing, branch deletion, merge or force-update performed.
+
+
+## v1.6.353 — 2026-12-21 — Clarify Jinky checkpoint output retention
+
+- Audited the live Jinky task job store, resume planner, executor, service routes and regression tests.
+- Corrected documentation that said task history retained no outputs: bounded public output summaries are persisted for completed nodes, including exact asset ID/version/SHA-256 metadata and limited status/job text. Raw output payloads, base64/data URLs, private storage paths, prompts and arbitrary nested results are intentionally excluded.
+- Clarified that the resume-plan endpoint remains read-only; actual fresh-plan continuation, integrity-gated skipping, retry and restoration execution remain outstanding.
+- Updated the roadmap, handover, Phase 23 specification, feature catalogue, delivery log and history index. No application code/dependency/local environment/Gina_AI change and no local runtime test.
