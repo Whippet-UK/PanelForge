@@ -1552,6 +1552,7 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 > **Execution order:** finish approved implementation and integration first; complete hosted CI and automated regression coverage as part of each delivery; perform the comprehensive local Windows/model/GPU/visual acceptance pass only after implementation is complete. Do not begin that final local pass early. Keep Video Studio on standby and licensing completion deferred as recorded below.
 
 ## A. Current delivery queue — do these first
+- [ ] **PR #92 — Image style priority & Video Studio preview diagnostics** ([PR #92](https://github.com/Whippet-UK/PanelForge/pull/92), branch `fix/image-style-priority-video-preview`, `v1.6.345` implemented; Windows CI and merge pending).
 
 - [ ] **PR #90 — Image Studio styles and GIF Maker workspace correction** ([PR #90](https://github.com/Whippet-UK/PanelForge/pull/90), branch `fix/gif-maker-workspace-and-image-styles`, `v1.6.315` implemented & container-verified; push/hosted CI/merge pending).
   - Shared all **175** visual styles from `src/data/visualStyles.ts` into both Image Studio's Style tab (`src/data/imageStudioStyles.ts`, `src/components/imageStudio/ImageSettingsTabs.tsx`) and GIF Maker (`gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx`) with coloured category badges, `Default (Gina V2)`, `Clear (N)`, search, and compact checkbox cards; original prompt stays untouched.
