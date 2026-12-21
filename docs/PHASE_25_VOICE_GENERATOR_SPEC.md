@@ -110,3 +110,11 @@ Phase 25 local model/runtime and desktop visual acceptance is part of the final 
 - The API exposes these details independently for Bark and XTTS v2. The workspace shows per-engine blocker lists, detected cache paths, Bark checkpoint inventory and searched locations.
 - This is diagnostic visibility only. It does not import model weights, install packages, download models, repair the Gina environment, write caches or accept Coqui terms. The Start Engine action remains an explicit, local-only warm-up and its real runtime outcome is still part of final local acceptance.
 - Added a regression case for the user's observed partial Bark cache (text/coarse/fine present, codec missing) and XTTS terms/cache blockers. Hosted Windows validation for the new mainline commit is pending; do not reuse the older PR #93 run as evidence for this head.
+
+
+### Final branch/CI recheck — 2026-12-21 09:05 UTC
+
+- Current main head at this recheck: 4377ba90845db7649208913f326b23a66775cbe6.
+- StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
+- Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
+- Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
