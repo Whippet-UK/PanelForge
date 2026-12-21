@@ -711,3 +711,13 @@ Additive record. Prior entries remain in git history.
 - The remaining six branch-only commits are documentation-only records. They describe the code as a current-main port and refer to replacement PR #96, but the actual branch merge base is 945b997e, it is 15 commits behind current main, and the five code commits materially delete newer mainline functionality. The description 'ported onto current main' is therefore not supported by the actual ancestry/diff.
 - A repository-scoped GitHub PR search for 96 returned no result, and the direct PR #96 API lookup returned 404 at review time. Do not treat PR #96 as an existing review/CI/merge gate without a real PR record.
 - These six docs commits do not contain an additional application feature. Their status/version/PR claims are stale branch-local notes and are not authoritative over current main's source and records.
+
+
+## VOICEGEN-DIAGNOSTICS — Generic unavailable status did not identify Bark/XTTS blockers (2026-12-21)
+
+- **Symptom:** user reported Bark and XTTS v2 unavailable despite the existing Bark package directory, speaker preset files and three Bark cache checkpoints being present.
+- **Root cause in PanelForge diagnostics:** the script returned only basic module/cache booleans; the API/UI hid cache search paths and per-engine requirements. A partial Bark cache could not be distinguished from a complete cache, and the missing codec checkpoint was not shown.
+- **Fix on current main:** read-only checkpoint inventory for Bark text/coarse/fine/codec; XTTS v2 model.pth/config.json cache detection; configured/default cache roots; active interpreter and per-engine blocker messages; API forwarding and expandable UI details.
+- **Regression:** test fixture models text/coarse/fine present with codec missing and asserts the explicit missing-checkpoint message, plus XTTS cache and explicit-consent blockers.
+- **Validation:** exact-main hosted Windows run 50765749059 pending. Prior PR #93 green run is for an older SHA and is not evidence for this change. Real Bark/XTTS startup remains final local acceptance.
+- **Safety:** no package/model downloads, installs, cache writes, Gina environment changes or automatic Coqui consent.
