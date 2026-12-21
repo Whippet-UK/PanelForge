@@ -4155,3 +4155,18 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Note:** Zero new npm dependencies, zero model downloads, zero `C:\Gina_AI` modifications.
 
 
+
+
+## v1.6.345 — 2026-12-21 — Image Style Priority & Video Output/Preview Diagnostics
+
+- **Why:** Follow-up to the user's Image Studio prompt/style tests and Video Studio Minimum/Medium/Maximum tests. Long prompts appeared to weaken selected visual styles; the maximum video render generated output but did not load in the preview.
+- **Changed:**
+  - `src/data/visualStyles.ts`: added `composeVisualPrompt()`, which puts an explicitly selected visual style first, retains the complete user prompt, then appends the optional intent suffix.
+  - `src/components/imageStudio/ImageStudioWorkspace.tsx`: switched positive-prompt composition to the style-first helper. No user text is silently dropped and no default style is injected by this helper.
+  - `server/services/video-studio-services.ts`: added `verifyVideoOutputFile()` and verify that the final output exists as a non-empty regular file before marking the render completed.
+  - `src/components/videoStudio/VideoStudioWorkspace.tsx`: separated saved-render status from browser playback status; added can-play confirmation and visible browser media error diagnostics.
+  - `tests/visual-styles.test.ts` and `tests/video-studio.test.ts`: added prompt-order/prompt-preservation and output-file verification regression tests.
+  - `docs/project/BUILD_ROADMAP.md`: recorded controlled style validation, maximum-preview investigation and shared generation telemetry as remaining work.
+- **Validation:** Source changes and regression tests authored; tests/build/hosted CI not yet run. User runtime confirmation pending.
+- **Dependencies/transfers:** No new dependencies, models, downloads, Python environment changes or Gina_AI transfers.
+- **Affected files:** `src/data/visualStyles.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `server/services/video-studio-services.ts`, `tests/visual-styles.test.ts`, `tests/video-studio.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
