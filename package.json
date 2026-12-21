@@ -73,6 +73,8 @@
     "test:stream-inject": "tsx --test tests/stream-inject.test.ts",
     "test:jinky-stream-inject": "tsx --test tests/jinky-stream-inject-adapter.test.ts",
     "test:license-register": "tsx --test tests/license-register.test.ts",
+    "test:license-audit": "tsx --test tests/license-audit.test.ts",
+    "audit:licenses": "node scripts/audit-licenses.mjs",
     "test:jinky-mmproj": "tsx --test tests/jinky-mmproj-matching.test.ts",
     "test:image-studio-vision": "tsx --test tests/image-studio-vision-description.test.ts",
     "test:telemetry-engine": "tsx --test tests/telemetry-engine.test.ts",

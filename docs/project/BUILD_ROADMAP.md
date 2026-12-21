@@ -1718,10 +1718,10 @@ These items remain visible in the master backlog so no AI loses sight of them. T
 
 ## F. Licensing and legal review — deferred until implementation is complete
 
-- [ ] Inventory every model, checkpoint, engine, library, runtime, package and bundled asset.
-- [ ] Verify licence text, source URL, version, attribution, redistribution and commercial/non-commercial restrictions.
-- [ ] Add per-feature licence links/notices and non-commercial/uncertain-rights warnings where applicable.
-- [ ] Record unresolved rights questions and disable redistribution claims where rights are not verified.
+- [ ] Inventory every model, checkpoint, engine, library, runtime, package and bundled asset. _(Pass 1 `v1.6.340`: added zero-dependency `scripts/audit-licenses.mjs` / `npm run audit:licenses` covering all `25` direct npm deps and `316` installed Linux-container packages; Windows native optional deps, Python venv wheels, FFmpeg/llama.cpp/LHM/PresentMon/RTSS binaries, and exact local model files remain pending Windows-host audit.)_
+- [ ] Verify licence text, source URL, version, attribution, redistribution and commercial/non-commercial restrictions. _(Pass 1 `v1.6.340`: refreshed `docs/reference/THIRD_PARTY_NOTICES.md` with verified SPDX licences, tarball `LICENSE` file checks, upstream URLs, and manual-review flags for `LGPL-3.0-or-later` `@img/sharp-libvips-*`, `MPL-2.0` `lightningcss`, `CC-BY-4.0` `caniuse-lite`, `exif-parser` MIT in `LICENSE.md`, `pako` `(MIT AND Zlib)`, and `screenshot-desktop` missing `LICENSE` file.)_
+- [ ] Add per-feature licence links/notices and non-commercial/uncertain-rights warnings where applicable. _(Pass 1 `v1.6.340`: wired shared live `<ModelLicenseNotice />` into `VoiceGeneratorWorkspace.tsx` for active `suno/bark` / `coqui/xtts-v2` engines — auto-expanding CPML non-commercial warning — and uploaded cloned-voice consent reminders.)_
+- [ ] Record unresolved rights questions and disable redistribution claims where rights are not verified. _(Pass 1 `v1.6.340`: documented external Google Fonts runtime links, declared standalone manifests, and all 8 remaining `Unverified` stacks in `MODEL_AND_ENGINE_LICENSES.md` and `THIRD_PARTY_NOTICES.md`; no redistribution or commercial clearance claimed.)_
 - [ ] Complete the licence review only after the rest of the build is implemented, as previously agreed. Do not claim commercial clearance before then.
 
 ## G. Final validation — strictly last, after all implementation

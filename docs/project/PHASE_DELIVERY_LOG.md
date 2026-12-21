@@ -1975,3 +1975,10 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (`32/32` targeted tests passed, `compile_applet` + `tsc --noEmit` passed, dev server restarted). Prior `v1.6.338` reported pushed by user; `v1.6.339` ready for push / hosted Windows CI (no `.git` directory in container).
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+## Local pending batch — v1.6.340 (2026-12-20) — Deferred Licensing Review Pass 1
+
+- **Updated/created source:** `scripts/audit-licenses.mjs` (new), `tests/license-audit.test.ts` (new), `package.json` (scripts only), `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `src/data/featureCatalog.ts`.
+- **Updated records:** `docs/reference/THIRD_PARTY_NOTICES.md`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`6/6` licensing tests passed, `compile_applet` + `tsc --noEmit` passed). No `.git` directory in container; awaits user push / hosted Windows CI alongside `v1.6.339`. Windows-host inspection of Python wheels, native Windows binaries, and exact model weights/hashes remains open.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.

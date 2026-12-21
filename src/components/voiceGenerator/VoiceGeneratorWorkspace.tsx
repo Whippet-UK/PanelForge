@@ -3,6 +3,7 @@ import { AudioLines, ChevronDown, Dice5, Download, Heart, Lock, Plus, Play, Sear
 import { useInlineConfirm } from '../common/InlineConfirmDialog';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
 
 interface VoiceRecord {
@@ -526,7 +527,24 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       {voiceStartupMessage && <p role="status" className={`mt-2 text-[10px] ${voiceStartupState === 'error' ? 'text-red-300' : 'text-emerald-200/90'}`}>{voiceStartupMessage}</p>}
     </div>
 
-    <p className="px-1 text-[9px] text-amber-300/80">Model and voice licence review is pending. Treat outputs as non-commercial until the exact model and voice terms are verified.</p>
+    <ModelLicenseNotice
+      models={[
+        ...(mode === 'hybrid'
+          ? [
+              { name: 'coqui/xtts-v2', role: 'Dialogue engine (XTTS v2)' },
+              { name: 'suno/bark', role: 'Non-verbal engine (Bark)' },
+            ]
+          : [
+              {
+                name: engine === 'xtts_v2' ? 'coqui/xtts-v2' : 'suno/bark',
+                role: engine === 'xtts_v2' ? 'Selected engine (XTTS v2)' : 'Selected engine (Bark)',
+              },
+            ]),
+        ...(clonePath ? [{ name: 'Uploaded cloned voice reference', role: 'Consent required' }] : []),
+      ]}
+      compact
+      defaultExpanded={mode === 'hybrid' || engine === 'xtts_v2'}
+    />
 
     {/* Mode Description */}
     <div className={`rounded-lg border p-3 ${mode === 'hybrid' ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-slate-800 bg-slate-900/50'}`}>
