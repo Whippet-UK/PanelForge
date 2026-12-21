@@ -17,3 +17,12 @@
 - The branch versions of the five core StreamInject files are materially older/smaller than `main` (engine 602 vs 747 lines; services 587 vs 932; workspace 1,265 vs 1,676; types 159 vs 191; tests 383 vs 759 at audit time). This is a warning against merging the branch wholesale, not proof every branch-only line is irrelevant.
 - **Disposition:** do not merge or force-update either ref. Treat the branch as a reconciliation/review item; inspect its 11 branch-only commits for any unique requirement not represented in main, then close/archive it only after that check. Current evidence indicates the core v2 media-timeline functionality is superseded on main.
 - Local Windows/FFmpeg visual and media acceptance remains part of the final local-testing stage, not a reason to block implementation review.
+
+
+## 100. StreamInject media-timeline v2 branch commit review completed — 2026-12-21
+
+- Rechecked the live branch feature/streaminject-media-timeline-v2 and compared it with current main. The branch remains 11 commits ahead of the merge base and 15 commits behind current main (merge base 945b997e7ea32ba028c88dd61fc2a3f45ab5fe8f); the behind count increased because main advanced with documentation reconciliation commits.
+- Reviewed the five branch-only application-code commits and their patches. Across the five core files, the branch removes substantial current-main behaviour: the upload validation/registration path and media metadata, richer source-duration/in-point/audio handling, synchronized timed preview behaviour, render/service safeguards, and a large portion of the regression suite.
+- The branch's added timed-media test is a narrower subset of coverage already present in the larger current-main StreamInject suite. The branch-only implementation is therefore not a safe additive patch; it is a regression-prone older snapshot.
+- **Disposition:** no unique required functionality or fix was identified that warrants cherry-picking. Do not merge the branch. Treat it as superseded/reference history. The branch has intentionally not been deleted or force-updated; no destructive branch action was taken.
+- Current main remains authoritative. Keep final local Windows/FFmpeg playback and rendered-output acceptance for the last testing stage. No application code, dependencies, models, local Python environments or C:\Gina_AI files were changed during this review.
