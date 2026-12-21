@@ -334,6 +334,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     example: 'Review this helper for edge cases ::review-ts ::uk-english',
   },
   {
+    id: 'jinky-local-rag',
+    section: 'Jinky Modes & Roles',
+    name: 'Local Knowledge Panel (RAG)',
+    whatItIs: 'An offline, zero-dependency lexical (BM25-lite) knowledge index stored in browser localStorage.',
+    whatItDoes: 'Chunks user-added text/Markdown/code files or pasted notes with 1-based line citations, supports global or project scopes, enforces strict per-file (200 KB), total (2 MB), and prompt-budget caps (500–8,000 chars), and optionally attaches the top matching excerpts as cited reference data only (never system instructions).',
+    howToUseIt: 'Open Jinky -> click Knowledge -> add local text/code files or paste notes -> test keywords in the citation preview -> enable "Attach matching excerpts on send" when you want Jinky to cite them.',
+    example: 'How does the Kokoro loopback port work?',
+  },
+  {
     id: 'jinky-audiodeck-project-index',
     section: 'Jinky Modes & Roles',
     name: 'AudioDeck Project Index (Read-only)',

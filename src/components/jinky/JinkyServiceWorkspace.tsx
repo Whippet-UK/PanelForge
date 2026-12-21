@@ -4,7 +4,16 @@ import { JinkyCodePreviewPanel, extractPreviewArtifact } from './JinkyCodePrevie
 import { JinkyCreativeRoutePlanner } from './JinkyCreativeRoutePlanner';
 import { JinkyProjectManager, type JinkyProjectContext, type JinkyProjectCheckpoint, type JinkyProjectRecord, type JinkyProjectWorkspaceEntry } from './JinkyProjectManager';
 import { JinkyProfileShortcodesPanel } from './JinkyProfileShortcodesPanel';
+import { JinkyLocalRagPanel } from './JinkyLocalRagPanel';
 import { expandProfileShortcodes, loadProfileShortcodes, saveProfileShortcodes, type ProfileShortcode } from '../../utils/jinkyProfileShortcodes';
+import {
+  DEFAULT_RAG_CHAR_BUDGET,
+  DEFAULT_RAG_TOP_K,
+  loadLocalRagDocuments,
+  retrieveLocalRagContext,
+  saveLocalRagDocuments,
+  type RagDocument,
+} from '../../utils/jinkyLocalRag';
 import { InfoTooltip } from '../help/InfoTooltip';
 import {
   JinkySpeechQueue,
@@ -591,6 +600,14 @@ export const JinkyServiceWorkspace: React.FC = () => {
   useEffect(() => {
     saveProfileShortcodes(profileShortcodes);
   }, [profileShortcodes]);
+  const [showRagPanel, setShowRagPanel] = useState(false);
+  const [ragDocuments, setRagDocuments] = useState<RagDocument[]>(() => loadLocalRagDocuments());
+  const [ragEnabled, setRagEnabled] = useState(false);
+  const [ragTopK, setRagTopK] = useState(DEFAULT_RAG_TOP_K);
+  const [ragCharBudget, setRagCharBudget] = useState(DEFAULT_RAG_CHAR_BUDGET);
+  useEffect(() => {
+    saveLocalRagDocuments(ragDocuments);
+  }, [ragDocuments]);
   const [autocompleteDismissed, setAutocompleteDismissed] = useState(false);
   const [autocompleteIndex, setAutocompleteIndex] = useState(0);
   const [launchCtxSize, setLaunchCtxSize] = useState<2048 | 4096 | 8192>(storedPreferences.values.launchCtxSize);
@@ -2456,7 +2473,24 @@ export const JinkyServiceWorkspace: React.FC = () => {
         expanded.truncated ? `${summary} · truncated to output limit` : summary,
       );
     }
-    await runInferenceTurn({ promptText: expanded.text, clearInput: true });
+    let outboundPrompt = expanded.text;
+    if (ragEnabled && ragDocuments.length > 0) {
+      const ragResult = retrieveLocalRagContext(expanded.text, ragDocuments, activeProject?.id ?? null, {
+        topK: ragTopK,
+        charBudget: ragCharBudget,
+      });
+      if (ragResult.hits.length > 0) {
+        outboundPrompt = `${ragResult.contextBlock}\n\n---\n\nUser request:\n${expanded.text}`;
+        const citeSummary = ragResult.hits
+          .map((hit) => `${hit.docName}:${hit.lineStart}-${hit.lineEnd}`)
+          .join(', ');
+        recordActivity(
+          `Attached ${ragResult.hits.length} local RAG excerpt${ragResult.hits.length === 1 ? '' : 's'}`,
+          `${citeSummary} (${ragResult.totalChars.toLocaleString()} chars${ragResult.truncated ? ', budget-capped' : ''})`,
+        );
+      }
+    }
+    await runInferenceTurn({ promptText: outboundPrompt, clearInput: true });
   };
 
   const retryDiffFormatting = async () => {
@@ -3476,6 +3510,22 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 />
               )}
 
+              {showRagPanel && (
+                <JinkyLocalRagPanel
+                  documents={ragDocuments}
+                  enabled={ragEnabled}
+                  topK={ragTopK}
+                  charBudget={ragCharBudget}
+                  activeProjectId={activeProject?.id ?? null}
+                  activeProjectName={activeProject?.name ?? null}
+                  onEnabledChange={setRagEnabled}
+                  onTopKChange={setRagTopK}
+                  onCharBudgetChange={setRagCharBudget}
+                  onChange={setRagDocuments}
+                  onActivity={recordActivity}
+                />
+              )}
+
               {showCommandsCard && (
                 <section aria-label="Slash-command reference" className="rounded-md border border-slate-700 bg-[#0D1016] p-3">
                   <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
@@ -3737,6 +3787,15 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     title="Manage reusable ::shortcode text snippets (global or project-scoped)"
                   >
                     <span>:: Shortcodes{profileShortcodes.length > 0 ? ` (${profileShortcodes.length})` : ''}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowRagPanel((current) => !current)}
+                    aria-expanded={showRagPanel}
+                    className={'inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0 transition-colors ' + (showRagPanel || ragEnabled ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800')}
+                    title="Manage offline local knowledge documents for cited BM25-lite retrieval"
+                  >
+                    <span>Knowledge{ragDocuments.length > 0 ? ` (${ragDocuments.length}${ragEnabled ? ' on' : ''})` : ''}</span>
                   </button>
                   <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
                     <input type="checkbox" checked={includeHistory} onChange={(event) => setIncludeHistory(event.target.checked)} disabled={generating} />

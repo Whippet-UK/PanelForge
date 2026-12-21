@@ -1945,3 +1945,9 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (`6/6` tests passed, `compile_applet` + `tsc --noEmit` passed after fixing `confirmDialog` casing). Prior `v1.6.334` reported pushed by user; `v1.6.335` ready for push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+## Local pending batch — v1.6.336 (2026-12-20) — Phase 23: Local RAG Knowledge Panel (offline BM25-lite)
+- **Updated/created source:** `src/utils/jinkyLocalRag.ts` (new), `src/components/jinky/JinkyLocalRagPanel.tsx` (new), `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-local-rag.test.ts` (new).
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`11/11` RAG + Shortcodes tests passed, `compile_applet` + `tsc --noEmit` passed). Prior `v1.6.335` reported pushed by user; `v1.6.336` ready for push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
