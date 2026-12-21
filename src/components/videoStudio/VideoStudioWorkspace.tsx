@@ -95,6 +95,8 @@ export const VideoStudioWorkspace: React.FC = () => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showWorkflowJson, setShowWorkflowJson] = useState(false);
   const [showMatrix, setShowMatrix] = useState(true);
+  const [previewState, setPreviewState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const lastActiveJobRef = useRef<string | null>(null);
 
   const activeCell = useMemo(
@@ -120,6 +122,11 @@ export const VideoStudioWorkspace: React.FC = () => {
     () => jobs.find((j) => j.status === 'completed' && j.finalOutputUrl) ?? null,
     [jobs],
   );
+
+  useEffect(() => {
+    setPreviewState(latestCompletedJob ? 'loading' : 'idle');
+    setPreviewError(null);
+  }, [latestCompletedJob?.id, latestCompletedJob?.finalOutputUrl]);
 
   // Persist user preset/settings locally without overriding the 8 GB / Maximum first-run default.
   useEffect(() => {
@@ -822,12 +829,37 @@ export const VideoStudioWorkspace: React.FC = () => {
 
             <div className="flex min-h-[260px] flex-col items-center justify-center bg-[#080A0E] p-4">
               {latestCompletedJob?.finalOutputUrl ? (
-                <video
-                  src={latestCompletedJob.finalOutputUrl}
-                  controls
-                  loop
-                  className="max-h-[380px] w-full rounded-lg border border-slate-800 bg-black object-contain"
-                />
+                <div className="w-full space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-slate-400">Render output: saved</span>
+                    <span className={previewState === 'ready' ? 'text-emerald-300' : previewState === 'error' ? 'text-rose-300' : 'text-amber-300'}>
+                      {previewState === 'ready' ? 'Preview ready' : previewState === 'error' ? 'Preview failed' : 'Checking playback…'}
+                    </span>
+                  </div>
+                  <video
+                    key={latestCompletedJob.id}
+                    src={latestCompletedJob.finalOutputUrl}
+                    controls
+                    loop
+                    preload="metadata"
+                    onCanPlay={() => {
+                      setPreviewState('ready');
+                      setPreviewError(null);
+                    }}
+                    onError={(event) => {
+                      const code = event.currentTarget.error?.code;
+                      const message = code
+                        ? `Browser media error ${code}: the output was saved, but this browser could not load or decode it.`
+                        : 'The output was saved, but the browser could not load or decode the video.';
+                      setPreviewState('error');
+                      setPreviewError(message);
+                    }}
+                    className="max-h-[380px] w-full rounded-lg border border-slate-800 bg-black object-contain"
+                  />
+                  {previewError && (
+                    <p role="alert" className="text-[11px] text-rose-300">{previewError} Check the saved output file or try opening it in a media player.</p>
+                  )}
+                </div>
               ) : (
                 <div className="max-w-md space-y-2 text-center">
                   <Film className="mx-auto h-8 w-8 text-slate-600" />
