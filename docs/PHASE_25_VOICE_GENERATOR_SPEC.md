@@ -113,3 +113,8 @@ Phase 25 local model/runtime and desktop visual acceptance is part of the final 
 - **Consent:** XTTS remains unavailable until the user explicitly acknowledges Coqui CPML terms. PanelForge must never set `COQUI_TOS_AGREED=1` automatically. The user must review the terms and decide whether the non-commercial restriction is acceptable.
 - **Safety:** do not run Gina's `scripts/check_audio_env.py`; it modifies XTTS files and Python site-packages and can affect the shared ComfyUI environment. No pip, model download, cache creation, environment repair or Gina file modification is authorised.
 - **Next diagnostic step:** after PR #93 is merged, the user refreshes Voice Generator status and shares the expanded blocker details if any remain. Only then identify whether existing package paths or cache paths need correcting. Do not assume missing packages/models until the detailed output confirms it.
+
+
+## Voice Generator diagnostics — 2026-12-21
+- PR #93 adds exact Bark checkpoint inventory to read-only diagnostics, API and UI. It distinguishes the three user-confirmed files (`text`, `coarse`, `fine`) from any missing checkpoint, including codec.
+- Latest-head hosted CI is pending; user refresh/runtime validation remains outstanding. No environment changes or downloads.
