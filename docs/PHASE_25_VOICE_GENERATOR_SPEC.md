@@ -102,3 +102,11 @@ Phase 25 local model/runtime and desktop visual acceptance is part of the final 
 - The local-only start route verifies readiness, then warms Bark and/or XTTS v2 sequentially through the existing audio resource queue using a short test phrase. It deletes the temporary audio and does not register it as a Creative Asset.
 - The action does not install dependencies, download models, modify Gina files or keep model weights resident after the worker exits. The UI states that generation workers load the selected model when each job runs.
 - API route tests use an injected warm-up executor; real model startup/warm-up remains part of final local Windows acceptance.
+
+
+## Actionable per-engine diagnostics — 2026-12-21
+
+- The read-only diagnostics now report Bark's individual `text`, `coarse`, `fine` and `codec` checkpoints, including partial-cache state; XTTS v2 model-cache detection; configured/default cache roots searched; the active Python executable; missing package/dependency requirements; FFmpeg/FFprobe readiness; and explicit Coqui terms state.
+- The API exposes these details independently for Bark and XTTS v2. The workspace shows per-engine blocker lists, detected cache paths, Bark checkpoint inventory and searched locations.
+- This is diagnostic visibility only. It does not import model weights, install packages, download models, repair the Gina environment, write caches or accept Coqui terms. The Start Engine action remains an explicit, local-only warm-up and its real runtime outcome is still part of final local acceptance.
+- Added a regression case for the user's observed partial Bark cache (text/coarse/fine present, codec missing) and XTTS terms/cache blockers. Hosted Windows validation for the new mainline commit is pending; do not reuse the older PR #93 run as evidence for this head.
