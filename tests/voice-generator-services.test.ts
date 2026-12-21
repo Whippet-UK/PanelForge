@@ -29,7 +29,7 @@ const unavailableDiagnostics = {
   models: { bark: { cache_detected: false, cache: 'C:/test/bark-cache', files_found: ['text', 'coarse', 'fine'], files_missing: ['codec'] }, xtts_v2: { cache_detected: false, cache: null } },
   cache_search: { bark: ['C:/test/bark-cache'], xtts_v2: ['C:/test/tts-cache'] },
   engine_blockers: {
-    bark: ["Python module 'bark' is missing from the configured interpreter.", 'Bark model files were not found in the configured/default cache locations.'],
+    bark: ["Python module 'bark' is missing from the configured interpreter.", 'Bark cache is incomplete; missing checkpoint(s): codec. Bark preload_models() requires text, coarse, fine and codec checkpoints.'],
     xtts_v2: ["Python module 'TTS' (Coqui TTS) is missing from the configured interpreter.", 'XTTS v2 model.pth/config.json were not found in the configured/default TTS cache locations.', 'Coqui XTTS terms have not been explicitly acknowledged; PanelForge will not accept them automatically.'],
   },
   ffmpeg: false,
