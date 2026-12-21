@@ -680,3 +680,10 @@ Additive record. Prior entries remain in git history.
 - **Evidence/root cause:** The tested project mixes primary audio and BGM with no timed audio layers. `buildStreamInjectFiltergraph()` returns the named base mix `[abase]`; `[aout]` is not emitted by this implementation.
 - **Attempted fix:** Corrected the test expectation to `[abase]` on PR #91 branch commit `c7c5731a4576a42d0e46202fccb16f736b0b4c9b`.
 - **Status:** **Test correction authored; rerun CI pending.** Do not treat the PR as passed until the updated branch is validated.
+
+
+## IMAGE-GIF-PR90-SUPERSEDED — current-main rebase of Image Studio style parity / GIF Maker layout (2026-12-21)
+
+- **Original PR #90:** its branch contained the requested Image Studio 175-style parity and GIF Maker layout changes, plus a missing JSX wrapper fix. Its first Windows CI failed with TS17008/TS1381/TS1005 before that wrapper fix. The fix was authored, but the branch diverged from current `main` after later merges and did not receive a fresh post-fix run.
+- **Replacement PR #95:** recreated the three affected UI files on current `main`; the Image Studio workspace change was applied on top of the already-merged PR #92 style-first prompt composition, preserving style priority. The GIF Maker workspace includes the missing wrapper correction. This is a clean current-main delivery candidate.
+- **Status:** PR #95 hosted Windows CI pending. Do not mark the Image/GIF visual change complete until exact-head checks pass; final screenshot/Windows visual acceptance remains the final test stage.
