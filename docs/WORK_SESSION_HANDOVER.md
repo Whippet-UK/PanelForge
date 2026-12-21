@@ -424,5 +424,20 @@
 - **Next action:** `v1.6.374` is confirmed pushed (ALL previous full project updates `v1.6.1`–`v1.6.374` are Completed & pushed). Remaining unmarked items: **GIF Maker & Image Studio** SVG output vectorization (optional, if wanted beyond SVG input rasterization), standing per-slice catalogue/Help sync after any further code slice, and **Item 10: Final testing and verification stage**.
 
 
+## 130. Image Studio & Jinky Raster-to-SVG Output Vectorization — 2026-12-21
+
+- **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.374` are Completed and user-confirmed pushed to GitHub.
+- **GitHub push status (`v1.6.375`):** Implemented & verified locally; **pending user push confirmation**.
+- **Completed in this update (`v1.6.375`):**
+  - `server/services/svg-vectorizer.ts`: pure TypeScript + existing `sharp` raster-to-SVG vectorizer with deterministic k-means color quantization (`2–16` colors, exact preservation when `<= colors`), 4-connected component outer + inner hole edge tracing (`fill-rule="evenodd"`), collinear cleanup + closed-loop RDP simplification, `smooth` / `crisp` modes, 20 MB input & 2500 path caps, and safe static SVG output.
+  - `server/services/image-studio-services.ts` & `src/components/imageStudio/ImageStudioWorkspace.tsx`: added localhost-only `POST /api/image-studio/vectorize` with Live Action Feed logging and Image Studio toolbar **SVG** toggle with color count (`4/8/12/16`), mode (`Smooth curves` / `Crisp edges`), **Trace & Download SVG**, and live stats.
+  - `server/services/jinky-image-studio-vectorize-adapter.ts`, `jinky-creative-capabilities.ts`, `jinky-task-services.ts`, `jinky-studio-task-plans.ts`, `jinky-task-orchestrator.ts`, `phase24-system-hub-services.ts`, `src/data/featureCatalog.ts`: registered approval-gated `image-studio:vectorize` executor (`44` registered executors live, `25/25` plan builder parity), derived `image/svg+xml` Shared Creative Asset lineage + inherited licence warnings, DAG rule ahead of `image-gen`, OpenAPI 3.1.0 entry, and Help catalogue sync (`ws-image-studio`, `ws-jinky`).
+  - `tests/svg-vectorizer.test.ts`, `tests/jinky-task-orchestrator.test.ts`, `package.json`: added `test:svg-vectorizer` and fixed the deferred-capability assertion in `tests/jinky-task-orchestrator.test.ts` (`computer-use` → `video-studio`).
+- **Verified checks:** `npx tsx --test tests/svg-vectorizer.test.ts tests/jinky-creative-capabilities.test.ts tests/jinky-task-orchestrator.test.ts tests/jinky-studio-task-plans.test.ts tests/phase24-system-hub.test.ts` (`61/61` pass), live HTTP probes (`400` bad input, `200` `smoke-test.svg`, `image-studio:vectorize` `executorRegistered: true`), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
+- **Next action:** Push **`v1.6.375`** and confirm `"pushed"`. All feature build items 1–9 are now implemented in source; only standing per-slice catalogue sync (on any future code slice) and **Item 10: Final consolidated Windows/GPU/FFmpeg/ComfyUI/Forge/ACE-Step/Bark/XTTS/Kokoro/Blender/CUA live runtime & visual acceptance** remain.
+
+
+
 
 

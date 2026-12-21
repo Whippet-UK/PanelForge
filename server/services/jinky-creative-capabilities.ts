@@ -30,7 +30,7 @@ export const CREATIVE_CAPABILITIES: readonly CreativeCapability[] = [
     } catch { return 'unavailable'; }
   } },
   capability('image-studio-read', 'Read-only ComfyUI Image Studio health, GPU VRAM and checkpoint inventory', ['inspect-status', 'image-studio-status', 'comfyui-status'], ['status', 'model-inventory'], [], 'low', 'partial', 'read', 'local-service', ['ComfyUI'], 'Reports bounded ComfyUI health, GPU VRAM and checkpoint names only; does not queue workflows, switch models, expose provider URLs or establish licence rights.', { estimatedRamMb: 128, canRunSequentially: true }),
-  { ...capability('image-studio', 'ComfyUI image generation, editing, inpainting and upscaling', ['image', 'image-edit', 'upscale', 'generate', 'inpaint'], ['png', 'webp'], ['image'], 'high', 'implemented', 'user-review', 'local-service', ['ComfyUI'], 'Requires compatible local ComfyUI models and nodes.', { estimatedRamMb: 4096, estimatedVramMb: 7000, exclusiveGpu: true, canRunSequentially: true }), healthCheck: async () => (await inspectComfyUi({ timeoutMs: 1500 })).available ? 'available' : 'unavailable',
+  { ...capability('image-studio', 'ComfyUI image generation, editing, inpainting, upscaling and raster-to-SVG vectorization', ['image', 'image-edit', 'upscale', 'generate', 'inpaint', 'vectorize'], ['png', 'webp', 'svg'], ['image'], 'high', 'implemented', 'user-review', 'local-service', ['ComfyUI', 'sharp'], 'Requires compatible local ComfyUI models and nodes for diffusion workflows. Raster-to-SVG vectorization (`vectorize`) runs in-process via sharp with deterministic k-means quantization and safe static SVG paths.', { estimatedRamMb: 4096, estimatedVramMb: 7000, exclusiveGpu: true, canRunSequentially: true }), healthCheck: async () => (await inspectComfyUi({ timeoutMs: 1500 })).available ? 'available' : 'unavailable',
     resourceProbe: async () => {
       const inspection = await inspectComfyUi({ timeoutMs: 1500 });
       return { gpu: inspection.gpu ? { ...inspection.gpu, source: 'comfyui' as const } : null };
@@ -68,7 +68,7 @@ export function findCreativeCapabilities(operation: string): CreativeCapability[
  * studio cannot also select a second exclusive-GPU route through a loose keyword.
  */
 const GENERIC_OPERATION_SUPERSEDED_BY: Readonly<Record<string, readonly string[]>> = {
-  generate: ['render-image', 'generate-panel', 'inpaint', 'upscale', 'image-studio-status', 'render-studio-status', 'gif-story-status', 'gif-story-project-index', 'gif-story-run-status'],
+  generate: ['render-image', 'generate-panel', 'inpaint', 'upscale', 'vectorize', 'image-studio-status', 'render-studio-status', 'gif-story-status', 'gif-story-project-index', 'gif-story-run-status'],
   music: ['music-studio-status', 'inspect-engines', 'inspect-tracks', 'cancel-musicgen-generation'],
   animation: ['gif-story-status', 'gif-story-project-index', 'gif-story-run-status', 'cancel-export'],
   'video-production': ['stream-inject-status', 'stream-inject-projects'],
@@ -116,6 +116,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(audio ?deck|unified audio deck)\b.*\b(add|create)\b.*\bscene\b|\b(add|create)\b.*\bscene\b.*\b(audio ?deck|unified audio deck)\b/i, 'add-scene'],
     [/\b(audio ?deck|unified audio deck)\b.*\b(summary|status|progress)\b|\b(summary|status|progress)\b.*\b(audio ?deck|unified audio deck)\b/i, 'project-summary'],
     [/\b(mix|multitrack)\b/i, 'mix'],
+    [/\b(vectoriz(?:e|ing|ation)|convert\b.*\bto\s+svg|trace\b.*\bto\s+svg|export\b.*\bsvg)\b/i, 'vectorize'],
     [/\b(upscal(?:e|ing)|increase (?:the )?resolution|enlarge)\b.*\b(image|picture|photo)\b|\b(image|picture|photo)\b.*\b(upscal(?:e|ing))\b/i, 'upscale'],
     [/\b(gauge|gauges|gauge pack|sprite[- ]?sheet)\b/i, 'gauge'],
     [/\b(bezels?|procedural textures?|vector textures?|texture pack)\b/i, 'vector'],

@@ -314,6 +314,9 @@ export function buildOpenApiSpec() {
       '/api/jinky/cua/confirmations/{id}': {
         post: { summary: 'Approve or decline a pending high-impact CUA action', tags: ['CUA'], responses: { '200': { description: 'Decision applied' }, '404': { description: 'Confirmation not found or expired' } } },
       },
+      '/api/image-studio/vectorize': {
+        post: { summary: 'Vectorize a raster PNG/JPEG/WebP image into safe static SVG paths using deterministic k-means quantization and contour tracing', tags: ['Image Studio'], responses: { '200': { description: 'Vectorized SVG markup, data URL and stats' }, '400': { description: 'Invalid image payload' }, '422': { description: 'Image could not be traced' } } },
+      },
       '/api/stream-inject/capabilities': {
         get: { summary: 'Probe local FFmpeg encoders and filters for StreamInject rendering', tags: ['StreamInject'], responses: { '200': { description: 'FFmpeg capabilities' } } },
       },

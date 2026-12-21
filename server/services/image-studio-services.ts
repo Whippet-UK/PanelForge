@@ -9,6 +9,7 @@
 import path from 'path';
 import type { Express, Request, Response } from 'express';
 import { inspectComfyUi, StudioAdapterError } from './jinky-studio-adapters.ts';
+import { vectorizeImageToSvg, type SvgVectorizeMode } from './svg-vectorizer.ts';
 
 type LogSource = 'service' | 'comfy' | 'graph' | 'vision';
 type LogLevel = 'info' | 'warn' | 'error' | 'success';
@@ -1508,6 +1509,69 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
       const msg = err instanceof Error ? err.message : 'Vision description failed.';
       pushLog('vision', 'error', msg);
       return res.status(500).json({ error: msg });
+    }
+  });
+
+  app.post(`${base}/vectorize`, async (req, res) => {
+    if (!guard(req, res)) return;
+    const imageDataUrl = req.body?.imageDataUrl;
+    if (!isSafeDataImageUrl(imageDataUrl)) {
+      return res.status(400).json({ error: 'Provide a valid PNG, JPEG, or WebP image data URL to vectorize.' });
+    }
+    const commaIdx = imageDataUrl.indexOf(',');
+    if (commaIdx < 0) {
+      return res.status(400).json({ error: 'Malformed image data URL.' });
+    }
+    const rawBuffer = Buffer.from(imageDataUrl.slice(commaIdx + 1), 'base64');
+    if (rawBuffer.length === 0) {
+      return res.status(400).json({ error: 'Decoded image buffer is empty.' });
+    }
+    const rawMode = typeof req.body?.mode === 'string' ? req.body.mode.trim().toLowerCase() : 'smooth';
+    const mode: SvgVectorizeMode = rawMode === 'crisp' ? 'crisp' : 'smooth';
+    const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : 'image-studio-vector';
+    const safeStem = rawName.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'image-studio-vector';
+
+    pushLog('service', 'info', `Vectorizing active image to SVG (${mode} mode, ${req.body?.colors ?? 8} colors)...`);
+    try {
+      const result = await vectorizeImageToSvg(rawBuffer, {
+        colors: req.body?.colors,
+        maxSize: req.body?.maxSize,
+        minArea: req.body?.minArea,
+        simplifyTolerance: req.body?.simplifyTolerance,
+        alphaThreshold: req.body?.alphaThreshold,
+        mode,
+      });
+      const filename = safeStem.toLowerCase().endsWith('.svg') ? safeStem : `${safeStem}.svg`;
+      const dataUrl = `data:image/svg+xml;base64,${Buffer.from(result.svg, 'utf8').toString('base64')}`;
+      pushLog(
+        'service',
+        'success',
+        `Vectorized SVG ready: ${result.colorCount} colors, ${result.pathCount} paths, ${result.nodeCount} nodes (${(result.svgBytes / 1024).toFixed(1)} KB, ${result.elapsedMs}ms).`,
+      );
+      return res.json({
+        ok: true,
+        svg: result.svg,
+        dataUrl,
+        filename,
+        stats: {
+          svgBytes: result.svgBytes,
+          width: result.width,
+          height: result.height,
+          tracedWidth: result.tracedWidth,
+          tracedHeight: result.tracedHeight,
+          colorCount: result.colorCount,
+          palette: result.palette,
+          pathCount: result.pathCount,
+          nodeCount: result.nodeCount,
+          mode: result.mode,
+          elapsedMs: result.elapsedMs,
+        },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'SVG vectorization failed.';
+      const isClientErr = /no visible opaque pixels|no vector shapes|already SVG|valid raster|exceeds|non-empty/i.test(msg);
+      pushLog('service', isClientErr ? 'warn' : 'error', `SVG vectorization failed: ${msg}`);
+      return res.status(isClientErr ? 422 : 500).json({ error: msg });
     }
   });
 }

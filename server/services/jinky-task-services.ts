@@ -57,6 +57,7 @@ import {
 import { registerJinkyMusicStudioGenerateExecutor } from './jinky-music-studio-generate-adapter.ts';
 import { registerJinkyMusicStudioCancelExecutor } from './jinky-music-studio-cancel-adapter.ts';
 import { registerJinkyImageStudioInpaintExecutor } from './jinky-image-studio-inpaint-adapter.ts';
+import { registerJinkyImageStudioVectorizeExecutor } from './jinky-image-studio-vectorize-adapter.ts';
 import { registerJinkyWebsiteBuilderExecutor } from './jinky-website-builder-adapter.ts';
 import { registerJinkyGameBuilderExecutor } from './jinky-game-starter-adapter.ts';
 import { registerJinkyRenderStudioEditExecutor } from './jinky-render-studio-edit-adapter.ts';
@@ -104,6 +105,7 @@ let streamInjectProjectsExecutorUnregister: (() => void) | null = null;
 let musicStudioGenerateExecutorUnregister: (() => void) | null = null;
 let musicStudioCancelExecutorUnregister: (() => void) | null = null;
 let imageStudioInpaintExecutorUnregister: (() => void) | null = null;
+let imageStudioVectorizeExecutorUnregister: (() => void) | null = null;
 let websiteBuilderExecutorUnregister: (() => void) | null = null;
 let gameBuilderExecutorUnregister: (() => void) | null = null;
 let renderStudioEditExecutorUnregister: (() => void) | null = null;
@@ -155,6 +157,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!musicStudioGenerateExecutorUnregister) musicStudioGenerateExecutorUnregister = registerJinkyMusicStudioGenerateExecutor();
   if (!musicStudioCancelExecutorUnregister) musicStudioCancelExecutorUnregister = registerJinkyMusicStudioCancelExecutor();
   if (!imageStudioInpaintExecutorUnregister) imageStudioInpaintExecutorUnregister = registerJinkyImageStudioInpaintExecutor();
+  if (!imageStudioVectorizeExecutorUnregister) imageStudioVectorizeExecutorUnregister = registerJinkyImageStudioVectorizeExecutor();
   if (!websiteBuilderExecutorUnregister) websiteBuilderExecutorUnregister = registerJinkyWebsiteBuilderExecutor();
   if (!gameBuilderExecutorUnregister) gameBuilderExecutorUnregister = registerJinkyGameBuilderExecutor();
   if (!renderStudioEditExecutorUnregister) renderStudioEditExecutorUnregister = registerJinkyRenderStudioEditExecutor();

@@ -33,7 +33,7 @@ test('validates capabilities, exact output formats and stable dependency order',
 test('rejects unregistered, deferred, unsupported and malformed capabilities', () => {
   const cases = [
     { ...validPlan, nodes: [{ id: 'bad', capabilityId: 'missing', operation: 'x', purpose: 'x' }] },
-    { ...validPlan, nodes: [{ id: 'bad', capabilityId: 'computer-use', operation: 'computer-use', purpose: 'x' }] },
+    { ...validPlan, nodes: [{ id: 'bad', capabilityId: 'video-studio', operation: 'video-production', purpose: 'x' }] },
     { ...validPlan, nodes: [{ id: 'bad', capabilityId: 'image-studio', operation: 'not-image', purpose: 'x' }] },
     { ...validPlan, nodes: [{ id: 'bad', capabilityId: 'image-studio', operation: 'image', purpose: 'x', outputFormats: ['exe'] }] },
     { ...validPlan, nodes: [{ id: 'bad', capabilityId: 'image-studio', operation: 'image', purpose: 'x', surprise: true }] },

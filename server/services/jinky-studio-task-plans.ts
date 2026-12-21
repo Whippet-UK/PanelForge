@@ -986,6 +986,52 @@ export function createJinkyGifStoryInterpolateTaskPlan(params: {
 }
 
 /**
+ * Inert plan builder for approval-gated Image Studio raster-to-SVG vectorization
+ * (image-studio:vectorize). Requires exactly one pinned exact-version raster image asset.
+ */
+export function createJinkyImageStudioVectorizeTaskPlan(params: {
+  inputAsset: ExactAssetVersionInput;
+  colors?: number;
+  maxSize?: number;
+  minArea?: number;
+  simplifyTolerance?: number;
+  alphaThreshold?: number;
+  mode?: 'smooth' | 'crisp';
+}) {
+  const asset = params.inputAsset;
+  if (!asset || typeof asset.assetId !== 'string' || !Number.isSafeInteger(asset.version) || asset.version < 1) {
+    throw new Error('Image Studio vectorize requires a valid exact-version inputAsset.');
+  }
+  const colors = params.colors ?? 8;
+  const maxSize = params.maxSize ?? 256;
+  const minArea = params.minArea ?? 2;
+  const simplifyTolerance = params.simplifyTolerance ?? 0.75;
+  const alphaThreshold = params.alphaThreshold ?? 128;
+  const mode = params.mode === 'crisp' ? 'crisp' : 'smooth';
+  return {
+    schemaVersion: 1 as const,
+    summary: `Vectorize image asset ${asset.assetId.slice(0, 8)}… v${asset.version} to ${colors}-color ${mode} SVG.`,
+    nodes: [{
+      id: 'image-studio-vectorize',
+      capabilityId: 'image-studio' as const,
+      operation: 'vectorize' as const,
+      purpose: `Trace pinned raster image ${asset.assetId.slice(0, 8)}… v${asset.version} into safe static SVG paths.`,
+      dependsOn: [] as string[],
+      inputAssets: [{ assetId: asset.assetId, version: asset.version }],
+      outputFormats: ['svg' as const],
+      inputs: {
+        colors,
+        maxSize,
+        minArea,
+        simplifyTolerance,
+        alphaThreshold,
+        mode,
+      },
+    }],
+  };
+}
+
+/**
  * Inert plan builder for low-resource approval-gated GIF Story export cancellation
  * (gif-story-control:cancel-export).
  */

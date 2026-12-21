@@ -12,6 +12,7 @@ import {
   Loader2,
   Power,
   RefreshCw,
+  Shapes,
   Sliders,
   Sparkles,
   Square,
@@ -146,6 +147,12 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
   const [serviceBusy, setServiceBusy] = useState<'starting' | 'stopping' | 'purging' | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [stagedFlash, setStagedFlash] = useState<string | null>(null);
+  const [svgPanelOpen, setSvgPanelOpen] = useState(false);
+  const [svgColors, setSvgColors] = useState<number>(8);
+  const [svgMode, setSvgMode] = useState<'smooth' | 'crisp'>('smooth');
+  const [svgBusy, setSvgBusy] = useState(false);
+  const [svgSummary, setSvgSummary] = useState<{ filename: string; dataUrl: string; colorCount: number; pathCount: number; nodeCount: number; svgBytes: number; elapsedMs: number } | null>(null);
+  const [svgError, setSvgError] = useState<string | null>(null);
 
   const lastLogSeqRef = useRef(0);
   const mountedInitialAutoSelectRef = useRef(false);
@@ -606,6 +613,58 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     link.click();
   };
 
+  const handleVectorizeActive = async () => {
+    if (!activeAsset || svgBusy) return;
+    setSvgBusy(true);
+    setSvgError(null);
+    logEvent('Vectorizing image to SVG', `${svgColors} colors · ${svgMode} mode`);
+    try {
+      const resp = await fetch('/api/image-studio/vectorize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageDataUrl: activeAsset.dataUrl,
+          colors: svgColors,
+          mode: svgMode,
+          maxSize: 256,
+          minArea: 2,
+          simplifyTolerance: svgMode === 'crisp' ? 0.25 : 0.75,
+          name: `jinkymark-image-${activeAsset.seed}`,
+        }),
+      });
+      const payload = await resp.json().catch(() => ({}));
+      if (!resp.ok || !payload?.ok || typeof payload?.dataUrl !== 'string') {
+        throw new Error(typeof payload?.error === 'string' ? payload.error : `Vectorization failed (HTTP ${resp.status}).`);
+      }
+      const stats = payload.stats || {};
+      const filename = typeof payload.filename === 'string' ? payload.filename : `jinkymark-image-${activeAsset.seed}.svg`;
+      setSvgSummary({
+        filename,
+        dataUrl: payload.dataUrl,
+        colorCount: Number(stats.colorCount) || svgColors,
+        pathCount: Number(stats.pathCount) || 0,
+        nodeCount: Number(stats.nodeCount) || 0,
+        svgBytes: Number(stats.svgBytes) || 0,
+        elapsedMs: Number(stats.elapsedMs) || 0,
+      });
+      const link = document.createElement('a');
+      link.href = payload.dataUrl;
+      link.download = filename;
+      link.click();
+      logEvent(
+        'SVG export ready',
+        `${stats.colorCount ?? svgColors} colors · ${stats.pathCount ?? 0} paths · ${stats.nodeCount ?? 0} nodes (${((Number(stats.svgBytes) || 0) / 1024).toFixed(1)} KB)`,
+        'success',
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'SVG vectorization failed.';
+      setSvgError(msg);
+      logEvent('SVG export failed', msg, 'error');
+    } finally {
+      setSvgBusy(false);
+    }
+  };
+
   const handleStageToReference = (dataUrl: string, slotIndex = 0) => {
     setReferences((prev) =>
       prev.map((slot, idx) =>
@@ -908,6 +967,23 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                     </button>
                     <button
                       type="button"
+                      onClick={() => {
+                        setSvgPanelOpen((open) => !open);
+                        setSvgError(null);
+                      }}
+                      title="Trace this raster image into safe static SVG vector paths (4–16 colors, Smooth or Crisp mode)."
+                      aria-expanded={svgPanelOpen}
+                      className={`flex items-center gap-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
+                        svgPanelOpen
+                          ? 'border-red-500/60 bg-red-600/15 text-red-200'
+                          : 'border-slate-700 bg-[#0A0C10] text-slate-200 hover:bg-slate-800'
+                      }`}
+                    >
+                      <Shapes className="w-3 h-3" />
+                      <span>SVG</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleSendToInpaint(activeAsset.dataUrl)}
                       className="flex items-center gap-1 rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800 cursor-pointer"
                     >
@@ -944,6 +1020,60 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                   </div>
                 )}
               </div>
+
+              {activeAsset && viewportMode === 'render' && svgPanelOpen && (
+                <div className="border-b border-slate-800 bg-[#0D1017] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2 text-slate-300">
+                    <span className="font-medium text-slate-200">SVG Vectorize</span>
+                    <label className="flex items-center gap-1">
+                      <span className="text-slate-400">Colors</span>
+                      <select
+                        aria-label="SVG palette color count"
+                        value={svgColors}
+                        onChange={(e) => setSvgColors(Number(e.target.value))}
+                        className="rounded border border-slate-700 bg-[#0A0C10] px-1.5 py-0.5 text-[11px] text-slate-200"
+                      >
+                        <option value={4}>4</option>
+                        <option value={8}>8</option>
+                        <option value={12}>12</option>
+                        <option value={16}>16</option>
+                      </select>
+                    </label>
+                    <label className="flex items-center gap-1">
+                      <span className="text-slate-400">Mode</span>
+                      <select
+                        aria-label="SVG contour tracing mode"
+                        value={svgMode}
+                        onChange={(e) => setSvgMode(e.target.value === 'crisp' ? 'crisp' : 'smooth')}
+                        className="rounded border border-slate-700 bg-[#0A0C10] px-1.5 py-0.5 text-[11px] text-slate-200"
+                      >
+                        <option value="smooth">Smooth curves</option>
+                        <option value="crisp">Crisp edges</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={svgBusy}
+                      onClick={() => void handleVectorizeActive()}
+                      className="flex items-center gap-1 rounded bg-red-600 hover:bg-red-500 disabled:opacity-60 px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer"
+                    >
+                      {svgBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                      <span>{svgBusy ? 'Tracing…' : 'Trace & Download SVG'}</span>
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px]">
+                    {svgError && <span className="text-red-300">{svgError}</span>}
+                    {!svgError && svgSummary && (
+                      <span className="text-emerald-300 tabular-nums">
+                        {svgSummary.colorCount}c · {svgSummary.pathCount} paths · {svgSummary.nodeCount} nodes · {(svgSummary.svgBytes / 1024).toFixed(1)} KB ({svgSummary.elapsedMs}ms)
+                      </span>
+                    )}
+                    {!svgError && !svgSummary && (
+                      <span className="text-slate-400">Deterministic flat-color tracer; strips scripts &amp; external links.</span>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Preview Stage */}
               {viewportMode === 'inpaint' ? (
