@@ -719,7 +719,7 @@ Additive record. Prior entries remain in git history.
 - **Root cause in PanelForge diagnostics:** the script returned only basic module/cache booleans; the API/UI hid cache search paths and per-engine requirements. The detector falsely required a fourth `codec*.pt` file in `bark_v0`, although Bark uses three GPT checkpoints and a separate Encodec model.
 - **Fix on current main:** read-only checkpoint inventory for Bark text/coarse/fine plus separate Encodec module detection; XTTS v2 model.pth/config.json cache detection; configured/default cache roots; active interpreter and per-engine blocker messages; API forwarding and expandable UI details.
 - **Regression:** test fixture models text/coarse/fine present with Encodec checked separately and asserts the explicit missing-checkpoint message, plus XTTS cache and explicit-consent blockers.
-- **Validation:** exact-main hosted Windows run 50765972503 pending. Prior PR #93 green run is for an older SHA and is not evidence for this change. Real Bark/XTTS startup remains final local acceptance.
+- **Validation:** the intermediate run 50765972503 was cancelled after later commits. Final exact-main hosted Windows run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. Real Bark/XTTS startup remains final local acceptance.
 - **Safety:** no package/model downloads, installs, cache writes, Gina environment changes or automatic Coqui consent.
 
 
