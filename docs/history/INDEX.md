@@ -689,7 +689,7 @@ Exact historical snapshots previously stored in the repository root are retained
 - These six docs commits do not contain an additional application feature. Their status/version/PR claims are stale branch-local notes and are not authoritative over current main's source and records.
 
 
-- **2026-12-21 — Voice Generator diagnostics transparency ported to main:** Bark partial checkpoint inventory, XTTS cache detection, per-engine blocker reasons and searched cache roots now flow from read-only Python diagnostics through API to the workspace UI; regression test covers missing Bark codec and XTTS consent/cache blockers. PR #93 remains diverged and was not merged. Exact-main hosted Windows run 50765972503 pending; local runtime acceptance remains final.
+- **2026-12-21 — Voice Generator diagnostics transparency ported to main:** Bark three-checkpoint GPT inventory plus separate Encodec detection, XTTS cache detection, per-engine blocker reasons and searched cache roots now flow from read-only Python diagnostics through API to the workspace UI; regression test covers the user's three-file Bark cache and XTTS consent/cache blockers. PR #93 remains diverged and was not merged. Exact-main hosted Windows run 50767382240 passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`; local runtime acceptance remains final.
 
 
 ### Final branch/CI recheck — 2026-12-21 09:05 UTC
@@ -698,3 +698,6 @@ Exact historical snapshots previously stored in the repository root are retained
 - StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
 - Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
 - Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
+
+
+- **2026-12-21 — Bark cache detector correction and CI completion:** Bark cache readiness now requires only `text.pt`, `coarse.pt` and `fine.pt`; Encodec is detected separately as the codec-decoding dependency. Exact-main Windows CI run `50767382240` passed. PR #93 closed without merge; PR #95 remains under selective review and is not safe to merge wholesale.
