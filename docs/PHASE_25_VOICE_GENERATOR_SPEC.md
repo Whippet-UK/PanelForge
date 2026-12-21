@@ -1,6 +1,6 @@
 # Phase 25 — Voice Generator Studio
 
-**Status:** In Progress — first PanelForge implementation committed; hosted Windows CI passed in run `50610980647` on `dc86b140d39601bc243dd7ed3ac6f33aaae98c08`; local engine/runtime validation pending.  
+**Status:** In Progress — PanelForge UI, database, diagnostics, offline backend, local API, Hybrid timeline, warm-up controls and asset registration implemented; hosted Windows CI passed the Voice Generator safety suite and production build in run `50645588731`; local real Bark/XTTS runtime validation pending.  
 **Date:** 2026-12-20  
 **Reference:** `screenshots/gina-voice.png` and `screenshots/gina-voice-2.png`  
 **Source reference only:** `Whippet-UK/Gina-AI-Assistant` is read-only. No Gina-AI source, environment, database, cache, model or media file may be modified.
