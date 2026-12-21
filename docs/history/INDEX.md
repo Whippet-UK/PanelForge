@@ -671,3 +671,5 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **v1.6.345 (2026-12-21):** Image Studio selected-style prompt priority and Video Studio saved-output/playback diagnostics; see changelog and handover §93. Validation pending.
+
+- **v1.6.346 (2026-12-21):** CI triage for PR #90 GIF Maker JSX wrapper and PR #91 StreamInject filtergraph test expectation; fixes authored, rerun pending. See changelog and handover §94.
