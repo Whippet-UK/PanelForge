@@ -687,3 +687,12 @@ Additive record. Prior entries remain in git history.
 - **Verified current main:** 175 shared style entries; GIF Maker shared style selector/workspace/media upload; StreamInject media upload and timed active-window timeline with source duration; corresponding tests. Subsequent mainline commits independently updated the relevant areas.
 - **Correction:** PR #90/#91 remain closed/unmerged, but must not be treated as a list of missing features. Review their unique diff against current main only if needed. PR #89 is merged.
 - **Prevention:** reconcile main tree, commit history, tests and user runtime evidence before deriving the remaining-work list from PR status or stale handover notes.
+
+
+## STREAMINJECT-V2-BRANCH — Diverged media-timeline branch requires uniqueness review (2026-12-21)
+
+- **Finding:** `feature/streaminject-media-timeline-v2` diverges from current `main` (11 commits ahead, 10 behind; common ancestor `945b997e`).
+- **Branch content:** earlier upload and timed media layer implementation covering image/video/audio, timeline start/end, source in-point, volume and FFmpeg composition.
+- **Current mainline evidence:** equivalent and extended behavior exists in the current StreamInject engine/services/workspace/types/tests, including hardened multipart upload, asset registration and exact-version references, source duration/in-point, audio gain, synchronized preview/timeline, FFmpeg timed composition, asset lineage and render cancellation.
+- **Risk:** merging the branch wholesale would reintroduce older snapshots across five core StreamInject files and could regress newer mainline behavior.
+- **Disposition:** no merge performed. Review the 11 branch-only commits for unique functionality/fixes. If none are missing from main, document the branch as superseded and archive/close it. Final local media/FFmpeg acceptance remains pending until the final test stage.
