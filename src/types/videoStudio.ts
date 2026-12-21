@@ -74,6 +74,10 @@ export interface VideoPresetCell {
   comfyLaunchFlags: string[];
 }
 
+export type VideoSeedMode = 'increment' | 'fixed' | 'random';
+
+export type VideoWorkflowEngine = 'native-comfy' | 'wan-video-wrapper';
+
 export interface VideoGenerationSettings {
   vramTier: GpuVramTier;
   presetLevel: VideoPresetLevel;
@@ -85,11 +89,16 @@ export interface VideoGenerationSettings {
   vaeFile: WanVaeFile;
   textEncoder: string;
   offloadMode: VideoOffloadMode;
+  /** Explicit transformer block-swap count (0-40). Applied when ComfyUI-WanVideoWrapper nodes are available. */
+  blocksToSwap?: number;
   umt5OnCpu: boolean;
   tiledVaeDecode: boolean;
   tileSize: number;
   multiSegmentEnabled: boolean;
   segments: number;
+  /** Optional per-segment continuation prompt overrides (index matches segment index). */
+  segmentPrompts?: string[];
+  seedMode?: VideoSeedMode;
   steps: number;
   cfg: number;
   seed: number;
@@ -109,6 +118,7 @@ export type ComfyWorkflowGraph = Record<string, ComfyWorkflowNode>;
 export interface AdaptedComfyWorkflowResult {
   ok: boolean;
   workflow: ComfyWorkflowGraph;
+  workflowEngine: VideoWorkflowEngine;
   loaderNode: WanLoaderNode;
   modelFile: string;
   vaeFile: WanVaeFile;
@@ -116,6 +126,8 @@ export interface AdaptedComfyWorkflowResult {
   tiledVaeDecode: boolean;
   umt5OnCpu: boolean;
   offloadMode: VideoOffloadMode;
+  blockSwapApplied: boolean;
+  blockSwapCount: number;
   launchFlags: string[];
   warnings: string[];
   errors: string[];
@@ -154,6 +166,14 @@ export interface VideoComfyCapabilities {
     loadImage: boolean;
     vhsVideoCombine: boolean;
     saveAnimatedWebp: boolean;
+    wanVideoModelLoader: boolean;
+    wanVideoBlockSwap: boolean;
+    wanVideoTextEncode: boolean;
+    wanVideoVaeLoader: boolean;
+    wanVideoEmptyEmbeds: boolean;
+    wanVideoI2vEncode: boolean;
+    wanVideoSampler: boolean;
+    wanVideoDecode: boolean;
   };
   installedModels: {
     unets: string[];
@@ -171,8 +191,12 @@ export interface VideoSegmentInfo {
   index: number;
   status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
   promptId?: string;
+  promptUsed?: string;
+  seedUsed?: number;
   outputFile?: string;
+  outputUrl?: string;
   lastFrameFile?: string;
+  lastFrameUrl?: string;
   error?: string;
 }
 
@@ -186,7 +210,9 @@ export interface VideoRenderJob {
   segments: VideoSegmentInfo[];
   finalOutputFile?: string;
   finalOutputUrl?: string;
+  finalOutputBytes?: number;
   durationSec?: number;
+  finalOutputDurationSource?: 'ffprobe' | 'estimated';
   error?: string;
   events: Array<{ time: string; level: 'info' | 'warn' | 'error' | 'success'; message: string }>;
 }

@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Cpu,
+  Download,
   Film,
   HardDrive,
   Layers,
@@ -47,6 +48,7 @@ import type {
   VideoOffloadMode,
   VideoPresetLevel,
   VideoRenderJob,
+  VideoSeedMode,
 } from '../../types/videoStudio';
 
 const STORAGE_KEY = 'panelforge.videoStudio.settings.v1';
@@ -101,6 +103,8 @@ export const VideoStudioWorkspace: React.FC = () => {
   const [startImageName, setStartImageName] = useState<string | null>(null);
   const [uploadingStartFrame, setUploadingStartFrame] = useState(false);
   const [showWorkflowJson, setShowWorkflowJson] = useState(false);
+  const [previewEngine, setPreviewEngine] = useState<'auto' | 'wan-video-wrapper'>('auto');
+  const [showSegmentPrompts, setShowSegmentPrompts] = useState(false);
   const [showMatrix, setShowMatrix] = useState(true);
   const [previewState, setPreviewState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -184,7 +188,12 @@ export const VideoStudioWorkspace: React.FC = () => {
       const resp = await fetch('/api/video-studio/preview-workflow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ settings: next, startImageFile: startImageName, segmentIndex: 0 }),
+        body: JSON.stringify({
+          settings: next,
+          startImageFile: startImageName,
+          segmentIndex: 0,
+          engine: previewEngine,
+        }),
       });
       if (resp.ok) {
         setWorkflowPreview((await resp.json()) as AdaptedComfyWorkflowResult);
@@ -192,7 +201,7 @@ export const VideoStudioWorkspace: React.FC = () => {
     } catch {
       // Ignore offline preview fetch failures.
     }
-  }, [startImageName]);
+  }, [startImageName, previewEngine]);
 
   const handleDetectGpu = useCallback(async (tierOverride?: GpuVramTier) => {
     setDetectingGpu(true);
@@ -396,6 +405,22 @@ export const VideoStudioWorkspace: React.FC = () => {
   }, [activeCell]);
 
   const sliderMax = activeCell.framesSliderMax;
+  const maxWidth = activeModelSpec?.maxRecommendedWidth ?? 1920;
+  const maxHeight = activeModelSpec?.maxRecommendedHeight ?? 1088;
+  const wanWrapperReady = Boolean(
+    capabilities?.online &&
+    capabilities.nodes.wanVideoModelLoader &&
+    capabilities.nodes.wanVideoBlockSwap &&
+    capabilities.nodes.wanVideoTextEncode &&
+    capabilities.nodes.wanVideoVaeLoader &&
+    capabilities.nodes.wanVideoSampler &&
+    capabilities.nodes.wanVideoDecode &&
+    (startImageName || settings.mode === 'i2v'
+      ? capabilities.nodes.wanVideoI2vEncode
+      : capabilities.nodes.wanVideoEmptyEmbeds),
+  );
+  const effectiveLaunchFlags = workflowPreview?.launchFlags ?? activeCell.comfyLaunchFlags;
+  const displayedJob = activeJob ?? latestCompletedJob ?? null;
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#0A0C10] text-slate-100">
@@ -683,31 +708,31 @@ export const VideoStudioWorkspace: React.FC = () => {
             {/* Resolution, FPS, 4n+1 Frames */}
             <div className="grid grid-cols-3 gap-2">
               <label className="space-y-1 text-[11px]">
-                <span className="text-slate-400">Width</span>
+                <span className="text-slate-400">Width{activeModelSpec?.maxRecommendedWidth ? ` (max ${maxWidth})` : ''}</span>
                 <input
                   type="number"
                   step={32}
                   min={256}
-                  max={1920}
+                  max={maxWidth}
                   value={settings.width}
                   onChange={(e) => setSettings((prev) => ({
                     ...prev,
-                    width: snapToResolutionMultiple(Number(e.target.value), 32, 256, 1920),
+                    width: snapToResolutionMultiple(Number(e.target.value), 32, 256, maxWidth),
                   }))}
                   className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs text-slate-100 tabular-nums"
                 />
               </label>
               <label className="space-y-1 text-[11px]">
-                <span className="text-slate-400">Height</span>
+                <span className="text-slate-400">Height{activeModelSpec?.maxRecommendedHeight ? ` (max ${maxHeight})` : ''}</span>
                 <input
                   type="number"
                   step={32}
                   min={256}
-                  max={1088}
+                  max={maxHeight}
                   value={settings.height}
                   onChange={(e) => setSettings((prev) => ({
                     ...prev,
-                    height: snapToResolutionMultiple(Number(e.target.value), 32, 256, 1088),
+                    height: snapToResolutionMultiple(Number(e.target.value), 32, 256, maxHeight),
                   }))}
                   className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs text-slate-100 tabular-nums"
                 />
@@ -747,20 +772,70 @@ export const VideoStudioWorkspace: React.FC = () => {
               />
             </label>
 
-            {/* Offload, Tiled VAE & Multi-Segment Continuation */}
-            <label className="block space-y-1 text-[11px]">
-              <span className="text-slate-400">Memory Offload Strategy</span>
-              <select
-                value={settings.offloadMode}
-                onChange={(e) => setSettings((prev) => ({ ...prev, offloadMode: e.target.value as VideoOffloadMode, umt5OnCpu: e.target.value === 'text-encoder-only' ? true : e.target.value === 'none' ? false : prev.umt5OnCpu }))}
-                className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2.5 py-1.5 text-xs text-slate-100"
-              >
-                {(Object.keys(OFFLOAD_MODE_LABELS) as VideoOffloadMode[]).map((mode) => (
-                  <option key={mode} value={mode}>{OFFLOAD_MODE_LABELS[mode]}</option>
-                ))}
-              </select>
-              <p className="text-[10px] leading-relaxed text-amber-300">ComfyUI memory flags are startup-only. Stop and restart ComfyUI with the selected tier/preset/offload mode using the Wan reference launcher to apply them; changing this selector cannot alter an already-running process. Partial block swap is a best-effort low-VRAM fallback because the generic GGUF loader exposes no explicit block-swap count.</p>
-            </label>
+            {/* Offload, Explicit Block Swap, Tiled VAE & Multi-Segment Continuation */}
+            <div className="space-y-2">
+              <label className="block space-y-1 text-[11px]">
+                <span className="text-slate-400">Memory Offload Strategy</span>
+                <select
+                  value={settings.offloadMode}
+                  onChange={(e) => setSettings((prev) => ({
+                    ...prev,
+                    offloadMode: e.target.value as VideoOffloadMode,
+                    blocksToSwap: e.target.value === 'partial-block-swap' ? Math.max(1, prev.blocksToSwap || 20) : 0,
+                    umt5OnCpu: e.target.value === 'text-encoder-only' ? true : e.target.value === 'none' ? false : prev.umt5OnCpu,
+                  }))}
+                  className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2.5 py-1.5 text-xs text-slate-100"
+                >
+                  {(Object.keys(OFFLOAD_MODE_LABELS) as VideoOffloadMode[]).map((mode) => (
+                    <option key={mode} value={mode}>{OFFLOAD_MODE_LABELS[mode]}</option>
+                  ))}
+                </select>
+                <p className="text-[10px] leading-relaxed text-amber-300">
+                  ComfyUI memory flags are startup-only. Stop and restart ComfyUI with the selected tier/preset/offload mode using the Wan reference launcher to apply them.
+                </p>
+              </label>
+
+              {settings.offloadMode === 'partial-block-swap' && (
+                <div className="space-y-1.5 rounded-lg border border-slate-800 bg-[#0A0C10] p-2.5 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-medium text-slate-200">Transformer Block Swap (12 GB)</span>
+                      <InfoTooltip
+                        label="Explicit Transformer Block Swap"
+                        description="Sets WanVideoBlockSwap.blocks_to_swap (0–40) when ComfyUI-WanVideoWrapper nodes are detected on your ComfyUI server. Higher counts free more VRAM at a modest speed cost. If the wrapper nodes are not installed, renders honestly fall back to native ComfyUI --lowvram."
+                      />
+                    </div>
+                    <span className="font-mono text-xs text-slate-100 tabular-nums">{settings.blocksToSwap ?? 20} blocks</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={40}
+                    step={2}
+                    value={settings.blocksToSwap ?? 20}
+                    onChange={(e) => setSettings((prev) => ({ ...prev, blocksToSwap: Number(e.target.value) }))}
+                    className="w-full accent-red-500"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                    <span className={wanWrapperReady ? 'text-emerald-300' : 'text-amber-300'}>
+                      {wanWrapperReady
+                        ? 'ComfyUI-WanVideoWrapper detected — explicit block swap active'
+                        : 'WanVideoWrapper nodes not detected — using --lowvram fallback'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewEngine('wan-video-wrapper');
+                        setShowWorkflowJson(true);
+                      }}
+                      className="text-sky-300 underline hover:text-sky-200 cursor-pointer"
+                    >
+                      Inspect BlockSwap graph
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-[11px]">
               <label className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0A0C10] px-2.5 py-2 cursor-pointer">
@@ -803,18 +878,63 @@ export const VideoStudioWorkspace: React.FC = () => {
                 </span>
               </div>
               {settings.multiSegmentEnabled && (
-                <div className="flex items-center gap-3">
-                  <span className="text-slate-400">Segments</span>
-                  <input
-                    type="range"
-                    min={2}
-                    max={6}
-                    step={1}
-                    value={Math.max(2, settings.segments)}
-                    onChange={(e) => setSettings((prev) => ({ ...prev, segments: Number(e.target.value) }))}
-                    className="flex-1 accent-red-500"
-                  />
-                  <span className="font-mono text-slate-100 tabular-nums">{Math.max(2, settings.segments)}</span>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-3">
+                    <span className="text-slate-400">Segments</span>
+                    <input
+                      type="range"
+                      min={2}
+                      max={6}
+                      step={1}
+                      value={Math.max(2, settings.segments)}
+                      onChange={(e) => setSettings((prev) => ({ ...prev, segments: Number(e.target.value) }))}
+                      className="flex-1 accent-red-500"
+                    />
+                    <span className="font-mono text-slate-100 tabular-nums">{Math.max(2, settings.segments)}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-[10px] text-slate-300">
+                      <span>Continuation seed</span>
+                      <select
+                        value={settings.seedMode ?? 'increment'}
+                        onChange={(e) => setSettings((prev) => ({ ...prev, seedMode: e.target.value as VideoSeedMode }))}
+                        className="rounded border border-slate-700 bg-[#11151C] px-1.5 py-0.5 text-[10px] text-slate-100"
+                      >
+                        <option value="increment">Increment (+1 per segment)</option>
+                        <option value="fixed">Fixed seed</option>
+                        <option value="random">Random per segment</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowSegmentPrompts((v) => !v)}
+                      className="text-[10px] text-sky-300 underline hover:text-sky-200 cursor-pointer"
+                    >
+                      {showSegmentPrompts ? 'Hide segment prompts' : 'Per-segment prompts'}
+                    </button>
+                  </div>
+                  {showSegmentPrompts && (
+                    <div className="space-y-1.5 pt-1">
+                      {Array.from({ length: Math.max(2, settings.segments) }, (_, idx) => (
+                        <label key={idx} className="block space-y-0.5">
+                          <span className="text-[10px] text-slate-400">
+                            Segment {idx + 1} prompt override (blank uses main prompt)
+                          </span>
+                          <input
+                            type="text"
+                            value={settings.segmentPrompts?.[idx] ?? ''}
+                            onChange={(e) => setSettings((prev) => {
+                              const nextPrompts = [...(prev.segmentPrompts ?? [])];
+                              nextPrompts[idx] = e.target.value;
+                              return { ...prev, segmentPrompts: nextPrompts };
+                            })}
+                            placeholder={idx === 0 ? 'Initial shot...' : 'Continue motion from previous last frame...'}
+                            className="w-full rounded border border-slate-700 bg-[#11151C] px-2 py-1 text-[11px] text-slate-100 placeholder:text-slate-600"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               <p className="text-[10px] text-slate-500">
@@ -872,19 +992,41 @@ export const VideoStudioWorkspace: React.FC = () => {
                   {settings.width}×{settings.height} · {settings.fps} fps · {activeCell.label}
                 </span>
               </div>
-              <span className="font-mono text-[10px] text-slate-400">
-                Flags: {activeCell.comfyLaunchFlags.join(' ')}
+              <span className="font-mono text-[10px] text-slate-400" title="Reconciled ComfyUI startup flags for the selected offload strategy">
+                Flags: {effectiveLaunchFlags.join(' ')}
               </span>
             </div>
 
             <div className="flex min-h-[260px] flex-col items-center justify-center bg-[#080A0E] p-4">
               {latestCompletedJob?.finalOutputUrl ? (
-                <div className="w-full space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="text-slate-400">Render output: saved</span>
-                    <span className={previewState === 'ready' ? 'text-emerald-300' : previewState === 'error' ? 'text-rose-300' : 'text-amber-300'}>
-                      {previewState === 'ready' ? 'Preview ready' : previewState === 'error' ? 'Preview failed' : 'Checking playback…'}
-                    </span>
+                <div className="w-full space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-2 text-slate-400">
+                      <span>Render output: saved</span>
+                      {typeof latestCompletedJob.finalOutputBytes === 'number' && (
+                        <span className="font-mono text-slate-300">
+                          ({(latestCompletedJob.finalOutputBytes / (1024 * 1024)).toFixed(2)} MB)
+                        </span>
+                      )}
+                      {typeof latestCompletedJob.durationSec === 'number' && (
+                        <span className="font-mono text-slate-300">
+                          · {latestCompletedJob.durationSec}s{latestCompletedJob.finalOutputDurationSource ? ` (${latestCompletedJob.finalOutputDurationSource})` : ''}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={previewState === 'ready' ? 'text-emerald-300' : previewState === 'error' ? 'text-rose-300' : 'text-amber-300'}>
+                        {previewState === 'ready' ? 'Preview ready' : previewState === 'error' ? 'Preview failed' : 'Checking playback…'}
+                      </span>
+                      <a
+                        href={`${latestCompletedJob.finalOutputUrl}?download=1`}
+                        download={latestCompletedJob.finalOutputFile || 'panelforge-video.mp4'}
+                        className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] font-medium text-slate-100 hover:bg-slate-800"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>Download MP4</span>
+                      </a>
+                    </div>
                   </div>
                   <video
                     key={latestCompletedJob.id}
@@ -919,6 +1061,35 @@ export const VideoStudioWorkspace: React.FC = () => {
                   <p className="text-[11px] text-slate-500">
                     {activeCell.description}
                   </p>
+                </div>
+              )}
+
+              {displayedJob && displayedJob.segments.length > 0 && (
+                <div className="mt-3 w-full rounded-lg border border-slate-800 bg-[#11151C] p-2.5 text-[10px]">
+                  <div className="mb-1.5 flex items-center justify-between text-slate-400">
+                    <span className="font-semibold uppercase tracking-wide">Segments ({displayedJob.segments.length})</span>
+                    <span className="font-mono">{displayedJob.id}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {displayedJob.segments.map((seg) => (
+                      <div key={seg.index} className="flex items-center gap-1.5 rounded border border-slate-700 bg-[#0A0C10] px-2 py-1">
+                        <span className="font-semibold text-slate-200">Seg {seg.index + 1}</span>
+                        <span className={seg.status === 'completed' ? 'text-emerald-300' : seg.status === 'failed' ? 'text-rose-300' : seg.status === 'running' ? 'text-sky-300' : 'text-slate-400'}>
+                          {seg.status}
+                        </span>
+                        {seg.outputUrl && (
+                          <a href={`${seg.outputUrl}?download=1`} className="text-sky-300 underline hover:text-sky-200">
+                            clip
+                          </a>
+                        )}
+                        {seg.lastFrameUrl && (
+                          <a href={seg.lastFrameUrl} target="_blank" rel="noreferrer" className="text-amber-300 underline hover:text-amber-200">
+                            frame
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -1001,15 +1172,28 @@ export const VideoStudioWorkspace: React.FC = () => {
           {/* Live ComfyUI Workflow Adapter Inspector */}
           <div className="rounded-xl border border-slate-800 bg-[#11151C] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-300">Adapted ComfyUI Workflow JSON</h2>
                 {workflowPreview && (
                   <span className="rounded border border-slate-700 bg-[#0A0C10] px-2 py-0.5 font-mono text-[10px] text-sky-300">
-                    {workflowPreview.loaderNode} → {workflowPreview.tiledVaeDecode ? 'VAEDecodeTiled' : 'VAEDecode'}
+                    {workflowPreview.blockSwapApplied
+                      ? `WanVideoWrapper · ${workflowPreview.blockSwapCount} blocks`
+                      : `${workflowPreview.loaderNode} → ${workflowPreview.tiledVaeDecode ? 'VAEDecodeTiled' : 'VAEDecode'}`}
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {settings.offloadMode === 'partial-block-swap' && (
+                  <select
+                    aria-label="Workflow preview engine"
+                    value={previewEngine}
+                    onChange={(e) => setPreviewEngine(e.target.value as 'auto' | 'wan-video-wrapper')}
+                    className="rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-[10px] text-slate-200"
+                  >
+                    <option value="auto">Preview: Native Auto</option>
+                    <option value="wan-video-wrapper">Preview: WanVideoBlockSwap</option>
+                  </select>
+                )}
                 <button
                   type="button"
                   onClick={() => void handleCopyWorkflow()}

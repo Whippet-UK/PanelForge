@@ -14,6 +14,7 @@ import type {
   VideoGpuDetection,
   VideoPresetLevel,
   VideoRenderJob,
+  VideoSeedMode,
   VideoSegmentInfo,
   WanLoaderNode,
 } from '../../src/types/videoStudio.ts';
@@ -55,6 +56,8 @@ export interface AdaptWorkflowOptions {
   segmentIndex?: number;
   seedOverride?: number;
   availableNodes?: Partial<VideoComfyCapabilities['nodes']>;
+  /** Preview-only hint allowing offline inspection of the WanVideoWrapper block-swap graph. Never set blindly for live jobs. */
+  preferWanVideoWrapper?: boolean;
 }
 
 const DEFAULT_OUTPUT_DIR = path.resolve(process.cwd(), 'storage', 'video-studio', 'outputs');
@@ -203,6 +206,17 @@ export function sanitizeVideoSettings(raw: unknown): VideoGenerationSettings {
     ? WAN_TEXT_ENCODER
     : textEncoderRaw;
 
+  const rawBlocks = Number(input.blocksToSwap ?? base.blocksToSwap ?? 0);
+  const blocksToSwap = offloadMode === 'partial-block-swap'
+    ? Math.max(0, Math.min(40, Number.isFinite(rawBlocks) ? Math.round(rawBlocks) : 20))
+    : 0;
+  const rawSegPrompts = Array.isArray(input.segmentPrompts) ? input.segmentPrompts : [];
+  const segmentPrompts = rawSegPrompts
+    .slice(0, 8)
+    .map((entry) => (typeof entry === 'string' ? entry.trim().slice(0, 4000) : ''));
+  const seedModeRaw = typeof input.seedMode === 'string' ? input.seedMode : 'increment';
+  const seedMode: VideoSeedMode = seedModeRaw === 'fixed' || seedModeRaw === 'random' ? seedModeRaw : 'increment';
+
   return {
     vramTier: tier,
     presetLevel: level,
@@ -214,11 +228,14 @@ export function sanitizeVideoSettings(raw: unknown): VideoGenerationSettings {
     vaeFile: pairedVae,
     textEncoder,
     offloadMode,
+    blocksToSwap,
     umt5OnCpu: offloadMode === 'text-encoder-only' ? true : offloadMode === 'none' ? false : (typeof input.umt5OnCpu === 'boolean' ? input.umt5OnCpu : base.umt5OnCpu),
     tiledVaeDecode: typeof input.tiledVaeDecode === 'boolean' ? input.tiledVaeDecode : base.tiledVaeDecode,
     tileSize: Math.max(128, Math.min(1024, Math.round(Number(input.tileSize ?? base.tileSize) / 64) * 64 || base.tileSize)),
     multiSegmentEnabled,
     segments: multiSegmentEnabled ? segments : 1,
+    segmentPrompts,
+    seedMode,
     steps: Math.max(4, Math.min(60, Math.round(Number(input.steps ?? base.steps) || base.steps))),
     cfg: Math.max(1, Math.min(15, Number((Number(input.cfg ?? base.cfg) || base.cfg).toFixed(1)))),
     seed: Number.isInteger(Number(input.seed)) ? Number(input.seed) : -1,
@@ -263,6 +280,202 @@ export function adaptWorkflowForComfySession(options: AdaptWorkflowOptions): Ada
     warnings.push(`Corrected VAE pairing from ${options.settings.vaeFile} to ${expectedVae} for ${settings.modelFile}.`);
   }
 
+  const hasStartImage = Boolean(options.startImageFile && options.startImageFile.trim());
+  const useI2v = hasStartImage || settings.mode === 'i2v';
+  const requestedBlocks = settings.offloadMode === 'partial-block-swap'
+    ? Math.max(0, Math.min(40, Math.round(settings.blocksToSwap ?? 20)))
+    : 0;
+  const wrapperNodes = options.availableNodes;
+  const wrapperAvailable = Boolean(
+    wrapperNodes?.wanVideoModelLoader === true &&
+    wrapperNodes?.wanVideoBlockSwap === true &&
+    wrapperNodes?.wanVideoTextEncode === true &&
+    wrapperNodes?.wanVideoVaeLoader === true &&
+    wrapperNodes?.wanVideoSampler === true &&
+    wrapperNodes?.wanVideoDecode === true &&
+    (useI2v ? wrapperNodes?.wanVideoI2vEncode === true : wrapperNodes?.wanVideoEmptyEmbeds === true),
+  );
+  const useWanVideoWrapperBlockSwap = settings.offloadMode === 'partial-block-swap'
+    && requestedBlocks > 0
+    && settings.mode !== 'vace'
+    && (wrapperAvailable || options.preferWanVideoWrapper === true);
+
+  if (useWanVideoWrapperBlockSwap) {
+    if (useI2v && options.availableNodes?.loadImage === false) {
+      errors.push('ComfyUI LoadImage node is not available for WanVideoWrapper I2V start frames.');
+    }
+    if (options.availableNodes?.vhsVideoCombine === false && options.availableNodes?.saveAnimatedWebp === false) {
+      errors.push('Neither VHS_VideoCombine nor SaveAnimatedWEBP is available for output encoding.');
+    }
+
+    const seed = typeof options.seedOverride === 'number' && options.seedOverride >= 0
+      ? Math.floor(options.seedOverride)
+      : settings.seed >= 0
+        ? Math.floor(settings.seed)
+        : Math.floor(Math.random() * 2_000_000_000);
+    const segTag = typeof options.segmentIndex === 'number' ? `_seg${String(options.segmentIndex + 1).padStart(2, '0')}` : '';
+    const outputPrefix = `panelforge_wan_${settings.vramTier}gb_${settings.presetLevel}${segTag}_bs${requestedBlocks}`;
+    const workflow: ComfyWorkflowGraph = {
+      '11': {
+        class_type: 'WanVideoBlockSwap',
+        inputs: {
+          blocks_to_swap: requestedBlocks,
+          offload_img_emb: false,
+          offload_txt_emb: false,
+          use_non_blocking: true,
+        },
+        _meta: { title: `Wan Explicit Block Swap (${requestedBlocks} blocks)` },
+      },
+      '1': {
+        class_type: 'WanVideoModelLoader',
+        inputs: {
+          model: settings.modelFile,
+          base_precision: spec?.weightDtype === 'fp8_e4m3fn' ? 'fp8_e4m3fn' : 'fp16_fast',
+          quantization: 'disabled',
+          load_device: 'offload_device',
+          attention_mode: 'sdpa',
+          block_swap_args: ['11', 0],
+        },
+        _meta: { title: 'WanVideoWrapper Model Loader (Block Swap)' },
+      },
+      '2': {
+        class_type: 'WanVideoTextEncode',
+        inputs: {
+          positive_prompt: settings.prompt || 'Cinematic wide shot, smooth natural camera motion, sharp detail',
+          negative_prompt: settings.negativePrompt,
+          t5: WAN_TEXT_ENCODER,
+          force_offload: settings.umt5OnCpu,
+        },
+        _meta: { title: 'UMT5 XXL FP8 Scaled Text Encode (WanVideoWrapper)' },
+      },
+      '3': {
+        class_type: 'WanVideoVAELoader',
+        inputs: {
+          model_name: vaeFile,
+          precision: 'bf16',
+        },
+        _meta: { title: `Paired Wan VAE (${vaeFile})` },
+      },
+    };
+
+    if (useI2v) {
+      workflow['6'] = {
+        class_type: 'LoadImage',
+        inputs: { image: hasStartImage ? options.startImageFile!.trim() : 'start_frame.png' },
+        _meta: { title: hasStartImage && (options.segmentIndex ?? 0) > 0 ? 'Previous Segment Last Frame' : 'Start Frame Image (I2V / TI2V)' },
+      };
+      workflow['7'] = {
+        class_type: 'WanVideoImageToVideoEncode',
+        inputs: {
+          vae: ['3', 0],
+          start_image: ['6', 0],
+          width: settings.width,
+          height: settings.height,
+          num_frames: settings.frames,
+          noise_aug_strength: 0.0,
+          start_latent_strength: 1.0,
+          end_latent_strength: 1.0,
+          force_offload: true,
+        },
+        _meta: { title: 'WanVideoWrapper I2V Encode' },
+      };
+    } else {
+      workflow['7'] = {
+        class_type: 'WanVideoEmptyEmbeds',
+        inputs: {
+          width: settings.width,
+          height: settings.height,
+          num_frames: settings.frames,
+        },
+        _meta: { title: 'WanVideoWrapper Empty Embeds (4n+1 frames)' },
+      };
+    }
+
+    workflow['8'] = {
+      class_type: 'WanVideoSampler',
+      inputs: {
+        model: ['1', 0],
+        image_embeds: ['7', 0],
+        text_embeds: ['2', 0],
+        steps: settings.steps,
+        cfg: settings.cfg,
+        shift: 5.0,
+        seed,
+        force_offload: true,
+        scheduler: 'unipc',
+        riflex_freq_index: 0,
+      },
+      _meta: { title: `WanVideoWrapper Sampler (${settings.vramTier} GB · ${requestedBlocks} blocks swapped)` },
+    };
+
+    workflow['9'] = {
+      class_type: 'WanVideoDecode',
+      inputs: {
+        vae: ['3', 0],
+        samples: ['8', 0],
+        enable_vae_tiling: settings.tiledVaeDecode,
+        tile_x: settings.tileSize,
+        tile_y: settings.tileSize,
+        tile_stride_x: Math.max(64, Math.floor(settings.tileSize / 2)),
+        tile_stride_y: Math.max(64, Math.floor(settings.tileSize / 2)),
+      },
+      _meta: { title: settings.tiledVaeDecode ? 'Tiled WanVideoWrapper VAE Decode' : 'WanVideoWrapper VAE Decode' },
+    };
+
+    if (options.availableNodes?.vhsVideoCombine === false) {
+      workflow['10'] = {
+        class_type: 'SaveAnimatedWEBP',
+        inputs: {
+          images: ['9', 0],
+          filename_prefix: outputPrefix,
+          fps: settings.fps,
+          lossless: false,
+          quality: 90,
+          method: 'default',
+        },
+        _meta: { title: 'Save Animated Output' },
+      };
+    } else {
+      workflow['10'] = {
+        class_type: 'VHS_VideoCombine',
+        inputs: {
+          images: ['9', 0],
+          frame_rate: settings.fps,
+          loop_count: 0,
+          filename_prefix: outputPrefix,
+          format: 'video/h264-mp4',
+          pix_fmt: 'yuv420p',
+          crf: 19,
+          save_output: true,
+          pingpong: false,
+        },
+        _meta: { title: 'Video Combine (H.264 MP4)' },
+      };
+    }
+
+    if (!wrapperAvailable && options.preferWanVideoWrapper) {
+      warnings.push('Previewing WanVideoWrapper block-swap graph offline. Live renders require ComfyUI-WanVideoWrapper nodes to be installed and reported by ComfyUI.');
+    }
+
+    return {
+      ok: errors.length === 0,
+      workflow,
+      workflowEngine: 'wan-video-wrapper',
+      loaderNode,
+      modelFile: settings.modelFile,
+      vaeFile,
+      textEncoder: WAN_TEXT_ENCODER,
+      tiledVaeDecode: settings.tiledVaeDecode,
+      umt5OnCpu: settings.umt5OnCpu,
+      offloadMode: settings.offloadMode,
+      blockSwapApplied: true,
+      blockSwapCount: requestedBlocks,
+      launchFlags: resolveVideoComfyLaunchFlags(settings),
+      warnings,
+      errors,
+    };
+  }
+
   if (loaderNode === 'UnetLoaderGGUF' && options.availableNodes?.unetGguf === false) errors.push('ComfyUI-GGUF (UnetLoaderGGUF) is not reported by the connected ComfyUI server.');
   if (loaderNode === 'UNETLoader' && options.availableNodes?.unetLoader === false) errors.push('ComfyUI UNETLoader node is not reported by the connected server.');
   if (loaderNode === 'CheckpointLoaderSimple' && options.availableNodes?.checkpointLoader === false) errors.push('ComfyUI CheckpointLoaderSimple node is not reported by the connected server.');
@@ -278,6 +491,9 @@ export function adaptWorkflowForComfySession(options: AdaptWorkflowOptions): Ada
   }
   if (settings.vramTier <= 12 && settings.modelFile === 'wan2.1-i2v-14b-480p-Q4_K_M.gguf' && settings.width > 832) {
     warnings.push('wan2.1-i2v-14b-480p-Q4_K_M.gguf is tuned for 832×480 on 8–12 GB GPUs; higher width increases OOM risk.');
+  }
+  if (settings.mode === 'vace' && !hasStartImage) {
+    warnings.push('Wan 2.1 VACE 1.3B is running in base checkpoint T2V mode because no control video or mask node is attached.');
   }
 
   const seed = typeof options.seedOverride === 'number' && options.seedOverride >= 0
@@ -339,12 +555,12 @@ export function adaptWorkflowForComfySession(options: AdaptWorkflowOptions): Ada
     _meta: { title: 'Negative Prompt (Wan)' },
   };
 
-  const hasStartImage = Boolean(options.startImageFile && options.startImageFile.trim());
-  const useI2v = hasStartImage || settings.mode === 'i2v';
   if (useI2v && options.availableNodes?.wanImageToVideo === false) errors.push('ComfyUI WanImageToVideo node is not available for I2V/TI2V generation or continuation.');
   if (useI2v && options.availableNodes?.loadImage === false) errors.push('ComfyUI LoadImage node is not available for I2V/TI2V start frames.');
   if (!useI2v && options.availableNodes?.emptyHunyuanLatentVideo === false) errors.push('ComfyUI EmptyHunyuanLatentVideo node is not available for Wan T2V.');
-  if (settings.offloadMode === 'partial-block-swap') warnings.push('The generic UNET/GGUF workflow does not expose an explicit block-swap count. This profile uses the supported ComfyUI low-VRAM/reserve-VRAM fallback; exact block swapping requires a compatible dedicated Wan loader node.');
+  if (settings.offloadMode === 'partial-block-swap') {
+    warnings.push('The generic UNET/GGUF workflow does not expose an explicit block-swap count. Install ComfyUI-WanVideoWrapper (WanVideoBlockSwap, WanVideoModelLoader, WanVideoTextEncode, WanVideoVAELoader, WanVideoSampler, WanVideoDecode) to enable explicit block swapping; falling back to --lowvram.');
+  }
   if (settings.tiledVaeDecode && options.availableNodes?.vaeDecodeTiled === false) errors.push('ComfyUI VAEDecodeTiled node is not available for the selected low-VRAM preset.');
   if (!settings.tiledVaeDecode && options.availableNodes?.vaeDecode === false) errors.push('ComfyUI VAEDecode node is not available.');
   if (options.availableNodes?.vhsVideoCombine === false && options.availableNodes?.saveAnimatedWebp === false) errors.push('Neither VHS_VideoCombine nor SaveAnimatedWEBP is available for output encoding.');
@@ -457,6 +673,7 @@ export function adaptWorkflowForComfySession(options: AdaptWorkflowOptions): Ada
   return {
     ok: errors.length === 0,
     workflow,
+    workflowEngine: 'native-comfy',
     loaderNode,
     modelFile: settings.modelFile,
     vaeFile,
@@ -464,6 +681,8 @@ export function adaptWorkflowForComfySession(options: AdaptWorkflowOptions): Ada
     tiledVaeDecode: settings.tiledVaeDecode,
     umt5OnCpu: settings.umt5OnCpu,
     offloadMode: settings.offloadMode,
+    blockSwapApplied: false,
+    blockSwapCount: 0,
     launchFlags: resolveVideoComfyLaunchFlags(settings),
     warnings,
     errors,
@@ -614,6 +833,21 @@ export async function detectVideoHostHardware(
   };
 }
 
+async function probeVideoDurationSec(filePath: string): Promise<number | null> {
+  try {
+    const { stdout } = await execFileAsync(resolveFfprobeBin(), [
+      '-v', 'error',
+      '-show_entries', 'format=duration',
+      '-of', 'default=noprint_wrappers=1:nokey=1',
+      filePath,
+    ], { timeout: 5000 });
+    const value = Number(stdout.trim());
+    return Number.isFinite(value) && value > 0 ? Number(value.toFixed(2)) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function probeFfmpegCapabilities(): Promise<{
   ffmpegAvailable: boolean;
   ffmpegVersion: string | null;
@@ -659,6 +893,14 @@ async function inspectComfyCapabilities(): Promise<VideoComfyCapabilities> {
       loadImage: false,
       vhsVideoCombine: false,
       saveAnimatedWebp: false,
+      wanVideoModelLoader: false,
+      wanVideoBlockSwap: false,
+      wanVideoTextEncode: false,
+      wanVideoVaeLoader: false,
+      wanVideoEmptyEmbeds: false,
+      wanVideoI2vEncode: false,
+      wanVideoSampler: false,
+      wanVideoDecode: false,
     },
     installedModels: { unets: [], ggufUnets: [], checkpoints: [], textEncoders: [], vaes: [] },
     ...ff,
@@ -688,6 +930,14 @@ async function inspectComfyCapabilities(): Promise<VideoComfyCapabilities> {
     'LoadImage',
     'VHS_VideoCombine',
     'SaveAnimatedWEBP',
+    'WanVideoModelLoader',
+    'WanVideoBlockSwap',
+    'WanVideoTextEncode',
+    'WanVideoVAELoader',
+    'WanVideoEmptyEmbeds',
+    'WanVideoImageToVideoEncode',
+    'WanVideoSampler',
+    'WanVideoDecode',
   ];
 
   const infos: Record<string, any> = {};
@@ -729,6 +979,14 @@ async function inspectComfyCapabilities(): Promise<VideoComfyCapabilities> {
       loadImage: Boolean(infos.LoadImage),
       vhsVideoCombine: Boolean(infos.VHS_VideoCombine),
       saveAnimatedWebp: Boolean(infos.SaveAnimatedWEBP),
+      wanVideoModelLoader: Boolean(infos.WanVideoModelLoader),
+      wanVideoBlockSwap: Boolean(infos.WanVideoBlockSwap),
+      wanVideoTextEncode: Boolean(infos.WanVideoTextEncode),
+      wanVideoVaeLoader: Boolean(infos.WanVideoVAELoader),
+      wanVideoEmptyEmbeds: Boolean(infos.WanVideoEmptyEmbeds),
+      wanVideoI2vEncode: Boolean(infos.WanVideoImageToVideoEncode),
+      wanVideoSampler: Boolean(infos.WanVideoSampler),
+      wanVideoDecode: Boolean(infos.WanVideoDecode),
     },
     installedModels: {
       unets: choices('UNETLoader', 'unet_name').filter((n) => !/ltx/i.test(n)),
@@ -814,7 +1072,8 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
     const settings = sanitizeVideoSettings(req.body?.settings);
     const startImageFile = typeof req.body?.startImageFile === 'string' ? req.body.startImageFile : null;
     const segmentIndex = Number.isInteger(Number(req.body?.segmentIndex)) ? Number(req.body.segmentIndex) : 0;
-    const adapted = adaptWorkflowForComfySession({ settings, startImageFile, segmentIndex });
+    const preferWanVideoWrapper = req.body?.engine === 'wan-video-wrapper';
+    const adapted = adaptWorkflowForComfySession({ settings, startImageFile, segmentIndex, preferWanVideoWrapper });
     res.json(adapted);
   });
 
@@ -848,6 +1107,9 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
     }
     try {
       await fs.promises.access(target);
+      if (req.query.download === '1') {
+        res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+      }
       return res.sendFile(target);
     } catch {
       return res.status(404).json({ error: 'Output file not found.' });
@@ -932,11 +1194,20 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
           }
           const seg = segments[i];
           seg.status = 'running';
-          const segSeed = settings.seed >= 0 ? settings.seed + i : Math.floor(Math.random() * 2_000_000_000);
-          const segmentSettings = i > 0 ? buildVideoContinuationSettings(settings) : settings;
+          const segSeed = settings.seed < 0 || settings.seedMode === 'random'
+            ? Math.floor(Math.random() * 2_000_000_000)
+            : settings.seedMode === 'fixed'
+              ? settings.seed
+              : settings.seed + i;
+          const segPrompt = settings.segmentPrompts?.[i]?.trim() || settings.prompt;
+          seg.seedUsed = segSeed;
+          seg.promptUsed = segPrompt;
+          const baseSegSettings = i > 0 ? buildVideoContinuationSettings(settings) : settings;
+          const segmentSettings: VideoGenerationSettings = { ...baseSegSettings, prompt: segPrompt };
           const adapted = adaptWorkflowForComfySession({ settings: segmentSettings, startImageFile: currentStartImage, segmentIndex: i, seedOverride: segSeed, availableNodes: caps.nodes });
           if (!adapted.ok) throw new Error(adapted.errors.join(' '));
-          logEvent(job, 'info', `Segment ${i + 1}/${segments.length}: dispatching ${adapted.loaderNode} (${adapted.modelFile} + ${adapted.vaeFile}).`);
+          const engineTag = adapted.blockSwapApplied ? `WanVideoWrapper (${adapted.blockSwapCount} blocks swapped)` : adapted.loaderNode;
+          logEvent(job, 'info', `Segment ${i + 1}/${segments.length}: dispatching ${engineTag} (${adapted.modelFile} + ${adapted.vaeFile}, seed ${segSeed}).`);
 
           const submit = await fetch(`${comfyUrl}/prompt`, {
             method: 'POST',
@@ -997,6 +1268,7 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
           const localSegPath = path.join(outDir, localSegName);
           await fs.promises.writeFile(localSegPath, buf);
           seg.outputFile = localSegName;
+          seg.outputUrl = `/api/video-studio/outputs/${encodeURIComponent(localSegName)}`;
           seg.status = 'completed';
           segmentPaths.push(localSegPath);
           logEvent(job, 'success', `Segment ${i + 1}/${segments.length} saved (${localSegName}).`);
@@ -1010,6 +1282,7 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
             const framePath = path.join(outDir, frameName);
             await extractLastFramePng(localSegPath, framePath);
             seg.lastFrameFile = frameName;
+            seg.lastFrameUrl = `/api/video-studio/outputs/${encodeURIComponent(frameName)}`;
             const frameBytes = await fs.promises.readFile(framePath);
             const form = new FormData();
             form.append('image', new Blob([frameBytes], { type: 'image/png' }), frameName);
@@ -1041,8 +1314,16 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
           }
           const outputPath = path.join(outDir, job.finalOutputFile || '');
           const verifiedOutput = await verifyVideoOutputFile(outputPath);
-          logEvent(job, 'success', `Verified saved video output (${verifiedOutput.sizeBytes.toLocaleString()} bytes).`);
-          job.durationSec = Number((((settings.frames - 1) / settings.fps) * segmentPaths.length).toFixed(1));
+          job.finalOutputBytes = verifiedOutput.sizeBytes;
+          const probedDuration = caps.ffprobeAvailable ? await probeVideoDurationSec(outputPath) : null;
+          if (probedDuration !== null) {
+            job.durationSec = probedDuration;
+            job.finalOutputDurationSource = 'ffprobe';
+          } else {
+            job.durationSec = Number((((settings.frames - 1) / settings.fps) * segmentPaths.length).toFixed(1));
+            job.finalOutputDurationSource = 'estimated';
+          }
+          logEvent(job, 'success', `Verified saved video output (${verifiedOutput.sizeBytes.toLocaleString()} bytes, ${job.durationSec}s ${job.finalOutputDurationSource}).`);
           job.status = 'completed';
           job.finishedAt = new Date().toISOString();
         }

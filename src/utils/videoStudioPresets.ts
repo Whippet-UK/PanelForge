@@ -91,7 +91,7 @@ export const WAN_MODEL_FILENAMES = Object.keys(WAN_MODEL_INVENTORY);
 export const OFFLOAD_MODE_LABELS: Record<VideoOffloadMode, string> = {
   'aggressive-sequential': 'Aggressive sequential low-VRAM offload + UMT5 on CPU',
   'sequential-lowvram': 'Sequential low-VRAM offload + UMT5 on CPU',
-  'partial-block-swap': 'Partial block swap (best-effort low-VRAM fallback) + UMT5 on CPU',
+  'partial-block-swap': 'Partial block swap (WanVideoBlockSwap when available, else --lowvram fallback) + UMT5 on CPU',
   'whole-model-offload': 'Whole-model offload',
   'text-encoder-only': 'Offload UMT5 text encoder only',
   none: 'No offloading (full VRAM residency)',
@@ -123,7 +123,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 16,
       defaultCfg: 6.0,
-      comfyLaunchFlags: ['--lowvram', '--reserve-vram', '0.9'],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--lowvram'],
     },
     medium: {
       vramGb: 8,
@@ -152,7 +152,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 20,
       defaultCfg: 6.0,
-      comfyLaunchFlags: ['--lowvram', '--reserve-vram', '0.9'],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--lowvram'],
     },
     maximum: {
       vramGb: 8,
@@ -181,7 +181,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 2,
       defaultSteps: 24,
       defaultCfg: 6.0,
-      comfyLaunchFlags: ['--novram', '--reserve-vram', '1.0'],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--lowvram'],
     },
   },
   12: {
@@ -209,7 +209,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 20,
       defaultCfg: 6.0,
-      comfyLaunchFlags: ['--lowvram', '--reserve-vram', '0.9'],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--lowvram'],
     },
     medium: {
       vramGb: 12,
@@ -237,7 +237,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 24,
       defaultCfg: 6.0,
-      comfyLaunchFlags: ['--lowvram', '--reserve-vram', '0.75'],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--lowvram'],
     },
     maximum: {
       vramGb: 12,
@@ -265,7 +265,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 2,
       defaultSteps: 28,
       defaultCfg: 6.0,
-      comfyLaunchFlags: ['--lowvram', '--reserve-vram', '0.75'],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--lowvram'],
     },
   },
   16: {
@@ -293,7 +293,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 22,
       defaultCfg: 6.0,
-      comfyLaunchFlags: [],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers'],
     },
     medium: {
       vramGb: 16,
@@ -319,7 +319,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 26,
       defaultCfg: 6.0,
-      comfyLaunchFlags: [],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers'],
     },
     maximum: {
       vramGb: 16,
@@ -355,7 +355,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 28,
       defaultCfg: 6.0,
-      comfyLaunchFlags: [],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers'],
     },
   },
   24: {
@@ -383,7 +383,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 24,
       defaultCfg: 6.0,
-      comfyLaunchFlags: ['--highvram'],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--highvram'],
     },
     medium: {
       vramGb: 24,
@@ -411,7 +411,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 28,
       defaultCfg: 6.0,
-      comfyLaunchFlags: ['--highvram'],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--highvram'],
     },
     maximum: {
       vramGb: 24,
@@ -439,7 +439,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 30,
       defaultCfg: 6.0,
-      comfyLaunchFlags: ['--highvram'],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--highvram'],
     },
   },
   32: {
@@ -472,7 +472,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 26,
       defaultCfg: 6.0,
-      comfyLaunchFlags: ['--gpu-only'],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--gpu-only'],
     },
     medium: {
       vramGb: 32,
@@ -503,7 +503,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 30,
       defaultCfg: 6.0,
-      comfyLaunchFlags: ['--gpu-only'],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--gpu-only'],
     },
     maximum: {
       vramGb: 32,
@@ -534,7 +534,7 @@ export const VIDEO_PRESET_MATRIX: Record<GpuVramTier, Record<VideoPresetLevel, V
       defaultSegments: 1,
       defaultSteps: 32,
       defaultCfg: 6.0,
-      comfyLaunchFlags: ['--gpu-only'],
+      comfyLaunchFlags: ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--gpu-only'],
     },
   },
 };
@@ -595,11 +595,14 @@ export function buildSettingsFromPreset(
     vaeFile: cell.defaultVae,
     textEncoder: WAN_TEXT_ENCODER,
     offloadMode: cell.offloadMode,
+    blocksToSwap: cell.offloadMode === 'partial-block-swap' ? 20 : 0,
     umt5OnCpu: cell.umt5OnCpu,
     tiledVaeDecode: cell.tiledVaeDecode,
     tileSize: cell.tileSize,
     multiSegmentEnabled: cell.multiSegmentEnabled,
     segments: cell.defaultSegments,
+    segmentPrompts: [],
+    seedMode: 'increment',
     steps: cell.defaultSteps,
     cfg: cell.defaultCfg,
     seed: existingPrompt?.seed ?? -1,
@@ -612,6 +615,7 @@ export function buildSettingsFromPreset(
 /** Returns true if any tuned preset parameter was manually overridden by the user. */
 export function detectIsCustomPreset(settings: VideoGenerationSettings): boolean {
   const cell = getVideoPresetCell(settings.vramTier, settings.presetLevel);
+  const expectedBlocks = cell.offloadMode === 'partial-block-swap' ? 20 : 0;
   return (
     settings.width !== cell.width ||
     settings.height !== cell.height ||
@@ -621,6 +625,7 @@ export function detectIsCustomPreset(settings: VideoGenerationSettings): boolean
     settings.vaeFile !== cell.defaultVae ||
     settings.textEncoder !== cell.textEncoder ||
     settings.offloadMode !== cell.offloadMode ||
+    (settings.offloadMode === 'partial-block-swap' && typeof settings.blocksToSwap === 'number' && settings.blocksToSwap !== expectedBlocks) ||
     settings.umt5OnCpu !== cell.umt5OnCpu ||
     settings.tiledVaeDecode !== cell.tiledVaeDecode ||
     settings.multiSegmentEnabled !== cell.multiSegmentEnabled ||

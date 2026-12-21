@@ -76,6 +76,7 @@ test('2-axis VRAM x Preset matrix defaults to 8 GB Maximum, obeys 4n+1 and resol
       assert.equal(isValidWanFrameCount(cell.framesSliderMax), true);
       assert.equal(cell.textEncoder, WAN_TEXT_ENCODER);
       assert.equal(cell.defaultVae, resolvePairedVae(cell.defaultModel));
+      assert.deepEqual(cell.comfyLaunchFlags, resolveVideoComfyLaunchFlags(buildSettingsFromPreset(tier, level)), `${tier}/${level} launch flags must match Start_ComfyUI_Wan_Reference.bat`);
     }
   }
 
@@ -186,12 +187,41 @@ test('adaptWorkflowForComfySession routes safetensors, GGUF, and VACE correctly,
   assert.equal(missingDecode.ok, false);
   assert.match(missingDecode.errors.join(' '), /UNETLoader|CLIPLoader|CLIPTextEncode|KSampler|VAELoader|VAEDecodeTiled/);
   assert.ok(gguf.warnings.some((w) => /FLUX/i.test(w)));
-  const partialSwap = sanitizeVideoSettings({ vramTier: 12, presetLevel: 'medium', offloadMode: 'partial-block-swap' });
+  const partialSwap = sanitizeVideoSettings({ vramTier: 12, presetLevel: 'medium', offloadMode: 'partial-block-swap', blocksToSwap: 24 });
+  assert.equal(partialSwap.blocksToSwap, 24);
   const partialSwapWorkflow = adaptWorkflowForComfySession({ settings: partialSwap });
+  assert.equal(partialSwapWorkflow.blockSwapApplied, false);
+  assert.equal(partialSwapWorkflow.workflowEngine, 'native-comfy');
   assert.ok(partialSwapWorkflow.warnings.some((w) => /explicit block-swap count/i.test(w)));
   assert.ok(gguf.warnings.some((w) => /wan2\.2_vae/i.test(w)));
 
-  // 3) VACE checkpoint -> CheckpointLoaderSimple
+  // Explicit 12 GB WanVideoWrapper block swap when wrapper nodes are reported
+  const wrapperSwap = adaptWorkflowForComfySession({
+    settings: partialSwap,
+    availableNodes: {
+      wanVideoModelLoader: true,
+      wanVideoBlockSwap: true,
+      wanVideoTextEncode: true,
+      wanVideoVaeLoader: true,
+      wanVideoEmptyEmbeds: true,
+      wanVideoSampler: true,
+      wanVideoDecode: true,
+      vhsVideoCombine: true,
+    },
+  });
+  assert.equal(wrapperSwap.ok, true);
+  assert.equal(wrapperSwap.workflowEngine, 'wan-video-wrapper');
+  assert.equal(wrapperSwap.blockSwapApplied, true);
+  assert.equal(wrapperSwap.blockSwapCount, 24);
+  assert.equal(wrapperSwap.workflow['11'].class_type, 'WanVideoBlockSwap');
+  assert.equal(wrapperSwap.workflow['11'].inputs.blocks_to_swap, 24);
+  assert.equal(wrapperSwap.workflow['1'].class_type, 'WanVideoModelLoader');
+  assert.equal(wrapperSwap.workflow['2'].inputs.t5, WAN_TEXT_ENCODER);
+  assert.equal(wrapperSwap.workflow['3'].inputs.model_name, WAN_VAE_22);
+  assert.equal(wrapperSwap.workflow['8'].class_type, 'WanVideoSampler');
+  assert.equal(wrapperSwap.workflow['9'].class_type, 'WanVideoDecode');
+
+  // 3) VACE checkpoint -> CheckpointLoaderSimple + honest control-mode warning
   const vace = adaptWorkflowForComfySession({
     settings: {
       ...buildSettingsFromPreset(32, 'maximum', { prompt: 'Edited scene' }),
@@ -201,6 +231,19 @@ test('adaptWorkflowForComfySession routes safetensors, GGUF, and VACE correctly,
   assert.equal(vace.loaderNode, 'CheckpointLoaderSimple');
   assert.equal(vace.workflow['1'].class_type, 'CheckpointLoaderSimple');
   assert.equal(vace.workflow['9'].class_type, 'VAEDecode');
+  assert.ok(vace.warnings.some((w) => /VACE/i.test(w)));
+
+  // Sanitizer keeps bounded segmentPrompts and seedMode
+  const multi = sanitizeVideoSettings({
+    vramTier: 8,
+    presetLevel: 'maximum',
+    multiSegmentEnabled: true,
+    segments: 3,
+    seedMode: 'fixed',
+    segmentPrompts: ['  Shot one ', 'Shot two', ''],
+  });
+  assert.equal(multi.seedMode, 'fixed');
+  assert.deepEqual(multi.segmentPrompts, ['Shot one', 'Shot two', '']);
 
   // 4) Reject retired LTX model in sanitizer
   const sanitizedLtx = sanitizeVideoSettings({ vramTier: 8, presetLevel: 'maximum', modelFile: 'ltxv-2b-0.9.8-distilled-fp8.safetensors' });
@@ -248,12 +291,22 @@ test('Video Studio HTTP routes expose presets, preview workflow, GPU detection, 
 test('Reference workflow JSON templates under scripts/workflows contain exact Wan pairings and zero LTX references', () => {
   const t2v = fs.readFileSync(path.resolve('scripts/workflows/wan-t2v-template.json'), 'utf8');
   const gguf = fs.readFileSync(path.resolve('scripts/workflows/wan-i2v-gguf-template.json'), 'utf8');
-  assert.equal(/ltx/i.test(t2v), false);
-  assert.equal(/ltx/i.test(gguf), false);
-  assert.match(t2v, /umt5_xxl_fp8_e4m3fn_scaled\.safetensors/);
+  const vace = fs.readFileSync(path.resolve('scripts/workflows/wan-vace-template.json'), 'utf8');
+  const blockSwap = fs.readFileSync(path.resolve('scripts/workflows/wan-12gb-blockswap-template.json'), 'utf8');
+  for (const content of [t2v, gguf, vace, blockSwap]) {
+    assert.equal(/ltx/i.test(content), false);
+    assert.equal(content.includes(FORBIDDEN_FLUX_TEXT_ENCODER), false);
+    assert.match(content, /umt5_xxl_fp8_e4m3fn_scaled\.safetensors/);
+  }
   assert.match(t2v, /wan_2\.1_vae\.safetensors/);
   assert.match(gguf, /UnetLoaderGGUF/);
   assert.match(gguf, /wan2\.2_vae\.safetensors/);
+  assert.match(vace, /CheckpointLoaderSimple/);
+  assert.match(vace, /wan2\.1_vace_1\.3B_fp16\.safetensors/);
+  assert.match(vace, /wan_2\.1_vae\.safetensors/);
+  assert.match(blockSwap, /WanVideoBlockSwap/);
+  assert.match(blockSwap, /"blocks_to_swap":\s*20/);
+  assert.match(blockSwap, /wan2\.2_vae\.safetensors/);
 });
 
 test('Video Studio start-frame parser accepts matching PNG/JPEG/WebP signatures and rejects invalid data', () => {

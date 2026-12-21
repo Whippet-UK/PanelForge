@@ -313,7 +313,7 @@
 ## 122. StreamInject Interactive Timeline, Composition Controls, Fit/Mute & Global Audio Sync — 2026-12-21
 
 - **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.366` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, and `v1.6.366` GIF Maker & Image Studio core).
-- **GitHub push status (`v1.6.367`):** **Completed** — local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.367`):** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous full project updates `v1.6.1`–`v1.6.366`, all Completed & pushed).
 - **Completed in this update (`v1.6.367`):**
   - `src/types/streamInject.ts`: added `fitMode?: 'contain' | 'cover'` and `muted?: boolean` on `StreamInjectLayer`, and `primaryMuted`/`primaryOffsetSec`/`bgmMuted`/`bgmOffsetSec` on `StreamInjectAudioConfig`.
   - `server/services/stream-inject-engine.ts`: sanitized/clamped new fields, added `cover` scaling/crop FFmpeg branch, skipped muted layer/global audio tracks, and applied `adelay` + `atrim` sync offsets to global audio branches.
@@ -321,7 +321,20 @@
   - `tests/stream-inject.test.ts`: added regression test covering `fitMode: 'cover'`, muted layer/global track exclusion, and global `adelay` sync offsets.
 - **Verified checks:** `npx tsx --test tests/stream-inject.test.ts tests/jinky-stream-inject-adapter.test.ts` (`15/15` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
-- **Next action:** once user confirms `v1.6.367` pushed, proceed to **Video Studio (Phase 19)** (genuine 12 GB transformer block swap, remaining Wan workflow integrations, end-to-end multi-segment continuation/assembly and export).
+- **Next action:** see §123.
 
 
+## 123. Video Studio (Phase 19) Launch Flags, Genuine 12 GB Block Swap, Wan Templates & Multi-Segment Export — 2026-12-21
 
+- **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.367` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, and `v1.6.367` StreamInject core).
+- **GitHub push status (`v1.6.368`):** **Completed** — local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.368`):**
+  - `src/types/videoStudio.ts`: added `VideoSeedMode`, `VideoWorkflowEngine`, `blocksToSwap`, `segmentPrompts`, `seedMode`, `blockSwapApplied`, `blockSwapCount`, 8 `WanVideoWrapper` capability flags, per-segment `outputUrl`/`lastFrameUrl`/`promptUsed`/`seedUsed`, and `finalOutputBytes`/`finalOutputDurationSource`.
+  - `src/utils/videoStudioPresets.ts`: reconciled all 15 `VIDEO_PRESET_MATRIX` cells' `comfyLaunchFlags` with `Start_ComfyUI_Wan_Reference.bat` / `resolveVideoComfyLaunchFlags()`, updated `partial-block-swap` label, added defaults and custom-preset tracking for `blocksToSwap`.
+  - `server/services/video-studio-services.ts`: probed `WanVideoWrapper` nodes in `inspectComfyCapabilities()`, added type-consistent `WanVideoBlockSwap` → `WanVideoModelLoader` → `WanVideoSampler` → `WanVideoDecode` graph builder (with honest `--lowvram` fallback warning when missing), added VACE control-mode warning, added `ffprobe` duration probing, `?download=1` attachment export header, per-segment prompts and `seedMode` dispatch.
+  - `scripts/workflows/wan-vace-template.json` & `scripts/workflows/wan-12gb-blockswap-template.json`: added both reference workflow templates with exact Wan pairings and zero LTX/FLUX references.
+  - `src/components/videoStudio/VideoStudioWorkspace.tsx`: displayed live reconciled `workflowPreview.launchFlags`, enforced model resolution ceilings (`832×480` on 14B 480p), added 12 GB Transformer Block Swap slider with truthful wrapper detection + `InfoTooltip`, continuation seed mode & per-segment prompt inputs, Download MP4 link, per-segment clip/last-frame strip, and `Preview: Native Auto` / `Preview: WanVideoBlockSwap` inspector toggle.
+  - `tests/video-studio.test.ts`: added tests for all 15 cells' launch flags, `WanVideoBlockSwap` wiring vs fallback, VACE warning, `segmentPrompts`/`seedMode`, and both new templates.
+- **Verified checks:** `npx tsx --test tests/video-studio.test.ts` (`8/8` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), `restart_dev_server`, and live HTTP probes (`presets`, `status`, `detect-gpu`, `preview-workflow` native + wrapper).
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
+- **Next action:** once user confirms `v1.6.368` pushed, proceed to **Shared Creative Asset System & Phase 24 Asset Library** (cross-studio handoffs, version/lineage preservation, missing-asset recovery, and connections across all studios).
