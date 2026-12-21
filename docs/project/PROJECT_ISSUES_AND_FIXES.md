@@ -680,3 +680,10 @@ Additive record. Prior entries remain in git history.
 - **Evidence/root cause:** The tested project mixes primary audio and BGM with no timed audio layers. `buildStreamInjectFiltergraph()` returns the named base mix `[abase]`; `[aout]` is not emitted by this implementation.
 - **Attempted fix:** Corrected the test expectation to `[abase]` on PR #91 branch commit `c7c5731a4576a42d0e46202fccb16f736b0b4c9b`.
 - **Status:** **Test correction authored; rerun CI pending.** Do not treat the PR as passed until the updated branch is validated.
+
+
+## RECORD-RECONCILIATION-003 — PR state confused with delivered feature state (2026-12-21)
+- **Problem:** previous handover reported PR #90/#91 closed/unmerged as if their product work was absent. User reported project was updated through Google AI and current UI contained 175 styles.
+- **Verified current main:** 175 shared style entries; GIF Maker shared style selector/workspace/media upload; StreamInject media upload and timed active-window timeline with source duration; corresponding tests. Subsequent mainline commits independently updated the relevant areas.
+- **Correction:** PR #90/#91 remain closed/unmerged, but must not be treated as a list of missing features. Review their unique diff against current main only if needed. PR #89 is merged.
+- **Prevention:** reconcile main tree, commit history, tests and user runtime evidence before deriving the remaining-work list from PR status or stale handover notes.
