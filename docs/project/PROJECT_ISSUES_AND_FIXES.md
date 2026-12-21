@@ -765,3 +765,11 @@ Additive record. Prior entries remain in git history.
 - **Why not silently switch:** WanVideoWrapper exposes dedicated block-swap nodes, but it uses a separate `WANVIDEOMODEL` workflow path and must be checked against the user's exact UMT5 FP8 model, GGUF models, VAE and installed node versions before adoption. No custom node was installed and no local ComfyUI environment was changed.
 - **Current UI:** labels the mode as “Partial Block Swap (best-effort low-VRAM fallback)” and includes a warning. The reference launcher supports the matching low-VRAM flags.
 - **Status:** open DoD item. Next decision should be based on the actual installed ComfyUI node inventory during final local acceptance; then either implement a compatible optional WanVideoWrapper adapter or explicitly re-scope the 12 GB setting.
+
+
+## VIDEO-STUDIO-GINA-LAUNCHER — Preserve existing Gina Python and ComfyUI startup flags (2026-12-21)
+
+- User supplied the actual launcher: activates `C:\\Gina_AI\\g_env`, runs the existing `ComfyUI_windows_portable\\ComfyUI\\main.py`, and starts with `--lowvram --fp8_e4m3fn-text-enc --disable-xformers`.
+- Previous PanelForge reference launcher incorrectly assumed the portable embedded Python path and used `--novram` for 8 GB Maximum. That did not match the user's real installation/startup.
+- Corrected the repository reference launcher to call the existing `g_env\\Scripts\\python.exe` directly and preserve both extra CLI flags. Corrected backend flag reporting and tests so 8 GB Maximum uses `--lowvram`.
+- No local Gina files, Python packages, models, caches, or actual launcher were modified. Final local startup/render validation remains deferred to the final stage.
