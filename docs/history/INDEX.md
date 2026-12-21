@@ -701,3 +701,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **2026-12-21 — Bark cache detector correction and CI completion:** Bark cache readiness now requires only `text.pt`, `coarse.pt` and `fine.pt`; Encodec is detected separately as the codec-decoding dependency. Exact-main Windows CI run `50767382240` passed. PR #93 closed without merge; PR #95 remains under selective review and is not safe to merge wholesale.
+
+
+- **2026-12-21 — Mainline completion roadmap reconciliation (v1.6.352):** corrected the stale Phase 25 CI status and expanded the short roadmap to include the source-grounded Phase 23 dispatcher/orchestration/adapter/resume/Git/CUA backlog, final Phase 21/25 and connected-asset acceptance, UI discoverability audit, deferred licensing and Phase 19 Video Studio standby. No application code or local environment changed; docs-head CI run 50768652134 was in progress at update time.
