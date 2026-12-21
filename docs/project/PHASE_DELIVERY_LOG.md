@@ -2037,3 +2037,11 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - **PR #90:** Windows CI at prior head `579c2b2` failed TypeScript validation due to one missing closing wrapper in `GifStoryStudio.tsx`. Fix authored on the PR branch at `d66efe0`; updated CI pending.
 - **PR #91:** Windows CI at prior head `0b60a8d` failed one test because it expected `[aout]` although the tested graph returns `[abase]`. Test expectation corrected on the PR branch at `c7c5731`; updated CI pending.
 - No PR was merged on the basis of a failed or stale run.
+
+
+## v1.6.347 — 2026-12-21 — Voice diagnostics, Music Studio correction and PR #92 merge
+
+- **Music Studio:** user confirmed ACE-Step startup, one real generation and audio playback all work. Earlier ACE-Step startup blocker is resolved; AudioCraft MusicGen/AudioGen and Demucs remain separate acceptance items.
+- **Voice Generator:** added detailed read-only package/cache/consent blocker diagnostics and expandable UI details on PR #94; no installs, downloads, repairs, cache writes or Gina-AI changes.
+- **Image/Video:** PR #92 merged at `945b997e7ea32ba028c88dd61fc2a3f45ab5fe8f`; exact-head Windows CI run `50753334103` passed. Local style and Video Studio Maximum preview retests remain.
+- **Roadmap:** corrected stale open items for implemented AudioDeck, Phase 23, music routing, website/game builder, telemetry and Video Studio. Keep final local Windows/model/GPU/visual acceptance last.
