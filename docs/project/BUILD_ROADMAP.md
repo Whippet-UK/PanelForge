@@ -109,3 +109,22 @@
 - [x] Add bounded PNG/JPEG/WebP start-frame upload to local ComfyUI.
 - [x] Remove unsupported reference-launcher arguments; UI explains startup-only memory flags.
 - [ ] Hosted CI and final local ComfyUI/RTX 3070 Ti acceptance remain pending. No local environment, models or caches changed.
+
+
+### Phase 19 Definition of Done gate — v1.6.345
+
+**Implemented and hosted-validated**
+- [x] All 15 GPU-tier/preset combinations exist with 8 GB + Maximum as the first-run default.
+- [x] UI and server enforce matching 4n+1 single-pass frame ceilings; 8 GB Maximum is limited to 97 frames per pass.
+- [x] Exact Wan UMT5 encoder and matching model/VAE routing are enforced; 24 GB 720p defaults use TI2V 5B/Wan 2.2 VAE; 480p I2V 14B is capped at 832×480.
+- [x] GPU detection, one-click tier switch, low-RAM warning, Custom state, I2V start-frame upload, T2V/VACE continuation model switch and preflight of core ComfyUI nodes/model/VAE/UMT5/FFmpeg are implemented.
+- [x] Reference launcher uses supported ComfyUI CLI flags and accepts optional manual offload mode; manual offload selection updates reported startup flags.
+- [x] Targeted Phase 19 tests and production build passed hosted Windows CI run `50861247588` on `8fcf7c15d31f9f4c0ed9772205197dc2854064d6` (97 successful steps, zero failures).
+
+**Still required before Phase 19 can be marked complete**
+- [ ] True explicit 12 GB transformer block swapping. Current generic UNET/GGUF workflow cannot set a block-swap count; it uses a clearly labelled low-VRAM fallback. Do not describe that fallback as equivalent to block swapping.
+- [ ] Final local acceptance using the user's existing ComfyUI portable installation and RTX 3070 Ti: startup flags, model inventory, I2V/TI2V upload, 8 GB preset generation, multi-segment last-frame continuation, FFmpeg concat, tiled VAE decode, output duration and VRAM/RAM behaviour.
+- [ ] Review the user's actual `C:\Gina_AI\ComfyUI_windows_portable\ComfyUI\Start_ComfyUI.bat` and installed custom nodes during that final local stage. The repository reference launcher is not a replacement for that local file.
+- [ ] Verify the other advertised VRAM tiers against suitable hardware or a reliable representative test environment.
+
+**Gate:** hosted CI is green, but Phase 19 remains *implemented — local acceptance and explicit block-swap integration outstanding*. Do not mark the phase fully done until all mandatory items above are resolved.
