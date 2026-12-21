@@ -696,3 +696,11 @@ Additive record. Prior entries remain in git history.
 - **Current mainline evidence:** equivalent and extended behavior exists in the current StreamInject engine/services/workspace/types/tests, including hardened multipart upload, asset registration and exact-version references, source duration/in-point, audio gain, synchronized preview/timeline, FFmpeg timed composition, asset lineage and render cancellation.
 - **Risk:** merging the branch wholesale would reintroduce older snapshots across five core StreamInject files and could regress newer mainline behavior.
 - **Disposition:** no merge performed. Review the 11 branch-only commits for unique functionality/fixes. If none are missing from main, document the branch as superseded and archive/close it. Final local media/FFmpeg acceptance remains pending until the final test stage.
+
+
+## STREAMINJECT-V2-BRANCH — Commit-level uniqueness review completed (2026-12-21)
+
+- **Review:** inspected the five branch-only application-code commits and their patches across the engine, service layer, workspace, shared types and tests.
+- **Finding:** the branch removes current-main upload validation/asset registration and metadata, richer source timing/audio behaviour, synchronized preview/service safeguards, and substantial regression tests. Its added timed-media test is already covered more comprehensively on main.
+- **Resolution:** no unique fix or requirement was identified for cherry-picking. Branch is superseded; do not merge. Leave remote branch intact as reference history. No branch deletion or force update performed.
+- **Remaining:** final local Windows/FFmpeg media acceptance is still pending for the final test stage; this is not a blocker to the code-history disposition.
