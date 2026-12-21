@@ -126,3 +126,13 @@
 - Added targeted regressions for all 15 frame ceilings, 24 GB TI2V pairing, I2V resolution caps, continuation model/node checks and start-frame data signatures.
 - No changes to `Start-PanelForge.bat`, `C:\Gina_AI`, local Python environments, models, caches or live ComfyUI. No local GPU/render test was run.
 - Next: confirm hosted Windows CI for the code and docs, then continue implementation review. Final local ComfyUI/RTX 3070 Ti render and visual acceptance remains last.
+
+
+## 109. Phase 19 version synchronization and latest delivery checkpoint — 2026-12-21
+
+- Project/package version synchronized to **1.6.345**: `package.json` name/version = `panelforge@1.6.345`; `package-lock.json` top-level and root package match; `bun.lock` root workspace name matches. No dependency versions changed.
+- Updated `AGENTS.md` to supersede its historical Phase 19 standby sentence with the user's explicit approval and current delivered status.
+- Latest main head at this checkpoint: `caa3f10c0740f57caaf9091886ebcc19030f1e34` (package/version and approval-rule synchronization). The latest application correction is commit `225fedebe7901a24284f23ee5907978cf1a4252f`; preceding Phase 19 code is in `1288aaaef89bc7c2f20fba322bcbc52c9faa5f7c` and `0943a5d1a0702d54017ea74075bfbf5702694723`.
+- Hosted Windows validation run `50859749600` is pending for the latest main head. Earlier queued runs may target earlier snapshots; only the exact latest-head run can validate the complete batch.
+- No local Windows/ComfyUI/GPU tests, installs, downloads, or `C:\Gina_AI` modifications. Final local generation and visual acceptance remains last.
+- Next: monitor latest-head CI, correct any code/test failures, and keep Phase 19 local acceptance queued for the final consolidated Windows test stage.
