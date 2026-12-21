@@ -13,6 +13,8 @@ interface TaskJob {
   completedNodeIds: string[];
   totalNodes: number;
   errorCode: string | null;
+  parentJobId?: string;
+  skippedNodeIds?: string[];
 }
 interface RetainedAssetRef {
   assetId: string;
@@ -46,7 +48,21 @@ interface ResumePlan {
   requiresFreshApproval: boolean;
   autoExecutes: boolean;
   outputsRetained: boolean;
+  hasPlanSnapshot?: boolean;
+  parentJobId?: string | null;
+  skippedNodeIds?: string[];
   notes: string[];
+}
+interface PreparedContinuation {
+  approvalId: string;
+  expiresInMs: number;
+  continuation: {
+    parentJobId: string;
+    skippedNodeIds: string[];
+    rerunNodeIds: string[];
+    verifyFirstNodeIds: string[];
+    warnings: string[];
+  };
 }
 interface RunComparisonNode {
   nodeId: string;
@@ -98,6 +114,11 @@ export const JinkyTaskHistoryPanel: React.FC = () => {
   const [comparison, setComparison] = useState<RunComparison | null>(null);
   const [comparing, setComparing] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
+  const [preparingResumeId, setPreparingResumeId] = useState<string | null>(null);
+  const [preparedContinuations, setPreparedContinuations] = useState<Record<string, PreparedContinuation>>({});
+  const [runningResumeId, setRunningResumeId] = useState<string | null>(null);
+  const [resumeStatusMessage, setResumeStatusMessage] = useState<Record<string, string>>({});
+  const [resumeError, setResumeError] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -154,6 +175,93 @@ export const JinkyTaskHistoryPanel: React.FC = () => {
       setCompareError(cause instanceof Error ? cause.message : 'Run comparison could not be loaded.');
     } finally {
       setComparing(false);
+    }
+  };
+
+  const prepareContinuation = async (jobId: string) => {
+    setPreparingResumeId(jobId);
+    setResumeError(current => ({ ...current, [jobId]: '' }));
+    setResumeStatusMessage(current => ({ ...current, [jobId]: '' }));
+    try {
+      const response = await fetch(`/api/jinky/tasks/jobs/${encodeURIComponent(jobId)}/prepare-resume`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await response.json() as Partial<PreparedContinuation> & { error?: string };
+      if (!response.ok || !data.approvalId || !data.continuation) {
+        throw new Error(data.error || 'Continuation plan could not be prepared.');
+      }
+      setPreparedContinuations(current => ({
+        ...current,
+        [jobId]: { approvalId: data.approvalId!, expiresInMs: data.expiresInMs ?? 120000, continuation: data.continuation! },
+      }));
+    } catch (cause) {
+      setResumeError(current => ({ ...current, [jobId]: cause instanceof Error ? cause.message : 'Continuation plan could not be prepared.' }));
+    } finally {
+      setPreparingResumeId(null);
+    }
+  };
+
+  const resolveContinuation = async (jobId: string, approved: boolean) => {
+    const ticket = preparedContinuations[jobId];
+    if (!ticket) return;
+    setRunningResumeId(jobId);
+    setResumeError(current => ({ ...current, [jobId]: '' }));
+    setResumeStatusMessage(current => ({ ...current, [jobId]: approved ? 'Starting approved continuation…' : 'Declining continuation…' }));
+    try {
+      if (!approved) {
+        await fetch('/api/jinky/tasks/approve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approvalId: ticket.approvalId, approved: false }),
+        });
+        setPreparedContinuations(current => { const next = { ...current }; delete next[jobId]; return next; });
+        setResumeStatusMessage(current => ({ ...current, [jobId]: 'Continuation declined; no steps were run.' }));
+        return;
+      }
+      const response = await fetch('/api/jinky/tasks/approve/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: ticket.approvalId, approved: true }),
+      });
+      if (!response.ok || !response.body) {
+        const errPayload = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(errPayload.error || 'Continuation stream failed to start.');
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let terminalMessage = 'Continuation finished.';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const blocks = buffer.split(/\r?\n\r?\n/);
+        buffer = blocks.pop() ?? '';
+        for (const block of blocks) {
+          const eventLine = block.split(/\r?\n/).find(l => l.startsWith('event:'));
+          const dataLine = block.split(/\r?\n/).find(l => l.startsWith('data:'));
+          if (!dataLine) continue;
+          const eventName = eventLine?.slice(6).trim() ?? '';
+          const payload = JSON.parse(dataLine.slice(5).trim()) as { message?: string; error?: string; jobId?: string };
+          if (eventName === 'progress' && payload.message) {
+            setResumeStatusMessage(current => ({ ...current, [jobId]: payload.message! }));
+          } else if (eventName === 'complete') {
+            terminalMessage = `Continuation completed (${payload.jobId ? payload.jobId.slice(0, 8) : 'saved'}).`;
+          } else if (eventName === 'error') {
+            throw new Error(payload.error || 'Continuation execution failed.');
+          }
+        }
+      }
+      setPreparedContinuations(current => { const next = { ...current }; delete next[jobId]; return next; });
+      setResumeStatusMessage(current => ({ ...current, [jobId]: terminalMessage }));
+      await refresh();
+    } catch (cause) {
+      setPreparedContinuations(current => { const next = { ...current }; delete next[jobId]; return next; });
+      setResumeError(current => ({ ...current, [jobId]: cause instanceof Error ? cause.message : 'Continuation failed.' }));
+    } finally {
+      setRunningResumeId(null);
     }
   };
 
@@ -261,7 +369,62 @@ export const JinkyTaskHistoryPanel: React.FC = () => {
                         </li>)}
                       </ul>
                       {plan.notes.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-4 text-[11px] text-slate-400">{plan.notes.map((note, index) => <li key={index}>{note}</li>)}</ul>}
-                      <p className="mt-3 border-t border-slate-800 pt-2 text-[10px] text-slate-500">Advisory only · {plan.resumable ? 'Continuation may be planned manually' : 'Not currently resumable'} · Auto-executes: {plan.autoExecutes ? 'yes' : 'no'} · Outputs retained: {plan.outputsRetained ? 'yes' : 'no'} · Fresh approval: {plan.requiresFreshApproval ? 'required' : 'not required'}</p>
+                      {plan.resumable && (
+                        <div className="mt-3 rounded-md border border-slate-700/80 bg-[#0B1016] p-2.5 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-300">
+                              {plan.hasPlanSnapshot
+                                ? 'Plan snapshot available: prepare a fresh continuation ticket that skips SHA-256 verified completed steps.'
+                                : 'No retained plan snapshot on this older record; prepare a new plan manually if needed.'}
+                            </span>
+                            {plan.hasPlanSnapshot && !preparedContinuations[job.id] && (
+                              <button
+                                type="button"
+                                disabled={preparingResumeId === job.id || runningResumeId === job.id}
+                                onClick={() => void prepareContinuation(job.id)}
+                                className="rounded border border-cyan-600/60 bg-cyan-950/40 px-2.5 py-1 text-[11px] text-cyan-100 hover:bg-cyan-900/50 disabled:opacity-40"
+                              >
+                                {preparingResumeId === job.id ? 'Verifying assets…' : 'Prepare continuation'}
+                              </button>
+                            )}
+                          </div>
+                          {preparedContinuations[job.id] && (
+                            <div className="rounded border border-amber-500/30 bg-amber-950/20 p-2 text-[11px] space-y-2">
+                              <p className="text-amber-100">
+                                Skipped (verified): <span className="font-mono">{preparedContinuations[job.id].continuation.skippedNodeIds.join(', ') || 'none'}</span>
+                                {' · '}
+                                To run: <span className="font-mono">{preparedContinuations[job.id].continuation.rerunNodeIds.join(', ')}</span>
+                              </p>
+                              {preparedContinuations[job.id].continuation.warnings.length > 0 && (
+                                <ul className="list-disc pl-4 text-amber-200/90 space-y-0.5">
+                                  {preparedContinuations[job.id].continuation.warnings.map((warning, idx) => <li key={idx}>{warning}</li>)}
+                                </ul>
+                              )}
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  disabled={runningResumeId === job.id}
+                                  onClick={() => void resolveContinuation(job.id, true)}
+                                  className="rounded border border-emerald-500/50 bg-emerald-950/50 px-2.5 py-1 text-[11px] font-medium text-emerald-100 hover:bg-emerald-900/60 disabled:opacity-40"
+                                >
+                                  {runningResumeId === job.id ? 'Running…' : 'Approve & Run Continuation'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={runningResumeId === job.id}
+                                  onClick={() => void resolveContinuation(job.id, false)}
+                                  className="rounded border border-slate-600 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+                                >
+                                  Decline
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                          {resumeStatusMessage[job.id] && <p className="text-[11px] text-cyan-200">{resumeStatusMessage[job.id]}</p>}
+                          {resumeError[job.id] && <p role="alert" className="text-[11px] text-red-300">{resumeError[job.id]}</p>}
+                        </div>
+                      )}
+                      <p className="mt-3 border-t border-slate-800 pt-2 text-[10px] text-slate-500">Advisory until approved · {plan.resumable ? 'Continuation available with fresh ticket' : 'Not currently resumable'} · Auto-executes: {plan.autoExecutes ? 'yes' : 'no'} · Outputs retained: {plan.outputsRetained ? 'yes' : 'no'} · Fresh approval: {plan.requiresFreshApproval ? 'required' : 'not required'}{job.parentJobId ? ` · Continued from ${job.parentJobId.slice(0, 8)}` : ''}</p>
                     </>}
                   </div>}
                 </article>

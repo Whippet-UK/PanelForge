@@ -181,3 +181,108 @@ test('compareJinkyTaskRuns reports step progression, asset deltas and SHA-256 ch
   assert.match(diff.summary, /2 completed newly/);
   assert.match(diff.summary, /1 output changed/);
 });
+
+test('buildJinkyContinuationPlan skips verified completed nodes, wires assets downstream, and blocks corrupted outputs from skipping', async () => {
+  const { buildJinkyContinuationPlan } = await import('../server/services/jinky-task-resume.ts');
+  const sha = 'c'.repeat(64);
+  const snapshot = {
+    schemaVersion: 1 as const,
+    summary: 'Two-step image then publish pipeline',
+    nodes: [
+      { id: 'gen', capabilityId: 'image-studio', operation: 'generate', purpose: 'Generate base image.', dependsOn: [], inputAssets: [], outputFormats: ['png'], inputs: { prompt: 'Lighthouse' } },
+      { id: 'edit', capabilityId: 'image-studio', operation: 'inpaint', purpose: 'Inpaint detail.', dependsOn: ['gen'], inputAssets: [], outputFormats: ['png'], inputs: { prompt: 'Warm sky' } },
+    ],
+  };
+
+  // Missing snapshot rejected cleanly
+  const noSnap = buildJinkyContinuationPlan(record({
+    nodeIds: ['gen', 'edit'],
+    completedNodeIds: ['gen'],
+    errorCode: 'node-failed',
+    events: [{ stage: 'running', nodeId: 'edit' }],
+  }));
+  assert.equal(noSnap.ok, false);
+
+  // Verified asset: skips `gen` and wires its exact-version ref into `edit.inputAssets`
+  const verifiedMap = new Map([
+    ['asset-gen@2', { assetId: 'asset-gen', version: 2, expectedSha256: sha, verified: true }],
+  ]);
+  const built = buildJinkyContinuationPlan({
+    ...record({
+      id: 'parent-12345678',
+      nodeIds: ['gen', 'edit'],
+      completedNodeIds: ['gen'],
+      errorCode: 'node-failed',
+      events: [{ stage: 'running', nodeId: 'gen' }, { stage: 'running', nodeId: 'edit' }, { stage: 'failed', nodeId: null }],
+      nodeOutputs: {
+        gen: {
+          capabilityId: 'image-studio',
+          operation: 'generate',
+          recordedAt: '2026-12-21T00:00:00.000Z',
+          assets: [{ assetId: 'asset-gen', version: 2, name: 'base.png', mediaFamily: 'image', sha256: sha, sizeBytes: 512 }],
+        },
+      },
+    }),
+    planSnapshot: snapshot,
+  }, { assetChecks: verifiedMap });
+  assert.equal(built.ok, true);
+  if (!built.ok) return;
+  assert.deepEqual(built.skippedNodeIds, ['gen']);
+  assert.deepEqual(built.rerunNodeIds, ['edit']);
+  assert.deepEqual(built.verifyFirstNodeIds, ['edit']);
+  assert.deepEqual(built.plan.nodes[0].dependsOn, []);
+  assert.deepEqual(built.plan.nodes[0].inputAssets, [{ assetId: 'asset-gen', version: 2 }]);
+  assert.equal(built.requiresFreshApproval, true);
+  assert.equal(built.autoExecutes, false);
+
+  // Failed integrity check: does NOT skip `gen`
+  const failedMap = new Map([
+    ['asset-gen@2', { assetId: 'asset-gen', version: 2, expectedSha256: sha, verified: false, reason: 'SHA-256 mismatch' }],
+  ]);
+  const rerunAll = buildJinkyContinuationPlan({
+    ...record({
+      nodeIds: ['gen', 'edit'],
+      completedNodeIds: ['gen'],
+      errorCode: 'node-failed',
+      events: [{ stage: 'running', nodeId: 'edit' }],
+      nodeOutputs: {
+        gen: {
+          capabilityId: 'image-studio',
+          operation: 'generate',
+          recordedAt: '2026-12-21T00:00:00.000Z',
+          assets: [{ assetId: 'asset-gen', version: 2, name: 'base.png', mediaFamily: 'image', sha256: sha, sizeBytes: 512 }],
+        },
+      },
+    }),
+    planSnapshot: snapshot,
+  }, { assetChecks: failedMap });
+  assert.equal(rerunAll.ok, true);
+  if (!rerunAll.ok) return;
+  assert.deepEqual(rerunAll.skippedNodeIds, []);
+  assert.deepEqual(rerunAll.rerunNodeIds, ['gen', 'edit']);
+  assert.ok(rerunAll.warnings.some(w => w.includes('failed integrity verification')));
+
+  // Explicit retry override re-runs `gen` even when verified
+  const forced = buildJinkyContinuationPlan({
+    ...record({
+      nodeIds: ['gen', 'edit'],
+      completedNodeIds: ['gen'],
+      errorCode: 'node-failed',
+      events: [{ stage: 'running', nodeId: 'edit' }],
+      nodeOutputs: {
+        gen: {
+          capabilityId: 'image-studio',
+          operation: 'generate',
+          recordedAt: '2026-12-21T00:00:00.000Z',
+          assets: [{ assetId: 'asset-gen', version: 2, name: 'base.png', mediaFamily: 'image', sha256: sha, sizeBytes: 512 }],
+        },
+      },
+    }),
+    planSnapshot: snapshot,
+  }, { assetChecks: verifiedMap, retryNodeIds: ['gen'] });
+  assert.equal(forced.ok, true);
+  if (!forced.ok) return;
+  assert.deepEqual(forced.skippedNodeIds, []);
+  assert.deepEqual(forced.rerunNodeIds, ['gen', 'edit']);
+});
+

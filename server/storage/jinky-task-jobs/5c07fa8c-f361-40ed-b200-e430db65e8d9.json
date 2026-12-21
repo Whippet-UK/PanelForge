@@ -1,0 +1,135 @@
+{
+  "id": "5c07fa8c-f361-40ed-b200-e430db65e8d9",
+  "processId": 816,
+  "summary": "Resume E2E pipeline",
+  "capabilityIds": [
+    "resume-e2e-test"
+  ],
+  "nodeIds": [
+    "first",
+    "second"
+  ],
+  "status": "failed",
+  "createdAt": "2026-12-21T18:33:59.817Z",
+  "updatedAt": "2026-12-21T18:33:59.831Z",
+  "finishedAt": "2026-12-21T18:33:59.831Z",
+  "completedNodeIds": [
+    "first"
+  ],
+  "totalNodes": 2,
+  "events": [
+    {
+      "sequence": 1,
+      "at": "2026-12-21T18:33:59.824Z",
+      "stage": "preflight",
+      "nodeId": null,
+      "message": "Checking capability availability and live resource telemetry before dispatch.",
+      "completedNodeIds": [],
+      "totalNodes": 2
+    },
+    {
+      "sequence": 2,
+      "at": "2026-12-21T18:33:59.825Z",
+      "stage": "preflight",
+      "nodeId": null,
+      "message": "RAM demand is not declared; this task cannot be checked against a known estimate.",
+      "completedNodeIds": [],
+      "totalNodes": 2
+    },
+    {
+      "sequence": 3,
+      "at": "2026-12-21T18:33:59.826Z",
+      "stage": "running",
+      "nodeId": "first",
+      "message": "Starting resume-e2e-test:step-one.",
+      "completedNodeIds": [],
+      "totalNodes": 2
+    },
+    {
+      "sequence": 4,
+      "at": "2026-12-21T18:33:59.828Z",
+      "stage": "completed",
+      "nodeId": "first",
+      "message": "Completed resume-e2e-test:step-one.",
+      "completedNodeIds": [
+        "first"
+      ],
+      "totalNodes": 2
+    },
+    {
+      "sequence": 5,
+      "at": "2026-12-21T18:33:59.829Z",
+      "stage": "running",
+      "nodeId": "second",
+      "message": "Starting resume-e2e-test:step-two.",
+      "completedNodeIds": [
+        "first"
+      ],
+      "totalNodes": 2
+    },
+    {
+      "sequence": 6,
+      "at": "2026-12-21T18:33:59.830Z",
+      "stage": "failed",
+      "nodeId": "second",
+      "message": "Node second failed; dependent and subsequent nodes were not started.",
+      "completedNodeIds": [
+        "first"
+      ],
+      "totalNodes": 2
+    },
+    {
+      "sequence": 7,
+      "at": "2026-12-21T18:33:59.831Z",
+      "stage": "failed",
+      "nodeId": null,
+      "message": "Simulated transient failure",
+      "completedNodeIds": [
+        "first"
+      ],
+      "totalNodes": 2
+    }
+  ],
+  "errorCode": "node-failed",
+  "planSnapshot": {
+    "schemaVersion": 1,
+    "summary": "Resume E2E pipeline",
+    "nodes": [
+      {
+        "id": "first",
+        "capabilityId": "resume-e2e-test",
+        "operation": "step-one",
+        "purpose": "First step.",
+        "dependsOn": [],
+        "inputAssets": [],
+        "outputFormats": [
+          "result"
+        ],
+        "inputs": {}
+      },
+      {
+        "id": "second",
+        "capabilityId": "resume-e2e-test",
+        "operation": "step-two",
+        "purpose": "Second step.",
+        "dependsOn": [
+          "first"
+        ],
+        "inputAssets": [],
+        "outputFormats": [
+          "result"
+        ],
+        "inputs": {}
+      }
+    ]
+  },
+  "nodeOutputs": {
+    "first": {
+      "capabilityId": "resume-e2e-test",
+      "operation": "step-one",
+      "recordedAt": "2026-12-21T18:33:59.824Z",
+      "message": "one-done",
+      "assets": []
+    }
+  }
+}

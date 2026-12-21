@@ -1,9 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import type { JinkyTaskPlanPreview } from './jinky-task-orchestrator.ts';
 
+export interface JinkyTaskApprovalMetadata {
+  parentJobId?: string;
+  skippedNodeIds?: string[];
+}
+
 const APPROVAL_TTL_MS = 2 * 60 * 1000;
 const MAX_PENDING_APPROVALS = 100;
-type PendingTaskApproval = { preview: JinkyTaskPlanPreview; expiresAt: number };
+type PendingTaskApproval = {
+  preview: JinkyTaskPlanPreview;
+  metadata?: JinkyTaskApprovalMetadata;
+  expiresAt: number;
+};
 const pending = new Map<string, PendingTaskApproval>();
 
 function expire(now: number): void {
@@ -11,7 +20,11 @@ function expire(now: number): void {
 }
 
 /** Store a sanitized, validated preview for a short-lived, one-use approval decision. */
-export function prepareJinkyTaskApproval(preview: JinkyTaskPlanPreview, now = Date.now()) {
+export function prepareJinkyTaskApproval(
+  preview: JinkyTaskPlanPreview,
+  now = Date.now(),
+  metadata?: JinkyTaskApprovalMetadata,
+) {
   expire(now);
   if (pending.size >= MAX_PENDING_APPROVALS) throw new Error('Too many pending task approvals. Try again shortly.');
   const approvalId = randomUUID();
@@ -33,13 +46,19 @@ export function prepareJinkyTaskApproval(preview: JinkyTaskPlanPreview, now = Da
     warnings: [...preview.warnings],
     declaredPeakDemand: { ...preview.declaredPeakDemand },
   };
-  pending.set(approvalId, { preview: copy, expiresAt: now + APPROVAL_TTL_MS });
+  const safeMetadata: JinkyTaskApprovalMetadata | undefined = metadata
+    ? {
+        ...(typeof metadata.parentJobId === 'string' ? { parentJobId: metadata.parentJobId } : {}),
+        ...(Array.isArray(metadata.skippedNodeIds) ? { skippedNodeIds: [...metadata.skippedNodeIds] } : {}),
+      }
+    : undefined;
+  pending.set(approvalId, { preview: copy, ...(safeMetadata ? { metadata: safeMetadata } : {}), expiresAt: now + APPROVAL_TTL_MS });
   return { approvalId, expiresInMs: APPROVAL_TTL_MS };
 }
 
 /** Consume a ticket exactly once; callers derive approved node IDs from the stored preview. */
 export function consumeJinkyTaskApproval(approvalId: unknown, approved: boolean, now = Date.now()):
-  | { status: 'approved'; preview: JinkyTaskPlanPreview }
+  | { status: 'approved'; preview: JinkyTaskPlanPreview; metadata?: JinkyTaskApprovalMetadata }
   | { status: 'rejected' }
   | { status: 'invalid' } {
   expire(now);
@@ -48,5 +67,5 @@ export function consumeJinkyTaskApproval(approvalId: unknown, approved: boolean,
   if (!entry) return { status: 'invalid' };
   pending.delete(approvalId);
   if (!approved) return { status: 'rejected' };
-  return { status: 'approved', preview: entry.preview };
+  return { status: 'approved', preview: entry.preview, ...(entry.metadata ? { metadata: entry.metadata } : {}) };
 }

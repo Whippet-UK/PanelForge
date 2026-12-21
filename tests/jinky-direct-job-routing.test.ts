@@ -65,4 +65,63 @@ test('Explicit Music Generation selection routes only bounded MusicGen Small ins
   assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'x'.repeat(3001)), null);
 });
 
+test('resolveJinkyAutonomousRoute classifies every job mode without auto-executing chat or status queries', async () => {
+  const { resolveJinkyAutonomousRoute } = await import('../src/utils/jinky-direct-job-routing.ts');
+
+  const genChat = resolveJinkyAutonomousRoute('general-chat', 'Create an image of a dragon.');
+  assert.equal(genChat.kind, 'chat');
+  assert.equal(genChat.readOnly, true);
+
+  const direct = resolveJinkyAutonomousRoute('auto-orchestrate', 'Create an image of a red fox.');
+  assert.equal(direct.kind, 'direct-executor');
+  assert.equal(direct.capabilityId, 'image-studio');
+  assert.equal(direct.operation, 'generate');
+
+  const dag = resolveJinkyAutonomousRoute('auto-orchestrate', 'Create an image and then turn it into a storyboard sequence.');
+  assert.equal(dag.kind, 'multi-stage-dag');
+  assert.equal(dag.requiresApproval, true);
+
+  const inpaint = resolveJinkyAutonomousRoute('image-editing', 'Mask and remove object from the background.');
+  assert.equal(inpaint.kind, 'task-plan');
+  assert.equal(inpaint.operation, 'inpaint');
+
+  const audioStatus = resolveJinkyAutonomousRoute('audio-generation', 'Show project outline.');
+  assert.equal(audioStatus.capabilityId, 'audio-deck-read');
+  assert.equal(audioStatus.operation, 'project-outline');
+  assert.equal(audioStatus.readOnly, true);
+
+  const audioWrite = resolveJinkyAutonomousRoute('audio-generation', 'Create a new speaker profile.');
+  assert.equal(audioWrite.capabilityId, 'audio-deck');
+  assert.equal(audioWrite.operation, 'add-speaker');
+  assert.equal(audioWrite.requiresApproval, true);
+
+  const musicCancel = resolveJinkyAutonomousRoute('music-generation', 'Cancel the running MusicGen job.');
+  assert.equal(musicCancel.capabilityId, 'music-studio-control');
+  assert.equal(musicCancel.operation, 'cancel-musicgen-generation');
+
+  const gifStatus = resolveJinkyAutonomousRoute('gif-animation', 'List GIF Story projects.');
+  assert.equal(gifStatus.capabilityId, 'gif-story-read');
+  assert.equal(gifStatus.operation, 'gif-story-project-index');
+
+  const blenderStyled = resolveJinkyAutonomousRoute('3d-assets', 'Make a brushed steel bevel cube.');
+  assert.equal(blenderStyled.capabilityId, 'blender');
+  assert.equal(blenderStyled.operation, 'create-styled-asset');
+
+  const research = resolveJinkyAutonomousRoute('research', 'Inspect recent PRs.');
+  assert.equal(research.capabilityId, 'github-research');
+  assert.equal(research.readOnly, true);
+
+  const web = resolveJinkyAutonomousRoute('website-builder', 'Build a landing page.');
+  assert.equal(web.capabilityId, 'website-builder');
+  assert.equal(web.operation, 'web-app');
+
+  const game = resolveJinkyAutonomousRoute('game-builder', 'Build a 2D platformer.');
+  assert.equal(game.capabilityId, 'game-builder');
+  assert.equal(game.operation, 'game');
+
+  const project = resolveJinkyAutonomousRoute('project-builder', 'Update config file in project workspace.');
+  assert.equal(project.capabilityId, 'project-workspace');
+  assert.equal(project.operation, 'project-files');
+});
+
 

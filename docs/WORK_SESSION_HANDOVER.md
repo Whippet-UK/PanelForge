@@ -161,3 +161,14 @@
 - Updated `resolveVideoComfyLaunchFlags()` and Phase 19 tests so the default 8 GB + Maximum profile reports the same three baseline flags as the user's existing launcher.
 - The local `C:\\Gina_AI\\Start_ComfyUI.bat` was not edited, copied, run or replaced. No Python environment, package, model, cache or custom node was touched.
 - **Next:** hosted Windows CI for this correction. Actual local startup, GPU VRAM, Wan workflow and FFmpeg continuation validation remain final-stage acceptance. Explicit 12 GB transformer block swapping is still open; low-VRAM mode is not equivalent.
+
+
+## 112. Un-deferred 10-section backlog & Phase 23 continuation engine + autonomous route resolver — 2026-12-21
+
+- **User policy update:** Nothing should be marked deferred anymore. Updated `docs/project/BUILD_ROADMAP.md` so every remaining item across all 10 sections (including Phase 24 Asset Library, CUA live integration, and Licensing & third-party notices) is marked **Needs to be done**. Existing runtime task-plan safety gates remain in code until corresponding executors are wired.
+- **Completed in this update (`v1.6.357`):**
+  - **Phase 23 task continuation & recovery:** `jinky-task-job-store.ts` now persists optional sanitized `planSnapshot`, `parentJobId`, and `skippedNodeIds` (stripping data URLs, base64 payloads, private paths and secret keys); `jinky-task-approval-services.ts` preserves continuation lineage metadata on one-use tickets; `jinky-task-resume.ts` adds pure `buildJinkyContinuationPlan()` with SHA-256-gated completed-node skipping, exact-version downstream `inputAssets` wiring, satisfied `dependsOn` removal, and `retryNodeIds` override; `jinky-task-services.ts` adds `POST /api/jinky/tasks/jobs/:jobId/prepare-resume` with live `resolveCreativeAssetFile()` checks; `JinkyTaskHistoryPanel.tsx` adds **Prepare continuation** and streaming **Approve & Run Continuation / Decline** controls.
+  - **Phase 23 autonomous route resolver foundation:** `src/utils/jinky-direct-job-routing.ts` adds `resolveJinkyAutonomousRoute()` classifying all 12 job modes into `direct-executor`, `task-plan`, `multi-stage-dag`, or read-only `chat` while keeping `resolveDirectJinkyCreativeJob()` backwards-compatible.
+  - **Tests:** added coverage in `tests/jinky-task-resume.test.ts`, `tests/jinky-task-job-store.test.ts`, `tests/jinky-task-services.test.ts`, and `tests/jinky-direct-job-routing.test.ts`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
+- **Next action:** continue Phase 23 by wiring `resolveJinkyAutonomousRoute()` into `JinkyServiceWorkspace.tsx` pre-response dispatch and building the next specialist executor slice (or move to Unified AudioDeck / requested order after Phase 23 completes).

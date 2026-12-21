@@ -130,3 +130,19 @@
 - Reconciled Phase 19 startup guidance with the actual user-provided launcher: use `C:\\Gina_AI\\g_env\\Scripts\\python.exe` and the existing portable ComfyUI `main.py`, retaining `--fp8_e4m3fn-text-enc` and `--disable-xformers`.
 - 8 GB Maximum now reports `--lowvram`, matching the user's proven current startup mode; no `--novram` substitution.
 - Updated the repository reference launcher and regression assertions. The user's actual `Start_ComfyUI.bat` was not changed, executed, or replaced.
+
+
+## v1.6.357 — 2026-12-21 — Un-defer Build Backlog & Phase 23 Continuation Engine + Autonomous Route Resolver
+
+- **Backlog policy updated (user instruction):** Nothing is marked deferred anymore in `docs/project/BUILD_ROADMAP.md` or `docs/WORK_SESSION_HANDOVER.md`; all 10 build sections (including CUA live integration, Phase 24 Asset Library, and Licensing & third-party notices) are now active **Needs to be done** items. Runtime task-plan safety gates remain intact where executor adapters are not yet registered.
+- **Phase 23 genuine task continuation & recovery:**
+  - `server/services/jinky-task-job-store.ts`: added optional `parentJobId`, `skippedNodeIds`, and sanitized `planSnapshot` (`sanitizeJinkyTaskPlanSnapshot` strips data URLs, base64 payloads, private paths and secret keys).
+  - `server/services/jinky-task-approval-services.ts`: preserved optional `parentJobId` and `skippedNodeIds` lineage metadata across one-use approval tickets.
+  - `server/services/jinky-task-resume.ts`: added pure `buildJinkyContinuationPlan()` to verify retained asset SHA-256 hashes before skipping completed steps, attach verified exact-version assets to downstream `inputAssets`, strip satisfied `dependsOn` edges, honor explicit `retryNodeIds` overrides, and require fresh one-use approval.
+  - `server/services/jinky-task-services.ts`: added `POST /api/jinky/tasks/jobs/:jobId/prepare-resume` with live `resolveCreativeAssetFile()` SHA-256 verification and persisted continuation lineage/snapshots in `approve()`.
+  - `src/components/jinky/JinkyTaskHistoryPanel.tsx`: added **Prepare continuation**, skipped/remaining summary, and streaming **Approve & Run Continuation / Decline** controls.
+- **Phase 23 autonomous route resolver foundation:**
+  - `src/utils/jinky-direct-job-routing.ts`: added `resolveJinkyAutonomousRoute()` covering all 12 job modes (`direct-executor`, `task-plan`, `multi-stage-dag`, read-only `chat`) while keeping `resolveDirectJinkyCreativeJob()` backwards-compatible.
+- **Regression tests:** extended `tests/jinky-task-resume.test.ts`, `tests/jinky-task-job-store.test.ts`, `tests/jinky-task-services.test.ts`, and `tests/jinky-direct-job-routing.test.ts`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `server/services/jinky-task-job-store.ts`, `server/services/jinky-task-approval-services.ts`, `server/services/jinky-task-resume.ts`, `server/services/jinky-task-services.ts`, `src/utils/jinky-direct-job-routing.ts`, `src/components/jinky/JinkyTaskHistoryPanel.tsx`, `tests/jinky-task-resume.test.ts`, `tests/jinky-task-job-store.test.ts`, `tests/jinky-task-services.test.ts`, `tests/jinky-direct-job-routing.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.

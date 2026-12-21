@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from 'express';
 import { validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
-import { compareJinkyTaskRuns, planJinkyTaskResume } from './jinky-task-resume.ts';
+import { buildJinkyContinuationPlan, compareJinkyTaskRuns, planJinkyTaskResume, type JinkyAssetIntegrityCheck } from './jinky-task-resume.ts';
+import { resolveCreativeAssetFile } from './creative-asset-services.ts';
 import { inspectCapabilityHealth, listRegisteredCreativeCapabilities } from './jinky-capability-registry.ts';
 import { registerJinkyAudioDeckTaskExecutor } from './jinky-audio-deck-task-adapter.ts';
 import { registerJinkyAudioDeckProjectSummaryExecutor } from './jinky-audio-deck-project-summary-adapter.ts';
@@ -280,7 +281,95 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     const job = await getJinkyTaskJob(req.params.jobId);
     if (!job) return res.status(404).json({ error: 'Task history record was not found.' });
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ resumePlan: planJinkyTaskResume(job) });
+    const resumePlan = planJinkyTaskResume(job);
+    return res.json({
+      resumePlan: {
+        ...resumePlan,
+        hasPlanSnapshot: Boolean(job.planSnapshot),
+        parentJobId: job.parentJobId ?? null,
+        skippedNodeIds: job.skippedNodeIds ?? [],
+      },
+    });
+  });
+
+  // Verifies retained asset hashes, builds a fresh self-contained continuation DAG, and issues a
+  // fresh one-use approval ticket. Never auto-executes any step.
+  app.post('/api/jinky/tasks/jobs/:jobId/prepare-resume', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task continuation is available only on this PC.' });
+    const job = await getJinkyTaskJob(req.params.jobId);
+    if (!job) return res.status(404).json({ error: 'Task history record was not found.' });
+
+    const assetChecks = new Map<string, JinkyAssetIntegrityCheck>();
+    if (job.nodeOutputs && typeof job.nodeOutputs === 'object') {
+      for (const output of Object.values(job.nodeOutputs)) {
+        for (const asset of output?.assets ?? []) {
+          const key = `${asset.assetId}@${asset.version}`;
+          if (assetChecks.has(key)) continue;
+          try {
+            const resolved = await resolveCreativeAssetFile(asset.assetId, asset.version);
+            const matchesHash = resolved.record.sha256.toLowerCase() === asset.sha256.toLowerCase();
+            assetChecks.set(key, {
+              assetId: asset.assetId,
+              version: asset.version,
+              expectedSha256: asset.sha256,
+              verified: matchesHash,
+              ...(matchesHash ? {} : { reason: 'Recorded SHA-256 does not match the registered asset version.' }),
+            });
+          } catch (error) {
+            assetChecks.set(key, {
+              assetId: asset.assetId,
+              version: asset.version,
+              expectedSha256: asset.sha256,
+              verified: false,
+              reason: error instanceof Error ? error.message.slice(0, 200) : 'Asset could not be verified.',
+            });
+          }
+        }
+      }
+    }
+
+    const retryNodeIds = Array.isArray(req.body?.retryNodeIds)
+      ? req.body.retryNodeIds.filter((id: unknown): id is string => typeof id === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(id)).slice(0, 12)
+      : undefined;
+    const skipAssetlessCompleted = typeof req.body?.skipAssetlessCompleted === 'boolean' ? req.body.skipAssetlessCompleted : true;
+
+    const continuation = buildJinkyContinuationPlan(job, {
+      retryNodeIds,
+      skipAssetlessCompleted,
+      assetChecks,
+    });
+    if (!continuation.ok) {
+      return res.status(409).json({ ok: false, error: continuation.reason, missingAssetRefs: continuation.missingAssetRefs ?? [] });
+    }
+
+    const preview = validateJinkyTaskPlan(continuation.plan);
+    if (!preview.ok) {
+      return res.status(400).json({ ok: false, error: 'Continuation plan failed validation.', errors: preview.errors });
+    }
+
+    try {
+      const ticket = prepareJinkyTaskApproval(preview, Date.now(), {
+        parentJobId: job.id,
+        skippedNodeIds: continuation.skippedNodeIds,
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(201).json({
+        ...ticket,
+        preview,
+        continuation: {
+          parentJobId: continuation.parentJobId,
+          skippedNodeIds: continuation.skippedNodeIds,
+          rerunNodeIds: continuation.rerunNodeIds,
+          verifyFirstNodeIds: continuation.verifyFirstNodeIds,
+          assetChecks: continuation.assetChecks,
+          warnings: continuation.warnings,
+          requiresFreshApproval: true,
+          autoExecutes: false,
+        },
+      });
+    } catch (error) {
+      return res.status(429).json({ error: error instanceof Error ? error.message : 'Unable to prepare continuation approval.' });
+    }
   });
 
   // Read-only side-by-side comparison of two recorded task runs.
@@ -322,6 +411,9 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
         summary: approval.preview.plan.summary,
         capabilityIds: approval.preview.plan.nodes.map(node => node.capabilityId),
         nodeIds: approval.preview.executionOrder,
+        parentJobId: approval.metadata?.parentJobId,
+        skippedNodeIds: approval.metadata?.skippedNodeIds,
+        planSnapshot: approval.preview.plan,
       });
     } catch (error) {
       deps.appendDebugLog?.('Jinky / Project tools', 'error', 'Unable to create the local task history record.', error instanceof Error ? error.message : 'task-history-error');

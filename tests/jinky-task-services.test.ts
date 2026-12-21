@@ -193,3 +193,99 @@ test('connected-route catalogue reports exact registered executors instead of ca
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });
+
+test('prepare-resume creates a fresh continuation ticket skipping completed steps and records lineage', async () => {
+  let failSecond = true;
+  const executed: string[] = [];
+  const unregisterCapability = registerCreativeCapability({
+    id: 'resume-e2e-test', purpose: 'Resume E2E test', operations: ['step-one', 'step-two'], outputs: ['result'],
+    accepts: ['text'], dependencies: [], execution: 'in-process', resource: 'low',
+    resourceDemand: { canRunSequentially: true }, availability: 'implemented',
+    permission: 'project-write', notes: 'Test-only capability.',
+  });
+  const unregisterOne = registerJinkyTaskExecutor('resume-e2e-test', 'step-one', async () => {
+    executed.push('step-one');
+    return { message: 'one-done' };
+  });
+  const unregisterTwo = registerJinkyTaskExecutor('resume-e2e-test', 'step-two', async () => {
+    executed.push('step-two');
+    if (failSecond) throw new Error('Simulated transient failure');
+    return { message: 'two-done' };
+  });
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    const address = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+    (req as any).isLoopback = address === '127.0.0.1' || address === '::1';
+    next();
+  });
+  registerJinkyTaskServices(app, { isLocalRequest: req => Boolean((req as any).isLoopback) });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Test server did not bind a TCP port.');
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const prep1 = await fetch(`${base}/api/jinky/tasks/prepare`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        plan: {
+          schemaVersion: 1,
+          summary: 'Resume E2E pipeline',
+          nodes: [
+            { id: 'first', capabilityId: 'resume-e2e-test', operation: 'step-one', purpose: 'First step.', outputFormats: ['result'] },
+            { id: 'second', capabilityId: 'resume-e2e-test', operation: 'step-two', purpose: 'Second step.', dependsOn: ['first'], outputFormats: ['result'] },
+          ],
+        },
+      }),
+    });
+    assert.equal(prep1.status, 201);
+    const ticket1 = await prep1.json() as any;
+
+    const run1 = await fetch(`${base}/api/jinky/tasks/approve`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: ticket1.approvalId, approved: true }),
+    });
+    assert.equal(run1.status, 502);
+    const run1Payload = await run1.json() as any;
+    const parentJobId = run1Payload.jobId;
+    assert.ok(parentJobId);
+    assert.deepEqual(executed, ['step-one', 'step-two']);
+
+    // Wait briefly for async node output persistence from fire-and-forget callback
+    await new Promise(resolve => setTimeout(resolve, 40));
+
+    failSecond = false;
+    const prepResume = await fetch(`${base}/api/jinky/tasks/jobs/${parentJobId}/prepare-resume`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(prepResume.status, 201);
+    const resumeTicket = await prepResume.json() as any;
+    assert.equal(resumeTicket.continuation.parentJobId, parentJobId);
+    assert.deepEqual(resumeTicket.continuation.skippedNodeIds, ['first']);
+    assert.deepEqual(resumeTicket.continuation.rerunNodeIds, ['second']);
+    assert.equal(resumeTicket.continuation.requiresFreshApproval, true);
+    assert.equal(resumeTicket.continuation.autoExecutes, false);
+
+    const run2 = await fetch(`${base}/api/jinky/tasks/approve`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: resumeTicket.approvalId, approved: true }),
+    });
+    assert.equal(run2.status, 200);
+    const run2Payload = await run2.json() as any;
+    assert.deepEqual(executed, ['step-one', 'step-two', 'step-two']);
+
+    const childJobRes = await fetch(`${base}/api/jinky/tasks/jobs/${run2Payload.jobId}`);
+    const childJob = (await childJobRes.json() as any).job;
+    assert.equal(childJob.parentJobId, parentJobId);
+    assert.deepEqual(childJob.skippedNodeIds, ['first']);
+    assert.equal(childJob.status, 'completed');
+  } finally {
+    unregisterTwo();
+    unregisterOne();
+    unregisterCapability();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+

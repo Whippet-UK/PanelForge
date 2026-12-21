@@ -283,3 +283,207 @@ export function compareJinkyTaskRuns(
     summary: parts.length > 0 ? parts.join(', ') : 'No steps recorded.',
   };
 }
+
+export interface JinkyAssetIntegrityCheck {
+  assetId: string;
+  version: number;
+  expectedSha256: string;
+  verified: boolean;
+  reason?: string;
+}
+
+export interface JinkyContinuationBuildOptions {
+  /** Optional explicit list of completed node IDs the user wants to force-retry instead of skipping. */
+  retryNodeIds?: readonly string[];
+  /** Whether completed nodes with no retained file assets may be skipped (default: true). */
+  skipAssetlessCompleted?: boolean;
+  /** Live integrity checks for retained public asset references, keyed by `${assetId}@${version}`. */
+  assetChecks?: ReadonlyMap<string, JinkyAssetIntegrityCheck>;
+}
+
+export interface JinkyContinuationPlanResult {
+  ok: true;
+  parentJobId: string;
+  skippedNodeIds: string[];
+  rerunNodeIds: string[];
+  verifyFirstNodeIds: string[];
+  assetChecks: JinkyAssetIntegrityCheck[];
+  warnings: string[];
+  requiresFreshApproval: true;
+  autoExecutes: false;
+  plan: {
+    schemaVersion: 1;
+    summary: string;
+    nodes: Array<{
+      id: string;
+      capabilityId: string;
+      operation: string;
+      purpose: string;
+      dependsOn: string[];
+      inputAssets: Array<{ assetId: string; version: number }>;
+      outputFormats: string[];
+      inputs: Record<string, unknown>;
+    }>;
+  };
+}
+
+export interface JinkyContinuationPlanRejection {
+  ok: false;
+  reason: string;
+  missingAssetRefs?: Array<{ nodeId: string; assetId: string; version: number; reason: string }>;
+}
+
+export interface JinkyContinuationSourceRecord extends JinkyResumeSourceRecord {
+  planSnapshot?: JinkyContinuationPlanResult['plan'];
+}
+
+/**
+ * Build a fresh, self-contained continuation DAG from an interrupted job's retained plan snapshot.
+ * - Never auto-executes; always requires a fresh one-use approval ticket.
+ * - Skips completed nodes ONLY when their retained public assets pass integrity checks (unless
+ *   the user explicitly requests retrying them).
+ * - Automatically attaches skipped nodes' verified exact-version assets to downstream dependents
+ *   and removes satisfied dependsOn edges so the resulting plan validates cleanly.
+ */
+export function buildJinkyContinuationPlan(
+  record: JinkyContinuationSourceRecord,
+  options: JinkyContinuationBuildOptions = {},
+): JinkyContinuationPlanResult | JinkyContinuationPlanRejection {
+  const resumePlan = planJinkyTaskResume(record);
+  if (!resumePlan.resumable) {
+    return { ok: false, reason: resumePlan.reason };
+  }
+  const snapshot = record.planSnapshot;
+  if (!snapshot || snapshot.schemaVersion !== 1 || !Array.isArray(snapshot.nodes) || snapshot.nodes.length === 0) {
+    return {
+      ok: false,
+      reason: 'This historical task run does not include a retained plan snapshot. Prepare a new plan manually using the retained asset references.',
+    };
+  }
+
+  const forcedRetry = new Set((options.retryNodeIds ?? []).filter(id => typeof id === 'string' && id));
+  const skipAssetless = options.skipAssetlessCompleted !== false;
+  const completedSet = new Set(resumePlan.completedNodeIds);
+  const retainedMap = record.nodeOutputs && typeof record.nodeOutputs === 'object' ? record.nodeOutputs : {};
+  const assetChecksOut: JinkyAssetIntegrityCheck[] = [];
+  const missingRefs: Array<{ nodeId: string; assetId: string; version: number; reason: string }> = [];
+  const warnings: string[] = [];
+
+  const skippedSet = new Set<string>();
+  const verifiedAssetsByNode = new Map<string, Array<{ assetId: string; version: number }>>();
+
+  for (const node of snapshot.nodes) {
+    if (!completedSet.has(node.id)) continue;
+    if (forcedRetry.has(node.id)) {
+      warnings.push(`Completed step "${node.id}" was explicitly marked for retry.`);
+      continue;
+    }
+    const output = retainedMap[node.id];
+    const assets = output?.assets ?? [];
+    if (assets.length > 0) {
+      let allVerified = true;
+      const verifiedRefs: Array<{ assetId: string; version: number }> = [];
+      for (const asset of assets) {
+        const key = `${asset.assetId}@${asset.version}`;
+        const check = options.assetChecks?.get(key);
+        const passed = Boolean(check && check.verified);
+        const reason = check?.reason ?? (passed ? undefined : 'Asset integrity verification was not confirmed.');
+        assetChecksOut.push({
+          assetId: asset.assetId,
+          version: asset.version,
+          expectedSha256: asset.sha256,
+          verified: passed,
+          ...(reason ? { reason } : {}),
+        });
+        if (!passed) {
+          allVerified = false;
+          missingRefs.push({ nodeId: node.id, assetId: asset.assetId, version: asset.version, reason: reason || 'Missing or mismatched SHA-256.' });
+        } else {
+          verifiedRefs.push({ assetId: asset.assetId, version: asset.version });
+        }
+      }
+      if (allVerified) {
+        skippedSet.add(node.id);
+        verifiedAssetsByNode.set(node.id, verifiedRefs);
+      } else {
+        warnings.push(`Completed step "${node.id}" cannot be skipped because one or more output assets failed integrity verification; it will be re-run.`);
+      }
+    } else if (skipAssetless && output) {
+      skippedSet.add(node.id);
+      verifiedAssetsByNode.set(node.id, []);
+    } else {
+      warnings.push(`Completed step "${node.id}" has no retained output summary and will be re-run unless skipped manually.`);
+    }
+  }
+
+  // Ensure a node is only skipped if all of its dependencies were also skipped.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const node of snapshot.nodes) {
+      if (!skippedSet.has(node.id)) continue;
+      if (node.dependsOn.some(dep => !skippedSet.has(dep))) {
+        skippedSet.delete(node.id);
+        warnings.push(`Completed step "${node.id}" will be re-run because an upstream step is being re-run.`);
+        changed = true;
+      }
+    }
+  }
+
+  const remainingNodes = snapshot.nodes.filter(node => !skippedSet.has(node.id));
+  if (remainingNodes.length === 0) {
+    return {
+      ok: false,
+      reason: 'Every step in the retained plan passed verification and can be skipped; nothing remains to run.',
+      ...(missingRefs.length ? { missingAssetRefs: missingRefs } : {}),
+    };
+  }
+
+  const continuationNodes = remainingNodes.map(node => {
+    const keptDeps = node.dependsOn.filter(dep => !skippedSet.has(dep));
+    const mergedAssets = new Map<string, { assetId: string; version: number }>();
+    for (const ref of node.inputAssets) {
+      mergedAssets.set(`${ref.assetId}@${ref.version}`, { assetId: ref.assetId, version: ref.version });
+    }
+    for (const dep of node.dependsOn) {
+      if (!skippedSet.has(dep)) continue;
+      for (const ref of verifiedAssetsByNode.get(dep) ?? []) {
+        mergedAssets.set(`${ref.assetId}@${ref.version}`, ref);
+      }
+    }
+    return {
+      id: node.id,
+      capabilityId: node.capabilityId,
+      operation: node.operation,
+      purpose: node.purpose,
+      dependsOn: keptDeps,
+      inputAssets: [...mergedAssets.values()].slice(0, 12),
+      outputFormats: [...node.outputFormats],
+      inputs: JSON.parse(JSON.stringify(node.inputs)) as Record<string, unknown>,
+    };
+  });
+
+  if (resumePlan.verifyFirstNodeIds.length > 0) {
+    warnings.push(`Check studio state before approving retry of: ${resumePlan.verifyFirstNodeIds.join(', ')}.`);
+  }
+
+  const summaryPrefix = `Continuation of ${record.id.slice(0, 8)}: `;
+  const baseSummary = snapshot.summary.replace(/^Continuation of [a-z0-9-]+:\s*/i, '');
+
+  return {
+    ok: true,
+    parentJobId: record.id,
+    skippedNodeIds: snapshot.nodes.filter(n => skippedSet.has(n.id)).map(n => n.id),
+    rerunNodeIds: continuationNodes.map(n => n.id),
+    verifyFirstNodeIds: resumePlan.verifyFirstNodeIds,
+    assetChecks: assetChecksOut,
+    warnings: [...new Set(warnings)],
+    requiresFreshApproval: true,
+    autoExecutes: false,
+    plan: {
+      schemaVersion: 1,
+      summary: (summaryPrefix + baseSummary).slice(0, 500),
+      nodes: continuationNodes,
+    },
+  };
+}

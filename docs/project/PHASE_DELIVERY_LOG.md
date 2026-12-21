@@ -2205,3 +2205,7 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 - Corrected server startup-flag mapping and test expectations to preserve the user's actual `--lowvram --fp8_e4m3fn-text-enc --disable-xformers` baseline.
 - Corrected repository reference launcher to use `C:\\Gina_AI\\g_env\\Scripts\\python.exe` and the existing ComfyUI portable `main.py`, rather than assuming the embedded portable Python.
 - The user's real `Start_ComfyUI.bat` remains untouched. Runtime acceptance remains final-stage only.
+
+
+### v1.6.357 — Un-defer backlog & Phase 23 continuation engine + autonomous route resolver (2026-12-21)
+- Local pending batch (not yet pushed to GitHub): `server/services/jinky-task-job-store.ts`, `server/services/jinky-task-approval-services.ts`, `server/services/jinky-task-resume.ts`, `server/services/jinky-task-services.ts`, `src/utils/jinky-direct-job-routing.ts`, `src/components/jinky/JinkyTaskHistoryPanel.tsx`, `tests/jinky-task-resume.test.ts`, `tests/jinky-task-job-store.test.ts`, `tests/jinky-task-services.test.ts`, `tests/jinky-direct-job-routing.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.

@@ -135,3 +135,52 @@ test('retains sanitized public node output asset refs and strips private paths o
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+test('stores sanitized planSnapshot and continuation lineage without secrets or data URLs', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-task-snapshot-'));
+  const previous = process.env.JINKY_TASK_HISTORY_DIR;
+  process.env.JINKY_TASK_HISTORY_DIR = directory;
+  const parentId = '33333333-3333-4333-8333-333333333333';
+  try {
+    const job = await createJinkyTaskJob({
+      summary: 'Continuation snapshot test',
+      capabilityIds: ['image-studio'],
+      nodeIds: ['step-a', 'step-b'],
+      parentJobId: parentId,
+      skippedNodeIds: ['step-a'],
+      planSnapshot: {
+        schemaVersion: 1,
+        summary: 'Snapshot DAG',
+        nodes: [{
+          id: 'step-b',
+          capabilityId: 'image-studio',
+          operation: 'generate',
+          purpose: 'Generate second frame',
+          dependsOn: [],
+          inputAssets: [],
+          outputFormats: ['png'],
+          inputs: {
+            width: 512,
+            token: 'must-strip',
+            dataUrl: 'data:image/png;base64,AAAA',
+            nested: { storagePath: 'C:/secret/file.png', label: 'kept' },
+          },
+        }],
+      },
+    });
+    const stored = await getJinkyTaskJob(job.id);
+    assert.ok(stored?.planSnapshot);
+    assert.equal(stored!.parentJobId, parentId);
+    assert.deepEqual(stored!.skippedNodeIds, ['step-a']);
+    assert.equal(stored!.planSnapshot!.nodes[0].inputs.width, 512);
+    assert.equal(stored!.planSnapshot!.nodes[0].inputs.token, undefined);
+    assert.equal(stored!.planSnapshot!.nodes[0].inputs.dataUrl, undefined);
+    const raw = await fs.readFile(path.join(directory, job.id + '.json'), 'utf8');
+    assert.doesNotMatch(raw, /must-strip|data:image|base64|storagePath|C:\/secret/i);
+  } finally {
+    if (previous === undefined) delete process.env.JINKY_TASK_HISTORY_DIR;
+    else process.env.JINKY_TASK_HISTORY_DIR = previous;
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+

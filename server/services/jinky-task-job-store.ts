@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { JinkyTaskExecutionProgress } from './jinky-task-execution.ts';
+import type { JinkyTaskPlan } from './jinky-task-orchestrator.ts';
 
 export type JinkyTaskJobStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
@@ -49,6 +50,9 @@ export interface JinkyTaskJobRecord {
   events: JinkyTaskJobEvent[];
   errorCode: string | null;
   nodeOutputs?: Record<string, JinkyTaskNodeOutputSummary>;
+  parentJobId?: string;
+  skippedNodeIds?: string[];
+  planSnapshot?: JinkyTaskPlan;
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -58,6 +62,50 @@ const mutations = new Map<string, Promise<void>>();
 const MAX_JOBS = 100;
 const MAX_EVENTS = 300;
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SENSITIVE_INPUT_KEY = /^(api[-_]?key|token|secret|password|auth|authorization|cookie|storagepath|filepath|dataurl|base64)$/i;
+
+function sanitizePlanInputValue(value: unknown, depth = 0): unknown {
+  if (depth > 4) return undefined;
+  if (value === null || typeof value === 'boolean' || typeof value === 'number') return value;
+  if (typeof value === 'string') {
+    if (/^data:[a-z0-9/+.-]+;base64,/i.test(value) || value.length > 6000) return undefined;
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.slice(0, 12).map(item => sanitizePlanInputValue(item, depth + 1)).filter(item => item !== undefined);
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>).slice(0, 24)) {
+      if (SENSITIVE_INPUT_KEY.test(k) || ['__proto__', 'prototype', 'constructor'].includes(k)) continue;
+      const sanitized = sanitizePlanInputValue(v, depth + 1);
+      if (sanitized !== undefined) out[k] = sanitized;
+    }
+    return out;
+  }
+  return undefined;
+}
+
+/**
+ * Strip data URLs, base64 payloads, private paths and secret keys from a validated task plan
+ * before storing it as a continuation snapshot in task history.
+ */
+export function sanitizeJinkyTaskPlanSnapshot(plan: JinkyTaskPlan): JinkyTaskPlan {
+  return {
+    schemaVersion: 1,
+    summary: String(plan.summary || '').slice(0, 500),
+    nodes: plan.nodes.slice(0, 12).map(node => ({
+      id: node.id,
+      capabilityId: node.capabilityId,
+      operation: node.operation,
+      purpose: String(node.purpose || '').slice(0, 300),
+      dependsOn: [...node.dependsOn],
+      inputAssets: node.inputAssets.map(ref => ({ assetId: ref.assetId, version: ref.version })),
+      outputFormats: [...node.outputFormats],
+      inputs: (sanitizePlanInputValue(node.inputs) as Record<string, unknown>) || {},
+    })),
+  };
+}
 
 function storageRoot(): string {
   return path.resolve(process.env.JINKY_TASK_HISTORY_DIR || path.join(__dirname, '..', 'storage', 'jinky-task-jobs'));
@@ -93,6 +141,9 @@ export async function createJinkyTaskJob(input: {
   summary: string;
   capabilityIds: string[];
   nodeIds: string[];
+  parentJobId?: string;
+  skippedNodeIds?: string[];
+  planSnapshot?: JinkyTaskPlan;
 }): Promise<JinkyTaskJobRecord> {
   const now = new Date().toISOString();
   const record: JinkyTaskJobRecord = {
@@ -109,6 +160,11 @@ export async function createJinkyTaskJob(input: {
     totalNodes: Math.min(input.nodeIds.length, 50),
     events: [],
     errorCode: null,
+    ...(input.parentJobId && JOB_ID.test(input.parentJobId) ? { parentJobId: input.parentJobId } : {}),
+    ...(Array.isArray(input.skippedNodeIds) && input.skippedNodeIds.length > 0
+      ? { skippedNodeIds: [...new Set(input.skippedNodeIds.filter(id => typeof id === 'string' && id))].slice(0, 50) }
+      : {}),
+    ...(input.planSnapshot ? { planSnapshot: sanitizeJinkyTaskPlanSnapshot(input.planSnapshot) } : {}),
   };
   await persist(record);
   jobs.set(record.id, record);

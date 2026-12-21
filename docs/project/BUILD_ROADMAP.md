@@ -137,3 +137,28 @@
 - [x] Updated backend launch-flag reporting and tests so 8 GB Maximum uses `--lowvram` rather than the reference launcher's previous `--novram` choice.
 - [x] Kept the user's local `Start_ComfyUI.bat` untouched. The repository reference is not automatically copied over it.
 - [ ] Final local ComfyUI startup and GPU generation acceptance remains the last stage. Do not run either launcher during implementation validation.
+
+
+## v1.6.357 — Un-deferred 10-section build backlog & Phase 23 continuation update (2026-12-21)
+
+**Policy change requested by user:** *Nothing should be deferred anymore; every open item is now marked **Needs to be done**.* (Runtime task-plan safety gates remain in code only where an executor adapter is not yet wired.)
+
+### Build order & live status
+1. **Jinky Creative Studio (Phase 23) — In Progress (v1.6.357 slice completed):**
+   - [x] **Genuine task continuation & recovery engine (v1.6.357):** sanitized `planSnapshot`, `parentJobId` and `skippedNodeIds` persisted on task jobs; `buildJinkyContinuationPlan()` verifies retained asset SHA-256 hashes before skipping completed steps, re-wires verified exact-version assets into downstream `inputAssets`, supports explicit `retryNodeIds` overrides, and never auto-executes; `POST /api/jinky/tasks/jobs/:jobId/prepare-resume` mints a fresh one-use ticket; `JinkyTaskHistoryPanel` exposes **Prepare continuation** and streaming **Approve & Run Continuation / Decline** controls.
+   - [x] **Autonomous pre-response route resolver foundation (v1.6.357):** `resolveJinkyAutonomousRoute()` now classifies every Jinky job mode (`auto-orchestrate`, `general-chat`, `image-generation`, `image-editing`, `audio-generation`, `music-generation`, `gif-animation`, `3d-assets`, `website-builder`, `game-builder`, `project-builder`, `research`) into `direct-executor`, `task-plan`, `multi-stage-dag`, or read-only `chat` while keeping `resolveDirectJinkyCreativeJob()` backwards-compatible.
+   - [ ] **Needs to be done:** Wire `resolveJinkyAutonomousRoute()` end-to-end into `JinkyServiceWorkspace` pre-response dispatch and full All-in-One multi-stage DAG generator UI.
+   - [ ] **Needs to be done:** Complete specialist adapters for GIF Maker (animation/storyboards/interpolation/exports), Render Studio (broader rendering/modelling), Website Builder, Game Builder, and Blender beyond fixed presets.
+   - [ ] **Needs to be done:** Complete remaining Git lifecycle workflow (staging, diffs, commits, pushes, PRs, conflict/recovery).
+   - [ ] **Needs to be done:** Computer Use Agent live desktop control integration (no longer deferred; runtime gate remains until validated).
+   - [ ] **Needs to be done:** Synchronize tool catalogue, executor registry, task planner, Help and feature catalogue after each slice.
+2. **Unified AudioDeck (Phase 21) — Needs to be done** (complete remaining Kokoro voice generation, script/scene/speaker/pronunciation UX, timeline edit/undo-redo/fades/mute/solo, WAV/MP3/FLAC export, portable bundle import/export, Music Studio handoff).
+3. **Voice Generator (Phase 25) — Needs to be done** (complete Bark 3-checkpoint integration, XTTS integration, Standard & Hybrid/Stitched modes, hybrid timeline, speaker/voice selection, preview/takes, Gina-style layout).
+4. **GIF Maker & Image Studio — Needs to be done** (storyboard/animation/interpolation/exports, format conversions including WhatsApp/WebP/APNG/AVIF/JXL/SVG, GIF analyser, compact 2-column layout without duplicate model selector; Describe Image accuracy, vision/mmproj loading, shared style application).
+5. **StreamInject — Needs to be done** (complete media-layer upload/duration/timeline/in-point controls, audio gain/sync, final composition workflow).
+6. **Video Studio (Phase 19) — Needs to be done** (genuine 12 GB transformer block swap, remaining Wan workflow integrations, end-to-end multi-segment continuation/assembly and export).
+7. **Shared Creative Asset System & Phase 24 Asset Library — Needs to be done** (no longer undecided/deferred; complete cross-studio handoffs, version/lineage preservation, missing-asset recovery, and connections across Image/GIF/Video/Music/Voice/AudioDeck/StreamInject).
+8. **Help, descriptions and interface consistency — Needs to be done** (project-wide explanation/tooltip audit, model selector/mode descriptions, Help and feature catalogue sync).
+9. **Licensing and third-party notices — Needs to be done** (no longer deferred; complete register, links, notices, non-commercial/usage limitations for ACE-Step, AudioCraft, MusicGen, AudioGen, Demucs, Bark, XTTS, ComfyUI, Forge, Wan, Blender, GGUF models, and UI warnings).
+10. **Final testing and verification stage — Needs to be done** (after implementation items 1–9 are complete).
+
