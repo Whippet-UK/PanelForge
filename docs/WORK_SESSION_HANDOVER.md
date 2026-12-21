@@ -63,3 +63,15 @@
 - **StreamInject v1 branch:** its five core source/test file SHAs match the already-reviewed v2 branch snapshots, so it is the same superseded implementation; main contains the richer current implementation. Neither v1 nor v2 branch is merged or deleted.
 - **Branch inventory:** repository search currently returns 9 remote branches total, including main—not 80+. PR history is a separate larger list. Merged PR branches and superseded closed branches are cleanup candidates, but no remote branch was deleted in this session.
 - No local Windows/GPU testing, Gina environment modification, installs, downloads, model/cache writes or Coqui consent acknowledgement.
+
+
+## 103. Mainline completion audit and roadmap reconciliation — 2026-12-21
+
+- Verified current `main` head: `d369896449a6712d15aa40c31131e5ad03e36376`. Recent direct Google AI Studio pushes were included in the review; current main is authoritative.
+- Corrected the stale Phase 25 CI checkbox: exact-main application validation run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. The newer documentation-only commit `d369896` has run `50768652134` in progress; at this checkpoint the Windows job had passed Python syntax and GIF Maker FFmpeg-path checks and was progressing through the API/test suite. Recheck before reporting its result.
+- Reviewed `AI_START_HERE.md`, `AGENTS.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PROJECT_OVERVIEW.md`, the Phase 21 plan/checklist, Phase 23 specification, Phase 25 spec, connected-ecosystem architecture and UI explanation standard.
+- Found that the short build roadmap did not capture the approved Phase 23 work still open in its detailed specification. Added a superseding, source-grounded completion crosswalk: pre-response dispatch; real All-in-One DAG orchestration; partial GIF/Render/Website/Game/Blender adapters; true resumable node outputs; remaining Git lifecycle/recovery; final-stage CUA; ongoing UI discoverability; connected-asset acceptance; Phase 21 and 25 final local acceptance; deferred licensing; Phase 19 Video Studio last/on standby.
+- Current Phase 23 status remains **ACTIVE IMPLEMENTATION**, not complete. The existing selector and narrow direct routes do not satisfy the complete orchestration requirement. GIF Maker still-panel and Render Studio prompt-to-image Jinky adapters remain partial; website/game/Blender are not full autonomous pipelines; task resume plan remains read-only.
+- Local Windows/GPU/FFmpeg/model/GUI testing remains the final project-wide stage. No local machine access, Gina_AI changes, installs, downloads, model/cache writes or Coqui consent occurred.
+- PR #95 remains open for selective review only; storyboard timeline not approved. No branch deletion, merge or force-update performed.
+- **Next action:** continue the Phase 23 implementation audit against exact current source/registries, beginning with the pre-response dispatcher and task executor/health contract; implement only a bounded next slice with regression coverage, update the crosswalk, then monitor hosted Windows CI. Recheck run `50768652134` first.
