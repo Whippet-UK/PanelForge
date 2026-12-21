@@ -671,3 +671,4 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **v1.6.347 (2026-12-21):** Voice Generator diagnostics now expose per-engine missing requirements and cache paths; Music Studio ACE-Step startup + one playable generation explicitly user-confirmed, correcting stale roadmap blocker. PR #93 validation pending. See changelog, issue register, Phase 25 spec, delivery log and handover §95.
+undefined
