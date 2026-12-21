@@ -710,3 +710,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **2026-12-21 — Jinky Job / Tool live-health contract (v1.6.354):** the local task catalogue reports read-only capability health separately from exact operation executor registration; the selector displays both, and capabilities without an authoritative probe remain Unknown. Regression tests cover probed Image Studio and unprobed Website Builder states. Hosted Windows run 50770191353 was in progress at record time.
+
+
+- **2026-12-21 — Resume metadata and CI status correction (v1.6.355):** corrected remaining blanket claims that task outputs are not retained; bounded public summaries and exact asset-version/hash metadata are stored, raw outputs are excluded, and the resume endpoint remains read-only. Windows run 50770191353 was cancelled by later pushes; rerun 50770393762 for exact source/Help head 63a816f is in progress.
