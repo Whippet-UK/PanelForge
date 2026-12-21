@@ -14,21 +14,19 @@ import {
   X,
 } from 'lucide-react';
 import {
-  DEFAULT_VISUAL_STYLE_ID,
   IMAGE_ASPECT_RATIOS,
   IMAGE_INTENT_PROFILES,
   IMAGE_PERFORMANCE_PRESETS,
   IMAGE_STUDIO_STYLES,
   IMAGE_STYLE_CATEGORIES,
-  VISUAL_STYLE_CATEGORY_META,
   detectOptimalImageModelPatch,
 } from '../../data/imageStudioStyles';
 import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
+import { GIF_VISUAL_STYLES } from '../../../gif-story-maker/frontend/src/components/GifMakerStyleSelector';
 import type {
   ImageSettingsTab,
   ImageStudioCatalog,
   ImageStudioConfigState,
-  ImageStyleCategory,
   ModelLaneKind,
 } from '../../types/imageStudio';
 
@@ -64,7 +62,7 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<ImageSettingsTab>('setting');
   const [styleSearch, setStyleSearch] = useState('');
-  const [styleCategory, setStyleCategory] = useState<ImageStyleCategory | 'all'>('all');
+  const [styleCategory, setStyleCategory] = useState<string>('all');
   const [seedCopied, setSeedCopied] = useState(false);
 
   const samplers = catalog?.samplers?.length ? catalog.samplers : FALLBACK_SAMPLERS;
@@ -83,13 +81,12 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
 
   const filteredStyles = useMemo(() => {
     const q = styleSearch.trim().toLowerCase();
-    return IMAGE_STUDIO_STYLES.filter((s) => {
+    return [...IMAGE_STUDIO_STYLES, ...GIF_VISUAL_STYLES].filter((s) => {
       if (styleCategory !== 'all' && s.category !== styleCategory) return false;
       if (!q) return true;
       return (
         s.name.toLowerCase().includes(q) ||
         s.prompt.toLowerCase().includes(q) ||
-        (s.description?.toLowerCase().includes(q) ?? false) ||
         s.category.toLowerCase().includes(q)
       );
     });
@@ -429,22 +426,21 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
               </div>
             </div>
 
-            {/* Search + Default (Gina V2) + Clear */}
+            {/* Search + Category Filters */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-44">
+              <div className="relative flex-1 min-w-48">
                 <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={styleSearch}
                   onChange={(e) => setStyleSearch(e.target.value)}
-                  placeholder={`Search ${IMAGE_STUDIO_STYLES.length} visual styles...`}
-                  className="w-full rounded-md border border-slate-700 bg-[#0A0C10] pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                  placeholder="Search Gina styles..."
+                  className="w-full rounded-md border border-slate-700 bg-[#0A0C10] pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-500 focus:outline-none"
                 />
                 {styleSearch && (
                   <button
                     type="button"
                     onClick={() => setStyleSearch('')}
-                    aria-label="Clear style search"
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
                   >
                     <X className="w-3 h-3" />
@@ -452,133 +448,70 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const isOnlyDefault =
-                    config.selectedStyleIds.length === 1 && config.selectedStyleIds[0] === DEFAULT_VISUAL_STYLE_ID;
-                  onPatchConfig({
-                    selectedStyleIds: isOnlyDefault ? [] : [DEFAULT_VISUAL_STYLE_ID],
-                  });
-                }}
-                title="Apply or clear the default Gina V2 visual style"
-                className="rounded-md border border-emerald-500/50 bg-emerald-600/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-600/25 cursor-pointer whitespace-nowrap"
-              >
-                Default (Gina V2)
-              </button>
-
               {config.selectedStyleIds.length > 0 && (
                 <button
                   type="button"
                   onClick={() => onPatchConfig({ selectedStyleIds: [] })}
-                  className="rounded-md border border-slate-700 bg-[#0A0C10] px-2.5 py-1.5 text-xs text-slate-300 hover:border-red-500/50 hover:text-red-200 cursor-pointer whitespace-nowrap"
+                  className="rounded-md border border-slate-700 bg-[#0A0C10] px-2.5 py-1.5 text-xs text-slate-300 hover:border-red-500/50 hover:text-red-200 cursor-pointer"
                 >
                   Clear ({config.selectedStyleIds.length})
                 </button>
               )}
             </div>
 
-            {/* Category Filter Strip */}
+            {/* 11 Category Tabs */}
             <div className="flex flex-wrap gap-1">
-              {IMAGE_STYLE_CATEGORIES.map((cat) => {
+              {['all', ...Array.from(new Set([...IMAGE_STYLE_CATEGORIES.map((category) => category.id).filter((id) => id !== 'all'), ...GIF_VISUAL_STYLES.map((style) => style.category)]))].map((categoryId) => {
+                const cat = { id: categoryId, label: categoryId === 'all' ? 'All' : categoryId };
                 const active = styleCategory === cat.id;
-                const catMeta = cat.id === 'all' ? null : VISUAL_STYLE_CATEGORY_META[cat.id];
                 return (
                   <button
                     key={cat.id}
                     type="button"
                     onClick={() => setStyleCategory(cat.id)}
-                    className={`rounded border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
+                    className={`rounded border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                       active
-                        ? catMeta?.activeTabClass ?? 'border-sky-500/70 bg-sky-500/20 text-sky-200'
+                        ? 'border-red-500/60 bg-red-600/15 text-red-200'
                         : 'border-slate-800 bg-[#0A0C10] text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {cat.id === 'all' ? cat.label : catMeta?.shortLabel ?? cat.label}
+                    {cat.label}
                   </button>
                 );
               })}
             </div>
 
-            {/* Selected Styles Summary Chips */}
-            {config.selectedStyleIds.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1">
-                {config.selectedStyleIds.map((id) => {
-                  const style = IMAGE_STUDIO_STYLES.find((item) => item.id === id);
-                  if (!style) return null;
-                  const meta = VISUAL_STYLE_CATEGORY_META[style.category];
-                  return (
-                    <button
-                      key={style.id}
-                      type="button"
-                      onClick={() => handleToggleStyle(style.id)}
-                      title={style.description || style.prompt}
-                      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer ${meta.badgeClass}`}
-                    >
-                      <span>{style.name}</span>
-                      <X className="h-2.5 w-2.5" />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Shared 175 Visual Styles Compact Grid */}
-            <div className="max-h-72 overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+            {/* Combined Image Studio and GIF Maker visual styles — match Gina's coloured category-label cards */}
+            <div className="max-h-[min(68vh,760px)] overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
               {filteredStyles.map((style) => {
                 const selected = config.selectedStyleIds.includes(style.id);
-                const meta = VISUAL_STYLE_CATEGORY_META[style.category];
+                const categoryKey = style.category.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+                const categoryTone =
+                  categoryKey.includes('gina') || categoryKey === 'core' ? 'border-cyan-500/50 bg-cyan-500/10 text-cyan-300' :
+                  categoryKey.includes('traditional') ? 'border-amber-500/50 bg-amber-500/10 text-amber-300' :
+                  categoryKey.includes('medium') ? 'border-fuchsia-500/50 bg-fuchsia-500/10 text-fuchsia-300' :
+                  categoryKey.includes('photo') ? 'border-sky-500/50 bg-sky-500/10 text-sky-300' :
+                  categoryKey.includes('digital') ? 'border-violet-500/50 bg-violet-500/10 text-violet-300' :
+                  categoryKey.includes('material') ? 'border-yellow-500/50 bg-yellow-500/10 text-yellow-300' :
+                  categoryKey.includes('lighting') ? 'border-orange-500/50 bg-orange-500/10 text-orange-300' :
+                  categoryKey.includes('color') ? 'border-teal-500/50 bg-teal-500/10 text-teal-300' :
+                  categoryKey.includes('classic') ? 'border-rose-500/50 bg-rose-500/10 text-rose-300' :
+                  categoryKey.includes('alternative') ? 'border-lime-500/50 bg-lime-500/10 text-lime-300' :
+                  'border-indigo-500/50 bg-indigo-500/10 text-indigo-300';
                 return (
-                  <button
-                    key={style.id}
-                    type="button"
-                    aria-pressed={selected}
-                    title={style.description || style.prompt}
-                    onClick={() => handleToggleStyle(style.id)}
-                    className={`group rounded-md border px-2 py-2 text-left transition-colors cursor-pointer ${
-                      selected
-                        ? 'border-sky-500/80 bg-sky-500/12 text-slate-100'
-                        : 'border-slate-800 bg-[#0A0C10] text-slate-300 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2">
-                      <span
-                        className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
-                          selected
-                            ? 'border-sky-400 bg-sky-500 text-slate-950'
-                            : 'border-slate-500 bg-slate-900 text-transparent group-hover:border-slate-400'
-                        }`}
-                      >
-                        <Check className="h-2.5 w-2.5 stroke-[3]" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-1.5">
-                          <span className="text-[11px] font-semibold leading-tight text-slate-100">
-                            {style.name}
-                          </span>
-                          <span
-                            className={`shrink-0 rounded border px-1 py-px text-[8px] font-bold uppercase tracking-wider leading-none ${meta.badgeClass}`}
-                          >
-                            {meta.shortLabel}
-                          </span>
-                        </div>
-                        <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-slate-400">
-                          {style.description || style.prompt}
-                        </p>
-                      </div>
+                  <button key={style.id} type="button" onClick={() => handleToggleStyle(style.id)}
+                    className={`min-h-[62px] rounded-md border px-2 py-1.5 text-left transition-colors cursor-pointer ${selected ? 'border-blue-500/70 bg-blue-500/10 text-slate-100' : 'border-slate-800 bg-[#0A0C10] text-slate-300 hover:border-slate-600'}`}>
+                    <div className="flex items-start gap-1.5">
+                      <span aria-hidden="true" className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border text-[10px] leading-none ${selected ? 'border-blue-400 bg-blue-500 text-white' : 'border-slate-500 bg-[#080B10]'}`}>{selected ? '✓' : ''}</span>
+                      <span className="min-w-0 flex-1 text-[11px] font-semibold leading-tight">{style.name}</span>
+                      <span className={`shrink-0 rounded border px-1 py-0.5 text-[8px] font-semibold uppercase leading-none tracking-wide ${categoryTone}`}>{style.category}</span>
                     </div>
+                    <div className="mt-1 pl-5 text-[9px] leading-tight text-slate-400 line-clamp-2">{style.prompt}</div>
                   </button>
                 );
               })}
-              {filteredStyles.length === 0 && (
-                <div className="col-span-full py-6 text-center text-xs text-slate-500">
-                  No visual styles matched &ldquo;{styleSearch}&rdquo;.
-                </div>
-              )}
+              {filteredStyles.length === 0 && <div className="col-span-full py-6 text-center text-xs text-slate-500">No visual styles matched &ldquo;{styleSearch}&rdquo;.</div>}
             </div>
-            <p className="text-[10px] text-slate-500">
-              Style selection is optional and reusable. Your original prompt stays unchanged; selected styles are appended only when generating.
-            </p>
           </>
         )}
 
