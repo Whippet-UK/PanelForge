@@ -21,7 +21,7 @@
 - Rechecked the live branch and reviewed all five branch-only application-code commits, including their patches across the StreamInject engine, services, workspace, types and tests.
 - The branch removes substantial current-main functionality and test coverage; its added timed-media test is a narrower subset of tests already on main. No unique requirement or fix was found that should be cherry-picked.
 - **Outcome:** branch marked superseded; no merge, cherry-pick, deletion or force-update performed. Preserve it as reference history. Current main remains authoritative.
-- Current comparison: 11 commits ahead of the merge base and 15 behind current main (merge base 945b997e). This is a branch-history reconciliation only; no application code or local environments changed.
+- At the initial branch audit it was 11 commits ahead / 15 behind; current recheck is 11 ahead / 58 behind `main` (merge base `945b997e`). This is a branch-history reconciliation only; no application code or local environments changed.
 
 
 ### Audit clarification — branch documentation commits (2026-12-21)
@@ -46,7 +46,7 @@
 - Current main head at this recheck: 4377ba90845db7649208913f326b23a66775cbe6.
 - StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
 - Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
-- Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
+- The earlier intermediate run 50766113473 was cancelled; exact-main Windows CI subsequently passed in run `50767382240` on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`.
 
 
 ## Voice Generator Bark cache detection correction — 2026-12-21
