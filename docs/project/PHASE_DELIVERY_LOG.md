@@ -2041,3 +2041,11 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 
 ## 2026-12-21 — Delivery record reconciliation
 - Corrected historical PR #90/#91 reporting: closed/unmerged PRs do not mean their feature areas are missing from main. Verified current 175-style shared library, GIF Maker workspace/media upload and StreamInject timed media timeline on main; identified later mainline commits beyond the PR snapshots. See handover §97 and changelog v1.6.349.
+
+
+## 2026-12-21 — StreamInject media-timeline v2 branch audit
+
+- Audited `feature/streaminject-media-timeline-v2` against `main`: diverged by 11 ahead / 10 behind from common ancestor `945b997e`.
+- Confirmed the branch's central media upload and timed-layer requirements have evolved equivalents on main, with additional upload validation, asset lineage, source-duration/in-point controls, audio gain, synchronized preview, FFmpeg composition, expanded tests and cancellation hardening.
+- No merge was attempted because the branch's core file snapshots are older than current main.
+- Remaining action: review the 11 branch-only commits for unique work; retire the branch only after that review. Local media/FFmpeg acceptance remains for final testing.
