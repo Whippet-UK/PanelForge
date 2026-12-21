@@ -785,7 +785,9 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
       const decoded = decodeVideoStartFrameDataUrl(req.body?.dataUrl);
       const filename = `panelforge_start_${crypto.randomUUID()}.${decoded.extension}`;
       const form = new FormData();
-      form.append('image', new Blob([decoded.buffer], { type: decoded.mimeType }), filename);
+      const uploadBuffer = new ArrayBuffer(decoded.buffer.byteLength);
+      new Uint8Array(uploadBuffer).set(decoded.buffer);
+      form.append('image', new Blob([uploadBuffer], { type: decoded.mimeType }), filename);
       form.append('overwrite', 'true');
       const upload = await fetch(`${resolveComfyUrl()}/upload/image`, { method: 'POST', body: form, signal: AbortSignal.timeout(20_000) });
       if (!upload.ok) return res.status(503).json({ error: `ComfyUI start-frame upload failed (HTTP ${upload.status}).` });
