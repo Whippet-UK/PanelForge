@@ -2248,6 +2248,12 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 
 
 ### v1.6.365 — Phase 25 Voice Generator metadata, preset validation, cancel & Hybrid timeline (2026-12-21)
-- **Status:** **Completed** — local pending batch (not yet pushed to GitHub).
+- **Status:** **Completed** and user confirmed **pushed** to GitHub (joining ALL previous Completed & pushed updates `v1.6.1`–`v1.6.364`).
 - Files: `server/services/voice-generator-services.ts`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `tests/voice-generator-services.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+### v1.6.366 — GIF Maker analyser, capabilities, QuickLayout dedup & Image Studio vision accuracy (2026-12-21)
+- **Status:** **Completed** — local pending batch (not yet pushed to GitHub).
+- Files: `gif-story-maker/backend/ffmpeg_engine.py`, `gif-story-maker/backend/bridge_cli.py`, `server.ts`, `server/services/image-studio-services.ts`, `gif-story-maker/frontend/src/types.ts`, `gif-story-maker/frontend/src/api.ts`, `gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `src/components/imageStudio/ImageInputDeck.tsx`, `tests/gif-maker-formats.test.ts`, `tests/image-studio-vision-description.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
 

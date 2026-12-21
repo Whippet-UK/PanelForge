@@ -105,6 +105,8 @@ export function parseVisionDescription(rawContent: string): ParsedVisionDescript
   const cleaned = rawContent
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .replace(/<\|channel>thought[\s\S]*?<channel\|>/gi, '')
+    .replace(/^\s*```(?:json|text|markdown)?\s*/i, '')
+    .replace(/\s*```\s*$/i, '')
     .trim();
   if (!cleaned) {
     throw new Error('The vision model returned an empty description. Check that the selected model supports vision and its matching --mmproj projector loaded, then retry.');
@@ -1435,6 +1437,8 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
     if (!guard(req, res)) return;
     const imageDataUrl = req.body?.imageDataUrl;
     const mode = req.body?.mode === 'anime' ? 'anime' : 'photo';
+    const rawFocusHint = typeof req.body?.focusHint === 'string' ? req.body.focusHint.trim() : '';
+    const focusHint = rawFocusHint.replace(/\s+/g, ' ').slice(0, 180);
     if (!isSafeDataImageUrl(imageDataUrl)) {
       return res.status(400).json({ error: 'Upload or select a valid PNG, JPEG, or WebP image to describe.' });
     }
@@ -1453,10 +1457,14 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
 
     pushLog('vision', 'info', `Describing image (${mode} mode) via ${jinky.activeModel} + ${path.basename(jinky.mmprojPath)}...`);
 
+    const accuracyRules = 'Describe ONLY clearly visible elements. Do not invent names, brands, locations, or unreadable text. Do not include markdown fences or commentary.';
     const systemPrompt =
       mode === 'anime'
-        ? 'You are a precise image-to-prompt analyst for SDXL/FLUX anime & illustration models. Output clean JSON ONLY with keys: "prompt" (single descriptive paragraph capturing character, pose, outfit, cel shading/art style, lighting, background), "negative" (short comma-separated flaws to avoid), and "suggestedPreset" (one of "quality", "speed", "extreme_speed").'
-        : 'You are a precise image-to-prompt analyst for SDXL/FLUX photoreal models. Output clean JSON ONLY with keys: "prompt" (single descriptive paragraph capturing subject, composition, camera lens/focal feel, lighting, materials, environment), "negative" (short comma-separated artifacts to avoid), and "suggestedPreset" (one of "quality", "speed", "extreme_speed").';
+        ? `You are a precise image-to-prompt analyst for SDXL/FLUX anime & illustration models. ${accuracyRules} Output clean JSON ONLY with keys: "prompt" (single descriptive paragraph capturing character, pose, outfit, colors, cel shading/art style, lighting, background), "negative" (short comma-separated flaws to avoid), and "suggestedPreset" (one of "quality", "speed", "extreme_speed").`
+        : `You are a precise image-to-prompt analyst for SDXL/FLUX photoreal models. ${accuracyRules} Output clean JSON ONLY with keys: "prompt" (single descriptive paragraph capturing subject, pose/composition, colors, camera lens/focal feel, lighting, materials, environment), "negative" (short comma-separated artifacts to avoid), and "suggestedPreset" (one of "quality", "speed", "extreme_speed").`;
+    const userInstruction = focusHint
+      ? `Describe this ${mode} reference image into a clean image-generation prompt, paying extra attention to: ${focusHint}.`
+      : `Describe this ${mode} reference image into a clean image-generation prompt.`;
 
     try {
       const upstream = await fetch(`http://${jinky.host}:${jinky.port}/v1/chat/completions`, {
@@ -1465,14 +1473,14 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
         signal: AbortSignal.timeout(45000),
         body: JSON.stringify({
           model: jinky.activeModel || 'local-vision-model',
-          temperature: 0.25,
-          max_tokens: 450,
+          temperature: 0.2,
+          max_tokens: 480,
           messages: [
             { role: 'system', content: systemPrompt },
             {
               role: 'user',
               content: [
-                { type: 'text', text: `Describe this ${mode} reference image into a clean image-generation prompt.` },
+                { type: 'text', text: userInstruction },
                 { type: 'image_url', image_url: { url: imageDataUrl } },
               ],
             },

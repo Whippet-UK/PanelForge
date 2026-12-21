@@ -4791,6 +4791,24 @@ Write-Output $changed
     }
   });
 
+  app.post('/api/gif-story/media/analyze', async (req, res) => {
+    if (!isLocalRequest(req)) {
+      return res.status(403).json({ error: 'Media analysis is available only on this PC.' });
+    }
+    const sourceUrl = typeof req.body?.source_url === 'string' ? req.body.source_url.trim() : '';
+    if (!sourceUrl) {
+      return res.status(400).json({ error: 'Select or upload a media file before analysing.' });
+    }
+    try {
+      const data = await runGifBridge('analyze_media', { source_url: sourceUrl }, 30000);
+      gifServices?.logExternalEvent('FFmpeg Export', 'info', `Analysed ${data?.filename || sourceUrl} (${data?.codec || 'media'}, ${data?.width || 0}x${data?.height || 0}).`);
+      return res.json(data);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Media analysis failed';
+      return res.status(400).json({ error: msg });
+    }
+  });
+
   app.post('/api/gif-story/export/calculate-target', async (req, res) => {
     try {
       const data = await runGifBridge('calculate_target', req.body || {});

@@ -260,8 +260,8 @@
 
 ## v1.6.365 — 2026-12-21 — Phase 25 Voice Generator Metadata, Preset Validation, Cancel & Hybrid Timeline
 
-- **Status:** **Completed — local pending (not yet pushed).**
-- **Previous Completed updates (user-confirmed pushed):** `v1.6.357` (Completed & pushed — continuation/recovery + route resolver), `v1.6.358` (Completed & pushed — All-in-One DAG planner), `v1.6.359` (Completed & pushed — Website/Game ZIP executors), `v1.6.360` (Completed & pushed — Render `image-edit` + GIF `storyboard`), `v1.6.361` (Completed & pushed — GIF cancellable export + control), `v1.6.362` (Completed & pushed — Blender scene composition), `v1.6.363` (Completed & pushed — Render `set-model` & `inpaint`, img2img denoise fix, Git 23-route audit), and `v1.6.364` (Completed & pushed — Unified AudioDeck visual multitrack timeline, playhead transport, split-at-playhead, voice audition & export fixes).
+- **Status:** **Completed and user-confirmed pushed to GitHub** (joining ALL previous full project updates `v1.6.1`–`v1.6.364`, all Completed & pushed).
+- **Previous Completed updates (user-confirmed pushed):** all previous full project updates `v1.6.1`–`v1.6.356`, plus `v1.6.357` (Completed & pushed — continuation/recovery + route resolver), `v1.6.358` (Completed & pushed — All-in-One DAG planner), `v1.6.359` (Completed & pushed — Website/Game ZIP executors), `v1.6.360` (Completed & pushed — Render `image-edit` + GIF `storyboard`), `v1.6.361` (Completed & pushed — GIF cancellable export + control), `v1.6.362` (Completed & pushed — Blender scene composition), `v1.6.363` (Completed & pushed — Render `set-model` & `inpaint`, img2img denoise fix, Git 23-route audit), and `v1.6.364` (Completed & pushed — Unified AudioDeck visual multitrack timeline, playhead transport, split-at-playhead, voice audition & export fixes).
 - **Server fixes (`server/services/voice-generator-services.ts`):**
   - Fixed `POST /api/voice-generator/voices` dropping `speaker_name_xtts` when creating XTTS speaker-ID voices.
   - Added `normalizeCustomBarkPreset()` validating explicit custom Bark preset codes against `/^v2\/[a-z]{2}_speaker_[0-9]$/` (normalizing `<lang>_speaker_<digit>` to `v2/...` and rejecting arbitrary file paths/traversal with HTTP `400` via `ClientValidationError`).
@@ -276,5 +276,31 @@
 - **Tests & verification:** added 3 new regression tests in `tests/voice-generator-services.test.ts`; verified `24/24` Node Voice Generator tests (`tests/voice-generator-database.test.ts`, `tests/voice-generator-services.test.ts`), `python3 -m py_compile`, and `6/6` Python worker tests (`tests/voice_generator_backend_test.py`).
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `server/services/voice-generator-services.ts`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `tests/voice-generator-services.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.364`).
+
+
+## v1.6.366 — 2026-12-21 — GIF Maker Analyser, Capabilities, QuickLayout Dedup & Image Studio Vision Accuracy
+
+- **Status:** **Completed — local pending (not yet pushed).**
+- **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.365` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, and `v1.6.365` Phase 25 Voice Generator core).
+- **GIF Maker backend & API (`gif-story-maker/backend/ffmpeg_engine.py`, `gif-story-maker/backend/bridge_cli.py`, `server.ts`):**
+  - Added read-only FFprobe `analyze_media()` reporting exact codec, pixel format, dimensions, FPS, duration, frame count (`container`/`counted`/`estimated`), file size, bitrate, alpha/audio flags, warnings (large/long/high-FPS GIFs, >1280p), and truthful format recommendations backed by `probe_ffmpeg_capabilities()`.
+  - Fixed `bridge_cli.py` `health` action to include `"capabilities": ffmpeg_engine.probe_ffmpeg_capabilities()` so Node-hosted GIF Maker UI accurately displays codec availability (`gif`/`webp`/`apng`/`mp4`/`webm`/`mov`/`whatsapp`/`avif`/`jxl`/`svg_input`).
+  - Added `.svg` upload guard checking `svg_input` (`librsvg`) capability in `bridge_cli.py` `ingest_upload` (matching `main.py`).
+  - Added local-only `POST /api/gif-story/media/analyze` in `server.ts`.
+- **GIF Maker UI (`gif-story-maker/frontend/src/types.ts`, `api.ts`, `GifMakerQuickLayout.tsx`, `GifStoryStudio.tsx`):**
+  - Added `MediaAnalysisResult` type and `analyzeMedia()` client helper.
+  - Removed the duplicate `Models` button from inside `Generate Scene Media` so only the single canonical header model selector remains.
+  - Added a truthful 9-format **Export Format** selector directly inside QuickLayout wired to live `ffmpegCapabilities` and updated `handleQuickExport` to honor the chosen format instead of hardcoding `'gif'`.
+  - Added a compact **GIF / Media Analyser** card inside QuickLayout with one-click **Use Recommended Format**.
+  - Applied the shared 175-style `style_prompt` to `handleBatchScript` (`batchStoryboard`) so batch storyboards match single/sequential generation.
+- **Image Studio Describe Image (`server/services/image-studio-services.ts`, `src/components/imageStudio/ImageInputDeck.tsx`):**
+  - Updated `parseVisionDescription()` to strip markdown code fences (` ```json ... ``` `) before JSON parsing.
+  - Tightened `/api/image-studio/describe` system prompt (explicitly forbidding invention of unreadable text/brands/locations, lower `temperature: 0.2`) and added bounded optional `focusHint` (max 180 chars).
+  - Added optional Focus Hint input, Clear button, and exact `modelUsed` + `mmprojUsed` provenance display in `ImageInputDeck.tsx`.
+- **Tests & verification:** added regression checks in `tests/gif-maker-formats.test.ts` (including live FFmpeg GIF encode + `analyze_media()` smoke test) and `tests/image-studio-vision-description.test.ts`; verified `13/13` tests pass (`gif-maker-formats`, `image-studio-vision-description`, `visual-styles`), `python3 -m py_compile`, `compile_applet`, and `lint_applet` (`tsc --noEmit`).
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `gif-story-maker/backend/ffmpeg_engine.py`, `gif-story-maker/backend/bridge_cli.py`, `server.ts`, `server/services/image-studio-services.ts`, `gif-story-maker/frontend/src/types.ts`, `gif-story-maker/frontend/src/api.ts`, `gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `src/components/imageStudio/ImageInputDeck.tsx`, `tests/gif-maker-formats.test.ts`, `tests/image-studio-vision-description.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).
+
 

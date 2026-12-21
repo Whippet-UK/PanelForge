@@ -45,6 +45,7 @@ export const ImageInputDeck: React.FC<ImageInputDeckProps> = ({
   // Describe Image state
   const [describeSource, setDescribeSource] = useState<string | null>(null);
   const [describeMode, setDescribeMode] = useState<'photo' | 'anime'>('photo');
+  const [describeFocus, setDescribeFocus] = useState('');
   const [describeBusy, setDescribeBusy] = useState(false);
   const [describeResult, setDescribeResult] = useState<{
     description: string;
@@ -88,7 +89,11 @@ export const ImageInputDeck: React.FC<ImageInputDeckProps> = ({
       const resp = await fetch('/api/image-studio/describe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageDataUrl: src, mode: describeMode }),
+        body: JSON.stringify({
+          imageDataUrl: src,
+          mode: describeMode,
+          ...(describeFocus.trim() ? { focusHint: describeFocus.trim() } : {}),
+        }),
       });
       const payload = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(typeof payload.error === 'string' ? payload.error : `HTTP ${resp.status}`);
@@ -459,6 +464,32 @@ export const ImageInputDeck: React.FC<ImageInputDeckProps> = ({
             </button>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={describeFocus}
+              maxLength={180}
+              onChange={(e) => setDescribeFocus(e.target.value)}
+              placeholder="Optional focus hint (e.g., outfit texture, lighting, camera angle)"
+              aria-label="Optional vision description focus hint"
+              className="flex-1 min-w-52 rounded-lg border border-slate-800 bg-[#0A0C10] px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:border-red-500/60 focus:outline-none"
+            />
+            {(describeSource || describeResult || describeError) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDescribeSource(null);
+                  setDescribeResult(null);
+                  setDescribeError(null);
+                  setDescribeFocus('');
+                }}
+                className="rounded-lg border border-slate-700 bg-[#161B24] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
           <div className="text-[11px] text-slate-400">
             Local Vision Runtime:{' '}
             {catalog?.jinkyReady ? (
@@ -499,6 +530,10 @@ export const ImageInputDeck: React.FC<ImageInputDeckProps> = ({
               )}
               {describeResult ? (
                 <div className="rounded-lg border border-slate-800 bg-[#0A0C10] p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
+                    <span>Model: <strong className="text-emerald-300">{describeResult.modelUsed}</strong></span>
+                    <span>Projector: <strong className="text-cyan-300">{describeResult.mmprojUsed}</strong></span>
+                  </div>
                   <div className="text-xs text-slate-200 leading-relaxed">{describeResult.description}</div>
                   {describeResult.negativeHint && (
                     <div className="text-[11px] text-slate-400">Negative hint: {describeResult.negativeHint}</div>

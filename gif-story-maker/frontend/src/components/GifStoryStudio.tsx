@@ -840,12 +840,12 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     pushLocalLog('engine', 'info', `Added ${panel.title}.`);
   };
 
-  const handleQuickExport = async (mode: 'single' | 'sequential', panelId: string | null) => {
+  const handleQuickExport = async (mode: 'single' | 'sequential', panelId: string | null, format: ExportFormat = 'gif') => {
     const current = projectRef.current;
     if (!current || !current.panels.length) return;
     const selectedExists = Boolean(panelId && current.panels.some(panel => panel.id === panelId));
     if (mode === 'single' && !selectedExists) {
-      setStatusError('Select a scene before processing a single-clip GIF.');
+      setStatusError('Select a scene before processing a single-clip export.');
       return;
     }
     const exportIds = mode === 'single' && panelId ? [panelId] : current.panels.map(panel => panel.id);
@@ -859,12 +859,12 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       const saved = await flushSave(exportProject);
       if (!saved) throw new Error('GIF Maker project settings could not be saved; export was not started.');
       const job = await api.startExport(current.id, {
-        format: 'gif', width: current.width, height: current.height, target_size_mb: null,
+        format, width: current.width, height: current.height, target_size_mb: null,
       });
       setProject(previous => previous ? { ...previous, settings_json: settings, render_jobs: [job, ...previous.render_jobs] } : previous);
-      pushLocalLog('engine', 'info', `Queued local GIF export for ${exportIds.length} scene(s) at ${current.global_fps} FPS.`);
+      pushLocalLog('engine', 'info', `Queued local ${format.toUpperCase()} export for ${exportIds.length} scene(s) at ${current.global_fps} FPS.`);
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Local GIF export could not be queued.';
+      const message = cause instanceof Error ? cause.message : `Local ${format.toUpperCase()} export could not be queued.`;
       setStatusError(message);
       pushLocalLog('engine', 'error', message);
     }
@@ -882,7 +882,10 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         width: project.width,
         height: project.height,
         generate_frames: true,
-        comfy_settings: comfySettings,
+        comfy_settings: {
+          ...comfySettings,
+          style_prompt: buildGifMakerStylePrompt(project.settings_json?.style_ids || []),
+        },
       });
       const globalSpeed = project.speed || 1.0;
       const newStartSec = project.panels.reduce(
@@ -1213,6 +1216,16 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         onDuplicateScene={() => { if (selectedPanel) handleDuplicatePanel(selectedPanel, false); }}
         onDeleteScene={() => { if (selectedPanel) handleDeletePanel(selectedPanel.id); }}
         onStartExport={handleQuickExport}
+        ffmpegCapabilities={health?.capabilities}
+        onAnalyzeMedia={async (sourceUrl) => {
+          const result = await api.analyzeMedia(sourceUrl);
+          pushLocalLog(
+            'engine',
+            result.warnings.length > 0 ? 'warn' : 'success',
+            `Analysed ${result.filename}: ${result.codec} ${result.width}×${result.height}, ${result.fps ?? '?'} FPS, ${result.frame_count ?? '?'} frames. Suggested: ${result.recommended_format.toUpperCase()}.`,
+          );
+          return result;
+        }}
       />
       <input
         ref={quickFileInputRef}

@@ -319,6 +319,162 @@ def probe_media(path: Path) -> Dict[str, Any]:
     return {"width": width, "height": height, "duration_sec": duration, "has_video": bool(vstream)}
 
 
+def _parse_ratio(raw: Optional[str]) -> Optional[float]:
+    if not raw or not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if "/" in text:
+        num_s, den_s = text.split("/", 1)
+        try:
+            num = float(num_s)
+            den = float(den_s)
+            return round(num / den, 3) if den > 0 else None
+        except (ValueError, ZeroDivisionError):
+            return None
+    try:
+        val = float(text)
+        return round(val, 3) if val > 0 else None
+    except ValueError:
+        return None
+
+
+def analyze_media(path: Path) -> Dict[str, Any]:
+    """Read-only FFprobe media / GIF analyser with truthful format advisories."""
+    if not path.exists() or not path.is_file():
+        raise FileNotFoundError(f"Media file not found: {path.name}")
+    size_bytes = int(path.stat().st_size)
+    ext = path.suffix.lower().lstrip(".")
+    cmd = [
+        FFPROBE_BIN,
+        "-v",
+        "quiet",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        str(path),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+    data = json.loads(res.stdout or "{}") if res.returncode == 0 else {}
+    streams = data.get("streams") or []
+    vstream = next((s for s in streams if s.get("codec_type") == "video"), None)
+    astream = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    fmt_info = data.get("format") or {}
+
+    width = int(vstream.get("width") or 0) if vstream else 0
+    height = int(vstream.get("height") or 0) if vstream else 0
+    codec = str((vstream or {}).get("codec_name") or ext or "unknown").lower()
+    pix_fmt = str((vstream or {}).get("pix_fmt") or "unknown").lower()
+    has_alpha = any(tag in pix_fmt for tag in ("rgba", "bgra", "argb", "abgr", "yuva", "gbra", "pal8"))
+    fps = _parse_ratio((vstream or {}).get("avg_frame_rate")) or _parse_ratio((vstream or {}).get("r_frame_rate"))
+    if fps is not None and fps > 240:
+        fps = None
+
+    raw_dur = (vstream or {}).get("duration") or fmt_info.get("duration")
+    try:
+        duration_sec = round(max(0.0, float(raw_dur)), 3) if raw_dur is not None else 0.0
+    except (ValueError, TypeError):
+        duration_sec = 0.0
+
+    frame_count: Optional[int] = None
+    frame_count_source = "unavailable"
+    nb_raw = (vstream or {}).get("nb_frames")
+    if nb_raw is not None and str(nb_raw).isdigit():
+        frame_count = int(nb_raw)
+        frame_count_source = "container"
+    elif ext == "gif" or codec == "gif":
+        cnt_res = subprocess.run(
+            [
+                FFPROBE_BIN,
+                "-v",
+                "quiet",
+                "-count_frames",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=nb_read_frames",
+                "-of",
+                "default=nokey=1:noprint_wrappers=1",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        cnt_txt = (cnt_res.stdout or "").strip()
+        if cnt_res.returncode == 0 and cnt_txt.isdigit():
+            frame_count = int(cnt_txt)
+            frame_count_source = "counted"
+    elif duration_sec > 0 and fps and fps > 0:
+        frame_count = max(1, int(round(duration_sec * fps)))
+        frame_count_source = "estimated"
+
+    bitrate_raw = (vstream or {}).get("bit_rate") or fmt_info.get("bit_rate")
+    bitrate_kbps: Optional[int] = None
+    try:
+        if bitrate_raw is not None and float(bitrate_raw) > 0:
+            bitrate_kbps = int(round(float(bitrate_raw) / 1000.0))
+        elif duration_sec > 0 and size_bytes > 0:
+            bitrate_kbps = int(round((size_bytes * 8.0) / duration_sec / 1000.0))
+    except (ValueError, TypeError):
+        bitrate_kbps = None
+
+    is_animated = bool((frame_count is not None and frame_count > 1) or duration_sec > 0.2)
+    caps = probe_ffmpeg_capabilities()
+
+    warnings: List[str] = []
+    size_mb = size_bytes / (1024.0 * 1024.0)
+    if ext == "gif" or codec == "gif":
+        if size_mb > 10.0:
+            warnings.append(f"Large GIF ({size_mb:.1f} MB). Animated WebP or looping MP4 is much smaller.")
+        if duration_sec > 15.0:
+            warnings.append(f"Long GIF ({duration_sec:.1f}s). Consider lowering FPS, clamping resolution, or switching to WebP/MP4.")
+        if fps and fps > 24:
+            warnings.append(f"High GIF frame rate ({fps:g} FPS). 12–20 FPS dramatically cuts GIF file size.")
+    if width > 1280 or height > 1280:
+        warnings.append(f"High resolution ({width}×{height}). Downscale to ≤720p for WhatsApp or fast web playback.")
+    if not vstream:
+        warnings.append("FFprobe did not detect a video/image stream for this file.")
+
+    recommended_format = "gif"
+    recommended_reason = "Compact clip fits standard GIF export well."
+    if (ext == "gif" or codec == "gif" or is_animated) and (size_mb > 10.0 or duration_sec > 15.0):
+        if caps.get("webp", {}).get("supported"):
+            recommended_format = "webp"
+            recommended_reason = "Animated WebP keeps smooth motion & alpha at much smaller sizes than GIF."
+        elif caps.get("mp4", {}).get("supported"):
+            recommended_format = "mp4"
+            recommended_reason = "Looping MP4 (H.264) yields the smallest file size for long animations."
+    elif (width > 720 or height > 720) and caps.get("whatsapp", {}).get("supported") and astream:
+        recommended_format = "whatsapp"
+        recommended_reason = "Video with audio exceeds 720p; WhatsApp MP4 keeps compatible baseline playback."
+    elif has_alpha and caps.get("webp", {}).get("supported") and size_mb > 4.0:
+        recommended_format = "webp"
+        recommended_reason = "Source contains transparency; Animated WebP preserves full alpha better than 256-color GIF."
+
+    return {
+        "filename": path.name,
+        "extension": ext,
+        "codec": codec,
+        "pixel_format": pix_fmt,
+        "width": width,
+        "height": height,
+        "aspect_ratio": f"{width}:{height}" if width and height else "unknown",
+        "fps": fps,
+        "duration_sec": duration_sec,
+        "frame_count": frame_count,
+        "frame_count_source": frame_count_source,
+        "size_bytes": size_bytes,
+        "bitrate_kbps": bitrate_kbps,
+        "has_alpha": has_alpha,
+        "has_audio": bool(astream),
+        "is_animated": is_animated,
+        "warnings": warnings,
+        "recommended_format": recommended_format,
+        "recommended_reason": recommended_reason,
+    }
+
+
 def extract_frame(source_path: Path, timestamp_sec: float, out_path: Path, width: int = 640) -> bool:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     cmd = [

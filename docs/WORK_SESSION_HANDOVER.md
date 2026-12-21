@@ -282,7 +282,7 @@
 ## 120. Phase 25 Voice Generator metadata, preset validation, cancel & Hybrid timeline — 2026-12-21
 
 - **Previous Completed checkpoints (user-confirmed pushed):** `v1.6.357` (Completed & pushed — continuation/recovery + route resolver), `v1.6.358` (Completed & pushed — All-in-One DAG planner), `v1.6.359` (Completed & pushed — Website/Game ZIP executors), `v1.6.360` (Completed & pushed — Render `image-edit` + GIF `storyboard`), `v1.6.361` (Completed & pushed — GIF cancellable export + control), `v1.6.362` (Completed & pushed — Blender scene composition), `v1.6.363` (Completed & pushed — Render `set-model` & `inpaint`, img2img denoise fix, Git 23-route audit), and `v1.6.364` (Completed & pushed — Unified AudioDeck visual multitrack timeline, transport, voice audition & export fixes).
-- **GitHub push status (`v1.6.365`):** **Completed** — local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.365`):** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous full project updates `v1.6.1`–`v1.6.364`, all Completed & pushed).
 - **Completed in this update (`v1.6.365`):**
   - Fixed `POST /api/voice-generator/voices` in `server/services/voice-generator-services.ts` to persist `speaker_name_xtts`.
   - Added `normalizeCustomBarkPreset()` allowlist validation (`/^v2\/[a-z]{2}_speaker_[0-9]$/`) rejecting arbitrary file paths/traversal with HTTP `400` and safely honoring valid Bark preset overrides.
@@ -290,5 +290,23 @@
   - Upgraded `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`: `speaker_name_xtts` input in Add Voice modal, validated `custom_bark_preset` forwarding, case-insensitive `gender` fallback, Hybrid Timeline row-type badges + Move Up/Down/Duplicate/Remove + quick **+ XTTS Dialogue / + Bark Cue** buttons, **Cancel** generation + streamed Blob URL cleanup, active-engine-aware preview with label & close button, Physical Audio Manipulation **Reset**, Standard editor word/char count + **Clear**, generated take **Copy asset ref** + **Clear takes**, and `InfoTooltip` guidance on controls.
   - Added 3 regression tests in `tests/voice-generator-services.test.ts` (`24/24` Node tests + `py_compile` + `6/6` Python worker tests pass).
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no Coqui terms accepted; no local Windows/GPU/Bark/XTTS tests run.
-- **Next action:** once user confirms `v1.6.365` pushed, proceed to **Section 4 — GIF Maker & Image Studio** (storyboard/animation/interpolation/exports, WhatsApp/WebP/APNG/AVIF/JXL/SVG conversions, GIF analyser, compact 2-column layout without duplicate model selector; Describe Image accuracy, vision/mmproj loading, shared style application).
+- **Next action:** see §121.
+
+
+## 121. GIF Maker Analyser, Capabilities, QuickLayout Dedup & Image Studio Vision Accuracy — 2026-12-21
+
+- **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.365` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, and `v1.6.365` Phase 25 Voice Generator core).
+- **GitHub push status (`v1.6.366`):** **Completed** — local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.366`):**
+  - `gif-story-maker/backend/ffmpeg_engine.py`: added read-only FFprobe `analyze_media()` (codec, pixel format, dimensions, FPS, duration, frame count, size, bitrate, alpha/audio, warnings, truthful recommended format).
+  - `gif-story-maker/backend/bridge_cli.py`: added `"capabilities"` to `health`, `.svg` `svg_input` guard to `ingest_upload`, and `analyze_media` action.
+  - `server.ts`: added local-only `POST /api/gif-story/media/analyze`.
+  - `gif-story-maker/frontend/src/types.ts` & `api.ts`: added `MediaAnalysisResult` and `analyzeMedia()`.
+  - `gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx`: removed duplicate `Models` button inside `Generate Scene Media`, added truthful 9-format Export Format selector wired to `ffmpegCapabilities`, and added compact **GIF / Media Analyser** card with one-click **Use Recommended Format**.
+  - `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`: wired `ffmpegCapabilities`, `onAnalyzeMedia`, `format` parameter in `handleQuickExport`, and shared 175-style `style_prompt` in `handleBatchScript`.
+  - `server/services/image-studio-services.ts` & `src/components/imageStudio/ImageInputDeck.tsx`: stripped markdown code fences in `parseVisionDescription()`, tightened anti-hallucination system prompt (`temperature: 0.2`), added bounded optional `focusHint`, Clear button, and `modelUsed` / `mmprojUsed` provenance badges.
+  - Tests: added regressions in `tests/gif-maker-formats.test.ts` and `tests/image-studio-vision-description.test.ts` (`13/13` pass across `gif-maker-formats`, `image-studio-vision-description`, `visual-styles`; `py_compile`, `compile_applet`, and `lint_applet` pass).
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU/ComfyUI/vision-GGUF tests run.
+- **Next action:** once user confirms `v1.6.366` pushed, proceed to **Section 5 — StreamInject** (finish media-layer upload/duration/timeline/in-point, gain/sync, and composition controls) or continue remaining items.
+
 

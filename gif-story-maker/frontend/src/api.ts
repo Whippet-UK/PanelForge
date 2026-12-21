@@ -5,6 +5,7 @@ import type {
   ComfyUiGenerationSettings,
   CompressionPreviewResult,
   ExportFormat,
+  MediaAnalysisResult,
   ProjectSummary,
   RenderJob,
   StoryPanel,
@@ -124,6 +125,13 @@ export function createGifStoryApi(apiBase = '/api') {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+      }),
+
+    analyzeMedia: (sourceUrl: string) =>
+      requestJson<MediaAnalysisResult>(`${base}/media/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source_url: sourceUrl }),
       }),
 
     calculateTargetSize: (payload: {

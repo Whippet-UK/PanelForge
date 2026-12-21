@@ -13,6 +13,28 @@ export interface FfmpegFormatCapability {
   reason?: string | null;
 }
 
+export interface MediaAnalysisResult {
+  filename: string;
+  extension: string;
+  codec: string;
+  pixel_format: string;
+  width: number;
+  height: number;
+  aspect_ratio: string;
+  fps: number | null;
+  duration_sec: number;
+  frame_count: number | null;
+  frame_count_source: 'container' | 'counted' | 'estimated' | 'unavailable';
+  size_bytes: number;
+  bitrate_kbps: number | null;
+  has_alpha: boolean;
+  has_audio: boolean;
+  is_animated: boolean;
+  warnings: string[];
+  recommended_format: ExportFormat;
+  recommended_reason: string;
+}
+
 export interface StoryChapter {
   id: string;
   project_id?: string;

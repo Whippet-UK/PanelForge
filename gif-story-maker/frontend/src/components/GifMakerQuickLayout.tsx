@@ -1,6 +1,14 @@
-import React from 'react';
-import { Download, FolderPlus, Plus, Play, SlidersHorizontal, Trash2, Upload, Wand2 } from 'lucide-react';
-import type { ComfyUiCatalog, ComfyUiGenerationSettings, StoryPanel, StoryProject } from '../types';
+import React, { useState } from 'react';
+import { Activity, Download, FolderPlus, Plus, Play, SlidersHorizontal, Trash2, Upload, Wand2 } from 'lucide-react';
+import type {
+  ComfyUiCatalog,
+  ComfyUiGenerationSettings,
+  ExportFormat,
+  FfmpegFormatCapability,
+  MediaAnalysisResult,
+  StoryPanel,
+  StoryProject,
+} from '../types';
 import { GifMakerStyleSelector } from './GifMakerStyleSelector';
 
 type SourceMode = 'asset' | 'wan';
@@ -27,7 +35,28 @@ interface Props {
   onAddChapter?: () => void;
   onDuplicateScene: () => void;
   onDeleteScene: () => void;
-  onStartExport: (mode: GenerationMode, selectedPanelId: string | null) => void;
+  onStartExport: (mode: GenerationMode, selectedPanelId: string | null, format: ExportFormat) => void;
+  ffmpegCapabilities?: Record<string, FfmpegFormatCapability>;
+  onAnalyzeMedia?: (sourceUrl: string) => Promise<MediaAnalysisResult>;
+}
+
+const QUICK_EXPORT_FORMATS: Array<{ value: ExportFormat; label: string }> = [
+  { value: 'gif', label: '.GIF (2-Pass Palette)' },
+  { value: 'webp', label: 'Animated .WebP' },
+  { value: 'apng', label: 'Animated .APNG' },
+  { value: 'mp4', label: '.MP4 (H.264)' },
+  { value: 'webm', label: '.WebM (VP9)' },
+  { value: 'mov', label: '.MOV (QuickTime)' },
+  { value: 'whatsapp', label: 'WhatsApp .MP4 (≤720p)' },
+  { value: 'avif', label: 'Animated .AVIF (AV1)' },
+  { value: 'jxl', label: 'Animated .JXL (JPEG XL)' },
+];
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 const inputClass =
@@ -87,7 +116,33 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
     onDuplicateScene,
     onDeleteScene,
     onStartExport,
+    ffmpegCapabilities,
+    onAnalyzeMedia,
   } = props;
+
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('gif');
+  const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [analysisResult, setAnalysisResult] = useState<MediaAnalysisResult | null>(null);
+
+  const selectedSourceUrl = selectedPanel?.source_url || '';
+  const selectedFormatCap = ffmpegCapabilities?.[exportFormat];
+  const selectedFormatUnavailable = Boolean(selectedFormatCap && !selectedFormatCap.supported);
+
+  const handleAnalyzeSelected = async () => {
+    if (!onAnalyzeMedia || !selectedSourceUrl) return;
+    setAnalysisBusy(true);
+    setAnalysisError(null);
+    try {
+      const result = await onAnalyzeMedia(selectedSourceUrl);
+      setAnalysisResult(result);
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : 'Media analysis failed.');
+      setAnalysisResult(null);
+    } finally {
+      setAnalysisBusy(false);
+    }
+  };
 
   const generationMode: GenerationMode =
     project.settings_json?.generation_mode === 'single' ? 'single' : 'sequential';
@@ -455,18 +510,13 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
             </section>
           ) : (
             <section className={cardClass}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">
-                    Generate Scene Media
-                  </h3>
-                  <p className="mt-0.5 text-[9px] text-slate-500">
-                    Uses your selected ComfyUI model and optional visual styles. Never downloads weights.
-                  </p>
-                </div>
-                <button type="button" onClick={onOpenModels} className={smallButton}>
-                  Models
-                </button>
+              <div>
+                <h3 className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">
+                  Generate Scene Media
+                </h3>
+                <p className="mt-0.5 text-[9px] text-slate-500">
+                  Uses the active model selected in the header and optional shared visual styles. Never downloads weights.
+                </p>
               </div>
               <label className="mt-2 flex items-center gap-2 text-[9px] text-slate-400">
                 <input
@@ -654,14 +704,110 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
             </div>
           </section>
 
-          <button
-            type="button"
-            onClick={() => onStartExport(generationMode, selectedPanel?.id || null)}
-            disabled={!scenes.length || (generationMode === 'single' && !selectedPanel)}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-black uppercase tracking-wide text-slate-950 shadow-lg shadow-emerald-950/30 hover:bg-emerald-400 disabled:opacity-40"
-          >
-            <Play className="h-4 w-4" /> Process GIF Locally <Download className="h-4 w-4" />
-          </button>
+          {onAnalyzeMedia && (
+            <section className={cardClass}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[10px] font-bold uppercase tracking-widest text-cyan-300">
+                    GIF / Media Analyser
+                  </h3>
+                  <p className="text-[9px] text-slate-500">
+                    Read-only FFprobe check for codec, frames, FPS, alpha &amp; format advice.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleAnalyzeSelected()}
+                  disabled={analysisBusy || !selectedSourceUrl}
+                  title="Inspect the selected scene's source file with FFprobe without modifying it."
+                  className={smallButton + ' inline-flex items-center gap-1 disabled:opacity-40'}
+                >
+                  <Activity className="h-3 w-3 text-cyan-300" />
+                  <span>{analysisBusy ? 'Analysing…' : 'Analyse Media'}</span>
+                </button>
+              </div>
+              {analysisError && (
+                <p className="mt-1.5 rounded border border-red-500/40 bg-red-950/30 px-2 py-1 text-[9px] text-red-300">
+                  {analysisError}
+                </p>
+              )}
+              {analysisResult && (
+                <div className="mt-2 space-y-1.5 rounded-md border border-slate-800 bg-[#070A10] p-2 text-[9px]">
+                  <div className="grid grid-cols-3 gap-1.5 font-mono tabular-nums text-slate-200">
+                    <div><span className="text-slate-500">Codec:</span> {analysisResult.codec}</div>
+                    <div><span className="text-slate-500">Px:</span> {analysisResult.pixel_format}</div>
+                    <div><span className="text-slate-500">Size:</span> {formatBytes(analysisResult.size_bytes)}</div>
+                    <div><span className="text-slate-500">Res:</span> {analysisResult.width}×{analysisResult.height}</div>
+                    <div><span className="text-slate-500">FPS:</span> {analysisResult.fps ?? '—'}</div>
+                    <div><span className="text-slate-500">Dur:</span> {analysisResult.duration_sec.toFixed(2)}s</div>
+                    <div>
+                      <span className="text-slate-500">Frames:</span>{' '}
+                      {analysisResult.frame_count ?? '—'}
+                      {analysisResult.frame_count_source === 'estimated' ? ' (est)' : ''}
+                    </div>
+                    <div><span className="text-slate-500">Alpha:</span> {analysisResult.has_alpha ? 'Yes' : 'No'}</div>
+                    <div><span className="text-slate-500">Audio:</span> {analysisResult.has_audio ? 'Yes' : 'No'}</div>
+                  </div>
+                  {analysisResult.warnings.length > 0 && (
+                    <ul className="list-disc space-y-0.5 pl-4 text-amber-300">
+                      {analysisResult.warnings.map((w, i) => (
+                        <li key={i}>{w}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-1.5">
+                    <span className="text-slate-400">
+                      Suggested: <strong className="text-emerald-300 uppercase">{analysisResult.recommended_format}</strong> — {analysisResult.recommended_reason}
+                    </span>
+                    {analysisResult.recommended_format !== exportFormat && (
+                      <button
+                        type="button"
+                        onClick={() => setExportFormat(analysisResult.recommended_format)}
+                        className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[9px] font-semibold text-emerald-200 hover:bg-emerald-500/20"
+                      >
+                        Use {analysisResult.recommended_format.toUpperCase()}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          <div className="space-y-1.5">
+            <label className={labelClass}>
+              Export Format
+              <select
+                value={exportFormat}
+                onChange={(e) => setExportFormat(e.target.value as ExportFormat)}
+                aria-label="Quick export file format"
+                className={inputClass + ' mt-1'}
+              >
+                {QUICK_EXPORT_FORMATS.map((opt) => {
+                  const cap = ffmpegCapabilities?.[opt.value];
+                  const unavailable = cap ? !cap.supported : false;
+                  return (
+                    <option key={opt.value} value={opt.value}>
+                      {unavailable ? `${opt.label} — Unavailable` : opt.label}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            {selectedFormatUnavailable && (
+              <p className="rounded border border-rose-500/35 bg-rose-500/10 px-2 py-1 text-[9px] text-rose-200">
+                {selectedFormatCap?.reason || `.${exportFormat.toUpperCase()} is not supported by this FFmpeg build.`}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => onStartExport(generationMode, selectedPanel?.id || null, exportFormat)}
+              disabled={!scenes.length || (generationMode === 'single' && !selectedPanel) || selectedFormatUnavailable}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-black uppercase tracking-wide text-slate-950 shadow-lg shadow-emerald-950/30 hover:bg-emerald-400 disabled:opacity-40"
+            >
+              <Play className="h-4 w-4" /> Process {exportFormat.toUpperCase()} Locally <Download className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
     </section>

@@ -32,3 +32,14 @@ test('rejects empty or prompt-less structured responses instead of reporting suc
 test('keeps usable plain-text vision descriptions', () => {
   assert.equal(parseVisionDescription('A detailed portrait in soft window light.').description, 'A detailed portrait in soft window light.');
 });
+
+test('strips markdown code fences around structured vision JSON', () => {
+  assert.deepEqual(
+    parseVisionDescription('```json\n{"prompt":"Warm evening street scene","negative":"watermark","suggestedPreset":"quality"}\n```'),
+    {
+      description: 'Warm evening street scene',
+      negativeHint: 'watermark',
+      suggestedPreset: 'quality',
+    },
+  );
+});

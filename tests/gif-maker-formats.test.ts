@@ -118,3 +118,50 @@ print(json.dumps({k: v["supported"] for k, v in caps.items()}, sort_keys=True))
   assert.equal(typeof parsed.jxl, 'boolean');
   assert.equal(typeof parsed.svg_input, 'boolean');
 });
+
+test('GIF Maker bridge exposes capabilities, guards SVG uploads, and analyses media without modifying files', () => {
+  const bridgeSrc = fs.readFileSync(path.resolve('gif-story-maker/backend/bridge_cli.py'), 'utf8');
+  const quickSrc = fs.readFileSync(
+    path.resolve('gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx'),
+    'utf8',
+  );
+  const studioSrc = fs.readFileSync(
+    path.resolve('gif-story-maker/frontend/src/components/GifStoryStudio.tsx'),
+    'utf8',
+  );
+  const serverSrc = fs.readFileSync(path.resolve('server.ts'), 'utf8');
+
+  assert.match(bridgeSrc, /"capabilities":\s*ffmpeg_engine\.probe_ffmpeg_capabilities\(\)/);
+  assert.match(bridgeSrc, /if ext == "\.svg":/);
+  assert.match(bridgeSrc, /if action == "analyze_media":/);
+  assert.match(serverSrc, /\/api\/gif-story\/media\/analyze/);
+  assert.match(quickSrc, /GIF \/ Media Analyser/);
+  assert.match(quickSrc, /Quick export file format/);
+  assert.doesNotMatch(quickSrc, /<button[^>]*onClick=\{onOpenModels\}[^>]*>\s*Models\s*<\/button>/);
+  assert.match(studioSrc, /style_prompt:\s*buildGifMakerStylePrompt\(project\.settings_json\?\.style_ids/);
+
+  const script = `
+import json, sys, tempfile, subprocess
+from pathlib import Path
+sys.path.insert(0, str(Path("gif-story-maker/backend").resolve()))
+import ffmpeg_engine as fe
+
+with tempfile.TemporaryDirectory() as tmp:
+    gif_path = Path(tmp) / "clip.gif"
+    subprocess.run([
+        fe.FFMPEG_BIN, "-y", "-f", "lavfi", "-i", "color=c=cyan:s=160x120:d=0.6:r=10",
+        "-f", "gif", str(gif_path)
+    ], check=True, capture_output=True)
+    result = fe.analyze_media(gif_path)
+    assert result["codec"] == "gif"
+    assert result["width"] == 160 and result["height"] == 120
+    assert result["size_bytes"] > 0
+    assert result["frame_count"] is not None and result["frame_count"] >= 4
+    assert result["recommended_format"] in {"gif", "webp", "apng", "mp4", "webm", "mov", "whatsapp", "avif", "jxl"}
+    print(json.dumps({"codec": result["codec"], "frames": result["frame_count"], "rec": result["recommended_format"]}))
+`;
+  const out = execFileSync('python3', ['-c', script], { encoding: 'utf8' }).trim();
+  const parsed = JSON.parse(out) as { codec: string; frames: number; rec: string };
+  assert.equal(parsed.codec, 'gif');
+  assert.ok(parsed.frames >= 4);
+});

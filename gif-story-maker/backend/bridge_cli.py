@@ -38,6 +38,7 @@ def handle_action(action: str, payload: Dict[str, Any]) -> Any:
             "ok": True,
             "ffmpeg": ffmpeg_engine.FFMPEG_BIN,
             "storage_dir": str(ffmpeg_engine.STORAGE_DIR),
+            "capabilities": ffmpeg_engine.probe_ffmpeg_capabilities(),
             "ai": ai_engine.probe_local_ai_status(),
         }
 
@@ -75,6 +76,12 @@ def handle_action(action: str, payload: Dict[str, Any]) -> Any:
             raise ValueError("Upload file must stay inside local storage")
         orig_name = str(payload.get("filename") or file_path.name)
         ext = file_path.suffix.lower()
+        if ext == ".svg":
+            svg_cap = ffmpeg_engine.probe_ffmpeg_capabilities().get("svg_input") or {}
+            if not svg_cap.get("supported"):
+                raise ValueError(
+                    str(svg_cap.get("reason") or "SVG input is not supported by the installed FFmpeg build.")
+                )
         is_video = ext in {".mp4", ".mov", ".webm", ".mkv", ".avi"}
         is_gif = ext == ".gif"
         media_type = "video" if is_video else ("gif" if is_gif else "image")
@@ -170,6 +177,12 @@ def handle_action(action: str, payload: Dict[str, Any]) -> Any:
             palette_mode=str(payload.get("palette_mode", "global")),
             lossy_level=int(payload.get("lossy_level", 20)),
         )
+
+    if action == "analyze_media":
+        src = ffmpeg_engine.safe_storage_path(str(payload.get("source_url") or ""))
+        if not src:
+            raise ValueError("Media file not found in local storage")
+        return ffmpeg_engine.analyze_media(src)
 
     if action == "calculate_target":
         return ffmpeg_engine.calculate_target_size_plan(
