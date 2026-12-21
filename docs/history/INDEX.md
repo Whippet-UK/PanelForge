@@ -669,3 +669,5 @@ Exact historical snapshots previously stored in the repository root are retained
 - **v1.6.344 — Phase 19 Video Studio (2-Axis VRAM × Preset Matrix & ComfyUI Wan Routing):** implemented top-level **Video Studio** (`src/types/videoStudio.ts`, `src/utils/videoStudioPresets.ts`, `server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`), safe reference launcher & Wan API templates under `scripts/` (`Start_ComfyUI_Wan_Reference.bat`, `scripts/workflows/`), `tests/video-studio.test.ts`, and CI wiring — defaulted to **`8 GB` + `Maximum`** (`832×480`, `16 fps`, `81–97f`, CPU UMT5, tiled VAE, multi-segment FFmpeg chaining), strictly excluding retired LTX references, blocking FLUX `t5xxl`, auto-pairing `wan_2.1_vae` / `wan2.2_vae`, detecting real GPU VRAM via `nvidia-smi`/ComfyUI without overriding the 8 GB default, and leaving `C:\Gina_AI` untouched.
 
 
+
+- **v1.6.345 (2026-12-21):** Image Studio selected-style prompt priority and Video Studio saved-output/playback diagnostics; see changelog and handover §93. Validation pending.
