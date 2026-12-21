@@ -1971,3 +1971,16 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Coqui terms:** XTTS CPML acknowledgement remains a user decision. Never set `COQUI_TOS_AGREED=1` automatically. Never run Gina's `scripts/check_audio_env.py`; it mutates shared XTTS files/site-packages and can affect ComfyUI.
 - **Roadmap correction:** AudioDeck Phase 21.1–21.7, Phase 23 RAG/MCP/Shortcodes/Safe Direct/Repair Loop/Canvas, Music Studio router, Website/Game foundations and telemetry matrix/canvas are implemented in source; they should not be described as missing features. Their remaining work is integration/acceptance where stated. Final local Windows/model/GPU/visual acceptance stays last.
 - **Open delivery:** PR #90 and #91 fixes are authored but still need fresh Windows CI against a reconciled current-main base; their earlier failures predate the fixes. PR #94 needs exact-head Windows CI. PR #92 is merged.
+
+
+## 96. Consolidated current-main Image/GIF + Voice Generator batch — v1.6.348 (2026-12-21)
+
+- **Branch:** `fix/image-studio-styles-gif-layout-v2`. Current base is `main` after PR #92 merge (`945b997e7ea32ba028c88dd61fc2a3f45ab5fe8f`).
+- **Image Studio / GIF Maker:** ported the 175 shared styles into Image Studio's Style tab and prompt metadata, preserving PR #92's style-first composition; ported the corrected GIF Maker workspace with its missing JSX wrapper fixed. PR #95 will carry these changes.
+- **Voice Generator:** combined PR #94's read-only detailed Bark/XTTS diagnostics into this same current-main branch: missing module/cache/consent reasons, configured interpreter, cache roots and expandable UI details; API regression tests included. No installs, downloads, repairs, cache writes or Gina-AI changes.
+- **Music Studio:** ACE-Step startup, one generation and playable audio are user-confirmed; no longer a current blocker. AudioCraft/Demucs remain separate acceptance.
+- **Video Studio:** source implementation is delivered; Minimum and Medium user tests passed, Maximum generated output but failed preview. PR #92 is merged; final Maximum retest remains.
+- **Roadmap:** reclassified implemented AudioDeck Phase 21, Phase 23 RAG/MCP/Profile Shortcodes/Safe Direct/Repair Loop/Canvas, Music router, website/game foundations and telemetry features as implemented, leaving integration/acceptance/decisions open.
+- **Validation:** PR #95 hosted Windows CI pending. Earlier equivalent Voice diagnostics source passed run `50756895770` (97 steps) before current-main consolidation; do not treat that as PR #95 exact-head validation. No local Windows/model/visual acceptance.
+- **Superseded PRs:** PR #90 is superseded by PR #95; PR #94 is consolidated into PR #95. PR #91 remains a separate StreamInject delivery and needs a current-main reconciliation/fresh CI.
+- **Exact next action:** wait for PR #95 exact-head Windows CI; fix any failures; merge only after checks pass; then port PR #91 onto current main and complete the StreamInject delivery. Final local Windows/model/GPU/visual acceptance remains last.
