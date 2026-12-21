@@ -4170,3 +4170,12 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation:** Source changes and regression tests authored; tests/build/hosted CI not yet run. User runtime confirmation pending.
 - **Dependencies/transfers:** No new dependencies, models, downloads, Python environment changes or Gina_AI transfers.
 - **Affected files:** `src/data/visualStyles.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `server/services/video-studio-services.ts`, `tests/visual-styles.test.ts`, `tests/video-studio.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+
+
+## v1.6.346 — 2026-12-21 — Triage Existing PR #90 / #91 Windows CI Failures
+
+- **Why:** Inspection of the existing delivery queue found both PR #90 and PR #91 open with failed Windows CI, so they must not be treated as ready to merge.
+- **Changed:** PR #90 branch received a missing closing JSX wrapper in `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (`d66efe0`). PR #91 branch received a corrected filtergraph assertion in `tests/stream-inject.test.ts` (`[abase]` instead of `[aout]`, `c7c5731`).
+- **Evidence:** PR #90 prior run failed `npm run lint` with TS17008/TS1381/TS1005; PR #91 prior run failed one StreamInject test assertion. Both branch fixes are authored, but no post-fix CI run has been observed yet.
+- **Validation:** Pending updated Windows CI for PR #90 and #91. PR #92 Windows CI is running separately.
+- **Affected files:** PR #90 `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`; PR #91 `tests/stream-inject.test.ts`; project roadmap, issue register and changelog.
