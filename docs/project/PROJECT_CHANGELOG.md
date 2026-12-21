@@ -4191,3 +4191,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **PR #92 delivery:** merged into `main` as `945b997e7ea32ba028c88dd61fc2a3f45ab5fe8f`; exact-head Windows CI run `50753334103` passed. Image style priority and Video output/preview diagnostics are now in main; local style and Maximum playback acceptance remain final-stage.
 - **Roadmap reconciliation:** AudioDeck Phase 21.1–21.7 source implementation, Phase 23 RAG/MCP/Shortcodes/Safe Direct/Repair Loop/Canvas, Music Studio engine router, and website/game foundations were reclassified as implemented rather than missing features. Remaining work is accurately separated into integrations, unresolved local engine readiness, open PRs, final acceptance and deferred licensing.
 - **Validation:** PR #94 hosted Windows CI and user refresh of expanded Voice Generator diagnostics pending.
+
+
+## v1.6.348 — 2026-12-21 — Current-main Image/GIF and Voice Generator delivery consolidation
+
+- **Why:** Original PR #90 diverged from current `main` after the Image/Video fixes were merged; its initial Windows CI also found a missing JSX wrapper. Voice Generator diagnostics were prepared in PR #94, which then needed a current-main rebase after PR #92 merged.
+- **Changed:** current-main branch `fix/image-studio-styles-gif-layout-v2` combines the Image Studio 175-style catalogue and GIF Maker layout correction with the Voice Generator diagnostic transparency changes. The Image Studio workspace patch preserves PR #92's already-merged style-first positive-prompt composition. GIF Maker includes the missing JSX wrapper fix. Voice diagnostics expose missing package/cache/Coqui-consent blockers and searched cache roots.
+- **Affected source files:** `src/components/imageStudio/ImageSettingsTabs.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `scripts/voice_generator_diagnostics.py`, `server/services/voice-generator-services.ts`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `tests/voice-generator-services.test.ts`.
+- **Validation:** current-main PR #95 hosted Windows CI pending; no local visual or Bark/XTTS runtime testing. No dependencies, models, downloads, Python environment changes or Gina_AI modifications.
