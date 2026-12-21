@@ -716,3 +716,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **2026-12-21 — Consolidated Windows CI pass (v1.6.356):** exact mainline snapshot dbb8e5d passed workflow 50770716348 with 97 successful steps and no failures, including Jinky task catalogue health tests and production build. Final local Windows/GPU/engine/visual acceptance remains last.
+
+
+- **v1.6.345 — Phase 19 Wan safety correction (2026-12-21):** enforced the preset-specific 4n+1 frame ceiling in UI and server; corrected 24 GB 720p defaults to TI2V 5B/Wan 2.2 VAE; capped Wan 2.1 I2V 14B at 832×480; added local ComfyUI start-frame upload and I2V validation; routed T2V/VACE continuation through TI2V with node/model/VAE/UMT5/FFmpeg preflight; removed unsupported reference-launcher flags and documented startup-only memory settings. Hosted CI and final local ComfyUI/GPU acceptance pending.
