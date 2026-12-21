@@ -682,3 +682,10 @@ Additive record. Prior entries remain in git history.
 - **Evidence/root cause:** The tested project mixes primary audio and BGM with no timed audio layers. `buildStreamInjectFiltergraph()` returns the named base mix `[abase]`; `[aout]` is not emitted by this implementation.
 - **Attempted fix:** Corrected the test expectation to `[abase]` on PR #91 branch commit `c7c5731a4576a42d0e46202fccb16f736b0b4c9b`.
 - **Status:** **Test correction authored; rerun CI pending.** Do not treat the PR as passed until the updated branch is validated.
+
+
+## IMAGE-GIF-PR90-SUPERSEDED — current-main replacement and Voice Generator diagnostic consolidation (2026-12-21)
+
+- **Original PR #90:** its branch contained the requested Image Studio 175-style parity and GIF Maker layout changes, plus a missing JSX wrapper fix. Its first Windows CI failed with TS17008/TS1381/TS1005 before that wrapper fix. The fix was authored, but the branch diverged from current `main` after later merges and did not receive a fresh post-fix run.
+- **Current-main replacement PR #95:** ports `ImageSettingsTabs.tsx` and corrected `GifStoryStudio.tsx`; applies shared `GIF_VISUAL_STYLES` to `ImageStudioWorkspace.tsx` on top of merged PR #92's style-first prompt composition. It also carries the Voice Generator diagnostics changes originally prepared in PR #94, so all code and project records can be validated against one current-main base.
+- **Status:** PR #95 hosted Windows CI pending. Do not mark the Image/GIF visual change or Voice diagnostics as validated until exact-head checks pass; final screenshot/Windows and local engine acceptance remain final-stage.
