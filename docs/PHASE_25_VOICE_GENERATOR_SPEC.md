@@ -109,7 +109,7 @@ Phase 25 local model/runtime and desktop visual acceptance is part of the final 
 - The read-only diagnostics now report Bark's three GPT checkpoints (`text`, `coarse`, `fine`); codec decoding is supplied by the separate Encodec package, which is checked independently, including partial-cache state; XTTS v2 model-cache detection; configured/default cache roots searched; the active Python executable; missing package/dependency requirements; FFmpeg/FFprobe readiness; and explicit Coqui terms state.
 - The API exposes these details independently for Bark and XTTS v2. The workspace shows per-engine blocker lists, detected cache paths, Bark checkpoint inventory and searched locations.
 - This is diagnostic visibility only. It does not import model weights, install packages, download models, repair the Gina environment, write caches or accept Coqui terms. The Start Engine action remains an explicit, local-only warm-up and its real runtime outcome is still part of final local acceptance.
-- Added a regression case for the user's observed partial Bark cache (text/coarse/fine present; Encodec dependency checked separately) and XTTS terms/cache blockers. Hosted Windows validation for the new mainline commit is pending; do not reuse the older PR #93 run as evidence for this head.
+- Added a regression case for the user's observed partial Bark cache (text/coarse/fine present; Encodec dependency checked separately) and XTTS terms/cache blockers. This intermediate validation note is superseded: exact-main Windows CI run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`.
 
 
 ### Final branch/CI recheck — 2026-12-21 09:05 UTC
