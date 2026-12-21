@@ -29,3 +29,13 @@
 - The remaining six branch-only commits are documentation-only records. They describe the code as a current-main port and refer to replacement PR #96, but the actual branch merge base is 945b997e, it is 15 commits behind current main, and the five code commits materially delete newer mainline functionality. The description 'ported onto current main' is therefore not supported by the actual ancestry/diff.
 - A repository-scoped GitHub PR search for 96 returned no result, and the direct PR #96 API lookup returned 404 at review time. Do not treat PR #96 as an existing review/CI/merge gate without a real PR record.
 - These six docs commits do not contain an additional application feature. Their status/version/PR claims are stale branch-local notes and are not authoritative over current main's source and records.
+
+
+## Voice Generator diagnostics transparency — 2026-12-21
+
+- Ported PR #93's useful diagnostics changes directly onto current main rather than merging its diverged branch.
+- Bark diagnostics now distinguish a partial cache from a complete one and list required text/coarse/fine/codec checkpoints. XTTS diagnostics expose model cache detection and Coqui terms consent separately. Both report cache search roots and per-engine blockers, alongside the active Python interpreter.
+- Voice Generator UI now shows expandable per-engine blocker details, cache paths, Bark checkpoint inventory and searched locations. API regression coverage includes the observed partial Bark cache (three checkpoints present, codec missing).
+- Fixed the PR branch's inconsistent test expectation for the partial-cache blocker text.
+- Mainline commit sequence: 57912ed, 7c3dcaa, f7e1999, 5754514. Hosted Windows CI run 50765749059 is pending for the exact final test head. No local runtime validation is claimed.
+- No installs, downloads, cache writes, environment repairs or Coqui terms acknowledgement; Gina-AI remains untouched.
