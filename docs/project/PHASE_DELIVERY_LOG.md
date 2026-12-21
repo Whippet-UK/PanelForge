@@ -1933,3 +1933,9 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (`12/12` Website/Game Builder tests passed, `compile_applet`, `tsc --noEmit`, and dev-server restart passed). Prior `v1.6.332` and `v1.6.333` await user push / hosted Windows CI (no `.git` directory in container).
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+## Local pending batch — v1.6.334 (2026-12-20) — Final `window.confirm()` removal & GIF frontend `tsconfig.json` fix
+- **Updated source:** `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx`, `gif-story-maker/frontend/tsconfig.json`.
+- **Updated records:** `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (0 `window.confirm`/`alert`/`prompt` across `src/` and `gif-story-maker/frontend/src/`, `npx tsc -p gif-story-maker/frontend/tsconfig.json --noEmit` clean, `compile_applet` + `tsc --noEmit` passed). Prior `v1.6.333` reported pushed by user; `v1.6.334` ready for push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.

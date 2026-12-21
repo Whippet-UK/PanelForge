@@ -14,6 +14,7 @@ export const GifStoryServicesToolbar: React.FC<Props> = ({ apiBase = '/api/gif-s
   const [health, setHealth] = useState<BackendHealth | null>(null);
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [confirmStopOpen, setConfirmStopOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,6 +38,19 @@ export const GifStoryServicesToolbar: React.FC<Props> = ({ apiBase = '/api/gif-s
   const online = live.connected && comfy ? comfy.online : Boolean(health?.ai?.comfyui_online);
   const starting = busy || Boolean(comfy?.starting);
   const generating = Boolean(run?.active);
+
+  useEffect(() => {
+    if (!generating && confirmStopOpen) setConfirmStopOpen(false);
+  }, [generating, confirmStopOpen]);
+
+  useEffect(() => {
+    if (!confirmStopOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setConfirmStopOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmStopOpen]);
 
   const start = useCallback(async () => {
     setBusy(true);
@@ -71,8 +85,8 @@ export const GifStoryServicesToolbar: React.FC<Props> = ({ apiBase = '/api/gif-s
     }
   }, [api, refresh]);
 
-  const stop = useCallback(async () => {
-    if (generating && !window.confirm('A panel is still generating. Stop ComfyUI anyway? The panel will be lost.')) return;
+  const executeStop = useCallback(async () => {
+    setConfirmStopOpen(false);
     setStopping(true);
     setError(null);
     setMessage('Stopping ComfyUI...');
@@ -88,7 +102,15 @@ export const GifStoryServicesToolbar: React.FC<Props> = ({ apiBase = '/api/gif-s
       setStopping(false);
       await refresh();
     }
-  }, [api, generating, online, refresh]);
+  }, [api, online, refresh]);
+
+  const stop = useCallback(() => {
+    if (generating) {
+      setConfirmStopOpen(true);
+      return;
+    }
+    void executeStop();
+  }, [executeStop, generating]);
 
   const cancel = useCallback(async () => {
     if (run?.cancelling) {
@@ -151,10 +173,10 @@ export const GifStoryServicesToolbar: React.FC<Props> = ({ apiBase = '/api/gif-s
         </button>
       )}
 
-      {(online || stopping) && (
+      {(online || stopping) && !confirmStopOpen && (
         <button
           type="button"
-          onClick={() => void stop()}
+          onClick={() => stop()}
           disabled={stopping}
           title="Stop ComfyUI and close its process (frees GPU memory)"
           className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-100 hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
@@ -162,6 +184,33 @@ export const GifStoryServicesToolbar: React.FC<Props> = ({ apiBase = '/api/gif-s
           {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
           <span>{stopping ? 'Stopping…' : 'Stop Services'}</span>
         </button>
+      )}
+
+      {confirmStopOpen && (
+        <div
+          role="alertdialog"
+          aria-live="assertive"
+          aria-label="Confirm stopping ComfyUI"
+          className="inline-flex flex-wrap items-center gap-2 rounded-md border border-rose-500/50 bg-rose-950/70 px-2.5 py-1 text-xs text-rose-100"
+        >
+          <span>A panel is still generating. Stop ComfyUI anyway? The panel will be lost.</span>
+          <button
+            type="button"
+            onClick={() => void executeStop()}
+            disabled={stopping}
+            className="rounded border border-rose-400/60 bg-rose-600/80 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+          >
+            Stop anyway
+          </button>
+          <button
+            type="button"
+            autoFocus
+            onClick={() => setConfirmStopOpen(false)}
+            className="rounded border border-slate-600 bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+          >
+            Keep running
+          </button>
+        </div>
       )}
 
       {generating && (
