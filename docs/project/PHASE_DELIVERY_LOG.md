@@ -1959,3 +1959,11 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (`15/15` Game/Website Builder tests passed, `compile_applet` + `tsc --noEmit` passed, dev server restarted). Prior `v1.6.336` reported pushed by user; `v1.6.337` ready for push / hosted Windows CI (no `.git` directory in container).
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+
+## Local pending batch — v1.6.338 (2026-12-20) — Phase 23: Safe Direct response style profile (tone only)
+
+- **Updated/created source:** `src/utils/jinkyResponseStyle.ts` (new), `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-response-style.test.ts` (new).
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`14/14` style + RAG + Shortcodes tests passed, `compile_applet` + `tsc --noEmit` passed, dev server restarted). Prior `v1.6.337` reported pushed by user; `v1.6.338` ready for push / hosted Windows CI (no `.git` directory in container).
+- No dependency/model/download/Python/`C:\Gina_AI` changes.

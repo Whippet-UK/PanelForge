@@ -34,6 +34,13 @@ import { resolveDirectJinkyCreativeJob, type JinkyDirectCreativeJob } from '../.
 import { createTokenSpeedWatchdog, JINKY_SLOW_TOKEN_SPEED_THRESHOLD, type TokenSpeedState } from '../../utils/jinkyTokenSpeedWatchdog';
 import { JinkyTaskHistoryPanel } from './JinkyTaskHistoryPanel';
 import { useInlineConfirm } from '../common/InlineConfirmDialog';
+import {
+  DEFAULT_JINKY_RESPONSE_STYLE,
+  JINKY_RESPONSE_STYLES,
+  JINKY_RESPONSE_STYLE_LABELS,
+  sanitizeJinkyResponseStyle,
+  type JinkyResponseStyle,
+} from '../../utils/jinkyResponseStyle';
 
 interface JinkyModelOption {
   path: string;
@@ -136,6 +143,7 @@ interface JinkyUiPreferences {
   includeHistory: boolean;
   historyLimit: HistoryLimit;
   responseLength: JinkyResponseLength;
+  responseStyle: JinkyResponseStyle;
   useWebSearch: boolean;
   enableThinking: boolean;
   autoPreview: boolean;
@@ -156,6 +164,7 @@ const DEFAULT_JINKY_UI_PREFERENCES: JinkyUiPreferences = {
   includeHistory: true,
   historyLimit: '6',
   responseLength: 'auto',
+  responseStyle: DEFAULT_JINKY_RESPONSE_STYLE,
   useWebSearch: false,
   enableThinking: false,
   autoPreview: true,
@@ -181,6 +190,7 @@ function readStoredJinkyUiPreferences(): { values: JinkyUiPreferences; persisted
       includeHistory: typeof value.includeHistory === 'boolean' ? value.includeHistory : DEFAULT_JINKY_UI_PREFERENCES.includeHistory,
       historyLimit: ['4', '6', '12', 'all'].includes(String(value.historyLimit)) ? value.historyLimit as HistoryLimit : DEFAULT_JINKY_UI_PREFERENCES.historyLimit,
       responseLength: ['auto', 'concise', 'detailed'].includes(String(value.responseLength)) ? value.responseLength as JinkyResponseLength : DEFAULT_JINKY_UI_PREFERENCES.responseLength,
+      responseStyle: sanitizeJinkyResponseStyle(value.responseStyle),
       useWebSearch: typeof value.useWebSearch === 'boolean' ? value.useWebSearch : DEFAULT_JINKY_UI_PREFERENCES.useWebSearch,
       enableThinking: typeof value.enableThinking === 'boolean' ? value.enableThinking : DEFAULT_JINKY_UI_PREFERENCES.enableThinking,
       autoPreview: typeof value.autoPreview === 'boolean' ? value.autoPreview : DEFAULT_JINKY_UI_PREFERENCES.autoPreview,
@@ -562,6 +572,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [includeHistory, setIncludeHistory] = useState(storedPreferences.values.includeHistory);
   const [historyLimit, setHistoryLimit] = useState<HistoryLimit>(storedPreferences.values.historyLimit);
   const [responseLength, setResponseLength] = useState<JinkyResponseLength>(storedPreferences.values.responseLength);
+  const [responseStyle, setResponseStyle] = useState<JinkyResponseStyle>(storedPreferences.values.responseStyle);
   const [showLineRangeOptions, setShowLineRangeOptions] = useState(false);
   const [rangeStartLine, setRangeStartLine] = useState('');
   const [rangeEndLine, setRangeEndLine] = useState('');
@@ -1138,6 +1149,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         includeHistory,
         historyLimit,
         responseLength,
+        responseStyle,
         useWebSearch,
         enableThinking,
         autoPreview,
@@ -1153,7 +1165,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     }
   }, [
     jobMode, intentSetting, profileSetting, attachWorkspaceFiles, includeHistory, historyLimit,
-    responseLength, useWebSearch, enableThinking, autoPreview, launchCtxSize,
+    responseLength, responseStyle, useWebSearch, enableThinking, autoPreview, launchCtxSize,
     launchGpuLayers, launchCpuThreads, launchFlashAttn, launchMmprojPath,
   ]);
 
@@ -1807,6 +1819,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     excludeHistory?: boolean;
     forceThinkingOff?: boolean;
     responseLengthOverride?: JinkyResponseLength;
+    responseStyleOverride?: JinkyResponseStyle;
     forceProjectHistory?: boolean;
     attachedFilesOverride?: WorkspaceFile[];
   }) => {
@@ -2050,6 +2063,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           intent: route.intent,
           profile,
           jobMode,
+          responseStyle: options.responseStyleOverride ?? responseStyle,
           patchRequested,
           attachedFiles: filesReadSummary.map(file => file.path),
         });
@@ -2064,6 +2078,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           profile,
           patchRequested,
           responseLength: options.responseLengthOverride ?? responseLength,
+          responseStyle: options.responseStyleOverride ?? responseStyle,
           webSearch: webSearchEnabled,
           voiceMode: voiceActiveForTurn,
           jobMode,
@@ -2518,6 +2533,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
       excludeHistory: true,
       forceThinkingOff: true,
       responseLengthOverride: 'auto',
+      responseStyleOverride: 'standard',
     });
   };
 
@@ -3699,6 +3715,21 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   <option value="concise">Concise (cap 450 tok)</option>
                   <option value="detailed">Detailed</option>
                 </select>
+                <label htmlFor="jinky-response-style" className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                  <span>Style</span>
+                  <InfoTooltip
+                    label="Response Style (Tone Only)"
+                    description="Safe Direct leads immediately with plain, concise answers and clear trade-offs without filler. Step-by-step formats replies as numbered steps. Tone and structure only — never bypasses safety rules, tool allowlists, or approvals."
+                  />
+                </label>
+                <select id="jinky-response-style" value={responseStyle} onChange={(event) => setResponseStyle(sanitizeJinkyResponseStyle(event.target.value))} disabled={generating} className="rounded-md border border-slate-800 bg-[#0D1016] px-2 py-1.5 text-[10px] text-slate-300">
+                  {JINKY_RESPONSE_STYLES.map((style) => (
+                    <option key={style} value={style}>{JINKY_RESPONSE_STYLE_LABELS[style]}</option>
+                  ))}
+                </select>
+                {responseStyle === 'direct' && (
+                  <span className="text-[10px] text-sky-300">Tone only · safety &amp; approvals unchanged.</span>
+                )}
                 {resolveIntent(intentSetting, prompt).intent === 'research' && (
                   status?.tavilyConfigured
                     ? <span className="text-[10px] text-emerald-300">Tavily web search is configured and will run for this Research request.</span>

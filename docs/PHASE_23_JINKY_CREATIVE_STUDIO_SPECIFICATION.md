@@ -1069,7 +1069,7 @@ The newer Job / Tool selector supersedes the old five-mode menu as the product-f
 | Original mode | Current mapping | Status / remaining work |
 |---|---|---|
 | General Chat | General Chat job selection | Represented; verify no accidental task execution for informational questions. |
-| Uncensored Direct | No confirmed equivalent | Outstanding. Do not silently remove the requested behaviour. Define a safe direct-response profile that changes tone/directness without disabling safety boundaries or bypassing tool permissions. |
+| Uncensored Direct | Safe Direct response style (`Style` selector next to `Reply`) | Implemented — validation pending (`v1.6.338`). `src/utils/jinkyResponseStyle.ts`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`. Tone-only `standard` / `direct` / `step-by-step` profiles that never disable safety boundaries, tool allowlists, truthfulness rules, or approval gates; `3/3` style tests passed (`14/14` with RAG + Shortcodes); hosted CI & Windows acceptance pending. |
 | Coding Workbench | Code / Project Builder plus existing project tools | Partial. Complete task classification, scoped coding workflow, validation/repair and deliverable handoff. |
 | App Builder | Website Builder and Game Builder selections | Partial/starter. Website reference builder and game builder remain limited; no claim of full autonomous app/game creation until exact routes execute end to end. |
 | Web Research | Research / GitHub Research | Represented in part; complete source-grounded research, repository lifecycle boundaries and output delivery. |

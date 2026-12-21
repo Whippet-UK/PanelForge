@@ -343,6 +343,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     example: 'How does the Kokoro loopback port work?',
   },
   {
+    id: 'jinky-safe-direct-style',
+    section: 'Jinky Modes & Roles',
+    name: 'Safe Direct Response Style (Tone Only)',
+    whatItIs: 'A persisted Style selector next to Reply length offering Standard, Safe Direct (tone only), and Step-by-step phrasing profiles.',
+    whatItDoes: 'Shapes answer tone and structure only: Safe Direct leads immediately with plain, direct answers and clear trade-offs without filler; Step-by-step uses numbered steps. It never disables safety boundaries, tool allowlists, truthfulness rules, or approval gates.',
+    howToUseIt: 'Open Jinky -> use the Style dropdown next to Reply length -> choose Safe Direct (tone only) or Step-by-step. The selection is stored in browser preferences and ignored during automated patch-format retries.',
+    example: 'Select Safe Direct (tone only) to get concise trade-offs without preamble while keeping every approval check active.',
+  },
+  {
     id: 'jinky-audiodeck-project-index',
     section: 'Jinky Modes & Roles',
     name: 'AudioDeck Project Index (Read-only)',
