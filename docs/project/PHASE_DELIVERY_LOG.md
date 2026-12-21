@@ -2039,8 +2039,9 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - No PR was merged on the basis of a failed or stale run.
 
 
-## Current change batch — v1.6.348 (2026-12-21) Image Studio style parity / GIF Maker layout current-main port
+## v1.6.347 — 2026-12-21 — Voice diagnostics, Music Studio correction and PR #92 merge
 
-- **Files:** `src/components/imageStudio/ImageSettingsTabs.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, plus roadmap/changelog/issue/handover/history records.
-- **Change:** ported the Image Studio 175-style catalogue and GIF Maker layout correction onto current `main`; preserved PR #92 style-first prompt composition and included the corrected GIF Maker wrapper.
-- **Status:** PR #95 pending hosted Windows CI; final local visual acceptance remains last. No dependencies/models/downloads/Gina-AI changes.
+- **Music Studio:** user confirmed ACE-Step startup, one real generation and audio playback all work. Earlier ACE-Step startup blocker is resolved; AudioCraft MusicGen/AudioGen and Demucs remain separate acceptance items.
+- **Voice Generator:** added detailed read-only package/cache/consent blocker diagnostics and expandable UI details on PR #94; no installs, downloads, repairs, cache writes or Gina-AI changes.
+- **Image/Video:** PR #92 merged at `945b997e7ea32ba028c88dd61fc2a3f45ab5fe8f`; exact-head Windows CI run `50753334103` passed. Local style and Video Studio Maximum preview retests remain.
+- **Roadmap:** corrected stale open items for implemented AudioDeck, Phase 23, music routing, website/game builder, telemetry and Video Studio. Keep final local Windows/model/GPU/visual acceptance last.
