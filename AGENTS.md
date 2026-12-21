@@ -58,7 +58,7 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
 - Every studio must declare supported media types, formats and import/reference/edit/export capabilities. Do not expose unsupported hand-off actions.
 - Keep specialist studio projects independently editable. A Creative Project coordinates references; it must not replace native studio project formats.
 - Integrate studios through shared asset references, not ad-hoc temporary paths or bespoke pairwise shortcuts.
-- Phase 19 Video Studio remains the final implementation stage on standby. Phase 24 Asset Library/global shell remains undecided; architecture design does not authorise its implementation.
+- Phase 19 Video Studio source implementation is delivered. Keep further Video Studio feature expansion on standby after the currently approved reliability fixes; its local ComfyUI/RTX runtime acceptance belongs in the final project-wide test stage. Phase 24 Asset Library/global shell remains undecided; architecture design does not authorise its implementation.
 - Licensing work remains deferred as separately agreed. Do not add licence implementation or claim commercial clearance while documenting or implementing asset plumbing.
 
 ## Mandatory suggestion-to-handover continuity
