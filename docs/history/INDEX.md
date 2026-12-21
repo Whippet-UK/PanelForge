@@ -673,3 +673,7 @@ Exact historical snapshots previously stored in the repository root are retained
 - **v1.6.345 (2026-12-21):** Image Studio selected-style prompt priority and Video Studio saved-output/playback diagnostics; see changelog and handover §93. Validation pending.
 
 - **v1.6.346 (2026-12-21):** CI triage for PR #90 GIF Maker JSX wrapper and PR #91 StreamInject filtergraph test expectation; fixes authored, rerun pending. See changelog and handover §94.
+
+
+## 2026-12-21 — Mainline status reconciliation
+- Audited current main against stale PR #90/#91 handover claims. Confirmed the shared 175-style registry, GIF Maker current workspace/media upload and StreamInject timed media layers on main; subsequent mainline commits advanced these areas independently. PR #89 is merged. PR #90/#91 remain closed unmerged as PR records only.
