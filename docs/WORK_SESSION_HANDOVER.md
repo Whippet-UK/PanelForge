@@ -41,7 +41,7 @@
 - Audited PR #93 (fix/voice-generator-diagnostics-transparency). It remains open at head 314204e, but is based on an older mainline snapshot and diverges 27 commits ahead / 28 behind current main. The previous green run 50756895770 was for older head 0280029, not the current PR head. Do not merge the stale branch wholesale.
 - Ported the diagnostics improvement directly to current main: scripts/voice_generator_diagnostics.py reports partial Bark checkpoint inventory, XTTS cache roots, active interpreter and per-engine blockers; voice-generator-services.ts returns those fields; VoiceGeneratorWorkspace.tsx renders expandable per-engine blockers/cache locations; voice-generator-services.test.ts covers the partial Bark cache and XTTS consent/cache blockers.
 - Corrected a mismatch in the PR test assertion: a partial cache produces the explicit incomplete-checkpoint message, not the separate no-model-files message.
-- Mainline commits: diagnostics script 57912ed; API service 7c3dcaa; UI f7e1999; tests 5754514. Current main CI run 50765972503 is pending on exact test head 5754514c. An earlier run for this batch is cancelled/stale; wait for the final-head run before marking hosted validation green.
+- Mainline commits: diagnostics script 57912ed; API service 7c3dcaa; UI f7e1999; tests 5754514 were the initial port. Their intermediate run 50765972503 was cancelled after later fixes; final exact-main Windows CI run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`.
 - **Safety:** no package installs, downloads, model/cache writes, environment changes, Coqui terms acknowledgement, or Gina-AI modifications. No local engine test was run. Final Windows/GPU/model and visual acceptance remains last.
 
 
@@ -50,7 +50,7 @@
 - Current main head at this recheck: 4377ba90845db7649208913f326b23a66775cbe6.
 - StreamInject v2 branch: 11 commits ahead of its merge base, 58 behind current main; still superseded and not to be merged.
 - Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
-- Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
+- The intermediate validation run 50766113473 was cancelled by subsequent main pushes; final exact-main Windows validation run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`.
 
 
 ## 102. Bark cache false-negative corrected; Voice diagnostics validated; consolidated PR reviewed — 2026-12-21
