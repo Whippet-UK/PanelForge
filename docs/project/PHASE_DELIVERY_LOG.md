@@ -2209,3 +2209,7 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 
 ### v1.6.357 — Un-defer backlog & Phase 23 continuation engine + autonomous route resolver (2026-12-21)
 - Local pending batch (not yet pushed to GitHub): `server/services/jinky-task-job-store.ts`, `server/services/jinky-task-approval-services.ts`, `server/services/jinky-task-resume.ts`, `server/services/jinky-task-services.ts`, `src/utils/jinky-direct-job-routing.ts`, `src/components/jinky/JinkyTaskHistoryPanel.tsx`, `tests/jinky-task-resume.test.ts`, `tests/jinky-task-job-store.test.ts`, `tests/jinky-task-services.test.ts`, `tests/jinky-direct-job-routing.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+### v1.6.358 — Phase 23 autonomous dispatch & All-in-One DAG planner (2026-12-21)
+- Local pending batch: `server/services/jinky-task-orchestrator.ts`, `server/services/jinky-task-services.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `tests/jinky-task-orchestrator.test.ts`, `tests/jinky-task-services.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.

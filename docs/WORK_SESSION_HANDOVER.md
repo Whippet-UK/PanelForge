@@ -172,3 +172,16 @@
   - **Tests:** added coverage in `tests/jinky-task-resume.test.ts`, `tests/jinky-task-job-store.test.ts`, `tests/jinky-task-services.test.ts`, and `tests/jinky-direct-job-routing.test.ts`.
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
 - **Next action:** continue Phase 23 by wiring `resolveJinkyAutonomousRoute()` into `JinkyServiceWorkspace.tsx` pre-response dispatch and building the next specialist executor slice (or move to Unified AudioDeck / requested order after Phase 23 completes).
+
+
+## 113. Phase 23 autonomous pre-response dispatch & All-in-One DAG planner — 2026-12-21
+
+- **Previous checkpoint:** `v1.6.357` pushed by user.
+- **Completed in this update (`v1.6.358`):**
+  - Wired `resolveJinkyAutonomousRoute()` into `src/components/jinky/JinkyServiceWorkspace.tsx` pre-response dispatch, intercepting `multi-stage-dag` prompts before LLM inference and opening the All-in-One DAG Planner (`autoProposeDag`).
+  - Added `proposeJinkyAllInOneDag()` in `server/services/jinky-task-orchestrator.ts` (splits multi-stage briefs, chains `dependsOn`, validates via `validateJinkyTaskPlan`, surfaces `unmatchedClauses` and exact `executorRegistered` flags).
+  - Added `POST /api/jinky/tasks/propose-dag` in `server/services/jinky-task-services.ts` enriched with live read-only `inspectCapabilityHealth()` status.
+  - Added **Propose All-in-One DAG** button, live readiness table, and **Prepare DAG for Approval** control inside `src/components/jinky/JinkyCreativeRoutePlanner.tsx`.
+  - Extended `tests/jinky-task-orchestrator.test.ts` and `tests/jinky-task-services.test.ts`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
+- **Next action:** complete remaining Phase 23 specialist executor adapters (GIF Maker animation/storyboard/interpolation/export, Render Studio broader ops, Website/Game Builder, Blender) or remaining Git lifecycle workflow, then move to Unified AudioDeck (Section 2).

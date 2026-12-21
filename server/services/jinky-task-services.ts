@@ -1,8 +1,8 @@
 import type { Express, Request, Response } from 'express';
-import { validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
+import { proposeJinkyAllInOneDag, validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
 import { buildJinkyContinuationPlan, compareJinkyTaskRuns, planJinkyTaskResume, type JinkyAssetIntegrityCheck } from './jinky-task-resume.ts';
 import { resolveCreativeAssetFile } from './creative-asset-services.ts';
-import { inspectCapabilityHealth, listRegisteredCreativeCapabilities } from './jinky-capability-registry.ts';
+import { getRegisteredCreativeCapability, inspectCapabilityHealth, listRegisteredCreativeCapabilities } from './jinky-capability-registry.ts';
 import { registerJinkyAudioDeckTaskExecutor } from './jinky-audio-deck-task-adapter.ts';
 import { registerJinkyAudioDeckProjectSummaryExecutor } from './jinky-audio-deck-project-summary-adapter.ts';
 import { registerJinkyAudioDeckJobStatusExecutor } from './jinky-audio-deck-job-status-adapter.ts';
@@ -394,6 +394,31 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     } catch (error) {
       return res.status(429).json({ error: error instanceof Error ? error.message : 'Unable to prepare task approval.' });
     }
+  });
+
+  // Advisory All-in-One multi-stage DAG proposal enriched with live read-only health probes.
+  app.post('/api/jinky/tasks/propose-dag', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky DAG planning is available only on this PC.' });
+    const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    if (!prompt || prompt.length > 6000) {
+      return res.status(400).json({ ok: false, error: 'A creative brief between 1 and 6000 characters is required.' });
+    }
+    const proposal = proposeJinkyAllInOneDag(prompt, listRegisteredJinkyTaskExecutors());
+    const healthByCapability = new Map<string, 'available' | 'unavailable' | 'unknown'>();
+    const enrichedReadiness = await Promise.all(proposal.nodeReadiness.map(async item => {
+      let health = healthByCapability.get(item.capabilityId);
+      if (!health) {
+        const cap = getRegisteredCreativeCapability(item.capabilityId);
+        health = cap ? await inspectCapabilityHealth(cap) : 'unknown';
+        healthByCapability.set(item.capabilityId, health);
+      }
+      return { ...item, health };
+    }));
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(proposal.ok ? 200 : 422).json({
+      ...proposal,
+      nodeReadiness: enrichedReadiness,
+    });
   });
 
   const approve = async (req: Request, res: Response, stream: boolean) => {

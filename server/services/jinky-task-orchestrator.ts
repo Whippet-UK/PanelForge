@@ -240,3 +240,175 @@ export function validateJinkyTaskPlan(value: unknown): JinkyTaskPlanPreview | Ji
     },
   };
 }
+
+export interface JinkyDagProposalNodeReadiness {
+  nodeId: string;
+  capabilityId: string;
+  operation: string;
+  dependsOn: string[];
+  executorRegistered: boolean;
+  permission: CapabilityPermission;
+  availability: CreativeCapability['availability'];
+}
+
+export interface JinkyDagProposalResult {
+  ok: boolean;
+  prompt: string;
+  clauses: string[];
+  unmatchedClauses: string[];
+  preview: JinkyTaskPlanPreview | null;
+  errors: string[];
+  nodeReadiness: JinkyDagProposalNodeReadiness[];
+  allExecutorsRegistered: boolean;
+  autoExecutes: false;
+}
+
+interface DagClauseRule {
+  match: RegExp;
+  idPrefix: string;
+  capabilityId: string;
+  operation: string;
+  purpose: string;
+  outputFormats: string[];
+  buildInputs?: (clause: string) => Record<string, unknown>;
+}
+
+const DAG_CLAUSE_RULES: readonly DagClauseRule[] = [
+  { match: /\b(image studio|comfyui)\b.*\b(status|health|models?|checkpoints?|vram)\b/i, idPrefix: 'image-status', capabilityId: 'image-studio-read', operation: 'inspect-status', purpose: 'Check Image Studio (ComfyUI) live status.', outputFormats: ['status'] },
+  { match: /\b(render studio|sd webui forge|forge)\b.*\b(status|health|models?|checkpoints?|samplers?|loras?)\b/i, idPrefix: 'render-status', capabilityId: 'render-studio-read', operation: 'inspect-status', purpose: 'Check Render Studio (Forge) live status.', outputFormats: ['status'] },
+  { match: /\b(gif story|gif-story|gif maker)\b.*\b(projects?|list|index)\b|\b(list|show|index)\b.*\b(gif story|gif-story|gif maker)\b.*\bprojects?\b/i, idPrefix: 'gif-projects', capabilityId: 'gif-story-read', operation: 'gif-story-project-index', purpose: 'List GIF Story projects.', outputFormats: ['project-index'] },
+  { match: /\b(gif story|gif-story|gif maker)\b.*\b(status|health|services?)\b/i, idPrefix: 'gif-status', capabilityId: 'gif-story-read', operation: 'gif-story-status', purpose: 'Check GIF Story service health.', outputFormats: ['status'] },
+  { match: /\b(music studio|ace[- ]?step)\b.*\b(tracks?|library)\b/i, idPrefix: 'music-tracks', capabilityId: 'music-studio-read', operation: 'inspect-tracks', purpose: 'Inspect Music Studio track library.', outputFormats: ['track-inventory'] },
+  { match: /\b(music studio|ace[- ]?step)\b.*\b(engines?|musicgen|demucs|cached)\b/i, idPrefix: 'music-engines', capabilityId: 'music-studio-read', operation: 'inspect-engines', purpose: 'Inspect cached Music Studio engines.', outputFormats: ['model-inventory'] },
+  { match: /\b(music studio|ace[- ]?step)\b.*\b(status|health|models?)\b/i, idPrefix: 'music-status', capabilityId: 'music-studio-read', operation: 'inspect-status', purpose: 'Check Music Studio live status.', outputFormats: ['status'] },
+  { match: /\b(stream ?inject|stream-inject)\b.*\b(projects?|list|index)\b/i, idPrefix: 'stream-projects', capabilityId: 'stream-inject-read', operation: 'stream-inject-projects', purpose: 'List StreamInject projects.', outputFormats: ['project-index'] },
+  { match: /\b(stream ?inject|stream-inject)\b.*\b(status|health|ffmpeg|encoders?)\b/i, idPrefix: 'stream-status', capabilityId: 'stream-inject-read', operation: 'stream-inject-status', purpose: 'Check StreamInject FFmpeg readiness.', outputFormats: ['status'] },
+  { match: /\b(blender)\b.*\b(status|health|available|installed)\b/i, idPrefix: 'blender-status', capabilityId: 'blender-read', operation: 'inspect-status', purpose: 'Check Blender executable status.', outputFormats: ['status'] },
+  { match: /\b(creative assets?|shared assets?)\b.*\b(verify|integrity|sha[- ]?256|checksum)\b/i, idPrefix: 'verify-assets', capabilityId: 'creative-asset-read', operation: 'verify-asset', purpose: 'Verify registered shared asset integrity.', outputFormats: ['verification'] },
+  { match: /\b(creative assets?|shared assets?|asset registry)\b.*\b(list|show|inspect|inventory|index)\b/i, idPrefix: 'list-assets', capabilityId: 'creative-asset-read', operation: 'inspect-assets', purpose: 'Inspect registered shared assets.', outputFormats: ['asset-reference'] },
+  { match: /\b(audio ?deck)\b.*\b(recovery|backup)\b/i, idPrefix: 'audio-recovery', capabilityId: 'audio-deck-read', operation: 'recovery-status', purpose: 'Check AudioDeck recovery status.', outputFormats: ['recovery-status'] },
+  { match: /\b(audio ?deck)\b.*\b(projects?|list|index)\b/i, idPrefix: 'audio-projects', capabilityId: 'audio-deck-read', operation: 'project-index', purpose: 'List AudioDeck projects.', outputFormats: ['project-index'] },
+  { match: /\b(audio ?deck)\b.*\b(outline|structure)\b/i, idPrefix: 'audio-outline', capabilityId: 'audio-deck-read', operation: 'project-outline', purpose: 'Inspect AudioDeck project outline.', outputFormats: ['project-outline'] },
+  { match: /\b(audio ?deck)\b.*\b(summary|status|health)\b/i, idPrefix: 'audio-status', capabilityId: 'audio-deck-read', operation: 'project-summary', purpose: 'Check AudioDeck project summary.', outputFormats: ['project-summary'] },
+  { match: /\b(render studio|sd webui forge|forge)\b.*\b(image|picture|illustration|artwork|render)\b|\b(image|picture|illustration|artwork|render)\b.*\b(render studio|sd webui forge|forge)\b/i, idPrefix: 'render-image', capabilityId: 'render-studio', operation: 'render-image', purpose: 'Generate a prompt-only image in Render Studio.', outputFormats: ['png'], buildInputs: clause => ({ prompt: clause.slice(0, 600) }) },
+  { match: /\b(gif story|gif-story|gif maker)\b.*\b(animat(?:e|ed|ion)|storyboard|mp4|apng|export|interpolat)\b|\b(animat(?:e|ed|ion)|storyboard|mp4|apng|export|interpolat)\b.*\b(gif story|gif-story|gif maker)\b/i, idPrefix: 'gif-animate', capabilityId: 'gif-story', operation: 'animation', purpose: 'Animate storyboard frames in GIF Story.', outputFormats: ['mp4'] },
+  { match: /\b(gif story|gif-story|gif maker)\b.*\b(panel|still|frame|image|illustration)\b|\b(panel|still|frame|image|illustration)\b.*\b(gif story|gif-story|gif maker)\b/i, idPrefix: 'gif-panel', capabilityId: 'gif-story', operation: 'generate-panel', purpose: 'Generate a bounded still panel in GIF Story.', outputFormats: ['png'], buildInputs: clause => ({ prompt: clause.slice(0, 600) }) },
+  { match: /\b(musicgen|music studio|music|soundtrack|instrumental|track)\b/i, idPrefix: 'music-gen', capabilityId: 'music-studio', operation: 'generate-local', purpose: 'Generate a short local MusicGen Small instrumental.', outputFormats: ['wav'], buildInputs: clause => ({ prompt: clause.slice(0, 600), durationSeconds: 15 }) },
+  { match: /\b(blender)\b.*\b(bevel|subdivide|wireframe|material|styled|icosphere|plane|brushed steel|crimson carbon|amber gold|emerald glass|matte slate|cobalt satin)\b/i, idPrefix: 'blender-styled', capabilityId: 'blender', operation: 'create-styled-asset', purpose: 'Create a bounded styled Blender asset preset.', outputFormats: ['glb', 'png'] },
+  { match: /\b(blender)\b.*\b(sphere|cube|cylinder|cone|torus|primitive|3d|model)\b/i, idPrefix: 'blender-prim', capabilityId: 'blender', operation: 'create-primitive-preset', purpose: 'Create a fixed Blender primitive preset.', outputFormats: ['glb', 'png'] },
+  { match: /\b(inpaint|mask|remove object|replace background)\b/i, idPrefix: 'image-inpaint', capabilityId: 'image-studio', operation: 'inpaint', purpose: 'Apply masked inpainting in Image Studio.', outputFormats: ['png'] },
+  { match: /\b(image|illustration|picture|artwork|logo|poster|portrait|draw)\b/i, idPrefix: 'image-gen', capabilityId: 'image-studio', operation: 'generate', purpose: 'Generate an image in Image Studio (ComfyUI).', outputFormats: ['png'], buildInputs: clause => ({ prompt: clause.slice(0, 600) }) },
+  { match: /\b(website|web page|webpage|landing page|site)\b/i, idPrefix: 'website', capabilityId: 'website-builder', operation: 'web-app', purpose: 'Build a project-scoped website proposal.', outputFormats: ['html', 'zip'] },
+  { match: /\b(game|platformer)\b/i, idPrefix: 'game', capabilityId: 'game-builder', operation: 'game', purpose: 'Create an offline 2D game starter.', outputFormats: ['html', 'zip'] },
+  { match: /\b(github|repository|pull request|pr\b|commit)\b/i, idPrefix: 'research', capabilityId: 'github-research', operation: 'repository-research', purpose: 'Perform read-only GitHub repository research.', outputFormats: ['research-report'] },
+  { match: /\b(project files?|workspace|edit code)\b/i, idPrefix: 'workspace', capabilityId: 'project-workspace', operation: 'project-files', purpose: 'Manage approval-gated project workspace files.', outputFormats: ['project-files'] },
+];
+
+function splitDagClauses(prompt: string): string[] {
+  const clean = prompt.trim();
+  if (!clean) return [];
+  const primary = clean
+    .split(/\s*(?:\band\s+then\b|\bafter\s+that\b|\bthen\b|;|\r?\n)+\s*/i)
+    .map(part => part.replace(/^[,.\s]+|[,.\s]+$/g, '').trim())
+    .filter(Boolean);
+  if (primary.length > 1) return primary.slice(0, MAX_JINKY_TASK_PLAN_NODES);
+  // Secondary split on " and " only when both sides resolve to a concrete capability.
+  const andParts = clean
+    .split(/\s+\band\b\s+/i)
+    .map(part => part.replace(/^[,.\s]+|[,.\s]+$/g, '').trim())
+    .filter(Boolean);
+  if (andParts.length > 1 && andParts.every(part => DAG_CLAUSE_RULES.some(rule => rule.match.test(part)))) {
+    return andParts.slice(0, MAX_JINKY_TASK_PLAN_NODES);
+  }
+  return primary;
+}
+
+/**
+ * Build a dependency-ordered All-in-One DAG proposal from a natural-language creative brief.
+ * Strictly advisory: never starts any engine, skips no approvals, and reports exact registered
+ * executor availability for every proposed stage.
+ */
+export function proposeJinkyAllInOneDag(
+  prompt: string,
+  registeredExecutors: ReadonlyArray<{ capabilityId: string; operation: string }> = [],
+): JinkyDagProposalResult {
+  const clean = typeof prompt === 'string' ? prompt.trim() : '';
+  const clauses = splitDagClauses(clean);
+  const executorKeys = new Set(registeredExecutors.map(item => `${item.capabilityId}:${item.operation}`));
+  const nodes: JinkyTaskPlanNode[] = [];
+  const unmatchedClauses: string[] = [];
+  const usedIds = new Map<string, number>();
+
+  for (const clause of clauses) {
+    const matched = DAG_CLAUSE_RULES.find(rule => rule.match.test(clause));
+    if (!matched) {
+      unmatchedClauses.push(clause);
+      continue;
+    }
+    const capability = getRegisteredCreativeCapability(matched.capabilityId);
+    if (!capability) {
+      unmatchedClauses.push(clause);
+      continue;
+    }
+    const count = (usedIds.get(matched.idPrefix) ?? 0) + 1;
+    usedIds.set(matched.idPrefix, count);
+    const id = count === 1 ? matched.idPrefix : `${matched.idPrefix}-${count}`;
+    const dependsOn = nodes.length > 0 ? [nodes[nodes.length - 1].id] : [];
+    nodes.push({
+      id,
+      capabilityId: matched.capabilityId,
+      operation: matched.operation,
+      purpose: matched.purpose,
+      dependsOn,
+      inputAssets: [],
+      outputFormats: [...matched.outputFormats],
+      inputs: matched.buildInputs ? matched.buildInputs(clause) : {},
+    });
+  }
+
+  if (nodes.length === 0) {
+    return {
+      ok: false,
+      prompt: clean,
+      clauses,
+      unmatchedClauses,
+      preview: null,
+      errors: ['No registered PanelForge capabilities matched this brief yet. Try naming specific steps (e.g. Image Studio, Render Studio, GIF Story, Music Studio, Blender, AudioDeck, or StreamInject).'],
+      nodeReadiness: [],
+      allExecutorsRegistered: false,
+      autoExecutes: false,
+    };
+  }
+
+  const nodeReadiness: JinkyDagProposalNodeReadiness[] = nodes.map(node => {
+    const cap = getRegisteredCreativeCapability(node.capabilityId)!;
+    return {
+      nodeId: node.id,
+      capabilityId: node.capabilityId,
+      operation: node.operation,
+      dependsOn: [...node.dependsOn],
+      executorRegistered: executorKeys.has(`${node.capabilityId}:${node.operation}`),
+      permission: cap.permission,
+      availability: cap.availability,
+    };
+  });
+
+  const validated = validateJinkyTaskPlan({
+    schemaVersion: 1,
+    summary: `All-in-One DAG (${nodes.length} stage${nodes.length === 1 ? '' : 's'}): ${clean.slice(0, 120)}`,
+    nodes,
+  });
+
+  return {
+    ok: validated.ok,
+    prompt: clean,
+    clauses,
+    unmatchedClauses,
+    preview: validated.ok ? validated : null,
+    errors: validated.ok ? [] : validated.errors,
+    nodeReadiness,
+    allExecutorsRegistered: nodeReadiness.every(item => item.executorRegistered),
+    autoExecutes: false,
+  };
+}
+

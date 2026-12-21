@@ -289,3 +289,47 @@ test('prepare-resume creates a fresh continuation ticket skipping completed step
   }
 });
 
+test('POST /api/jinky/tasks/propose-dag returns dependency-ordered stages enriched with health and executor readiness', async () => {
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    const address = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+    (req as any).isLoopback = address === '127.0.0.1' || address === '::1';
+    next();
+  });
+  registerJinkyTaskServices(app, { isLocalRequest: req => Boolean((req as any).isLoopback) });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Test server did not bind a TCP port.');
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const bad = await fetch(`${base}/api/jinky/tasks/propose-dag`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: '   ' }),
+    });
+    assert.equal(bad.status, 400);
+
+    const res = await fetch(`${base}/api/jinky/tasks/propose-dag`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Check Image Studio status and then generate an image of a lighthouse' }),
+    });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('cache-control') || '', /no-store/);
+    const payload = await res.json() as any;
+    assert.equal(payload.ok, true);
+    assert.equal(payload.autoExecutes, false);
+    assert.equal(payload.nodeReadiness.length, 2);
+    assert.equal(payload.nodeReadiness[0].nodeId, 'image-status');
+    assert.equal(payload.nodeReadiness[1].nodeId, 'image-gen');
+    assert.deepEqual(payload.nodeReadiness[1].dependsOn, ['image-status']);
+    assert.ok(['available', 'unavailable', 'unknown'].includes(payload.nodeReadiness[0].health));
+    assert.ok(['available', 'unavailable'].includes(payload.nodeReadiness[1].health));
+    assert.equal(payload.nodeReadiness[0].executorRegistered, true);
+    assert.equal(payload.nodeReadiness[1].executorRegistered, true);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+

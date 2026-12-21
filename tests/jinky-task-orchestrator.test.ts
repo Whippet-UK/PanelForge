@@ -101,3 +101,36 @@ test('accepts bounded JSON operation inputs and rejects unsafe or oversized inpu
   assert.equal(validateJinkyTaskPlan({ ...validPlan, nodes: [{ id: 'still', capabilityId: 'image-studio', operation: 'image', purpose: 'Too large.', inputs: { prompt: 'x'.repeat(6001) } }] }).ok, false);
   assert.equal(validateJinkyTaskPlan({ ...validPlan, nodes: [{ id: 'still', capabilityId: 'image-studio', operation: 'image', purpose: 'Non-finite.', inputs: { width: Number.NaN } }] }).ok, false);
 });
+
+test('proposeJinkyAllInOneDag chains multi-stage briefs into validated DAGs and reports executor readiness', async () => {
+  const { proposeJinkyAllInOneDag } = await import('../server/services/jinky-task-orchestrator.ts');
+
+  const multi = proposeJinkyAllInOneDag(
+    'Check Image Studio status and then generate an image of a lighthouse and then check Blender status',
+    [
+      { capabilityId: 'image-studio-read', operation: 'inspect-status' },
+      { capabilityId: 'image-studio', operation: 'generate' },
+      { capabilityId: 'blender-read', operation: 'inspect-status' },
+    ],
+  );
+  assert.equal(multi.ok, true);
+  assert.equal(multi.autoExecutes, false);
+  assert.equal(multi.allExecutorsRegistered, true);
+  assert.deepEqual(multi.preview?.executionOrder, ['image-status', 'image-gen', 'blender-status']);
+  assert.deepEqual(multi.nodeReadiness.map(n => n.dependsOn), [[], ['image-status'], ['image-gen']]);
+
+  const partialExec = proposeJinkyAllInOneDag(
+    'List GIF Story projects; animate the storyboard in GIF Story',
+    [{ capabilityId: 'gif-story-read', operation: 'gif-story-project-index' }],
+  );
+  assert.equal(partialExec.ok, true);
+  assert.equal(partialExec.allExecutorsRegistered, false);
+  assert.equal(partialExec.nodeReadiness[0].executorRegistered, true);
+  assert.equal(partialExec.nodeReadiness[1].executorRegistered, false);
+
+  const empty = proposeJinkyAllInOneDag('Tell me a joke about coffee', []);
+  assert.equal(empty.ok, false);
+  assert.equal(empty.nodeReadiness.length, 0);
+  assert.equal(empty.unmatchedClauses.length, 1);
+});
+

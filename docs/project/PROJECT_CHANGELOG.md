@@ -146,3 +146,15 @@
 - **Regression tests:** extended `tests/jinky-task-resume.test.ts`, `tests/jinky-task-job-store.test.ts`, `tests/jinky-task-services.test.ts`, and `tests/jinky-direct-job-routing.test.ts`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `server/services/jinky-task-job-store.ts`, `server/services/jinky-task-approval-services.ts`, `server/services/jinky-task-resume.ts`, `server/services/jinky-task-services.ts`, `src/utils/jinky-direct-job-routing.ts`, `src/components/jinky/JinkyTaskHistoryPanel.tsx`, `tests/jinky-task-resume.test.ts`, `tests/jinky-task-job-store.test.ts`, `tests/jinky-task-services.test.ts`, `tests/jinky-direct-job-routing.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+## v1.6.358 — 2026-12-21 — Phase 23 Autonomous Pre-Response Dispatch & All-in-One DAG Planner
+
+- **Phase 23 workspace pre-response dispatch:** `src/components/jinky/JinkyServiceWorkspace.tsx` now dispatches through `resolveJinkyAutonomousRoute()`, keeping single-step direct executors intact and intercepting `multi-stage-dag` prompts before inference to open the All-in-One DAG Planner (`autoProposeDag`).
+- **Phase 23 All-in-One multi-stage DAG proposal:**
+  - `server/services/jinky-task-orchestrator.ts`: added `proposeJinkyAllInOneDag()` splitting multi-stage briefs into dependency-chained, validated `JinkyTaskPlan` graphs with exact `executorRegistered` flags and unmatched-clause reporting.
+  - `server/services/jinky-task-services.ts`: added `POST /api/jinky/tasks/propose-dag` enriching every proposed node with live read-only `inspectCapabilityHealth()` status.
+  - `src/components/jinky/JinkyCreativeRoutePlanner.tsx`: added **Propose All-in-One DAG**, live stage readiness/health table, and **Prepare DAG for Approval** (reusing one-use approval tickets; never auto-executes).
+- **Regression tests:** extended `tests/jinky-task-orchestrator.test.ts` and `tests/jinky-task-services.test.ts`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `server/services/jinky-task-orchestrator.ts`, `server/services/jinky-task-services.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `tests/jinky-task-orchestrator.test.ts`, `tests/jinky-task-services.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.

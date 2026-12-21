@@ -32,7 +32,7 @@ import {
 } from '../../utils/jinkyVoice';
 import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { WireframeVoiceAvatar } from '../WireframeVoiceAvatar';
-import { resolveDirectJinkyCreativeJob, type JinkyDirectCreativeJob } from '../../utils/jinky-direct-job-routing';
+import { resolveJinkyAutonomousRoute, type JinkyAutonomousRoute, type JinkyDirectCreativeJob } from '../../utils/jinky-direct-job-routing';
 import { createTokenSpeedWatchdog, JINKY_SLOW_TOKEN_SPEED_THRESHOLD, type TokenSpeedState } from '../../utils/jinkyTokenSpeedWatchdog';
 import { JinkyTaskHistoryPanel } from './JinkyTaskHistoryPanel';
 import { useInlineConfirm } from '../common/InlineConfirmDialog';
@@ -234,6 +234,8 @@ interface ChatMessage {
   sources?: WebSource[];
   actionSummary?: TurnActionSummary;
   creativeTask?: JinkyDirectCreativeJob;
+  autonomousRoute?: JinkyAutonomousRoute;
+  autoProposeDag?: boolean;
 }
 
 interface ActivityGroupItem {
@@ -1852,7 +1854,43 @@ export const JinkyServiceWorkspace: React.FC = () => {
       firstToken === '/?' ||
       ((firstToken === '/lhm' || firstToken === '/fps' || firstToken === '/forge') &&
         !/(?:^|\s)--ask(?:\s|$)/i.test(promptText));
-    const directCreativeJob = !options.patchRequestedOverride ? resolveDirectJinkyCreativeJob(jobMode, promptText) : null;
+    const autonomousRoute = !options.patchRequestedOverride ? resolveJinkyAutonomousRoute(jobMode, promptText) : null;
+    const directCreativeJob = autonomousRoute?.directJob ?? null;
+    if (autonomousRoute?.kind === 'multi-stage-dag' && !generating && !pendingPatch) {
+      cancelVoiceOutput();
+      const userMessage: ChatMessage = { id: makeMessageId(), role: 'user', content: promptText };
+      const assistantMessage: ChatMessage = {
+        id: makeMessageId(),
+        role: 'assistant',
+        content: 'Detected a multi-stage creative workflow. Opened the All-in-One DAG Planner below so you can inspect every step, its dependency order, executor registration, and live engine health before approving execution.',
+        autonomousRoute,
+        autoProposeDag: true,
+      };
+      lastAssistantTurnIdRef.current = assistantMessage.id;
+      setMessages((current) => [
+        ...current.map((message) => !options.patchRequestedOverride && message.buildPlan ? { ...message, buildPlan: false } : message),
+        userMessage,
+        assistantMessage,
+      ].slice(-MAX_SAVED_MESSAGES));
+      if (options.clearInput) {
+        setPrompt('');
+        setPromptHistory((current) => [promptText, ...current.filter((item) => item !== promptText)].slice(0, 20));
+      }
+      setAutocompleteDismissed(false); setShowCommandsCard(false); setPatchRequestArmed(false);
+      setPendingPatch(null); setMetrics(null); setError(null);
+      setNotice('Multi-stage DAG detected. Review the proposed stages and approve before anything runs.');
+      recordActivity('Multi-stage DAG routed before inference', `${autonomousRoute.reason} · awaiting review & explicit approval.`, 'success');
+      if (activeProject && activeProjectSessionId) {
+        try {
+          await persistProjectEvent('user.prompt', { prompt: promptText, jobMode, routedKind: 'multi-stage-dag' });
+          await persistProjectEvent('assistant.response', { content: assistantMessage.content, routedKind: 'multi-stage-dag', approvalRequired: true });
+          await persistProjectEvent('turn.completed', { jobMode, routedKind: 'multi-stage-dag', executionStarted: false });
+        } catch (historyError) {
+          recordActivity('Project route history save failed', historyError instanceof Error ? historyError.message : 'History save failed.', 'error');
+        }
+      }
+      return;
+    }
     if (directCreativeJob && !generating && !pendingPatch) {
       cancelVoiceOutput();
       const routeMeta: Record<JinkyDirectCreativeJob, { studio: string; content: string; notice: string }> = {
@@ -1883,6 +1921,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         id: makeMessageId(), role: 'assistant',
         content: meta.content,
         creativeTask: directCreativeJob,
+        autonomousRoute: autonomousRoute ?? undefined,
       };
       lastAssistantTurnIdRef.current = assistantMessage.id;
       setMessages((current) => [
@@ -3251,7 +3290,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   {messages.map((message, messageIndex) => {
                     const precedingMessage = messages[messageIndex - 1];
                     const creativeBrief = precedingMessage?.role === 'user' ? precedingMessage.content : '';
-                    const showCreativePlanner = message.role === 'assistant' && message.state !== 'streaming' && (Boolean(message.creativeTask) || (/\b(image|illustration|picture|artwork|music|song|soundtrack|dubstep|audio|gif|animation)\b/i.test(creativeBrief) && /\b(create|make|generate|produce|compose|draw|design|animate|build)\b/i.test(creativeBrief)));
+                    const showCreativePlanner = message.role === 'assistant' && message.state !== 'streaming' && (Boolean(message.creativeTask) || Boolean(message.autoProposeDag) || (/\b(image|illustration|picture|artwork|music|song|soundtrack|dubstep|audio|gif|animation)\b/i.test(creativeBrief) && /\b(create|make|generate|produce|compose|draw|design|animate|build)\b/i.test(creativeBrief)));
                     const parsed = message.role === 'assistant'
                       ? splitThinkTags(message.content, message.reasoning)
                       : { reasoning: '', content: message.content };
@@ -3450,7 +3489,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                         </details>
                       )}
                       {parsed.content && <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-200">{parsed.content}</pre>}
-                      {showCreativePlanner && <JinkyCreativeRoutePlanner initialBrief={creativeBrief} projectId={activeProject?.id} autoPrepareTask={message.creativeTask ?? null} />}
+                      {showCreativePlanner && <JinkyCreativeRoutePlanner initialBrief={creativeBrief} projectId={activeProject?.id} autoPrepareTask={message.creativeTask ?? null} autoProposeDag={Boolean(message.autoProposeDag)} />}
                       {message.sources && message.sources.length > 0 && (
                         <div className="mt-2.5 border-t border-slate-800/80 pt-2">
                           <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-emerald-300">

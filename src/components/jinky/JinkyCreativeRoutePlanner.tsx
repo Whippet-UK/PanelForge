@@ -180,7 +180,7 @@ type CuaRuntimeStatus = {
   approvalNote: string;
 };
 
-export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string; autoPrepareImage?: boolean; autoPrepareTask?: JinkyDirectCreativeJob | null }> = ({ initialBrief, projectId, autoPrepareImage = false, autoPrepareTask = null }) => {
+export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string; autoPrepareImage?: boolean; autoPrepareTask?: JinkyDirectCreativeJob | null; autoProposeDag?: boolean }> = ({ initialBrief, projectId, autoPrepareImage = false, autoPrepareTask = null, autoProposeDag = false }) => {
   const [brief, setBrief] = useState(initialBrief);
   const [generationPrompts, setGenerationPrompts] = useState<string[]>([initialBrief]);
   const [routes, setRoutes] = useState<ReturnType<typeof planCreativeRequest> | null>(() => planCreativeRequest(initialBrief));
@@ -243,6 +243,74 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [cuaAudit, setCuaAudit] = useState<CuaAuditEntry[]>([]);
   const [cuaStopMessage, setCuaStopMessage] = useState('');
   const [cuaDryRunBusy, setCuaDryRunBusy] = useState(false);
+  const [dagBusy, setDagBusy] = useState(false);
+  const [dagError, setDagError] = useState('');
+  const [dagProposal, setDagProposal] = useState<{
+    ok: boolean;
+    unmatchedClauses: string[];
+    errors: string[];
+    allExecutorsRegistered: boolean;
+    preview: { plan: { schemaVersion: 1; summary: string; nodes: unknown[] }; executionOrder: string[] } | null;
+    nodeReadiness: Array<{
+      nodeId: string;
+      capabilityId: string;
+      operation: string;
+      dependsOn: string[];
+      executorRegistered: boolean;
+      health: 'available' | 'unavailable' | 'unknown';
+      permission: string;
+      availability: string;
+    }>;
+  } | null>(null);
+  const proposeAllInOneDag = async (targetBrief: string) => {
+    const clean = targetBrief.trim();
+    if (!clean) return;
+    setDagBusy(true);
+    setDagError('');
+    try {
+      const response = await fetch('/api/jinky/tasks/propose-dag', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: clean }),
+      });
+      const payload = await response.json();
+      if (!response.ok && !Array.isArray(payload?.nodeReadiness)) {
+        throw new Error(payload?.error || 'All-in-One DAG proposal unavailable.');
+      }
+      setDagProposal(payload);
+    } catch (cause) {
+      setDagError(cause instanceof Error ? cause.message : 'All-in-One DAG proposal failed.');
+    } finally {
+      setDagBusy(false);
+    }
+  };
+  const prepareProposedDag = async () => {
+    if (!dagProposal?.preview?.plan) return;
+    setTaskBusy(true);
+    setTaskError('');
+    setTaskMessage('');
+    try {
+      const response = await fetch('/api/jinky/tasks/prepare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan: dagProposal.preview.plan }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(Array.isArray(payload?.errors) ? payload.errors.join(' ') : payload?.error || 'Failed to prepare DAG approval ticket.');
+      setPrepared(payload as PreparedTask);
+      setTaskMessage('Multi-stage DAG prepared for review. Nothing starts until you explicitly approve.');
+    } catch (cause) {
+      setTaskError(cause instanceof Error ? cause.message : 'Failed to prepare DAG.');
+    } finally {
+      setTaskBusy(false);
+    }
+  };
+  useEffect(() => {
+    if (autoProposeDag && initialBrief.trim()) {
+      void proposeAllInOneDag(initialBrief);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoProposeDag, initialBrief]);
   const [inpaintSourceId, setInpaintSourceId] = useState('');
   const [inpaintSourceVer, setInpaintSourceVer] = useState('1');
   const [inpaintMaskId, setInpaintMaskId] = useState('');
@@ -944,6 +1012,9 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     </label>
     <div className="mt-2 flex flex-wrap items-center gap-2">
       <button type="button" disabled={!brief.trim() || taskBusy} onClick={() => { setRoutes(planCreativeRequest(brief)); setPrepared(null); setImages([]); setTaskMessage(''); setTaskError(''); }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Suggest routes</button>
+      <button type="button" disabled={!brief.trim() || dagBusy || taskBusy} onClick={() => void proposeAllInOneDag(brief)} className="rounded border border-cyan-600/60 bg-cyan-950/40 px-2 py-1 text-[10px] text-cyan-100 hover:bg-cyan-900/50 disabled:opacity-40">
+        {dagBusy ? 'Building DAG…' : 'Propose All-in-One DAG'}
+      </button>
       <button type="button" disabled={studioHealthBusy} onClick={() => void checkStudiosHealth()} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
         {studioHealthBusy ? 'Checking studios…' : 'Check studio health'}
       </button>
@@ -971,6 +1042,49 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         description="Checks live local status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, StreamInject Studio, AudioDeck, and the Shared Creative Asset Registry on demand, plus read-only GIF Story projects and live run progress, AudioDeck project counts, cached Music Studio engines/tracks, StreamInject FFmpeg/project summaries, and Computer-Use Agent (CUA) safeguard/driver status. Never starts services, moves the pointer, installs native packages, loads models, creates default projects, exposes local file paths, or modifies assets."
       />
     </div>
+    {dagError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{dagError}</p>}
+    {dagProposal && (
+      <section className="mt-2 rounded border border-cyan-700/50 bg-[#0B0F15] p-2 space-y-2" aria-label="Proposed All-in-One DAG">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+          <strong className="text-cyan-200">All-in-One DAG proposal ({dagProposal.nodeReadiness.length} stage{dagProposal.nodeReadiness.length === 1 ? '' : 's'})</strong>
+          {dagProposal.ok && dagProposal.preview && dagProposal.allExecutorsRegistered && (
+            <button
+              type="button"
+              disabled={taskBusy}
+              onClick={() => void prepareProposedDag()}
+              className="rounded border border-emerald-500/50 bg-emerald-950/50 px-2 py-0.5 text-[10px] text-emerald-100 hover:bg-emerald-900/60 disabled:opacity-40"
+            >
+              Prepare DAG for Approval
+            </button>
+          )}
+        </div>
+        {dagProposal.nodeReadiness.length > 0 && (
+          <ol className="space-y-1 text-[10px]">
+            {dagProposal.nodeReadiness.map((node, index) => (
+              <li key={node.nodeId} className="flex flex-wrap items-center justify-between gap-2 rounded bg-[#111720] px-2 py-1">
+                <span className="font-mono text-slate-200">{index + 1}. {node.nodeId} · {node.capabilityId}:{node.operation}</span>
+                <span className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  {node.dependsOn.length > 0 && <span className="text-slate-400">after {node.dependsOn.join(', ')}</span>}
+                  <span className={node.executorRegistered ? 'text-emerald-300' : 'text-amber-300'}>
+                    {node.executorRegistered ? 'executor ready' : 'no executor'}
+                  </span>
+                  <span className={node.health === 'available' ? 'text-emerald-300' : node.health === 'unavailable' ? 'text-rose-300' : 'text-slate-400'}>
+                    health: {node.health}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {dagProposal.unmatchedClauses.length > 0 && (
+          <p className="text-[10px] text-amber-200">Unmatched step(s): {dagProposal.unmatchedClauses.join(' | ')}</p>
+        )}
+        {dagProposal.errors.length > 0 && (
+          <p className="text-[10px] text-rose-300">{dagProposal.errors.join(' ')}</p>
+        )}
+        <p className="text-[10px] text-slate-500">Advisory only · Auto-executes: no · Requires explicit one-use approval before dispatch.</p>
+      </section>
+    )}
     {studioHealthError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{studioHealthError}</p>}
     {studioHealth && (
       <section className="mt-2 rounded border border-slate-700/80 bg-[#0B0F15] p-2 space-y-1.5" aria-label="Live local studio health">
