@@ -493,7 +493,7 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     const negativeParts: string[] = [];
     if (config.negativePrompt.trim()) negativeParts.push(config.negativePrompt.trim());
     for (const st of selectedStyles) {
-      if (st.negative) negativeParts.push(st.negative);
+      if ('negative' in st && st.negative) negativeParts.push(st.negative);
     }
     if (intent.negativeAdd) negativeParts.push(intent.negativeAdd);
     const composedNegative = negativeParts.join(', ');
