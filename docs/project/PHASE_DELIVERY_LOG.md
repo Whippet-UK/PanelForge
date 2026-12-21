@@ -2190,3 +2190,11 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 - Package identity: `package.json`, `package-lock.json`, `bun.lock` synchronized to `panelforge@1.6.345`.
 - Rules/records/help: `AGENTS.md`; `docs/project/BUILD_ROADMAP.md`; `docs/project/PROJECT_CHANGELOG.md`; `docs/project/PROJECT_ISSUES_AND_FIXES.md`; `docs/project/PHASE_DELIVERY_LOG.md`; `docs/project/PROJECT_FEATURE_CATALOG.md`; `docs/WORK_SESSION_HANDOVER.md`; `docs/history/INDEX.md`; `src/data/featureCatalog.ts`.
 - No dependency change. Hosted CI pending; final local ComfyUI/GPU/render validation deferred.
+
+
+## v1.6.345 — Hosted validation result and remaining DoD
+
+- Application commit `8fcf7c15d31f9f4c0ed9772205197dc2854064d6` passed Windows CI run `50861247588`: **97 successful steps, zero failures**, including Phase 19 Video Studio preset matrix/workflow routing tests and production build.
+- Additional documentation/help commits after that application snapshot updated the Definition of Done and recorded the block-swap limitation. These were documentation-only.
+- **Open:** exact transformer block swap for 12 GB profiles; final local ComfyUI/RTX 3070 Ti render, I2V upload, segment continuity, FFmpeg and VRAM/RAM acceptance.
+- **Version:** package metadata is synchronized to `panelforge@1.6.345`.
