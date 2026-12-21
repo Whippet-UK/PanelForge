@@ -696,3 +696,11 @@ Additive record. Prior entries remain in git history.
 - **Original PR #91:** implementation included local media upload, FFprobe metadata, timeline timing and FFmpeg overlay/audio composition. Its previous Windows CI failed one filtergraph assertion because the tested no-timed-layer mix returned `[abase]`, while the test expected `[aout]`. The expectation was corrected on the old branch, but no post-fix run was observed and the branch diverged from current `main`.
 - **Consolidated delivery:** the service, engine, workspace, shared types and tests have now been ported onto the current-main PR #95 branch, retaining the corrected `[abase]` expectation. This also carries Image Studio/GIF Maker and Voice Generator diagnostics changes.
 - **Status:** PR #95 hosted Windows CI pending. Do not mark timed media layers validated until exact-head tests/build pass and final local FFmpeg workflow is accepted.
+
+
+## IMAGE-STUDIO-PR95-TS2339 — optional negative style metadata union (2026-12-21)
+
+- **Symptom:** PR #95 initial Windows CI run `50758384761` failed TypeScript validation at `ImageStudioWorkspace.tsx:496`: property `negative` does not exist on union type `ImageVisualStyle | VisualStyle`.
+- **Cause:** combining Image Studio-specific styles with shared GIF visual styles produces a union where `negative` is optional/not present on every member.
+- **Fix authored:** use the narrowing guard `'negative' in st && st.negative` before appending a style negative prompt. Positive prompt style-first composition remains unchanged.
+- **Status:** fix committed on PR #95 branch; fresh exact-head Windows CI pending.
