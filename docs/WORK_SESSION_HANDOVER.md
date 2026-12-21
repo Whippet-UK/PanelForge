@@ -151,3 +151,13 @@
 - Package version is synchronized to `panelforge@1.6.345`; `package.json`, `package-lock.json`, `bun.lock` and the project records agree.
 - Direct-to-main is now recorded as the approved routine PanelForge delivery policy in `AGENTS.md`; branches/PRs are only for branch protection or explicit request.
 - No local ComfyUI process was started, no packages/models were installed or downloaded, and no `C:\Gina_AI` file/cache was changed. Local acceptance remains the final stage.
+
+
+## 111. Phase 19 — actual Gina ComfyUI launcher inspected and reference reconciled — 2026-12-21
+
+- User supplied the actual launcher contents. It activates `C:\\Gina_AI\\g_env`, runs `C:\\Gina_AI\\ComfyUI_windows_portable\\ComfyUI\\main.py`, and starts ComfyUI with `--lowvram --fp8_e4m3fn-text-enc --disable-xformers`.
+- This revealed a mismatch in the first repository reference launcher: it assumed `python_embeded\\python.exe` and selected `--novram` for 8 GB Maximum. Neither matches the user's working Gina launcher.
+- Updated `scripts/Start_ComfyUI_Wan_Reference.bat` to use the existing `g_env\\Scripts\\python.exe` and the exact ComfyUI portable `main.py` path. It preserves `--fp8_e4m3fn-text-enc` and `--disable-xformers` and uses `--lowvram` for 8/12 GB tiers.
+- Updated `resolveVideoComfyLaunchFlags()` and Phase 19 tests so the default 8 GB + Maximum profile reports the same three baseline flags as the user's existing launcher.
+- The local `C:\\Gina_AI\\Start_ComfyUI.bat` was not edited, copied, run or replaced. No Python environment, package, model, cache or custom node was touched.
+- **Next:** hosted Windows CI for this correction. Actual local startup, GPU VRAM, Wan workflow and FFmpeg continuation validation remain final-stage acceptance. Explicit 12 GB transformer block swapping is still open; low-VRAM mode is not equivalent.
