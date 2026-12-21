@@ -2069,9 +2069,9 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 ## 2026-12-21 — Voice Generator actionable diagnostics ported to main
 
 - Ported the useful diagnostics changes from diverged PR #93 directly onto current main; no wholesale merge.
-- Added Bark partial-cache inventory (text/coarse/fine/codec), XTTS v2 model-cache detection, configured/default cache search roots, interpreter path and per-engine dependency/consent blockers.
+- Added Bark three-checkpoint inventory (text/coarse/fine) with separate Encodec module detection, XTTS v2 model-cache detection, configured/default cache search roots, interpreter path and per-engine dependency/consent blockers.
 - API now forwards the diagnostic details; Voice Generator workspace renders per-engine blocker panels, cache paths and checkpoint status.
-- Added a regression test for the partial Bark cache observed by the user and XTTS consent/cache blockers; corrected the partial-cache message assertion.
+- Added a regression test for the three-checkpoint Bark cache observed by the user and XTTS consent/cache blockers; corrected the partial-cache message assertion.
 - Commits: 57912ed (diagnostics), 7c3dcaa (API), f7e1999 (UI), 5754514 (tests). Hosted Windows run 50765972503 pending on exact test head. No local model/runtime test performed.
 - No installs, downloads, model/cache writes, Python environment changes or Gina-AI modifications. Final local acceptance remains last.
 
@@ -2082,3 +2082,12 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
 - Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
 - Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
+
+
+## 2026-12-21 — Bark cache false-negative corrected; exact-main validation passed
+
+- Replaced the incorrect fourth `codec*.pt` cache requirement with Bark's three GPT checkpoints (`text.pt`, `coarse.pt`, `fine.pt`). Codec decoding is handled by EncodecModel and is checked through the separate `encodec` Python module.
+- Updated the service test fixture and readiness gate; no package installation, model download, cache write, environment modification or consent acknowledgement.
+- Exact-main Windows CI run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`, including TypeScript, Voice Generator tests, StreamInject regression tests and production build.
+- PR #93 closed without merge. PR #95 remains open for selective review; no wholesale merge. Its new GIF storyboard timeline is a separate candidate, while its StreamInject snapshots regress current main.
+- Local Windows/GPU/model/visual acceptance remains last.
