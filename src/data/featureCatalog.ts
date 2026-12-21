@@ -568,6 +568,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     example: 'Pin GPU temperature and CPU package power as wide tiles and configure an 80°C warning rule.',
   },
   {
+    id: 'jinky-job-tool-route-health',
+    section: 'Jinky Modes & Roles',
+    name: 'Job / Tool Selector — Executor & Engine Health',
+    whatItIs: 'The Job / Tool selector status line, backed by the local-only GET /api/jinky/tasks/catalogue route.',
+    whatItDoes: 'Reports exact operation-level executor registration separately from live capability health. Health is Available, Unavailable, or Unknown when no authoritative probe exists; Unknown is not treated as healthy. This is a read-only status check and never starts a studio or generation task.',
+    howToUseIt: 'Choose a Job / Tool mode and read the status below the selector. Confirm both an exact connected executor and Available engine health before expecting that operation to run; unavailable or unprobed capabilities remain blocked or require inspection.',
+    example: 'Image Studio may have a registered generation executor while ComfyUI is unavailable; the selector reports both facts separately rather than claiming the task is ready.',
+  },
+  {
     id: 'jinky-task-history-resume',
     section: 'Jinky Modes & Roles',
     name: 'Task Execution History, Retained Output Refs & Run Comparison',
