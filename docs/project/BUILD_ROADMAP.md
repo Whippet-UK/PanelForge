@@ -74,7 +74,7 @@
 - [ ] **Project-wide UI discoverability:** incrementally audit existing workspaces against `docs/UI_EXPLANATION_STANDARDS.md`; record uncovered tabs, sections, controls, warnings, empty states and tooltips in the handover. Do not claim full coverage until each workspace is inspected and runtime-checked where needed.
 - [ ] **Connected ecosystem acceptance:** validate exact-version asset handoffs, source preservation, derived-asset lineage, missing-asset recovery and dependent-project warnings across studios in the final local workflow.
 - [ ] **Licensing and notices:** complete the broader model/engine/asset licence audit after implementation, as deferred; distinguish code licence, model-weight licence, voice/asset rights and commercial/redistribution terms. Do not imply commercial clearance while unresolved.
-- [ ] **Phase 19 Video Studio:** remains the last implementation stage/on standby, designed around the user's 8 GB RTX 3070 Ti and system limits. Do not expand or activate it ahead of the rest of the build.
+- [x] **Phase 19 Video Studio — initial implementation delivered (`v1.6.344`); approved safety corrections are on `main`.** The 2-axis Wan preset matrix, ComfyUI routing, GPU detection, reference launcher and segment pipeline exist. Remaining: hosted CI for the corrections, exact installed-node/model reconciliation and final local GPU/render/visual acceptance. Do not modify `C:\Gina_AI` or test live generation before the final consolidated Windows acceptance stage.
 - [ ] **Final consolidated Windows acceptance:** after implementation, documentation, hosted CI and licensing work are complete, use `Start-PanelForge.bat` and the existing local environments. Gather all Windows UI, GPU/VRAM, ComfyUI/Forge, ACE-Step, Bark/XTTS, Kokoro, Blender, CUA, FFmpeg, export, recovery and cross-studio checks into this final stage. No early local tests, package repairs or model downloads.
 
 ### Explicitly not approved as implementation work
@@ -99,3 +99,13 @@
 - [x] Exact current mainline snapshot `dbb8e5d29ebf91942e24279fce7441582d6e3e47` passed Windows CI run `50770716348`.
 - [x] All 97 workflow steps succeeded; no failed steps. Includes TypeScript, the new Jinky task catalogue health regression, all listed adapter/task regressions and production build.
 - [ ] Final local Windows/GPU/FFmpeg/model/GUI acceptance remains deferred until all implementation is complete.
+
+
+### v1.6.345 — Phase 19 preset safety and continuation correction (2026-12-21)
+
+- [x] UI and server enforce each preset's 4n+1 single-pass frame ceiling; 8 GB Maximum is capped at 97 frames, not 481.
+- [x] 24 GB 720p presets default to Wan 2.2 TI2V 5B + matching Wan 2.2 VAE; Wan 2.1 I2V 14B is capped at 832×480.
+- [x] T2V/VACE follow-on segments use image-conditioned TI2V; preflight checks GGUF/I2V nodes, model/VAE/UMT5 and FFmpeg before queueing.
+- [x] Add bounded PNG/JPEG/WebP start-frame upload to local ComfyUI.
+- [x] Remove unsupported reference-launcher arguments; UI explains startup-only memory flags.
+- [ ] Hosted CI and final local ComfyUI/RTX 3070 Ti acceptance remain pending. No local environment, models or caches changed.
