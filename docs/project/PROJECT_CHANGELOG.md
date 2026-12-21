@@ -4199,3 +4199,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Changed:** current-main branch `fix/image-studio-styles-gif-layout-v2` combines the Image Studio 175-style catalogue and GIF Maker layout correction with the Voice Generator diagnostic transparency changes. The Image Studio workspace patch preserves PR #92's already-merged style-first positive-prompt composition. GIF Maker includes the missing JSX wrapper fix. Voice diagnostics expose missing package/cache/Coqui-consent blockers and searched cache roots.
 - **Affected source files:** `src/components/imageStudio/ImageSettingsTabs.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `scripts/voice_generator_diagnostics.py`, `server/services/voice-generator-services.ts`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `tests/voice-generator-services.test.ts`.
 - **Validation:** current-main PR #95 hosted Windows CI pending; no local visual or Bark/XTTS runtime testing. No dependencies, models, downloads, Python environment changes or Gina_AI modifications.
+
+
+## v1.6.349 — 2026-12-21 — Add StreamInject timed media to consolidated current-main delivery
+
+- **Why:** The original PR #91 contained the approved timed media upload/layer implementation but its previous Windows CI failed one filtergraph assertion, and the branch later diverged from current `main`.
+- **Changed:** consolidated PR #95 now also carries `stream-inject-engine.ts`, `stream-inject-services.ts`, `StreamInjectWorkspace.tsx`, `streamInject.ts` and `tests/stream-inject.test.ts`. The no-timed-layer audio-mix assertion expects the actual `[abase]` graph label. This preserves image/video/audio media upload with source duration, in-point, timeline start/end and audio gain.
+- **Affected source files:** `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `src/types/streamInject.ts`, `tests/stream-inject.test.ts`.
+- **Validation:** consolidated PR #95 hosted Windows CI pending; no local FFmpeg/render acceptance. No new dependencies, downloads, models, Python environment changes or Gina_AI modifications.
