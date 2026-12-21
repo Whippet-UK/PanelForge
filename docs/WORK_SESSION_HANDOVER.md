@@ -1984,3 +1984,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation:** PR #95 hosted Windows CI pending. Earlier equivalent Voice diagnostics source passed run `50756895770` (97 steps) before current-main consolidation; do not treat that as PR #95 exact-head validation. No local Windows/model/visual acceptance.
 - **Superseded PRs:** PR #90 is superseded by PR #95; PR #94 is consolidated into PR #95. PR #91 remains a separate StreamInject delivery and needs a current-main reconciliation/fresh CI.
 - **Exact next action:** wait for PR #95 exact-head Windows CI; fix any failures; merge only after checks pass; then port PR #91 onto current main and complete the StreamInject delivery. Final local Windows/model/GPU/visual acceptance remains last.
+
+
+## 97. StreamInject timed media added to consolidated current-main PR #95 — v1.6.349 (2026-12-21)
+
+- **Branch:** `fix/image-studio-styles-gif-layout-v2`, based on current `main` after PR #92 merge.
+- **Additional files added:** `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `src/types/streamInject.ts`, `tests/stream-inject.test.ts`.
+- **Implemented:** image/video/audio uploads with type/size/magic validation, FFprobe source duration metadata, source in-point, timeline start/end, duration, gain, active-window preview, FFmpeg timed overlays and delayed/gain-adjusted layer audio mix. Corrected the no-timed-layer graph assertion to the actual `[abase]` label.
+- **Consolidated PR #95:** now carries Image Studio 175-style parity + PR #92 style-first prompt preservation, corrected GIF Maker layout, Voice Generator detailed read-only diagnostics and StreamInject timed media. PR #90, #91 and #94 are superseded; no separate PR #96 is required.
+- **Status:** exact-head Windows CI pending. No local FFmpeg/render, Image/GIF visual, or Bark/XTTS runtime acceptance.
+- **Next:** monitor PR #95 exact-head Windows CI, fix any failures, merge only after required checks pass. Final local Windows/model/GPU/visual acceptance remains last.
