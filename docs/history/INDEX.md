@@ -719,3 +719,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **v1.6.345 — Phase 19 Wan safety correction (2026-12-21):** enforced the preset-specific 4n+1 frame ceiling in UI and server; corrected 24 GB 720p defaults to TI2V 5B/Wan 2.2 VAE; capped Wan 2.1 I2V 14B at 832×480; added local ComfyUI start-frame upload and I2V validation; routed T2V/VACE continuation through TI2V with node/model/VAE/UMT5/FFmpeg preflight; removed unsupported reference-launcher flags and documented startup-only memory settings. Hosted CI and final local ComfyUI/GPU acceptance pending.
+
+
+- **v1.6.345 version synchronization (2026-12-21):** package metadata now identifies `panelforge@1.6.345` consistently in `package.json` and `package-lock.json`; `bun.lock` root workspace name and `AGENTS.md` Phase 19 approval rule are synchronized. No dependency versions changed.
