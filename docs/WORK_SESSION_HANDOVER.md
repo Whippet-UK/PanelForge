@@ -248,8 +248,8 @@
 
 ## 118. Phase 23 Render Studio `set-model` & `inpaint` executors, img2img fix & Git audit — 2026-12-21
 
-- **Previous checkpoint:** `v1.6.362` user-confirmed **pushed** to GitHub.
-- **GitHub push status (`v1.6.363`):** Local pending batch (not yet pushed).
+- **Previous checkpoints:** `v1.6.357`–`v1.6.362` completed and user-confirmed **pushed** to GitHub.
+- **GitHub push status (`v1.6.363`):** Completed and user-confirmed **pushed** to GitHub.
 - **Completed in this update (`v1.6.363`):**
   - Fixed `/api/local-sd/generate` in `server.ts` so explicit `denoisingStrength` is honored on direct `initImageDataUrl` img2img requests without a mask.
   - Created and registered approval-gated `render-studio:set-model` (`server/services/jinky-render-studio-model-adapter.ts`) and dual-pinned `render-studio:inpaint` (`server/services/jinky-render-studio-inpaint-adapter.ts`) in `server/services/jinky-task-services.ts`.
@@ -259,5 +259,23 @@
   - Added `tests/jinky-render-model-inpaint-adapters.test.ts` and disambiguated shared `inpaint` keyword routing in `server/services/jinky-creative-capabilities.ts` so generic masked-edit prompts still route exclusively to `image-studio` unless Render Studio / Forge is explicitly named.
 - **Verified checks:** `npx tsx --test` on the 12 Jinky test suites (`94/94` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), `restart_dev_server`, and live HTTP probes (`GET /api/jinky/tasks/catalogue` → `registeredExecutorCount: 42`, `render-studio` `inpaint: true` / `set-model: true`; `POST /api/jinky/tasks/propose-dag` → `executionOrder: ['render-set-model', 'render-inpaint']`, `allExecutorsRegistered: true`, `autoExecutes: false`).
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
-- **Next action:** begin **Section 2 — Unified AudioDeck (Phase 21)** (script/scene/speaker/pronunciation UX, timeline edit/undo-redo/fades/mute/solo, export, portable bundle, Music Studio handoff).
+- **Next action:** see §119.
+
+
+## 119. Phase 21 Unified AudioDeck visual timeline, transport, voice audition & export fixes — 2026-12-21
+
+- **Previous completed checkpoints (user-confirmed pushed):** `v1.6.357` (continuation/recovery + route resolver), `v1.6.358` (All-in-One DAG planner), `v1.6.359` (Website/Game ZIP executors), `v1.6.360` (Render `image-edit` + GIF `storyboard`), `v1.6.361` (GIF cancellable export + control), `v1.6.362` (Blender scene composition), and `v1.6.363` (Render `set-model` & `inpaint`, img2img denoise fix, Git 23-route audit).
+- **GitHub push status (`v1.6.364`):** Local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.364`):**
+  - Created `src/utils/audioDeckHelpers.ts` (server-matching Unicode word-boundary pronunciation preview, clip/timeline duration math, `splitClipAtTimelineMs`, snap grid, timecode formatting, Music Studio source filtering).
+  - Created `src/components/unifiedAudioDeck/AudioTimelineOverview.tsx` (time ruler scrubbing, snap grid, drag-to-reposition clips committed to Undo/Redo, Split at playhead, Mute/Solo/Lock visual badges).
+  - Upgraded `src/components/unifiedAudioDeck/AudioTimelineTransport.tsx` (Play from playhead, Rewind, Loop, live playhead tracking, accurate mid-clip fades).
+  - Upgraded `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx` (per-row spoken-text pronunciation preview, `Queue all ready` scene batch button, `Cancel take` wired to existing backend cancel route, `Send take to timeline` preserving exact asset versions, live 1-second elapsed timer tick, Music Studio asset filter + durations, `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` timeline shortcuts, and Speaker Library `Audition voice` player).
+  - Added loopback-only `POST /api/unified-audio-deck/engines/:engineId/preview` in `server/services/audiodeck-engine-services.ts` (bounded 160-char text, installed-voice check, returns `audio/wav` only when Kokoro is ready).
+  - Fixed `server/services/audiodeck-export-services.ts` (truthful format/scope mix log message, inverted trim rejection, honest fade-out warning when `sourceOutMs` is unset).
+  - Added `tests/audio-deck-helpers.test.ts` and voice audition API tests in `tests/unified-audio-deck-api.test.ts`.
+- **Verified checks:** `npx tsx --test tests/audio-deck-helpers.test.ts tests/unified-audio-deck-api.test.ts tests/jinky-audio-deck-*.test.ts` (`87/87` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), `restart_dev_server`, and live probes (`GET /api/unified-audio-deck/engines → 200`, `POST .../engines/unknown/preview → 404`, `POST .../engines/kokoro-onnx-cpu/preview → 503` with honest offline message, `GET /api/unified-audio-deck/export-capabilities → ffmpegAvailable: true, wav: true, mp3: true, flac: true`).
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU/Kokoro tests run.
+- **Next action:** continue remaining Phase 21 polish (if needed) and begin **Section 3 — Voice Generator (Phase 25)** (Bark 3-checkpoint integration, XTTS integration, Standard & Hybrid/Stitched modes, hybrid timeline, speaker/voice selection, preview/takes, Gina-style layout).
+
 

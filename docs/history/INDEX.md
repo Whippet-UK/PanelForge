@@ -738,5 +738,8 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - **v1.6.362 (2026-12-21, pushed):** Added fixed non-interactive Blender multi-object scene preset (`jinky_blender_scene_preset.py`, `createBlenderScenePreset()`, `blender:create-scene-preset` executor for 1–8 objects with transforms/lighting/ground plane), expanded task-plan builders to 21/21 parity, synced Help/capabilities/DAG rules, and added `tests/jinky-blender-scene-adapter.test.ts`.
 
-- **v1.6.363 (2026-12-21, local pending):** Fixed `/api/local-sd/generate` to honor explicit `denoisingStrength` on img2img without a mask, registered approval-gated `render-studio:set-model` and dual-pinned `render-studio:inpaint` (23/23 plan-builder parity), verified 23 Git lifecycle routes in `jinky-git-repository-services.ts`, synced Help/capabilities/DAG rules, and added `tests/jinky-render-model-inpaint-adapters.test.ts`.
+- **v1.6.363 (2026-12-21, completed & pushed):** Fixed `/api/local-sd/generate` to honor explicit `denoisingStrength` on img2img without a mask, registered approval-gated `render-studio:set-model` and dual-pinned `render-studio:inpaint` (23/23 plan-builder parity), disambiguated shared `inpaint` keyword routing, verified 23 Git lifecycle routes in `jinky-git-repository-services.ts`, synced Help/capabilities/DAG rules, and added `tests/jinky-render-model-inpaint-adapters.test.ts`.
+
+- **v1.6.364 (2026-12-21, local pending):** Completed Phase 21 AudioDeck visual multitrack timeline (`AudioTimelineOverview.tsx` + `audioDeckHelpers.ts`), playhead-seek/loop transport, split-at-playhead, Music Studio asset filter, undo/redo shortcuts, pronunciation preview, batch ready-row queueing, live timer tick, `Cancel take` + `Send take to timeline`, local-only Kokoro voice audition route, export format/trim/fade-out fixes, and AudioDeck unit/API tests.
+
 

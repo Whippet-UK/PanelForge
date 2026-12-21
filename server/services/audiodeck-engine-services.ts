@@ -5,7 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { AudioDeckResourceMode } from '../../src/types/unifiedAudioDeck.ts';
 import { getAudioDeckSchedulerStatus } from './audiodeck-resource-manager.ts';
-import { inspectAudioDeckSpeechAdapters } from './audiodeck-engine-adapters.ts';
+import { getAudioDeckSpeechAdapter, inspectAudioDeckSpeechAdapters } from './audiodeck-engine-adapters.ts';
 
 export interface AudioDeckEngineServicesDeps { isLocalRequest: (req: Request) => boolean; }
 const serviceRoot = path.dirname(fileURLToPath(import.meta.url));
@@ -18,6 +18,44 @@ export function registerAudioDeckEngineServices(app: Express, deps: AudioDeckEng
     const engines = await inspectAudioDeckSpeechAdapters();
     res.setHeader('Cache-Control', 'no-store');
     return res.json({ engines, checkedAt: new Date().toISOString() });
+  });
+  app.post('/api/unified-audio-deck/engines/:engineId/preview', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Voice audition is available only on this PC.' });
+    const engineId = req.params.engineId;
+    if (engineId !== 'kokoro-onnx-cpu') {
+      return res.status(404).json({ error: 'Unsupported AudioDeck voice preview engine.' });
+    }
+    const rawVoice = typeof req.body?.voice === 'string' ? req.body.voice.trim() : '';
+    const rawLanguage = typeof req.body?.language === 'string' ? req.body.language.trim() : '';
+    const rawText = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    const text = rawText || 'Hello, this is a short local voice preview in PanelForge.';
+    if (text.length > 160) {
+      return res.status(400).json({ error: 'Voice audition text must be 160 characters or fewer.' });
+    }
+    if (rawVoice.length > 80 || /[\r\n\0]/.test(rawVoice) || rawLanguage.length > 40 || /[\r\n\0]/.test(rawLanguage)) {
+      return res.status(400).json({ error: 'Voice ID or language parameter is invalid.' });
+    }
+    try {
+      const adapter = getAudioDeckSpeechAdapter(engineId);
+      const descriptor = await adapter.inspect();
+      if (descriptor.status !== 'ready') {
+        return res.status(503).json({ error: descriptor.error || 'Kokoro is not ready. Start Kokoro in Engines & Resources first.' });
+      }
+      const voice = rawVoice || process.env.KOKORO_VOICE || descriptor.voices[0] || 'bf_emma';
+      if (descriptor.voices.length > 0 && !descriptor.voices.includes(voice)) {
+        return res.status(400).json({ error: 'The selected voice ID "' + voice + '" is not installed or available.' });
+      }
+      const language = rawLanguage || process.env.KOKORO_LANG || descriptor.languages[0] || 'en-gb';
+      const wav = await adapter.synthesize({ text, voice, language, speed: 1.0 }, { signal: AbortSignal.timeout(30000) });
+      if (!wav.length) {
+        return res.status(502).json({ error: 'Kokoro returned empty audio for this preview.' });
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Type', 'audio/wav');
+      return res.send(wav);
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Voice audition failed.' });
+    }
   });
   app.get('/api/unified-audio-deck/resources', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck resource status is available only on this PC.' });

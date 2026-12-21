@@ -8,6 +8,7 @@ import { createServer, type Server } from 'node:http';
 import { registerUnifiedAudioDeckServices } from '../server/services/unified-audio-deck-services.ts';
 import { registerCreativeAssetServices } from '../server/services/creative-asset-services.ts';
 import { registerAudioDeckExportServices } from '../server/services/audiodeck-export-services.ts';
+import { registerAudioDeckEngineServices } from '../server/services/audiodeck-engine-services.ts';
 
 let root = '';
 let server: ReturnType<ReturnType<typeof express>['listen']> | undefined;
@@ -55,6 +56,7 @@ before(async () => {
   registerCreativeAssetServices(app, { isLocalRequest: local });
   registerUnifiedAudioDeckServices(app, { isLocalRequest: local });
   registerAudioDeckExportServices(app, { isLocalRequest: local });
+  registerAudioDeckEngineServices(app, { isLocalRequest: local });
   server = await new Promise<ReturnType<typeof app.listen>>(resolve => {
     const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
   });
@@ -489,6 +491,32 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: validProject }),
     });
     assert.equal(restored.status, 200);
+  });
+
+  await t.test('auditions an installed Kokoro voice via the local-only preview route and validates bounds', async () => {
+    const unknownEngine = await fetch(baseUrl + '/api/unified-audio-deck/engines/other-engine/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice: 'bf_emma' }),
+    });
+    assert.equal(unknownEngine.status, 404);
+
+    const tooLong = await fetch(baseUrl + '/api/unified-audio-deck/engines/kokoro-onnx-cpu/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice: 'bf_emma', text: 'a'.repeat(161) }),
+    });
+    assert.equal(tooLong.status, 400);
+
+    const missingVoice = await fetch(baseUrl + '/api/unified-audio-deck/engines/kokoro-onnx-cpu/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice: 'not_installed_voice' }),
+    });
+    assert.equal(missingVoice.status, 400);
+
+    const ok = await fetch(baseUrl + '/api/unified-audio-deck/engines/kokoro-onnx-cpu/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice: 'bf_emma', text: 'Preview check.' }),
+    });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get('cache-control'), 'no-store');
+    assert.match(ok.headers.get('content-type') || '', /audio\/wav/i);
+    const wav = Buffer.from(await ok.arrayBuffer());
+    assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
   });
 
 });

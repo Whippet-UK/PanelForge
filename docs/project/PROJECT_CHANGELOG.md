@@ -234,5 +234,27 @@
 - **Regression tests & verification:** created `tests/jinky-render-model-inpaint-adapters.test.ts`; verified `94/94` Jinky tests pass, production build succeeds, `tsc --noEmit` passes, and live API probes report `registeredExecutorCount: 42` with `render-studio:inpaint` and `render-studio:set-model` active and `POST /api/jinky/tasks/propose-dag` returning `['render-set-model', 'render-inpaint']`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `server.ts`, `server/services/jinky-render-studio-model-adapter.ts`, `server/services/jinky-render-studio-inpaint-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`, `tests/jinky-render-model-inpaint-adapters.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** Completed and user-confirmed **pushed** to GitHub (joining previously completed & pushed updates `v1.6.357`–`v1.6.362`).
+
+
+## v1.6.364 — 2026-12-21 — Phase 21 Unified AudioDeck Visual Timeline, Playhead Transport, Voice Audition & Export Fixes
+
+- **Previous completed updates (user-confirmed pushed):** `v1.6.357` (continuation/recovery + route resolver), `v1.6.358` (All-in-One DAG planner), `v1.6.359` (Website/Game ZIP executors), `v1.6.360` (Render `image-edit` + GIF `storyboard`), `v1.6.361` (GIF cancellable export + control), `v1.6.362` (Blender scene composition), and `v1.6.363` (Render `set-model` & `inpaint`, img2img denoise fix, Git 23-route audit).
+- **AudioDeck helpers & visual multitrack timeline:**
+  - Created `src/utils/audioDeckHelpers.ts` with Unicode word-boundary pronunciation preview (matching `unified-audio-deck-services.ts`), clip/timeline duration calculation, arbitrary-offset `splitClipAtTimelineMs()`, snap grid, timecode formatting, and Music Studio / speech asset filtering.
+  - Created `src/components/unifiedAudioDeck/AudioTimelineOverview.tsx` with interactive time ruler scrubbing, snap-to-grid selector (`Off` / `0.1s` / `0.25s` / `0.5s` / `1.0s`), per-track clip bars showing Mute/Solo/Lock state, drag-to-reposition clips committed to Undo/Redo, and **Split at playhead**.
+  - Upgraded `src/components/unifiedAudioDeck/AudioTimelineTransport.tsx` with live playhead tracking, **Play from playhead**, **Rewind**, **Loop**, and accurate fade ramping on mid-clip seeks.
+- **Workspace production controls (`UnifiedAudioDeckWorkspace.tsx`):**
+  - **Script Studio:** added per-row collapsible spoken-text preview showing exact pronunciation-override output and replacement counts, plus **Queue all ready** batch queueing for the active scene.
+  - **Generation Queue & Takes:** added **Cancel take** wired to existing `POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel` and **Send take to timeline** quick action preserving exact asset versions (auto-creating a `Narration` track if needed); added a live 1-second timer tick for active operations.
+  - **Audio Timeline:** added Music Studio / Speech source filter, duration display on shared asset options, and `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` keyboard shortcuts.
+  - **Speaker Library:** added real **Audition voice** action with inline WAV playback (revoking prior object URLs on update/unmount) backed by the local Kokoro adapter.
+- **Backend fixes & voice audition route:**
+  - `server/services/audiodeck-engine-services.ts`: added loopback-only `POST /api/unified-audio-deck/engines/:engineId/preview` (160-char bound, installed-voice check, returns `audio/wav` with `Cache-Control: no-store` only when Kokoro is actually ready).
+  - `server/services/audiodeck-export-services.ts`: fixed the hardcoded `PCM WAV master` log message to report the actual output format/scope (`WAV`/`MP3`/`FLAC` and `master`/`track`/`clip`), rejected inverted `sourceOutMs <= sourceInMs` trims explicitly, and logged a warning when `fadeOutMs > 0` is configured without a `sourceOutMs` bound.
+- **Tests & verification:** created `tests/audio-deck-helpers.test.ts` and added voice audition API tests to `tests/unified-audio-deck-api.test.ts`; verified `87/87` AudioDeck tests pass, production build succeeds, `tsc --noEmit` passes, and live API probes report `unknown/preview → 404`, `kokoro-onnx-cpu/preview → 503` (honest offline message), and `export-capabilities → ffmpegAvailable: true (wav/mp3/flac)`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `src/utils/audioDeckHelpers.ts`, `src/components/unifiedAudioDeck/AudioTimelineOverview.tsx`, `src/components/unifiedAudioDeck/AudioTimelineTransport.tsx`, `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `server/services/audiodeck-engine-services.ts`, `server/services/audiodeck-export-services.ts`, `tests/audio-deck-helpers.test.ts`, `tests/unified-audio-deck-api.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).
+
 
