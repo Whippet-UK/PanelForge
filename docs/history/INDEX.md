@@ -687,3 +687,6 @@ Exact historical snapshots previously stored in the repository root are retained
 - The remaining six branch-only commits are documentation-only records. They describe the code as a current-main port and refer to replacement PR #96, but the actual branch merge base is 945b997e, it is 15 commits behind current main, and the five code commits materially delete newer mainline functionality. The description 'ported onto current main' is therefore not supported by the actual ancestry/diff.
 - A repository-scoped GitHub PR search for 96 returned no result, and the direct PR #96 API lookup returned 404 at review time. Do not treat PR #96 as an existing review/CI/merge gate without a real PR record.
 - These six docs commits do not contain an additional application feature. Their status/version/PR claims are stale branch-local notes and are not authoritative over current main's source and records.
+
+
+- **2026-12-21 — Voice Generator diagnostics transparency ported to main:** Bark partial checkpoint inventory, XTTS cache detection, per-engine blocker reasons and searched cache roots now flow from read-only Python diagnostics through API to the workspace UI; regression test covers missing Bark codec and XTTS consent/cache blockers. PR #93 remains diverged and was not merged. Exact-main hosted Windows run 50765749059 pending; local runtime acceptance remains final.
