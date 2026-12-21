@@ -704,3 +704,12 @@ Additive record. Prior entries remain in git history.
 - **Cause:** combining Image Studio-specific styles with shared GIF visual styles produces a union where `negative` is optional/not present on every member.
 - **Fix authored:** use the narrowing guard `'negative' in st && st.negative` before appending a style negative prompt. Positive prompt style-first composition remains unchanged.
 - **Status:** fix committed on PR #95 branch; fresh exact-head Windows CI pending.
+
+
+## VOICE-BARK-CACHE-FALSE-NEGATIVE — Bark cache detector required a nonexistent fourth checkpoint (2026-12-21)
+
+- **User-confirmed local evidence:** %USERPROFILE%\\.cache\\suno\\bark_v0 contains text.pt, coarse.pt and fine.pt; C:\\Gina_AI\\g_env\\Lib\\site-packages\\bark contains the Bark package modules and assets/prompts speaker presets.
+- **Root cause found in PanelForge:** scripts/voice_generator_diagnostics.py required codec*.pt alongside the three Bark checkpoints. Bark's text/coarse/fine checkpoints are stored in bark_v0; the EnCodec codec model is supplied through its separate EnCodec package/cache, not a fourth codec*.pt file in this directory. This caused a false negative for the user's existing Bark cache.
+- **Fix authored on consolidated PR #95:** cache detection now requires only text*.pt, coarse*.pt and fine*.pt; diagnostics report each checkpoint's presence and identify which required checkpoint is missing. The detector remains read-only/offline.
+- **Status:** source fix committed; exact-head hosted Windows CI pending. The user's Bark runtime has not yet been warm-up tested by PanelForge. Other dependencies (pydub, torch, transformers, numpy, scipy, FFmpeg/FFprobe) are still independently checked and can remain blockers.
+- **Safety:** no package install, model download, cache write, Coqui consent change, Gina environment modification or repair script execution.
