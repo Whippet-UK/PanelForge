@@ -708,3 +708,8 @@ The Job / Tool selector now reads the local-only `GET /api/jinky/tasks/catalogue
 ### Phase 19 acceptance limitation — explicit block swapping
 
 The 12 GB Medium/Maximum profiles expose a **best-effort low-VRAM fallback**, not a true transformer block-swap implementation. The current generic ComfyUI UNET/GGUF workflow has no block-swap count input. The UI label, workflow warning and launcher note make this distinction explicit. A dedicated WanVideoWrapper/block-swap workflow would be a separate optional adapter and must only be enabled after confirming compatible installed nodes and local model/text-encoder compatibility. Phase 19 is not fully complete until this requirement is implemented or explicitly re-scoped.
+
+
+### Phase 19 — Gina launcher compatibility
+
+The repository reference launcher follows the inspected Gina installation: existing `C:\\Gina_AI\\g_env\\Scripts\\python.exe`, existing portable ComfyUI `main.py`, and baseline flags `--lowvram --fp8_e4m3fn-text-enc --disable-xformers` for the default 8 GB setup. The actual user launcher is not overwritten. Tier-specific memory flags remain best-effort startup modes; final local validation is required.
