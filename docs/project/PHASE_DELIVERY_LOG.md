@@ -2129,3 +2129,25 @@ Current task history stores bounded public output summaries and exact asset-vers
 
 ### Validation and status
 Source review only. No application code or local environment changed; no local runtime test performed.
+
+
+## v1.6.354 — 2026-12-21 — Jinky task catalogue live health visibility
+
+### Files changed
+- `server/services/jinky-task-services.ts`
+- `src/components/jinky/JinkyServiceWorkspace.tsx`
+- `src/data/featureCatalog.ts`
+- `tests/jinky-task-services.test.ts`
+- `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`
+- `docs/project/BUILD_ROADMAP.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+
+### Intent and result
+Expose live capability health separately from exact task executor registration so the Job / Tool selector cannot imply a route is ready merely because an executor is registered. Unprobed capabilities remain Unknown.
+
+### Validation and status
+Regression assertions added. Hosted Windows CI run `50770191353` was in progress at the time of this record. No local Windows/runtime/GUI test, install, download or Gina_AI modification.
