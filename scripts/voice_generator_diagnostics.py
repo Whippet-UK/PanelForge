@@ -85,8 +85,8 @@ def find_bark_cache() -> tuple[str | None, dict[str, bool]]:
     return None, {name: False for name in required}
 
 
-def engine_blockers(engine: str, modules: dict[str, bool], bark_cache: str | None, xtts_cache: str | None,
-                    ffmpeg: bool, ffprobe: bool, coqui_terms_accepted: bool) -> list[str]:
+def engine_blockers(engine: str, modules: dict[str, bool], bark_cache: str | None, bark_checkpoints: dict[str, bool],
+                    xtts_cache: str | None, ffmpeg: bool, ffprobe: bool, coqui_terms_accepted: bool) -> list[str]:
     blockers: list[str] = []
     required = ("pydub", "torch", "transformers", "numpy", "scipy")
     for name in required:
@@ -131,8 +131,8 @@ result = {
         "xtts_v2": [str(root) for root in xtts_cache_roots()],
     },
     "engine_blockers": {
-        "bark": engine_blockers("bark", modules, bark_cache, xtts_cache, bool(ffmpeg), bool(ffprobe), coqui_terms_accepted),
-        "xtts_v2": engine_blockers("xtts_v2", modules, bark_cache, xtts_cache, bool(ffmpeg), bool(ffprobe), coqui_terms_accepted),
+        "bark": engine_blockers("bark", modules, bark_cache, bark_checkpoints, xtts_cache, bool(ffmpeg), bool(ffprobe), coqui_terms_accepted),
+        "xtts_v2": engine_blockers("xtts_v2", modules, bark_cache, bark_checkpoints, xtts_cache, bool(ffmpeg), bool(ffprobe), coqui_terms_accepted),
     },
     "ffmpeg": bool(ffmpeg),
     "ffprobe": bool(ffprobe),
