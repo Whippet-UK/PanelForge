@@ -91,7 +91,7 @@ export const WAN_MODEL_FILENAMES = Object.keys(WAN_MODEL_INVENTORY);
 export const OFFLOAD_MODE_LABELS: Record<VideoOffloadMode, string> = {
   'aggressive-sequential': 'Aggressive sequential low-VRAM offload + UMT5 on CPU',
   'sequential-lowvram': 'Sequential low-VRAM offload + UMT5 on CPU',
-  'partial-block-swap': 'Partial block swap + UMT5 on CPU',
+  'partial-block-swap': 'Partial block swap (best-effort low-VRAM fallback) + UMT5 on CPU',
   'whole-model-offload': 'Whole-model offload',
   'text-encoder-only': 'Offload UMT5 text encoder only',
   none: 'No offloading (full VRAM residency)',

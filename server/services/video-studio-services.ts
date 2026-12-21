@@ -122,6 +122,18 @@ function normalizeLevel(value: unknown): VideoPresetLevel {
 }
 
 /** Resolve an image-conditioned model for continuation. T2V-only and VACE sources switch to Wan 2.2 TI2V. */
+export function resolveVideoComfyLaunchFlags(settings: VideoGenerationSettings): string[] {
+  switch (settings.offloadMode) {
+    case 'aggressive-sequential': return ['--novram', '--reserve-vram', '1.0'];
+    case 'sequential-lowvram': return ['--lowvram', '--reserve-vram', settings.vramTier <= 8 ? '0.9' : '0.75'];
+    case 'partial-block-swap': return ['--lowvram', '--reserve-vram', '0.75'];
+    case 'whole-model-offload': return [];
+    case 'text-encoder-only': return ['--highvram'];
+    case 'none': return ['--gpu-only'];
+    default: return [];
+  }
+}
+
 export function buildVideoContinuationSettings(settings: VideoGenerationSettings): VideoGenerationSettings {
   const sourceSpec = resolveWanModelSpec(settings.modelFile);
   const continuationModel = !sourceSpec || sourceSpec.mode === 't2v' || sourceSpec.mode === 'vace'
@@ -192,7 +204,7 @@ export function sanitizeVideoSettings(raw: unknown): VideoGenerationSettings {
     vaeFile: pairedVae,
     textEncoder,
     offloadMode,
-    umt5OnCpu: typeof input.umt5OnCpu === 'boolean' ? input.umt5OnCpu : base.umt5OnCpu,
+    umt5OnCpu: offloadMode === 'text-encoder-only' ? true : offloadMode === 'none' ? false : (typeof input.umt5OnCpu === 'boolean' ? input.umt5OnCpu : base.umt5OnCpu),
     tiledVaeDecode: typeof input.tiledVaeDecode === 'boolean' ? input.tiledVaeDecode : base.tiledVaeDecode,
     tileSize: Math.max(128, Math.min(1024, Math.round(Number(input.tileSize ?? base.tileSize) / 64) * 64 || base.tileSize)),
     multiSegmentEnabled,
@@ -322,6 +334,7 @@ export function adaptWorkflowForComfySession(options: AdaptWorkflowOptions): Ada
   if (useI2v && options.availableNodes?.wanImageToVideo === false) errors.push('ComfyUI WanImageToVideo node is not available for I2V/TI2V generation or continuation.');
   if (useI2v && options.availableNodes?.loadImage === false) errors.push('ComfyUI LoadImage node is not available for I2V/TI2V start frames.');
   if (!useI2v && options.availableNodes?.emptyHunyuanLatentVideo === false) errors.push('ComfyUI EmptyHunyuanLatentVideo node is not available for Wan T2V.');
+  if (settings.offloadMode === 'partial-block-swap') warnings.push('The generic UNET/GGUF workflow does not expose an explicit block-swap count. This profile uses the supported ComfyUI low-VRAM/reserve-VRAM fallback; exact block swapping requires a compatible dedicated Wan loader node.');
   if (settings.tiledVaeDecode && options.availableNodes?.vaeDecodeTiled === false) errors.push('ComfyUI VAEDecodeTiled node is not available for the selected low-VRAM preset.');
   if (!settings.tiledVaeDecode && options.availableNodes?.vaeDecode === false) errors.push('ComfyUI VAEDecode node is not available.');
   if (options.availableNodes?.vhsVideoCombine === false && options.availableNodes?.saveAnimatedWebp === false) errors.push('Neither VHS_VideoCombine nor SaveAnimatedWEBP is available for output encoding.');
@@ -441,7 +454,7 @@ export function adaptWorkflowForComfySession(options: AdaptWorkflowOptions): Ada
     tiledVaeDecode: settings.tiledVaeDecode,
     umt5OnCpu: settings.umt5OnCpu,
     offloadMode: settings.offloadMode,
-    launchFlags: [...cell.comfyLaunchFlags],
+    launchFlags: resolveVideoComfyLaunchFlags(settings),
     warnings,
     errors,
   };

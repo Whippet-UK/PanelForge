@@ -30,6 +30,7 @@ import {
   adaptWorkflowForComfySession,
   buildVideoContinuationSettings,
   concatVideoSegments,
+  resolveVideoComfyLaunchFlags,
   decodeVideoStartFrameDataUrl,
   extractLastFramePng,
   registerVideoStudioServices,
@@ -116,6 +117,12 @@ test('2-axis VRAM x Preset matrix defaults to 8 GB Maximum, obeys 4n+1 and resol
   assert.equal(continuation.vaeFile, WAN_VAE_22);
   assert.equal(continuation.mode, 'ti2v');
   assert.equal(buildVideoContinuationSettings(cappedI2v).modelFile, 'wan2.1-i2v-14b-480p-Q4_K_M.gguf');
+  assert.deepEqual(resolveVideoComfyLaunchFlags(def), ['--novram', '--reserve-vram', '1.0']);
+  const textOnly = sanitizeVideoSettings({ vramTier: 24, presetLevel: 'maximum', offloadMode: 'text-encoder-only', umt5OnCpu: false });
+  assert.equal(textOnly.umt5OnCpu, true);
+  assert.deepEqual(resolveVideoComfyLaunchFlags(textOnly), ['--highvram']);
+  const partialSwap = sanitizeVideoSettings({ vramTier: 12, presetLevel: 'medium', offloadMode: 'partial-block-swap' });
+  assert.deepEqual(resolveVideoComfyLaunchFlags(partialSwap), ['--lowvram', '--reserve-vram', '0.75']);
   assert.equal(estimateClipDurationSec(81, 16, 2), 10);
 });
 
@@ -179,6 +186,8 @@ test('adaptWorkflowForComfySession routes safetensors, GGUF, and VACE correctly,
   assert.equal(missingDecode.ok, false);
   assert.match(missingDecode.errors.join(' '), /UNETLoader|CLIPLoader|CLIPTextEncode|KSampler|VAELoader|VAEDecodeTiled/);
   assert.ok(gguf.warnings.some((w) => /FLUX/i.test(w)));
+  const partialSwapWorkflow = adaptWorkflowForComfySession({ settings: partialSwap });
+  assert.ok(partialSwapWorkflow.warnings.some((w) => /explicit block-swap count/i.test(w)));
   assert.ok(gguf.warnings.some((w) => /wan2\.2_vae/i.test(w)));
 
   // 3) VACE checkpoint -> CheckpointLoaderSimple

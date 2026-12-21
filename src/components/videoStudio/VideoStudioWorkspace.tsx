@@ -752,14 +752,14 @@ export const VideoStudioWorkspace: React.FC = () => {
               <span className="text-slate-400">Memory Offload Strategy</span>
               <select
                 value={settings.offloadMode}
-                onChange={(e) => setSettings((prev) => ({ ...prev, offloadMode: e.target.value as VideoOffloadMode }))}
+                onChange={(e) => setSettings((prev) => ({ ...prev, offloadMode: e.target.value as VideoOffloadMode, umt5OnCpu: e.target.value === 'text-encoder-only' ? true : e.target.value === 'none' ? false : prev.umt5OnCpu }))}
                 className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2.5 py-1.5 text-xs text-slate-100"
               >
                 {(Object.keys(OFFLOAD_MODE_LABELS) as VideoOffloadMode[]).map((mode) => (
                   <option key={mode} value={mode}>{OFFLOAD_MODE_LABELS[mode]}</option>
                 ))}
               </select>
-              <p className="text-[10px] leading-relaxed text-amber-300">ComfyUI memory flags are startup-only. Stop and restart ComfyUI with the selected tier/preset using the Wan reference launcher to apply them; changing this selector cannot alter an already-running ComfyUI process.</p>
+              <p className="text-[10px] leading-relaxed text-amber-300">ComfyUI memory flags are startup-only. Stop and restart ComfyUI with the selected tier/preset/offload mode using the Wan reference launcher to apply them; changing this selector cannot alter an already-running process. Partial block swap is a best-effort low-VRAM fallback because the generic GGUF loader exposes no explicit block-swap count.</p>
             </label>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-[11px]">
