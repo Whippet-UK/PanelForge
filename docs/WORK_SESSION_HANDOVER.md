@@ -112,3 +112,17 @@
 - No local Windows, GPU, ComfyUI/Forge, ACE-Step, Bark/XTTS, Kokoro, Blender, CUA, FFmpeg export or visual acceptance was performed. No installs, downloads, local environment or Gina_AI changes.
 - Corrected the final stale feature-catalogue sentence about task history: bounded public node-output summaries and exact asset-version/hash metadata are retained; raw outputs are excluded. Actual resume dispatch remains outstanding.
 - Next implementation work remains Phase 23 pre-response dispatcher and multi-stage orchestration; Video Studio remains last/on standby and local acceptance remains the final stage.
+
+
+## 108. Phase 19 approved and safety correction follow-up — 2026-12-21
+
+- User explicitly approved Phase 19 implementation. Earlier roadmap/Help descriptions calling it standby are stale and superseded; initial implementation already exists as v1.6.344.
+- Repository equivalents: `server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `src/utils/videoStudioPresets.ts`, `scripts/Start_ComfyUI_Wan_Reference.bat` and `scripts/workflows/`. The specifically named `CapabilityManager.ts`, `WanDiagnostic.tsx`, root `Start_ComfyUI.bat`, root `workflows/` and `docs/AI_UPDATE_CHECKLIST.md` are not in this repository. The user's actual `C:\Gina_AI` ComfyUI launcher is outside GitHub and was not accessed or changed.
+- Corrected 8 GB frame ceiling: UI and backend now clamp single-pass frames to the selected preset's `framesSliderMax`; 8 GB Maximum is 97f, not 481f.
+- Corrected 24 GB Medium/Maximum 720p defaults to Wan 2.2 TI2V 5B + Wan 2.2 VAE. Wan 2.1 I2V 14B is capped at 832×480 in model metadata, selector and backend sanitizer.
+- Added bounded PNG/JPEG/WebP start-frame upload to local ComfyUI. I2V-only jobs require an uploaded start image; selecting a start image with a T2V/VACE model switches to TI2V.
+- T2V/VACE multi-segment follow-on routing now uses image-conditioned TI2V; preflight checks GGUF, WanImageToVideo, LoadImage, required model/VAE/UMT5 and FFmpeg before queueing.
+- Removed unsupported `--cpu-text-encoder` and `--normalvram` from the reference launcher. UMT5 CPU placement is set on CLIPLoader; memory flags are startup-only and the UI states that ComfyUI must restart to apply a changed profile.
+- Added targeted regressions for all 15 frame ceilings, 24 GB TI2V pairing, I2V resolution caps, continuation model/node checks and start-frame data signatures.
+- No changes to `Start-PanelForge.bat`, `C:\Gina_AI`, local Python environments, models, caches or live ComfyUI. No local GPU/render test was run.
+- Next: confirm hosted Windows CI for the code and docs, then continue implementation review. Final local ComfyUI/RTX 3070 Ti render and visual acceptance remains last.
