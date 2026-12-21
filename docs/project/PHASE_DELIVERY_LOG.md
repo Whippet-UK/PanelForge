@@ -1939,3 +1939,9 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated records:** `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (0 `window.confirm`/`alert`/`prompt` across `src/` and `gif-story-maker/frontend/src/`, `npx tsc -p gif-story-maker/frontend/tsconfig.json --noEmit` clean, `compile_applet` + `tsc --noEmit` passed). Prior `v1.6.333` reported pushed by user; `v1.6.334` ready for push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+## Local pending batch — v1.6.335 (2026-12-20) — Phase 23: Local Profile Shortcodes (`::slug`)
+- **Updated/created source:** `src/utils/jinkyProfileShortcodes.ts` (new), `src/components/jinky/JinkyProfileShortcodesPanel.tsx` (new), `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-profile-shortcodes.test.ts` (new).
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`6/6` tests passed, `compile_applet` + `tsc --noEmit` passed after fixing `confirmDialog` casing). Prior `v1.6.334` reported pushed by user; `v1.6.335` ready for push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.

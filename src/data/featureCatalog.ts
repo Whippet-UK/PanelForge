@@ -325,6 +325,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     example: 'Build a responsive website inspired by https://example.com, but use my own branding and local product images. Do not copy the original text, logo or images.',
   },
   {
+    id: 'jinky-profile-shortcodes',
+    section: 'Jinky Modes & Roles',
+    name: 'Profile Shortcodes (::slug)',
+    whatItIs: 'Local-only reusable prompt text shortcuts stored in browser storage with global or per-project scope.',
+    whatItDoes: 'Expands ::slug tokens once on send outside inline/fenced code spans, previews matched tokens before sending, flags project-over-global conflicts, and supports schema-v1 JSON import/export with Skip, Overwrite, or Rename conflict handling. Pure text expansion only — never overrides system instructions, safety checks, tool permissions, or approvals.',
+    howToUseIt: 'Open Jinky -> click ":: Shortcodes" next to Commands -> create a snippet or click Load starters, then type ::slug in your prompt. Project-scoped shortcodes override matching global slugs with an explicit warning.',
+    example: 'Review this helper for edge cases ::review-ts ::uk-english',
+  },
+  {
     id: 'jinky-audiodeck-project-index',
     section: 'Jinky Modes & Roles',
     name: 'AudioDeck Project Index (Read-only)',

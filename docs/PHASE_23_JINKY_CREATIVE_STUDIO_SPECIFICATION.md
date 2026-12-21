@@ -1086,7 +1086,7 @@ The newer Job / Tool selector supersedes the old five-mode menu as the product-f
 | `AutonomousRepairLoop` | Outstanding; no complete lint/build repair loop verified. | Add bounded, approval-aware lint/build repair passes with diff review, retry limits and validation evidence. |
 | `McpServerAdapter` | Outstanding; no adapter verified. | Implement a local-first MCP adapter with explicit server/tool allowlists, permissions and health reporting. |
 | GitHub repo lifecycle tools | Partial: repository research and selected Git operations exist. | Complete safe lifecycle workflow (inspect, branch/diff, approvals, commit/push/PR as authorised) and tests. |
-| Profile Shortcodes | Outstanding; no implementation verified. | Add documented reusable profile/prompt shortcuts with clear scope and no hidden policy overrides. |
+| Profile Shortcodes | Implemented — validation pending (`v1.6.335`). `src/utils/jinkyProfileShortcodes.ts`, `src/components/jinky/JinkyProfileShortcodesPanel.tsx`, wired into `JinkyServiceWorkspace.tsx`. | Local `::slug` single-pass text expansion (code spans skipped), global/project scopes with conflict warnings, JSON import/export (`skip`/`overwrite`/`rename`), zero hidden policy overrides. `6/6` unit tests passed; hosted CI & Windows acceptance pending. |
 
 ### Implementation order and guardrails
 

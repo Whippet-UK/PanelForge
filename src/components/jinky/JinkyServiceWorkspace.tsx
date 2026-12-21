@@ -3,6 +3,8 @@ import { Activity, AppWindow, Bot, Check, ChevronDown, ChevronRight, CircleStop,
 import { JinkyCodePreviewPanel, extractPreviewArtifact } from './JinkyCodePreviewPanel';
 import { JinkyCreativeRoutePlanner } from './JinkyCreativeRoutePlanner';
 import { JinkyProjectManager, type JinkyProjectContext, type JinkyProjectCheckpoint, type JinkyProjectRecord, type JinkyProjectWorkspaceEntry } from './JinkyProjectManager';
+import { JinkyProfileShortcodesPanel } from './JinkyProfileShortcodesPanel';
+import { expandProfileShortcodes, loadProfileShortcodes, saveProfileShortcodes, type ProfileShortcode } from '../../utils/jinkyProfileShortcodes';
 import { InfoTooltip } from '../help/InfoTooltip';
 import {
   JinkySpeechQueue,
@@ -584,6 +586,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [resizingWidth, setResizingWidth] = useState(false);
   const [scrapeCommands, setScrapeCommands] = useState<ScrapeCommandMeta[]>([]);
   const [showCommandsCard, setShowCommandsCard] = useState(false);
+  const [showShortcodesPanel, setShowShortcodesPanel] = useState(false);
+  const [profileShortcodes, setProfileShortcodes] = useState<ProfileShortcode[]>(() => loadProfileShortcodes());
+  useEffect(() => {
+    saveProfileShortcodes(profileShortcodes);
+  }, [profileShortcodes]);
   const [autocompleteDismissed, setAutocompleteDismissed] = useState(false);
   const [autocompleteIndex, setAutocompleteIndex] = useState(0);
   const [launchCtxSize, setLaunchCtxSize] = useState<2048 | 4096 | 8192>(storedPreferences.values.launchCtxSize);
@@ -2441,7 +2448,15 @@ export const JinkyServiceWorkspace: React.FC = () => {
       setError('Review or discard the current patch before starting another request.');
       return;
     }
-    await runInferenceTurn({ promptText: prompt, clearInput: true });
+    const expanded = expandProfileShortcodes(prompt, profileShortcodes, activeProject?.id ?? null);
+    if (expanded.matches.length > 0) {
+      const summary = expanded.matches.map((m) => `${m.token} (${m.scope})`).join(', ');
+      recordActivity(
+        `Expanded ${expanded.matches.length} profile shortcode${expanded.matches.length === 1 ? '' : 's'}`,
+        expanded.truncated ? `${summary} · truncated to output limit` : summary,
+      );
+    }
+    await runInferenceTurn({ promptText: expanded.text, clearInput: true });
   };
 
   const retryDiffFormatting = async () => {
@@ -3448,6 +3463,19 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 </div>
               )}
 
+              {showShortcodesPanel && (
+                <JinkyProfileShortcodesPanel
+                  shortcodes={profileShortcodes}
+                  activeProjectId={activeProject?.id ?? null}
+                  activeProjectName={activeProject?.name ?? null}
+                  onChange={setProfileShortcodes}
+                  onInsertToken={(token) => {
+                    setPrompt((current) => (current && !/\s$/.test(current) ? `${current} ${token} ` : `${current}${token} `));
+                  }}
+                  onActivity={recordActivity}
+                />
+              )}
+
               {showCommandsCard && (
                 <section aria-label="Slash-command reference" className="rounded-md border border-slate-700 bg-[#0D1016] p-3">
                   <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
@@ -3669,6 +3697,27 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   </div>
                 );
               })()}
+              {prompt.includes('::') && (() => {
+                const preview = expandProfileShortcodes(prompt, profileShortcodes, activeProject?.id ?? null);
+                if (preview.matches.length === 0 && preview.unknownSlugs.length === 0) return null;
+                return (
+                  <div className="rounded border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-[10px] text-sky-100">
+                    {preview.matches.length > 0 && (
+                      <span>
+                        Will expand on send: {preview.matches.map((m) => `${m.token} (${m.scope}${m.shadowedGlobal ? ', overrides global' : ''})`).join(', ')}
+                        {preview.truncated ? ' · output capped at 32,000 chars' : ''}
+                        {' — text only, never overrides safety or approvals.'}
+                      </span>
+                    )}
+                    {preview.matches.length > 0 && preview.unknownSlugs.length > 0 && ' '}
+                    {preview.unknownSlugs.length > 0 && (
+                      <span className="text-slate-300">
+                        Unmatched (left as-is): {preview.unknownSlugs.map((s) => `::${s}`).join(', ')}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-[10px] text-slate-500">{prompt.length.toLocaleString()} / 20,000 characters</span>
@@ -3679,6 +3728,15 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     className={'inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0 transition-colors ' + (showCommandsCard ? 'border-red-500/50 bg-red-500/10 text-red-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800')}
                   >
                     <HelpCircle className="h-3 w-3" /> Commands
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowShortcodesPanel((current) => !current)}
+                    aria-expanded={showShortcodesPanel}
+                    className={'inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0 transition-colors ' + (showShortcodesPanel ? 'border-sky-500/50 bg-sky-500/10 text-sky-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800')}
+                    title="Manage reusable ::shortcode text snippets (global or project-scoped)"
+                  >
+                    <span>:: Shortcodes{profileShortcodes.length > 0 ? ` (${profileShortcodes.length})` : ''}</span>
                   </button>
                   <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
                     <input type="checkbox" checked={includeHistory} onChange={(event) => setIncludeHistory(event.target.checked)} disabled={generating} />
