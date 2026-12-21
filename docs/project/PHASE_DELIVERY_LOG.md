@@ -2111,3 +2111,21 @@ Documentation-only update. The prior application-code CI run `50767382240` passe
 
 ### Next action
 Recheck CI for the new documentation head, then continue Phase 23 source/registry audit and implement the next bounded pre-response dispatch/orchestration slice with tests.
+
+
+## v1.6.353 — 2026-12-21 — Jinky resume-output retention documentation correction
+
+### Files changed
+- `docs/project/BUILD_ROADMAP.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`
+
+### Finding
+Current task history stores bounded public output summaries and exact asset-version/hash metadata for completed nodes. It does not store raw outputs, file bytes, private paths, prompts or arbitrary nested results. The resume-plan route remains read-only; no actual continuation/skip/retry/restore dispatcher is present.
+
+### Validation and status
+Source review only. No application code or local environment changed; no local runtime test performed.
