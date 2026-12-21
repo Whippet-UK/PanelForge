@@ -26,3 +26,10 @@
 - The branch's added timed-media test is a narrower subset of coverage already present in the larger current-main StreamInject suite. The branch-only implementation is therefore not a safe additive patch; it is a regression-prone older snapshot.
 - **Disposition:** no unique required functionality or fix was identified that warrants cherry-picking. Do not merge the branch. Treat it as superseded/reference history. The branch has intentionally not been deleted or force-updated; no destructive branch action was taken.
 - Current main remains authoritative. Keep final local Windows/FFmpeg playback and rendered-output acceptance for the last testing stage. No application code, dependencies, models, local Python environments or C:\Gina_AI files were changed during this review.
+
+
+### Audit clarification — branch documentation commits (2026-12-21)
+
+- The remaining six branch-only commits are documentation-only records. They describe the code as a current-main port and refer to replacement PR #96, but the actual branch merge base is 945b997e, it is 15 commits behind current main, and the five code commits materially delete newer mainline functionality. The description 'ported onto current main' is therefore not supported by the actual ancestry/diff.
+- A repository-scoped GitHub PR search for 96 returned no result, and the direct PR #96 API lookup returned 404 at review time. Do not treat PR #96 as an existing review/CI/merge gate without a real PR record.
+- These six docs commits do not contain an additional application feature. Their status/version/PR claims are stale branch-local notes and are not authoritative over current main's source and records.
