@@ -56,7 +56,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
     ok:boolean; pythonVersion?:string|null; pythonExecutable?:string|null; modules?:Record<string,boolean>;
     engines?:{
       bark?:{ready:boolean;package?:boolean;cache?:boolean;cachePath?:string|null;modelFilesFound?:string[];modelFilesMissing?:string[];cacheSearch?:string[];blockers?:string[]};
-      xtts_v2?:{ready:boolean;package?:boolean;cache?:boolean;cachePath?:string|null;cacheSearch?:string[];blockers?:string[]};
+      xtts_v2?:{ready:boolean;package?:boolean;cache?:boolean;cachePath?:string|null;modelFilesFound?:string[];modelFilesMissing?:string[];cacheSearch?:string[];blockers?:string[]};
     };
     ffmpeg?:boolean; ffprobe?:boolean; databaseReady?:boolean; coquiTermsAccepted?:boolean; error?:string|null;
   } | null>(null);
