@@ -713,3 +713,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **2026-12-21 — Resume metadata and CI status correction (v1.6.355):** corrected remaining blanket claims that task outputs are not retained; bounded public summaries and exact asset-version/hash metadata are stored, raw outputs are excluded, and the resume endpoint remains read-only. Windows run 50770191353 was cancelled by later pushes; rerun 50770393762 for exact source/Help head 63a816f is in progress.
+
+
+- **2026-12-21 — Consolidated Windows CI pass (v1.6.356):** exact mainline snapshot dbb8e5d passed workflow 50770716348 with 97 successful steps and no failures, including Jinky task catalogue health tests and production build. Final local Windows/GPU/engine/visual acceptance remains last.

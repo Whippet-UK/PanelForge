@@ -102,3 +102,13 @@
 - Run `50770191353` was cancelled by subsequent pushes and must not be called a failure or a pass. Do not use its partial TypeScript/early test progress as a green result.
 - Corrected remaining stale Phase 23/feature-catalogue wording: task history retains sanitised public output summaries and exact asset-version/hash metadata, but raw node results, bytes, private paths, prompts and arbitrary context are not retained. Actual continuation/dispatch and integrity-gated skipping remain outstanding.
 - No further application source changes after `63a816f`; no local Windows/GUI/model/FFmpeg tests, installs, downloads or Gina_AI changes.
+
+
+## 107. Final hosted validation checkpoint — 2026-12-21
+
+- Exact current mainline snapshot at validation: `dbb8e5d29ebf91942e24279fce7441582d6e3e47`.
+- Windows CI run `50770716348` completed successfully: **97 successful steps, zero failed steps**. It covered Python syntax/worker checks, GIF Maker FFmpeg-path checks, TypeScript, AudioDeck API/bundle tests, Voice Generator tests, Jinky project/repository/task/API/adapter regressions, StreamInject tests, feature-specific regression suites and production build.
+- The Jinky task approval API and route catalogue health assertions passed. The UI/Help additions were included in the validated snapshot.
+- No local Windows, GPU, ComfyUI/Forge, ACE-Step, Bark/XTTS, Kokoro, Blender, CUA, FFmpeg export or visual acceptance was performed. No installs, downloads, local environment or Gina_AI changes.
+- Corrected the final stale feature-catalogue sentence about task history: bounded public node-output summaries and exact asset-version/hash metadata are retained; raw outputs are excluded. Actual resume dispatch remains outstanding.
+- Next implementation work remains Phase 23 pre-response dispatcher and multi-stage orchestration; Video Studio remains last/on standby and local acceptance remains the final stage.

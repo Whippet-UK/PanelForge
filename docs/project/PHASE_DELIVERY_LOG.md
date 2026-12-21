@@ -2158,3 +2158,11 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 - Corrected remaining stale statements in the Phase 23 specification and feature catalogue: sanitised public node-output summaries and exact asset-version/hash metadata are retained; raw handler results and private data are not. The resume API is still read-only.
 - Recorded cancellation of run `50770191353` and rerun `50770393762` for source/Help head `63a816f3c7197e90b4b9bf99dcdb86ed783cae11`, in progress at update time.
 - No application source changes or local runtime validation.
+
+
+## v1.6.356 — 2026-12-21 — Consolidated current-main Windows validation passed
+
+- Exact validated snapshot: `dbb8e5d29ebf91942e24279fce7441582d6e3e47`.
+- Workflow run `50770716348`: **97 successful steps, zero failures**, including TypeScript, AudioDeck API/bundle, Voice Generator, Jinky task/API/adapter regressions and production build.
+- Confirms the new separate executor-registration/live-health catalogue contract and its API assertions.
+- Local Windows/GPU/engine/visual acceptance remains the final project-wide stage.

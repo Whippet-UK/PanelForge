@@ -55,7 +55,7 @@
 
 ## Current mainline completion audit — 2026-12-21 (supersedes stale phase-status notes above)
 
-**Repository snapshot at the initial audit:** `d369896449a6712d15aa40c31131e5ad03e36376`; subsequent documentation reconciliation advanced main, and the latest implementation slice is recorded below. Google AI Studio direct pushes are part of the mainline history; source, tests, catalogue and changelog take precedence over old PR status. The exact application-code validation remains run `50767382240` on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. Documentation-only head `d369896` has a separate Windows workflow run `50768652134` in progress; do not report that head green until it completes.
+**Repository snapshot at the initial audit:** `d369896449a6712d15aa40c31131e5ad03e36376`; subsequent documentation reconciliation advanced main, and the latest implementation slice is recorded below. Google AI Studio direct pushes are part of the mainline history; source, tests, catalogue and changelog take precedence over old PR status. The exact application-code validation remains run `50767382240` on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. The intermediate documentation-head run `50768652134` was cancelled by later pushes. The consolidated current mainline snapshot at `dbb8e5d29ebf91942e24279fce7441582d6e3e47` passed Windows CI run `50770716348` (97 successful steps, no failures).
 
 ### Approved implementation still to complete
 
@@ -92,3 +92,10 @@
 - [x] Add API regression assertions for a probed Image Studio health state and an unprobed Website Builder state.
 - [ ] Confirm hosted Windows CI for exact implementation head `7ddd383292d794b3f6e906cb4ffe13b6815d2b75` (run `50770191353` was in progress when recorded; later Help/docs commits may create a newer run).
 - [ ] Final local GUI/ComfyUI/Forge health display acceptance remains in the consolidated final testing stage.
+
+
+### v1.6.356 — Final hosted validation checkpoint (2026-12-21)
+
+- [x] Exact current mainline snapshot `dbb8e5d29ebf91942e24279fce7441582d6e3e47` passed Windows CI run `50770716348`.
+- [x] All 97 workflow steps succeeded; no failed steps. Includes TypeScript, the new Jinky task catalogue health regression, all listed adapter/task regressions and production build.
+- [ ] Final local Windows/GPU/FFmpeg/model/GUI acceptance remains deferred until all implementation is complete.
