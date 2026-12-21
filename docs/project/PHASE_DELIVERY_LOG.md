@@ -2283,7 +2283,13 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 
 
 ### v1.6.372 — Unified AudioDeck cross-studio handoff to StreamInject & Video Studio (2026-12-21)
-- **Status:** **Completed** — local pending batch (not yet pushed to GitHub).
+- **Status:** **Completed** and user confirmed **pushed** to GitHub (joining ALL previous Completed & pushed updates `v1.6.1`–`v1.6.371`).
 - Files: `server/services/video-studio-services.ts`, `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `src/App.tsx`, `tests/video-studio.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+### v1.6.373 — Jinky GIF Maker RIFE / optical-flow interpolation adapter (2026-12-21)
+- **Status:** **Completed** — local pending batch (not yet pushed to GitHub).
+- Files: `server/services/jinky-gif-story-interpolate-adapter.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`, `tests/jinky-gif-interpolate-adapter.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
 
 

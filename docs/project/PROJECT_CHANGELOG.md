@@ -403,7 +403,7 @@
 
 ## v1.6.372 — 2026-12-21 — Unified AudioDeck Cross-Studio Handoff to StreamInject & Video Studio
 
-- **Status:** **Completed — local pending (not yet pushed).**
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.371`).
 - **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.371` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core, `v1.6.370` Help, descriptions, feature catalogue & interface consistency core, and `v1.6.371` Licensing and third-party notices core).
 - **AudioDeck handoff controls (`src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `src/App.tsx`):**
   - Added `onSendToStreamInject` (`primary-audio` / `bgm-audio`) and `onSendToVideoStudioAudio` callbacks wired in `src/App.tsx` through existing `streamInjectIncomingAsset` and new `videoStudioIncomingAudio` state.
@@ -416,6 +416,23 @@
 - **Tests & verification:** added `muxVideoWithAudio` + route validation/localhost-guard test (including real FFmpeg mux + `ffprobe` stream check) in `tests/video-studio.test.ts`; verified `npx tsx --test tests/video-studio.test.ts tests/stream-inject.test.ts` (`20/20` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `server/services/video-studio-services.ts`, `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `src/App.tsx`, `tests/video-studio.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.371`).
+
+
+## v1.6.373 — 2026-12-21 — Jinky GIF Maker RIFE / Optical-Flow Interpolation Adapter (`gif-story:interpolate`)
+
+- **Status:** **Completed — local pending (not yet pushed).**
+- **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.372` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` & `v1.6.372` Phase 21 AudioDeck core & cross-studio handoffs, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core, `v1.6.370` Help/descriptions/catalogue core, and `v1.6.371` Licensing and third-party notices core).
+- **Interpolation executor (`server/services/jinky-gif-story-interpolate-adapter.ts`):**
+  - Added strict allowlisted input validator (`multiplier`: `2 | 4`, optional `targetFps`: `12–60`, `format`: `'mp4' | 'gif' | 'webp'`).
+  - Requires exactly one pinned exact-version `video` or `animation` Shared Creative Asset resolved & SHA-256 verified via `resolveCreativeAssetFile()`.
+  - Runs abortable FFmpeg optical-flow `minterpolate=fps=${targetFps}:mi_mode=mci:mc_mode=aobmc:vsbmc=1` (honestly reporting `engineUsed: 'ffmpeg-minterpolate'` with ComfyUI `RIFE VFI` fallback note), registers the derived output in the Shared Creative Asset Registry with parent lineage and inherited conservative licence status/warning, preserves the original asset untouched, and strips all local filesystem paths from returned outputs.
+- **Planner, capability registry, orchestrator & Help sync (`server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`):**
+  - Added `createJinkyGifStoryInterpolateTaskPlan()` (24/24 task-plan builder parity), registered `registerJinkyGifStoryInterpolateExecutor()` on task startup, added `'interpolate'` to `gif-story` capability metadata, inserted the `gif-interpolate` DAG proposal rule ahead of `gif-animate`, and updated `ws-jinky` in `featureCatalog.ts`.
+- **Tests & verification:** added `tests/jinky-gif-interpolate-adapter.test.ts` (validator bounds, task-plan/DAG routing, missing-asset guard, and real FFmpeg 2× optical-flow 12→24 fps run confirming derived registration, preserved source, and zero leaked paths); verified `npx tsx --test tests/jinky-gif-interpolate-adapter.test.ts tests/jinky-gif-export-adapters.test.ts tests/jinky-render-gif-adapters.test.ts` (`12/12` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `server/services/jinky-gif-story-interpolate-adapter.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`, `tests/jinky-gif-interpolate-adapter.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).
+
 
 

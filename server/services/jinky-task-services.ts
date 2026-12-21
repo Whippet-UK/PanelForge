@@ -57,6 +57,7 @@ import { registerJinkyRenderStudioInpaintExecutor } from './jinky-render-studio-
 import { registerJinkyGifStoryStoryboardExecutor } from './jinky-gif-story-storyboard-adapter.ts';
 import { registerJinkyGifStoryExportExecutor } from './jinky-gif-story-export-adapter.ts';
 import { registerJinkyGifStoryCancelExportExecutor } from './jinky-gif-story-cancel-adapter.ts';
+import { registerJinkyGifStoryInterpolateExecutor } from './jinky-gif-story-interpolate-adapter.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError, listRegisteredJinkyTaskExecutors } from './jinky-task-execution.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
 import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs, recordJinkyTaskNodeOutput, sanitizeJinkyNodeOutputSummary } from './jinky-task-job-store.ts';
@@ -103,6 +104,7 @@ let renderStudioInpaintExecutorUnregister: (() => void) | null = null;
 let gifStoryStoryboardExecutorUnregister: (() => void) | null = null;
 let gifStoryExportExecutorUnregister: (() => void) | null = null;
 let gifStoryCancelExportExecutorUnregister: (() => void) | null = null;
+let gifStoryInterpolateExecutorUnregister: (() => void) | null = null;
 
 export interface JinkyTaskServicesDeps {
   isLocalRequest: (req: Request) => boolean;
@@ -153,6 +155,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!gifStoryStoryboardExecutorUnregister) gifStoryStoryboardExecutorUnregister = registerJinkyGifStoryStoryboardExecutor();
   if (!gifStoryExportExecutorUnregister) gifStoryExportExecutorUnregister = registerJinkyGifStoryExportExecutor();
   if (!gifStoryCancelExportExecutorUnregister) gifStoryCancelExportExecutorUnregister = registerJinkyGifStoryCancelExportExecutor();
+  if (!gifStoryInterpolateExecutorUnregister) gifStoryInterpolateExecutorUnregister = registerJinkyGifStoryInterpolateExecutor();
   app.get('/api/jinky/tasks/catalogue', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task route catalogue is available only on this PC.' });
     const registeredExecutors = listRegisteredJinkyTaskExecutors();

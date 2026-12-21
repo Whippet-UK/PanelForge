@@ -949,6 +949,43 @@ export function createJinkyGifStoryExportTaskPlan(params: {
 }
 
 /**
+ * Inert plan builder for approval-gated GIF Story frame interpolation
+ * (gif-story:interpolate). Requires exactly one pinned exact-version video or animation asset.
+ */
+export function createJinkyGifStoryInterpolateTaskPlan(params: {
+  inputAsset: ExactAssetVersionInput;
+  multiplier?: 2 | 4;
+  targetFps?: number;
+  format?: 'mp4' | 'gif' | 'webp';
+}) {
+  const asset = params.inputAsset;
+  if (!asset || typeof asset.assetId !== 'string' || !Number.isSafeInteger(asset.version) || asset.version < 1) {
+    throw new Error('GIF Story interpolation requires a valid exact-version inputAsset.');
+  }
+  const multiplier = params.multiplier === 4 ? 4 : 2;
+  const format = params.format ?? 'mp4';
+  const outputFormat = format === 'gif' ? 'gif' : 'mp4';
+  return {
+    schemaVersion: 1 as const,
+    summary: `Interpolate asset ${asset.assetId.slice(0, 8)}… v${asset.version} ${multiplier}x as ${format.toUpperCase()}.`,
+    nodes: [{
+      id: 'gif-story-interpolate',
+      capabilityId: 'gif-story' as const,
+      operation: 'interpolate' as const,
+      purpose: `Run ${multiplier}x optical-flow frame interpolation (FFmpeg minterpolate) on pinned asset ${asset.assetId.slice(0, 8)}… v${asset.version}.`,
+      dependsOn: [] as string[],
+      inputAssets: [{ assetId: asset.assetId, version: asset.version }],
+      outputFormats: [outputFormat],
+      inputs: {
+        multiplier,
+        format,
+        ...(params.targetFps !== undefined ? { targetFps: params.targetFps } : {}),
+      },
+    }],
+  };
+}
+
+/**
  * Inert plan builder for low-resource approval-gated GIF Story export cancellation
  * (gif-story-control:cancel-export).
  */
