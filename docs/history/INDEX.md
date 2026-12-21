@@ -707,3 +707,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **2026-12-21 — Jinky task output retention wording corrected (v1.6.353):** current job history retains bounded public per-node output summaries and exact asset ID/version/SHA-256 metadata, not raw output payloads or private paths. Resume-plan remains read-only; fresh-plan continuation, integrity-gated skip, retry and restore execution remain outstanding.
+
+
+- **2026-12-21 — Jinky Job / Tool live-health contract (v1.6.354):** the local task catalogue reports read-only capability health separately from exact operation executor registration; the selector displays both, and capabilities without an authoritative probe remain Unknown. Regression tests cover probed Image Studio and unprobed Website Builder states. Hosted Windows run 50770191353 was in progress at record time.
