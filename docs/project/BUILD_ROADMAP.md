@@ -1562,6 +1562,7 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
   - Added optional `audio` track/kind and timing/audio fields (`startSec`, `endSec`, `inPointSec`, `sourceDurationSec`, `audioGain`, `hasAudio`), clamped bounds sanitization, timed FFmpeg overlays (`setpts`, `enable='between(t,...)'`, `eof_action=pass` — no `shortest=1`), safe silent-video handling, delayed/gain-adjusted layer audio mixing preserving primary audio, BGM `sidechaincompress` auto-ducking, PiP, profile ring, text, watermark, and SRT captions.
   - Updated `StreamInjectWorkspace.tsx` with Upload Media/Audio buttons, active-window preview filtering, synced `<video>`/`<audio>` preview playback, visual timeline bars, and Timing & Audio inspector controls; added unit + HTTP + real FFmpeg/FFprobe E2E tests.
   - Remaining gate: push from Git-enabled environment, pass hosted Windows CI/regression checks, and merge PR #91.
+- [ ] **PR #93 — Voice Generator diagnostic transparency** ([PR](https://github.com/Whippet-UK/PanelForge/pull/93), branch `fix/voice-generator-diagnostics-transparency`): expose missing Python modules, exact Bark/XTTS cache search paths, model cache result, Coqui consent blocker and per-engine readiness reasons. No install/download/repair.
 - [ ] **PR delivery hygiene:** inspect both PRs' current head, checks, changed files and mergeability; never infer pass/fail from an earlier chat note. Merge only after required checks pass and update this roadmap, issue register, changelog, delivery log, history index and handover with the actual merge commit.
 
 ## B. Studio completion and acceptance backlog
@@ -1586,18 +1587,19 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - [ ] Verify project save/reload, cancellation, errors and shared-asset registration.
 
 ### Music Studio
-- [ ] Resolve the user's reported ACE-Step launcher exit (code 1 before API readiness) using the captured PanelForge-owned diagnostics; confirm configured API port/health and model initialisation on the user's existing environment.
-- [ ] Verify ACE-Step model discovery and cached checkpoint use; do not download duplicate models.
-- [ ] Verify AudioCraft MusicGen and AudioGen using the existing approved local environment/cache.
+- [x] **ACE-Step startup and first real generation — user-confirmed 2026-12-21:** launcher now starts successfully; one generation completed and the resulting audio played. This supersedes the earlier launcher-exit blocker. Further ACE-Step model inventory is not a current blocker.
+- [ ] Verify AudioCraft MusicGen and AudioGen as separate engine paths using the existing approved local environment/cache; the user's successful ACE-Step test does not establish these separate paths.
+
 - [ ] **Implemented — validation pending (`v1.6.317`, 2026-12-20):** Implement/verify the combined intelligent ACE-Step + AudioCraft selection so the system can choose or combine the appropriate engine without misrouting explicit requests. *(Added `src/utils/musicStudioEngineRouter.ts` wired into `MusicStudioWorkspace.tsx` + `mood` forwarding + live Selected Engine card; 11/11 unit tests, `tsc --noEmit`, and production build passed in container; hosted CI & local Windows acceptance pending.)*
 - [ ] Verify Demucs/Stem Separator, input/output formats, stems, cancellation and resource-queue behaviour.
 - [ ] Verify generated music/audio is registered as a versioned shared asset and reusable by AudioDeck, StreamInject, GIF/video workflows and other compatible studios.
 - [ ] Keep `C:\Gina_AI` environments and caches untouched; record any proposed transfer/dependency before acting.
 
 ### Voice Generator
-- [ ] Verify visible Start Voice Engine / Start Both Engines startup/warm-up controls and truthful readiness/error states.
-- [ ] Verify XTTS voice generation and Bark non-verbal generation independently.
-- [ ] Implement/verify the required **Hybrid** mode: selecting Standard vs Hybrid changes the workflow appropriately; Hybrid exposes a timeline combining XTTS speech/voice and Bark non-verbals.
+- [x] **Implemented:** visible Start Voice Engine / Start Both Engines warm-up controls and local-only startup route; real warm-up remains blocked until each engine's requirements are detected.
+- [ ] Resolve current local engine readiness: user reports Python 3.12.10, FFmpeg/FFprobe and Voice DB ready, but Bark and XTTS v2 unavailable; Coqui terms not acknowledged. PR #93 adds exact missing-module/cache/consent reasons. Do not install, download, repair or modify Gina's environment.
+- [ ] Verify XTTS voice generation and Bark non-verbal generation independently once the existing local dependencies and caches are correctly identified.
+- [x] **Implemented:** Standard and Hybrid/Stitched modes, per-row XTTS/Bark engine selection, non-verbal Bark cues and backend stitching; final real-model Windows acceptance remains outstanding.
 - [ ] Verify speaker/voice selection, reference inputs, segment timing, non-verbal placement, preview, cancellation and export.
 - [ ] Verify generated speech, voice and non-verbal outputs are registered and reusable shared assets.
 - [ ] Confirm models are warmed/used through the approved serial resource queue without unintended persistent VRAM residency or duplicate downloads.
