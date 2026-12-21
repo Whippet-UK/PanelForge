@@ -1779,3 +1779,10 @@ These items remain visible in the master backlog so no AI loses sight of them. T
 - [ ] Add automated regression coverage for prompt composition and saved-output verification (tests added in this change; execution pending).
 - [ ] Run hosted CI after this change; comprehensive local Windows/model/GPU/visual testing remains last, after all implementation is complete.
 - [ ] User to repeat Image Studio long-prompt style tests and Video Studio Maximum preview test after the code is available on main.
+
+
+## Mainline reconciliation — 2026-12-21
+- **Correction to earlier delivery queue notes:** PR #90 and #91 are closed unmerged, but their closed/unmerged PR status must not be used to infer their feature work is absent from current `main`.
+- Verified `main` contains the shared 175-entry visual style registry (`src/data/visualStyles.ts`), consumed by GIF Maker and Image Studio; current GIF Maker workspace/media upload; and StreamInject media upload with per-layer start/end timing, source duration and active-window timeline. Tests on `main` cover StreamInject timing and media upload.
+- Later mainline commits independently updated GIF Maker after the PR #90 snapshot (`e8136f1e`, `13c0f9a5`) and StreamInject after the PR #91 snapshot (`d6b4e71c`; earlier asset lineage `40cc56da`). PR #89 is genuinely merged and added the shared visual style library.
+- **Status rule:** retain PR #90/#91 as closed/unmerged historical records; mark their product capabilities according to current `main`, not PR state. Compare unique branch-only diff before carrying any residual checklist items forward.
