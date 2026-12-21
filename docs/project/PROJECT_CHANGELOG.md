@@ -123,3 +123,10 @@
 - The 12 GB Partial Block Swap selection is explicitly labelled as a best-effort low-VRAM fallback. The current generic UNET/GGUF workflow cannot set an explicit transformer block-swap count; this remains an open DoD item.
 - The reference launcher accepts an optional third `offload-mode` argument. No unsupported CLI flags remain.
 - Phase 19 remains implemented but not fully done: final local ComfyUI/RTX 3070 Ti acceptance and true block-swap integration/re-scope are outstanding.
+
+
+### v1.6.345 follow-up — preserve Gina's existing ComfyUI launch environment
+
+- Reconciled Phase 19 startup guidance with the actual user-provided launcher: use `C:\\Gina_AI\\g_env\\Scripts\\python.exe` and the existing portable ComfyUI `main.py`, retaining `--fp8_e4m3fn-text-enc` and `--disable-xformers`.
+- 8 GB Maximum now reports `--lowvram`, matching the user's proven current startup mode; no `--novram` substitution.
+- Updated the repository reference launcher and regression assertions. The user's actual `Start_ComfyUI.bat` was not changed, executed, or replaced.
