@@ -2166,3 +2166,19 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 - Workflow run `50770716348`: **97 successful steps, zero failures**, including TypeScript, AudioDeck API/bundle, Voice Generator, Jinky task/API/adapter regressions and production build.
 - Confirms the new separate executor-registration/live-health catalogue contract and its API assertions.
 - Local Windows/GPU/engine/visual acceptance remains the final project-wide stage.
+
+
+## v1.6.345 — 2026-12-21 — Phase 19 Wan safety corrections
+
+### Changed
+- `src/types/videoStudio.ts`: model-specific recommended resolution caps for 480p I2V.
+- `src/utils/videoStudioPresets.ts`: 24 GB 720p defaults now use TI2V 5B/Wan 2.2 VAE; I2V 14B variants declare 832×480 caps; removed unsupported launch flags from preset metadata.
+- `server/services/video-studio-services.ts`: server-side per-cell frame ceilings, model resolution ceilings, start-frame data validation/upload, image-conditioned continuation model selection, and multi-segment preflight of required nodes/assets/FFmpeg.
+- `src/components/videoStudio/VideoStudioWorkspace.tsx`: matching frame slider ceiling, resolution correction when choosing 480p I2V, start-frame upload control, I2V start-image requirement and startup-only flag explanation.
+- `scripts/Start_ComfyUI_Wan_Reference.bat`: supported upstream ComfyUI flags only; 16 GB relies on default dynamic VRAM handling.
+- `tests/video-studio.test.ts`: added preset ceiling, 24 GB model pairing, I2V cap, continuation and start-frame parser regressions.
+
+### Validation and remaining gates
+- Targeted tests are included in hosted Windows validation; exact CI result pending.
+- No local Windows/ComfyUI/GPU render test, package install, model download or `C:\Gina_AI` modification was performed.
+- User's actual `Start_ComfyUI.bat` is outside the GitHub repository and remains untouched; the repository reference launcher is `scripts/Start_ComfyUI_Wan_Reference.bat`.
