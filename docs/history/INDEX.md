@@ -673,3 +673,5 @@ Exact historical snapshots previously stored in the repository root are retained
 - **v1.6.345 (2026-12-21):** Image Studio selected-style prompt priority and Video Studio saved-output/playback diagnostics; see changelog and handover §93. Validation pending.
 
 - **v1.6.346 (2026-12-21):** CI triage for PR #90 GIF Maker JSX wrapper and PR #91 StreamInject filtergraph test expectation; fixes authored, rerun pending. See changelog and handover §94.
+
+- **v1.6.348 (2026-12-21):** current-main replacement PR #95 ports Image Studio 175-style parity and corrected GIF Maker layout while preserving merged PR #92 style-first prompt priority; hosted CI pending. See changelog, issue register, delivery log and handover §96.
