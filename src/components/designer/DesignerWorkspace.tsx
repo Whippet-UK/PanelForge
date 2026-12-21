@@ -20,7 +20,9 @@ import {
   Lock,
   Minus,
   Plus,
+  Radio,
   RotateCcw,
+  Save,
   Square,
   Tag,
   Target,
@@ -51,8 +53,11 @@ import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveAc
 interface DesignerWorkspaceProps {
   templates: PanelTemplate[];
   activeTemplate: PanelTemplate;
+  liveTemplate: PanelTemplate;
   onSelectTemplate: (id: string) => void;
+  onSelectLiveTemplate: (id: string) => void;
   onUpdateTemplate: (template: PanelTemplate) => void;
+  onSaveTemplate: (template: PanelTemplate) => Promise<void>;
   onCreateNewTemplate: () => void;
   onDuplicateTemplate: () => void;
   onDeleteTemplate: (id: string) => void;
@@ -192,8 +197,11 @@ const SENSOR_QUICK_ADD_GROUPS: Array<{ name: string; presets: SensorQuickPreset[
 export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
   templates,
   activeTemplate,
+  liveTemplate,
   onSelectTemplate,
+  onSelectLiveTemplate,
   onUpdateTemplate,
+  onSaveTemplate,
   onCreateNewTemplate,
   onDuplicateTemplate,
   onDeleteTemplate,
@@ -213,9 +221,12 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
   const [zoomMode, setZoomMode] = useState<'fit' | 0.5 | 0.75 | 1>('fit');
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [showGridOverlay, setShowGridOverlay] = useState(false);
-  const [undoStack, setUndoStack] = useState<PanelTemplate[]>([]);
+  const [undoStacksByTemplateId, setUndoStacksByTemplateId] = useState<Record<string, PanelTemplate[]>>({});
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [workspaceImportNotice, setWorkspaceImportNotice] = useState<string | null>(null);
+  const isEditingLiveProject = activeTemplate.id === liveTemplate.id;
+  const undoStack = undoStacksByTemplateId[activeTemplate.id] ?? [];
   const [backgroundToolBusy, setBackgroundToolBusy] = useState(false);
   const [backgroundToolError, setBackgroundToolError] = useState<string | null>(null);
   const [backgroundTolerance, setBackgroundTolerance] = useState(42);
@@ -303,7 +314,10 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
   );
 
   const pushUndo = (current: PanelTemplate) => {
-    setUndoStack((prev) => [...prev.slice(-19), current]);
+    setUndoStacksByTemplateId((prev) => ({
+      ...prev,
+      [current.id]: [...(prev[current.id] ?? []).slice(-19), current],
+    }));
   };
 
   const commitTemplateUpdate = (next: PanelTemplate, recordUndo = true) => {
@@ -314,10 +328,51 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
   };
 
   const handleUndo = () => {
-    if (undoStack.length === 0) return;
-    const previous = undoStack[undoStack.length - 1];
-    setUndoStack((prev) => prev.slice(0, -1));
+    const stack = undoStacksByTemplateId[activeTemplate.id] ?? [];
+    if (stack.length === 0) return;
+    const previous = stack[stack.length - 1];
+    setUndoStacksByTemplateId((prev) => ({
+      ...prev,
+      [activeTemplate.id]: stack.slice(0, -1),
+    }));
     onUpdateTemplate(previous);
+  };
+
+  const handleSaveCurrentProject = async () => {
+    try {
+      await onSaveTemplate(activeTemplate);
+      setSaveNotice('Saved');
+      pushWorkspaceActivity({
+        scope: 'designer',
+        tone: 'success',
+        title: `Saved project "${activeTemplate.name}"`,
+        detail: isEditingLiveProject
+          ? 'Updated Live Display project in IndexedDB.'
+          : `Saved draft separately (Live Display stays on "${liveTemplate.name}").`,
+        source: 'Projects',
+      });
+      setTimeout(() => setSaveNotice(null), 2500);
+    } catch {
+      setSaveNotice('Save failed');
+      pushWorkspaceActivity({
+        scope: 'designer',
+        tone: 'error',
+        title: `Could not save project "${activeTemplate.name}"`,
+        source: 'Projects',
+      });
+      setTimeout(() => setSaveNotice(null), 3500);
+    }
+  };
+
+  const handleSendToLive = (tpl: PanelTemplate) => {
+    onSelectLiveTemplate(tpl.id);
+    pushWorkspaceActivity({
+      scope: 'designer',
+      tone: 'success',
+      title: `Live Display switched to "${tpl.name}"`,
+      detail: `${tpl.width}×${tpl.height} · ${tpl.widgets.length} widgets`,
+      source: 'Live Window',
+    });
   };
 
   const updateSelectedWidget = (patch: Partial<PanelWidget>, recordUndo = false) => {
@@ -1699,21 +1754,57 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
 
           {leftTab === 'templates' && (
             <div className="space-y-3">
-              <div className="flex gap-2">
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-2.5 py-2 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+                    <Radio className="w-3 h-3" />
+                    <span>Live Window Pinned</span>
+                  </span>
+                  {!isEditingLiveProject && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectTemplate(liveTemplate.id)}
+                      className="px-2 py-0.5 rounded border border-emerald-500/40 bg-emerald-950/50 hover:bg-emerald-900/50 text-[10px] font-medium text-emerald-200 whitespace-nowrap"
+                    >
+                      Edit Live
+                    </button>
+                  )}
+                </div>
+                <div className="text-xs font-medium text-slate-100 truncate" title={liveTemplate.name}>
+                  {liveTemplate.name}
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  New, cloned, or selected projects open in Designer only and never disturb the live window until you click Send to Live.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
                 <button
+                  type="button"
                   onClick={onCreateNewTemplate}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-red-600 hover:bg-red-500 text-white text-xs font-medium transition-colors"
+                  title="Create a new blank Designer project without disturbing the Live Display Window"
+                  className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-md bg-red-600 hover:bg-red-500 text-white text-xs font-medium transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>New Blank</span>
+                  <span>New</span>
                 </button>
                 <button
+                  type="button"
                   onClick={onDuplicateTemplate}
-                  className="flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs text-slate-200 transition-colors"
-                  title="Duplicate current template"
+                  className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs text-slate-200 transition-colors"
+                  title="Duplicate current project as a separate draft (does not affect Live Window)"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>Clone</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { void handleSaveCurrentProject(); }}
+                  className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs text-slate-200 transition-colors"
+                  title="Save the current Designer project to local browser storage (IndexedDB)"
+                >
+                  {saveNotice === 'Saved' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Save className="w-3.5 h-3.5" />}
+                  <span>{saveNotice ?? 'Save'}</span>
                 </button>
               </div>
 
@@ -1794,6 +1885,7 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
               <div className="space-y-2 pt-2 border-t border-slate-800">
                 {templates.map((tpl) => {
                   const isActive = tpl.id === activeTemplate.id;
+                  const isLive = tpl.id === liveTemplate.id;
                   return (
                     <div
                       key={tpl.id}
@@ -1801,26 +1893,56 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                       className={`p-2.5 rounded-lg border cursor-pointer transition-colors ${
                         isActive
                           ? 'bg-red-600/15 border-red-500/50'
-                          : 'bg-[#161B24] border-slate-800 hover:border-slate-700'
+                          : isLive
+                            ? 'bg-emerald-950/20 border-emerald-500/40 hover:border-emerald-400/60'
+                            : 'bg-[#161B24] border-slate-800 hover:border-slate-700'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-slate-100 truncate">{tpl.name}</span>
-                        {!tpl.isBuiltIn && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          {isLive && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-[9px] font-mono font-semibold text-emerald-300">
+                              LIVE
+                            </span>
+                          )}
+                          {isActive && (
+                            <span className="px-1.5 py-0.5 rounded bg-red-500/20 border border-red-500/40 text-[9px] font-mono font-semibold text-red-200">
+                              EDITING
+                            </span>
+                          )}
+                          {!tpl.isBuiltIn && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteTemplate(tpl.id);
+                              }}
+                              className="text-slate-400 hover:text-red-400 p-0.5"
+                              title="Delete project"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono text-slate-400">
+                          {tpl.width}×{tpl.height} · {tpl.widgets.length} widgets
+                        </span>
+                        {!isLive && (
                           <button
+                            type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              onDeleteTemplate(tpl.id);
+                              handleSendToLive(tpl);
                             }}
-                            className="text-slate-400 hover:text-red-400 p-0.5"
-                            title="Delete template"
+                            title={`Display "${tpl.name}" in the Live Display Window`}
+                            className="px-1.5 py-0.5 rounded border border-emerald-500/40 bg-emerald-950/30 hover:bg-emerald-900/50 text-[10px] font-medium text-emerald-300 whitespace-nowrap"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            Send to Live
                           </button>
                         )}
-                      </div>
-                      <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-                        {tpl.width}×{tpl.height} · {tpl.widgets.length} widgets
                       </div>
                     </div>
                   );
@@ -1834,11 +1956,60 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
       {/* CENTER STAGE: Toolbar + Scaled Interactive Canvas */}
       <section className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Workspace Toolbar */}
-        <div className="h-11 shrink-0 bg-[#0E1218] border-b border-slate-800 px-4 flex items-center justify-between gap-4 overflow-x-auto">
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="text-xs font-medium text-slate-400 whitespace-nowrap">Live sensor data:</span>
-            <span className={`rounded-md border px-2.5 py-1 text-xs font-medium ${telemetry.bridgeConnected ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300' : 'border-amber-500/30 bg-amber-950/30 text-amber-300'}`}>
-              {telemetry.bridgeConnected ? `${telemetry.liveSensorIds.length} sensors receiving data` : 'Unavailable · connect a live sensor source'}
+        <div className="h-11 shrink-0 bg-[#0E1218] border-b border-slate-800 px-4 flex items-center justify-between gap-3 overflow-x-auto">
+          <div className="flex items-center gap-2 shrink-0 min-w-0">
+            <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium whitespace-nowrap ${
+              isEditingLiveProject
+                ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-300'
+                : 'border-amber-500/35 bg-amber-950/25 text-amber-200'
+            }`}
+              title={
+                isEditingLiveProject
+                  ? 'Edits update the Live Display Window in real time.'
+                  : `Editing separate project "${activeTemplate.name}". Live Display Window stays pinned to "${liveTemplate.name}".`
+              }
+            >
+              <Radio className="w-3 h-3 shrink-0" />
+              <span className="max-w-[180px] truncate">
+                {isEditingLiveProject ? `LIVE: ${activeTemplate.name}` : `DRAFT: ${activeTemplate.name}`}
+              </span>
+            </span>
+            {!isEditingLiveProject && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleSendToLive(activeTemplate)}
+                  title={`Replace Live Display Window ("${liveTemplate.name}") with "${activeTemplate.name}"`}
+                  className="px-2 py-1 rounded border border-emerald-500/40 bg-emerald-950/40 hover:bg-emerald-900/50 text-[11px] font-medium text-emerald-300 whitespace-nowrap"
+                >
+                  Send to Live
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectTemplate(liveTemplate.id)}
+                  title={`Switch Designer back to the currently Live project ("${liveTemplate.name}")`}
+                  className="px-2 py-1 rounded border border-slate-700 bg-[#161B24] hover:bg-slate-800 text-[11px] text-slate-300 whitespace-nowrap"
+                >
+                  Edit Live
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => { void handleSaveCurrentProject(); }}
+              title="Save current project to local browser storage (IndexedDB)"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-700 bg-[#161B24] hover:bg-slate-800 text-[11px] text-slate-200 whitespace-nowrap"
+            >
+              {saveNotice === 'Saved' ? <Check className="w-3 h-3 text-emerald-400" /> : <Save className="w-3 h-3" />}
+              <span>{saveNotice ?? 'Save'}</span>
+            </button>
+            <InfoTooltip
+              label="Independent Designer & Live Window"
+              description="Create, clone, switch, edit, and save multiple projects in Designer without disturbing the Live Display Window. Click Send to Live when you want the Live Window to switch to a draft, or click Edit Live to modify the currently live project directly."
+            />
+            <span className="h-4 w-px bg-slate-800 mx-0.5" />
+            <span className={`rounded-md border px-2 py-1 text-[11px] font-medium whitespace-nowrap ${telemetry.bridgeConnected ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300' : 'border-amber-500/30 bg-amber-950/30 text-amber-300'}`}>
+              {telemetry.bridgeConnected ? `${telemetry.liveSensorIds.length} sensors live` : 'No sensor source'}
             </span>
           </div>
 

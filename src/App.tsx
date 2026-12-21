@@ -54,6 +54,7 @@ import {
   deleteTemplateFromDB,
   deleteUploadedFontFromDB,
   getStoredActiveTemplateId,
+  getStoredLiveTemplateId,
   loadActiveGoogleFontIds,
   loadAlertRules,
   loadBridgeConfig,
@@ -61,6 +62,7 @@ import {
   loadSavedTemplates,
   loadUploadedFontsFromDB,
   parseWorkspaceBundle,
+  resolveProjectSelectionAfterDelete,
   saveActiveGoogleFontIds,
   saveAlertRules,
   saveBridgeConfig,
@@ -68,6 +70,7 @@ import {
   saveTemplateToDB,
   saveUploadedFontToDB,
   setStoredActiveTemplateId,
+  setStoredLiveTemplateId,
 } from './utils/storage';
 
 type WorkspaceView = WorkspaceViewId;
@@ -155,6 +158,9 @@ export default function App() {
   const [templates, setTemplates] = useState<PanelTemplate[]>(builtInTemplates);
   const [activeTemplateId, setActiveTemplateId] = useState<string>(
     () => getStoredActiveTemplateId() || DEFAULT_TEMPLATES[0].id
+  );
+  const [liveTemplateId, setLiveTemplateId] = useState<string>(
+    () => getStoredLiveTemplateId() || getStoredActiveTemplateId() || DEFAULT_TEMPLATES[0].id
   );
   const [gaugePacks, setGaugePacks] = useState<CustomGaugePack[]>(() => getBuiltinGaugePacks());
   const [fonts, setFonts] = useState<CustomFontRecord[]>(() => {
@@ -372,6 +378,11 @@ export default function App() {
     [templates, activeTemplateId]
   );
 
+  const liveTemplate = useMemo(
+    () => templates.find((t) => t.id === liveTemplateId) ?? activeTemplate,
+    [templates, liveTemplateId, activeTemplate]
+  );
+
   const handleLaunchDisplay = useCallback(() => {
     setDisplayLaunchError(null);
     if (displayWindow && !displayWindow.closed) {
@@ -566,9 +577,23 @@ export default function App() {
     setStoredActiveTemplateId(id);
   }, []);
 
+  const handleSelectLiveTemplate = useCallback((id: string) => {
+    setLiveTemplateId(id);
+    setStoredLiveTemplateId(id);
+  }, []);
+
   const handleUpdateTemplate = useCallback((updated: PanelTemplate) => {
     setTemplates((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
     saveTemplateToDB(updated).catch(() => {});
+  }, []);
+
+  const handleSaveTemplate = useCallback(async (tpl: PanelTemplate): Promise<void> => {
+    const saved: PanelTemplate = { ...tpl, updatedAt: Date.now() };
+    setTemplates((prev) => {
+      const exists = prev.some((t) => t.id === saved.id);
+      return exists ? prev.map((t) => (t.id === saved.id ? saved : t)) : [...prev, saved];
+    });
+    await saveTemplateToDB(saved);
   }, []);
 
   const handleCreateNewTemplate = useCallback(() => {
@@ -585,6 +610,7 @@ export default function App() {
       isBuiltIn: false,
     };
     setTemplates((prev) => [...prev, newTpl]);
+    // Open the new project in Designer only so the Live Display Window is never disturbed.
     setActiveTemplateId(newTpl.id);
     setStoredActiveTemplateId(newTpl.id);
     saveTemplateToDB(newTpl).catch(() => {});
@@ -612,15 +638,25 @@ export default function App() {
     (id: string) => {
       setTemplates((prev) => {
         const next = prev.filter((t) => t.id !== id);
-        if (activeTemplateId === id && next[0]) {
-          setActiveTemplateId(next[0].id);
-          setStoredActiveTemplateId(next[0].id);
+        const { nextActiveTemplateId, nextLiveTemplateId } = resolveProjectSelectionAfterDelete(
+          next,
+          id,
+          activeTemplateId,
+          liveTemplateId,
+        );
+        if (nextActiveTemplateId && nextActiveTemplateId !== activeTemplateId) {
+          setActiveTemplateId(nextActiveTemplateId);
+          setStoredActiveTemplateId(nextActiveTemplateId);
+        }
+        if (nextLiveTemplateId && nextLiveTemplateId !== liveTemplateId) {
+          setLiveTemplateId(nextLiveTemplateId);
+          setStoredLiveTemplateId(nextLiveTemplateId);
         }
         return next;
       });
       deleteTemplateFromDB(id).catch(() => {});
     },
-    [activeTemplateId]
+    [activeTemplateId, liveTemplateId]
   );
 
   const handleImportTemplateJson = useCallback((tpl: PanelTemplate) => {
@@ -694,6 +730,7 @@ export default function App() {
       .map((f) => f.id);
     const bundle = buildWorkspaceBundle({
       activeTemplateId,
+      liveTemplateId,
       activeGoogleFontIds,
       bridgeConfig,
       alertRules,
@@ -709,7 +746,7 @@ export default function App() {
     a.download = `panelforge-workspace-${dateStamp}.panelforge-workspace.json`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [activeTemplateId, alertRules, bridgeConfig, fonts, gaugePacks, templates]);
+  }, [activeTemplateId, alertRules, bridgeConfig, fonts, gaugePacks, liveTemplateId, templates]);
 
   const handleImportWorkspace = useCallback(async (rawText: string): Promise<string> => {
     const bundle = parseWorkspaceBundle(rawText);
@@ -754,6 +791,10 @@ export default function App() {
       if (bundle.activeTemplateId && nextList.some((t) => t.id === bundle.activeTemplateId)) {
         setActiveTemplateId(bundle.activeTemplateId);
         setStoredActiveTemplateId(bundle.activeTemplateId);
+      }
+      if (bundle.liveTemplateId && nextList.some((t) => t.id === bundle.liveTemplateId)) {
+        setLiveTemplateId(bundle.liveTemplateId);
+        setStoredLiveTemplateId(bundle.liveTemplateId);
       }
       return nextList;
     });
@@ -944,8 +985,11 @@ export default function App() {
         <DesignerWorkspace
           templates={templates}
           activeTemplate={activeTemplate}
+          liveTemplate={liveTemplate}
           onSelectTemplate={handleSelectTemplate}
+          onSelectLiveTemplate={handleSelectLiveTemplate}
           onUpdateTemplate={handleUpdateTemplate}
+          onSaveTemplate={handleSaveTemplate}
           onCreateNewTemplate={handleCreateNewTemplate}
           onDuplicateTemplate={handleDuplicateTemplate}
           onDeleteTemplate={handleDeleteTemplate}
@@ -1356,9 +1400,9 @@ export default function App() {
       {displayWindow && !displayWindow.closed && (
         <FullscreenDisplay
           displayWindow={displayWindow}
-          template={activeTemplate}
+          template={liveTemplate}
           templates={templates}
-          onSelectTemplate={handleSelectTemplate}
+          onSelectTemplate={handleSelectLiveTemplate}
           alertRules={alertRules}
           telemetry={telemetry}
           gaugePacks={gaugePacks}

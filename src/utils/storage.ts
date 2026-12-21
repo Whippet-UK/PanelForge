@@ -7,6 +7,7 @@ const STORE_TEMPLATES = 'templates';
 const STORE_GAUGES = 'gauge_packs';
 const STORE_FONTS = 'custom_fonts';
 const LOCAL_ACTIVE_TEMPLATE_KEY = 'panelforge_active_template_id';
+const LOCAL_LIVE_TEMPLATE_KEY = 'panelforge_live_template_id';
 const LOCAL_BRIDGE_CONFIG_KEY = 'panelforge_bridge_config';
 const LOCAL_ACTIVE_GOOGLE_FONTS_KEY = 'panelforge_active_google_fonts';
 const LOCAL_ALERT_RULES_KEY = 'panelforge_alert_rules';
@@ -176,6 +177,38 @@ export function setStoredActiveTemplateId(id: string): void {
   }
 }
 
+export function getStoredLiveTemplateId(): string | null {
+  try {
+    return localStorage.getItem(LOCAL_LIVE_TEMPLATE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredLiveTemplateId(id: string): void {
+  try {
+    localStorage.setItem(LOCAL_LIVE_TEMPLATE_KEY, id);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/** Keeps Designer editing and Live Display selection independent when deleting a project. */
+export function resolveProjectSelectionAfterDelete(
+  remainingTemplates: Array<{ id: string }>,
+  deletedId: string,
+  activeTemplateId: string,
+  liveTemplateId: string,
+): { nextActiveTemplateId: string; nextLiveTemplateId: string } {
+  const fallbackId = remainingTemplates[0]?.id ?? '';
+  const hasActive = remainingTemplates.some((t) => t.id === activeTemplateId);
+  const hasLive = remainingTemplates.some((t) => t.id === liveTemplateId);
+  return {
+    nextActiveTemplateId: activeTemplateId === deletedId || !hasActive ? fallbackId : activeTemplateId,
+    nextLiveTemplateId: liveTemplateId === deletedId || !hasLive ? fallbackId : liveTemplateId,
+  };
+}
+
 export function loadBridgeConfig(): BridgeConfig {
   const defaults: BridgeConfig = {
     enabled: true,
@@ -299,6 +332,7 @@ export interface WorkspaceBundleV1 {
   format: 'panelforge-workspace-v1';
   exportedAt: string;
   activeTemplateId: string;
+  liveTemplateId?: string;
   activeGoogleFontIds: string[];
   bridgeConfig: BridgeConfig;
   alertRules: SensorThresholdRule[];
@@ -310,6 +344,7 @@ export interface WorkspaceBundleV1 {
 
 export function buildWorkspaceBundle(input: {
   activeTemplateId: string;
+  liveTemplateId?: string;
   activeGoogleFontIds: string[];
   bridgeConfig: BridgeConfig;
   alertRules: SensorThresholdRule[];
@@ -332,6 +367,7 @@ export function buildWorkspaceBundle(input: {
     format: 'panelforge-workspace-v1',
     exportedAt: new Date().toISOString(),
     activeTemplateId: input.activeTemplateId,
+    ...(input.liveTemplateId ? { liveTemplateId: input.liveTemplateId } : {}),
     activeGoogleFontIds: input.activeGoogleFontIds,
     bridgeConfig: input.bridgeConfig,
     alertRules: input.alertRules,
@@ -396,6 +432,7 @@ export function parseWorkspaceBundle(rawText: string): WorkspaceBundleV1 {
     format: 'panelforge-workspace-v1',
     exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString(),
     activeTemplateId: typeof parsed.activeTemplateId === 'string' ? parsed.activeTemplateId : '',
+    ...(typeof parsed.liveTemplateId === 'string' && parsed.liveTemplateId ? { liveTemplateId: parsed.liveTemplateId } : {}),
     activeGoogleFontIds: Array.isArray(parsed.activeGoogleFontIds)
       ? parsed.activeGoogleFontIds.filter((id): id is string => typeof id === 'string')
       : [],

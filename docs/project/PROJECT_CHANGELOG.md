@@ -492,7 +492,7 @@
 
 ## v1.6.377 — 2026-12-21 — GPU Memory Used/Free Quick Adds & Cluster, LHM Sensor Linking Fixes & Debug Log Warning Removal
 
-- **Status:** Implemented & verified locally (pending user push confirmation).
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.376`).
 - **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.376` (including all build items 1–9) are Completed and user-confirmed pushed to GitHub.
 - **Changes:**
   - `src/components/designer/DesignerWorkspace.tsx`: updated `RIGHT · GPU` Named Sensor Quick Adds with **GPU Memory Used (GB)**, **GPU Memory Used (MB)**, **GPU Memory Free (GB)**, and **GPU Memory Free (MB)** bound to `gpu.vram_used` and `gpu.vram_free`; added dedicated **`gpu_memory_cluster` (`GPU Memory Cluster`)** pod (6 Telemetry Pods total) containing `gpu.vram_used_pct`, `gpu.vram_used`, and `gpu.vram_free`; aligned **GPU + VRAM Cluster** labels to `GPU MEM USED` / `GPU MEM FREE`.
@@ -507,7 +507,23 @@
 - **Verification:** `npx tsx --test tests/telemetry-engine.test.ts tests/telemetry-matrix.test.ts` (`18/18` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `src/components/designer/DesignerWorkspace.tsx`, `src/engine/telemetryEngine.ts`, `src/utils/storage.ts`, `src/components/widgets/WidgetRenderer.tsx`, `src/utils/debugLog.ts`, `src/components/debug/DebugLogBar.tsx`, `src/utils/liveActivityLog.ts`, `src/App.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/components/sensors/TelemetryMatrix.tsx`, `server.ts`, `tests/telemetry-engine.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
-- **GitHub push status:** Pending user push confirmation.
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.376`).
+
+
+## v1.6.378 — 2026-12-21 — Independent Designer Projects vs Pinned Live Display Window
+
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous full project updates `v1.6.1`–`v1.6.377`).
+- **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.377` (including all build items 1–9) are Completed and user-confirmed pushed to GitHub.
+- **Changes:**
+  - `src/utils/storage.ts`: added `LOCAL_LIVE_TEMPLATE_KEY` (`panelforge_live_template_id`), `getStoredLiveTemplateId()`, `setStoredLiveTemplateId()`, and pure helper `resolveProjectSelectionAfterDelete()` so deleting a draft never disturbs Live and deleting Live safely falls back without disturbing an unrelated active draft. Added optional `liveTemplateId?: string` to `WorkspaceBundleV1`, `buildWorkspaceBundle()`, and `parseWorkspaceBundle()` (backwards-compatible with older backups omitting it).
+  - `src/App.tsx`: added independent `liveTemplateId` state and `liveTemplate` memo; added `handleSelectLiveTemplate` and `handleSaveTemplate` (forces `saveTemplateToDB({ ...tpl, updatedAt: Date.now() })`); kept `handleSelectTemplate`, `handleCreateNewTemplate`, `handleDuplicateTemplate`, and `handleImportTemplateJson` strictly scoped to Designer (`activeTemplateId` only — never touches Live); updated `handleDeleteTemplate` to use `resolveProjectSelectionAfterDelete()`; persisted/restored optional `liveTemplateId` in workspace backup export/import; passed `liveTemplate`, `onSelectLiveTemplate`, `onSaveTemplate` to `<DesignerWorkspace />` and `template={liveTemplate}` / `onSelectTemplate={handleSelectLiveTemplate}` to `<FullscreenDisplay />`.
+  - `src/components/designer/DesignerWorkspace.tsx`: replaced the single shared `undoStack` with per-project `undoStacksByTemplateId: Record<string, PanelTemplate[]>` so switching between projects never leaks Undo snapshots; added `handleSaveCurrentProject()` (`Saved` confirmation + Live Action Feed log) and `handleSendToLive(tpl)`; updated the **Templates** tab with a **Live Window Pinned** banner (plus **Edit Live** button), a 3-column **New / Clone / Save** action bar, **`LIVE`** (emerald) and **`EDITING`** (red) badges, and one-click **`Send to Live`** on every non-live card; updated the **Designer toolbar** with a `LIVE:` / `DRAFT:` status pill, **`Send to Live`** / **`Edit Live`** actions when editing a draft, **`Save`** button with `Saved` confirmation, and `InfoTooltip` guidance.
+  - `src/data/featureCatalog.ts`: updated `ws-designer` and `ws-display` Help entries to document independent Designer project creation/editing/saving vs the pinned Live Display Window (and GPU Memory Cluster / Quick Adds).
+  - `tests/designer-live-separation.test.ts`: added 6 unit tests covering `resolveProjectSelectionAfterDelete()` (draft deletion, live deletion with unrelated active draft, matching active+live deletion, empty list) and `buildWorkspaceBundle()` / `parseWorkspaceBundle()` optional `liveTemplateId` round-trip & legacy backwards compatibility.
+- **Verification:** `npx tsx --test tests/designer-live-separation.test.ts tests/telemetry-engine.test.ts tests/telemetry-matrix.test.ts` (`24/24` pass), `compile_applet` (succeeded), and `lint_applet` (`tsc --noEmit`, clean after adding missing fixture fields in `tests/designer-live-separation.test.ts`).
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `src/utils/storage.ts`, `src/App.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `src/data/featureCatalog.ts`, `tests/designer-live-separation.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.377`).
 
 
 

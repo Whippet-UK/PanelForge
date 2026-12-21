@@ -456,7 +456,7 @@
 ## 132. GPU Memory Used/Free Quick Adds & Cluster, LHM Linking & Debug Log Warning Removal — 2026-12-21
 
 - **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.376` (covering ALL build items **1–9**) are Completed and user-confirmed pushed to GitHub.
-- **GitHub push status (`v1.6.377`):** Implemented & verified locally; **pending user push confirmation**.
+- **GitHub push status (`v1.6.377`):** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous full project updates `v1.6.1`–`v1.6.376`, all Completed & pushed).
 - **Completed in this update (`v1.6.377`):**
   - `src/components/designer/DesignerWorkspace.tsx`: added **GPU Memory Used (GB/MB)** & **GPU Memory Free (GB/MB)** Named Sensor Quick Adds linked to `gpu.vram_used` / `gpu.vram_free`, added dedicated **`GPU Memory Cluster`** pod (`gpu_memory_cluster`, 6 Telemetry Pods total), and updated **GPU + VRAM Cluster** labels to `GPU MEM USED` / `GPU MEM FREE`.
   - `src/engine/telemetryEngine.ts`, `src/utils/storage.ts`, `src/components/widgets/WidgetRenderer.tsx`: hardened LHM `GPU Memory Used` / `GPU Memory Free` matching (`parseBridgeNumericString`, `parseBridgeNodeReading`, dedicated-over-shared priority, live `GPU Memory Total` derivation, legacy `sensorMap` migration, `GiB`/`MiB` conversion).
@@ -464,7 +464,22 @@
   - `tests/telemetry-engine.test.ts`: added 3 unit tests covering comma/MiB/unitless-RawValue GPU memory parsing, `GPU Memory Total` derivation, and Debug Log LHM warn/error filtering.
 - **Verified checks:** `npx tsx --test tests/telemetry-engine.test.ts tests/telemetry-matrix.test.ts` (`18/18` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
-- **Next action:** Push **`v1.6.377`** and confirm `"pushed"`. After that, only **Item 10: Final consolidated Windows/GPU/FFmpeg/ComfyUI/Forge/ACE-Step/Bark/XTTS/Kokoro/Blender/CUA live runtime & visual acceptance** remains unmarked.
+- **Next action:** `v1.6.377` is confirmed pushed (ALL previous full project updates `v1.6.1`–`v1.6.377`, covering ALL build items **1–9**, are **Completed and pushed**). Only **Item 10: Final consolidated Windows/GPU/FFmpeg/ComfyUI/Forge/ACE-Step/Bark/XTTS/Kokoro/Blender/CUA live runtime & visual acceptance** remains unmarked.
+
+
+## 133. Independent Designer Projects vs Pinned Live Display Window — 2026-12-21
+
+- **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.377` (covering ALL build items **1–9**) are Completed and user-confirmed pushed to GitHub.
+- **GitHub push status (`v1.6.378`):** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous full project updates `v1.6.1`–`v1.6.377`, all Completed & pushed).
+- **Completed in this update (`v1.6.378`):**
+  - `src/utils/storage.ts`: added `LOCAL_LIVE_TEMPLATE_KEY`, `getStoredLiveTemplateId()`, `setStoredLiveTemplateId()`, pure `resolveProjectSelectionAfterDelete()`, and optional `liveTemplateId?: string` in `WorkspaceBundleV1` / `buildWorkspaceBundle()` / `parseWorkspaceBundle()` (backwards-compatible).
+  - `src/App.tsx`: added independent `liveTemplateId` / `liveTemplate` state, `handleSelectLiveTemplate`, and `handleSaveTemplate`; kept `handleSelectTemplate`, `handleCreateNewTemplate`, `handleDuplicateTemplate`, and `handleImportTemplateJson` strictly scoped to Designer (`activeTemplateId` only); wired `resolveProjectSelectionAfterDelete()` on delete; passed `liveTemplate` to `<FullscreenDisplay />` and `liveTemplate`/`onSelectLiveTemplate`/`onSaveTemplate` to `<DesignerWorkspace />`.
+  - `src/components/designer/DesignerWorkspace.tsx`: switched to per-project `undoStacksByTemplateId`, added **New / Clone / Save** controls (`Saved` confirmation + Live Action Feed log), **Live Window Pinned** banner, **`LIVE`** / **`EDITING`** badges, **`Send to Live`** & **`Edit Live`** actions in both Templates tab and toolbar, and `InfoTooltip` guidance.
+  - `src/data/featureCatalog.ts`: updated `ws-designer` and `ws-display` Help entries (also noting GPU Memory Cluster & Used/Free GB/MB Quick Adds).
+  - `tests/designer-live-separation.test.ts`: added 6 unit tests covering `resolveProjectSelectionAfterDelete()` and workspace bundle `liveTemplateId` round-trip / legacy compatibility.
+- **Verified checks:** `npx tsx --test tests/designer-live-separation.test.ts tests/telemetry-engine.test.ts tests/telemetry-matrix.test.ts` (`24/24` pass), `compile_applet` (succeeded), and `lint_applet` (`tsc --noEmit`, clean).
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
+- **Next action:** `v1.6.378` is confirmed pushed (ALL previous full project updates `v1.6.1`–`v1.6.378`, covering ALL build items **1–9** plus the Sensor Panel & Designer follow-ups, are **Completed and pushed**). Only **Item 10: Final consolidated Windows/GPU/FFmpeg/ComfyUI/Forge/ACE-Step/Bark/XTTS/Kokoro/Blender/CUA live runtime & visual acceptance** remains unmarked.
 
 
 
