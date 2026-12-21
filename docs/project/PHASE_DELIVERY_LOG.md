@@ -2037,3 +2037,10 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - **PR #90:** Windows CI at prior head `579c2b2` failed TypeScript validation due to one missing closing wrapper in `GifStoryStudio.tsx`. Fix authored on the PR branch at `d66efe0`; updated CI pending.
 - **PR #91:** Windows CI at prior head `0b60a8d` failed one test because it expected `[aout]` although the tested graph returns `[abase]`. Test expectation corrected on the PR branch at `c7c5731`; updated CI pending.
 - No PR was merged on the basis of a failed or stale run.
+
+
+## Current change batch — v1.6.348 (2026-12-21) Image Studio style parity / GIF Maker layout current-main port
+
+- **Files:** `src/components/imageStudio/ImageSettingsTabs.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, plus roadmap/changelog/issue/handover/history records.
+- **Change:** ported the Image Studio 175-style catalogue and GIF Maker layout correction onto current `main`; preserved PR #92 style-first prompt composition and included the corrected GIF Maker wrapper.
+- **Status:** PR #95 pending hosted Windows CI; final local visual acceptance remains last. No dependencies/models/downloads/Gina-AI changes.
