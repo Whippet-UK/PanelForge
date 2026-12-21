@@ -117,12 +117,12 @@ test('2-axis VRAM x Preset matrix defaults to 8 GB Maximum, obeys 4n+1 and resol
   assert.equal(continuation.vaeFile, WAN_VAE_22);
   assert.equal(continuation.mode, 'ti2v');
   assert.equal(buildVideoContinuationSettings(cappedI2v).modelFile, 'wan2.1-i2v-14b-480p-Q4_K_M.gguf');
-  assert.deepEqual(resolveVideoComfyLaunchFlags(def), ['--novram', '--reserve-vram', '1.0']);
+  assert.deepEqual(resolveVideoComfyLaunchFlags(def), ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--lowvram']);
   const textOnly = sanitizeVideoSettings({ vramTier: 24, presetLevel: 'maximum', offloadMode: 'text-encoder-only', umt5OnCpu: false });
   assert.equal(textOnly.umt5OnCpu, true);
-  assert.deepEqual(resolveVideoComfyLaunchFlags(textOnly), ['--highvram']);
+  assert.deepEqual(resolveVideoComfyLaunchFlags(textOnly), ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--highvram']);
   const partialSwap = sanitizeVideoSettings({ vramTier: 12, presetLevel: 'medium', offloadMode: 'partial-block-swap' });
-  assert.deepEqual(resolveVideoComfyLaunchFlags(partialSwap), ['--lowvram', '--reserve-vram', '0.75']);
+  assert.deepEqual(resolveVideoComfyLaunchFlags(partialSwap), ['--fp8_e4m3fn-text-enc', '--disable-xformers', '--lowvram']);
   assert.equal(estimateClipDurationSec(81, 16, 2), 10);
 });
 
