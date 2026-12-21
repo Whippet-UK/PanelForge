@@ -677,3 +677,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 ## 2026-12-21 — Mainline status reconciliation
 - Audited current main against stale PR #90/#91 handover claims. Confirmed the shared 175-style registry, GIF Maker current workspace/media upload and StreamInject timed media layers on main; subsequent mainline commits advanced these areas independently. PR #89 is merged. PR #90/#91 remain closed unmerged as PR records only.
+
+
+- **2026-12-21 — StreamInject media-timeline v2 branch reconciliation completed:** reviewed all five branch-only application-code commits; found no unique change to port. The branch deletes newer current-main functionality and broader tests, so it is superseded and must not be merged. Remote branch retained as reference history; no deletion or force-update. See handover §100 and the StreamInject v2 branch entry in the roadmap.
