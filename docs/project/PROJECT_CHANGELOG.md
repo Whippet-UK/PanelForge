@@ -4165,3 +4165,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Changed on PR #93:** `scripts/voice_generator_diagnostics.py` now returns per-engine blocker reasons, configured/default cache roots and detected cache paths; `voice-generator-services.ts` forwards those fields; `VoiceGeneratorWorkspace.tsx` displays expandable per-engine diagnostics and the configured interpreter path; `tests/voice-generator-services.test.ts` verifies missing package/cache/consent details.
 - **Safety preserved:** diagnostics remain read-only. No pip, setup/repair, model download, cache write, or Gina-AI modification. Do not execute Gina's `scripts/check_audio_env.py`, which modifies shared site-packages/XTTS files. XTTS consent is never auto-accepted.
 - **Validation:** hosted CI and the user's refreshed diagnostic output are pending; no real Bark/XTTS generation is claimed.
+
+
+## v1.6.348 — 2026-12-21 — Voice Generator Bark checkpoint diagnostics
+- **User evidence:** Bark package modules and speaker prompt assets are present in Gina's existing environment. The default Bark cache contains `text.pt`, `coarse.pt` and `fine.pt`; presence of these files alone does not prove all Bark checkpoints are available.
+- **Reference audit:** Gina's unified backend invokes Bark `preload_models()`. The previous PanelForge diagnostic required text/coarse/fine/codec files but only returned a generic cache-missing status when any one was absent.
+- **Changed on PR #93:** read-only diagnostics now report the best-matching Bark cache directory and individually identify found/missing text, coarse, fine and codec checkpoints; the API forwards the inventory and the UI displays it. Added regression assertions for a partial cache containing three checkpoints and missing codec.
+- **Safety:** no pip operations, model downloads, cache writes, repair scripts, Coqui consent changes or Gina-AI modifications. XTTS remains separately blocked until package import, XTTS v2 model cache and explicit terms consent are verified.
+- **Validation:** earlier PR #93 CI passed before this follow-up; latest-head hosted validation is pending. No real Bark or XTTS generation is claimed.
