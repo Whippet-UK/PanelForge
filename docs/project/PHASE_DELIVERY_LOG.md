@@ -2037,3 +2037,7 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - **PR #90:** Windows CI at prior head `579c2b2` failed TypeScript validation due to one missing closing wrapper in `GifStoryStudio.tsx`. Fix authored on the PR branch at `d66efe0`; updated CI pending.
 - **PR #91:** Windows CI at prior head `0b60a8d` failed one test because it expected `[aout]` although the tested graph returns `[abase]`. Test expectation corrected on the PR branch at `c7c5731`; updated CI pending.
 - No PR was merged on the basis of a failed or stale run.
+
+
+## 2026-12-21 — Delivery record reconciliation
+- Corrected historical PR #90/#91 reporting: closed/unmerged PRs do not mean their feature areas are missing from main. Verified current 175-style shared library, GIF Maker workspace/media upload and StreamInject timed media timeline on main; identified later mainline commits beyond the PR snapshots. See handover §97 and changelog v1.6.349.
