@@ -619,10 +619,11 @@ const LIVE_SENSOR_FALLBACK_LABELS: Record<string, string[]> = {
   'cpu.core_max_temp': ['CCD1 (Tdie)', 'Core Max'],
   'cpu.package_power': ['Package', 'CPU Package'],
   'cpu.vcore': ['Core (SVI2 TFN)'],
+  'gpu.load': ['GPU Core', 'GPU Utilization', 'D3D 3D'],
   'gpu.core_voltage': ['GPU Core Voltage', 'GPU Voltage'],
   'gpu.power': ['GPU Package'],
   'gpu.vram_temp': ['GPU Memory Junction'],
-  'gpu.vram_used_pct': ['GPU Memory'],
+  'gpu.vram_used_pct': ['GPU Memory', 'GPU Memory Utilization'],
   'gpu.vram_used': ['GPU Memory Used', 'GPU Dedicated Memory Used', 'D3D Dedicated Memory Used'],
   'gpu.vram_free': ['GPU Memory Free', 'GPU Dedicated Memory Free'],
   'ram.used_gb': ['Memory Used'],
@@ -783,21 +784,53 @@ export function extractBridgeValues(
   walkLhm(payload);
 
   if (flatLabels.length > 0) {
+    const preferredSectionForUnit = (unit?: string): RegExp | null => {
+      const normalized = (unit ?? '').replace(/[\s°]/g, '').toLowerCase();
+      if (normalized === '%') return /\/load\//i;
+      if (normalized === 'c' || normalized === 'f') return /\/temperatures?\//i;
+      if (normalized === 'mhz' || normalized === 'ghz') return /\/clocks?\//i;
+      if (normalized === 'w') return /\/powers?\//i;
+      if (normalized === 'v') return /\/voltages?\//i;
+      if (normalized === 'rpm') return /\/fans?\//i;
+      if (normalized === 'gb' || normalized === 'gib' || normalized === 'mb' || normalized === 'mib') return /\/(?:smalldata|data)\//i;
+      if (normalized === 'mbps') return /\/throughput\//i;
+      return null;
+    };
+
     const pickCompatibleMatch = (
       label: string,
       targetUnit: string | undefined,
       avoidSharedMemory: boolean,
+      sensorId?: string,
     ): number | null => {
       const candidates = flatLabels.filter((item) => item.path.includes(label));
       if (candidates.length === 0) return null;
+      const sectionPattern = preferredSectionForUnit(targetUnit);
+      const isGpuSensor = Boolean(sensorId && sensorId.startsWith('gpu.'));
+      const isGpuLoad = sensorId === 'gpu.load';
       const scored = candidates
         .map((item) => {
           const value = normalizeBridgeUnit(item.value, item.unit, targetUnit);
           if (value === null) return null;
           const isExactText = item.text === label;
+          const hasMatchingUnit = Boolean(item.unit);
+          const matchesSection = sectionPattern ? sectionPattern.test(item.path) : false;
           const isSharedMemory = avoidSharedMemory && /\bshared\b/i.test(item.path);
-          const isDedicatedGpu = /\bgpu|nvidia|geforce|radeon|intel arc\b/i.test(item.path);
-          const priority = (isExactText ? 4 : 0) + (isDedicatedGpu ? 2 : 0) - (isSharedMemory ? 8 : 0);
+          const isDiscreteGpu = /\b(?:geforce|rtx|gtx|quadro|titan|radeon\s+rx|radeon\s+pro|intel\s+arc)\b/i.test(item.path);
+          const isIntegratedGpu = /\b(?:uhd\s+graphics|iris\s+xe|radeon\(tm\)\s+graphics|amd\s+radeon\s+graphics|vega\s+\d+)\b/i.test(item.path) && !isDiscreteGpu;
+          const isGenericGpu = /\bgpu|nvidia|geforce|radeon|intel arc\b/i.test(item.path);
+          const isSecondaryGpuNode = /\b(?:memory\s+controller|video\s+engine|bus|d3d\s+(?:copy|decode|encode|vr|security))\b/i.test(item.text);
+          if (sensorId === 'gpu.vram_used_pct' && isSecondaryGpuNode) return null;
+          const isSecondaryGpuLoad = isGpuLoad && isSecondaryGpuNode;
+          const priority =
+            (isExactText ? 6 : 0) +
+            (matchesSection ? 6 : 0) +
+            (hasMatchingUnit ? 4 : 0) +
+            (isGpuSensor && isDiscreteGpu ? 5 : 0) +
+            (isGenericGpu ? 2 : 0) -
+            (isGpuSensor && isIntegratedGpu ? 5 : 0) -
+            (isSharedMemory ? 12 : 0) -
+            (isSecondaryGpuLoad ? 8 : 0);
           return { value, priority };
         })
         .filter((entry): entry is { value: number; priority: number } => entry !== null)
@@ -810,9 +843,9 @@ export function extractBridgeValues(
       const needle = matchLabel.trim().toLowerCase();
       const def = SENSOR_MAP[sensorId];
       const labelsToTry = [...(needle ? [needle] : []), ...(LIVE_SENSOR_FALLBACK_LABELS[sensorId] ?? []).map((label) => label.toLowerCase())];
-      const avoidSharedMemory = sensorId === 'gpu.vram_used' || sensorId === 'gpu.vram_free';
+      const avoidSharedMemory = sensorId === 'gpu.vram_used' || sensorId === 'gpu.vram_free' || sensorId === 'gpu.vram_used_pct';
       for (const label of labelsToTry) {
-        const matched = pickCompatibleMatch(label, def?.unit, avoidSharedMemory);
+        const matched = pickCompatibleMatch(label, def?.unit, avoidSharedMemory, sensorId);
         if (matched !== null) {
           result[sensorId] = matched;
           break;
@@ -820,17 +853,18 @@ export function extractBridgeValues(
       }
     }
 
-    // Derive missing GPU Memory Free or Used strictly from real live LHM GPU Memory Total when available.
-    if (result['gpu.vram_used'] === undefined || result['gpu.vram_free'] === undefined) {
-      const vramTotalGb =
-        pickCompatibleMatch('gpu memory total', 'GB', true)
-        ?? pickCompatibleMatch('gpu dedicated memory total', 'GB', true);
-      if (vramTotalGb !== null && vramTotalGb > 0) {
-        if (result['gpu.vram_free'] === undefined && result['gpu.vram_used'] !== undefined) {
-          result['gpu.vram_free'] = Math.max(0, vramTotalGb - result['gpu.vram_used']);
-        } else if (result['gpu.vram_used'] === undefined && result['gpu.vram_free'] !== undefined) {
-          result['gpu.vram_used'] = Math.max(0, vramTotalGb - result['gpu.vram_free']);
-        }
+    // Derive missing GPU Memory Free, Used, or Usage % strictly from real live LHM GPU Memory Total when available.
+    const vramTotalGb =
+      pickCompatibleMatch('gpu memory total', 'GB', true, 'gpu.vram_used')
+      ?? pickCompatibleMatch('gpu dedicated memory total', 'GB', true, 'gpu.vram_used');
+    if (vramTotalGb !== null && vramTotalGb > 0) {
+      if (result['gpu.vram_free'] === undefined && result['gpu.vram_used'] !== undefined) {
+        result['gpu.vram_free'] = Math.max(0, vramTotalGb - result['gpu.vram_used']);
+      } else if (result['gpu.vram_used'] === undefined && result['gpu.vram_free'] !== undefined) {
+        result['gpu.vram_used'] = Math.max(0, vramTotalGb - result['gpu.vram_free']);
+      }
+      if (result['gpu.vram_used_pct'] === undefined && result['gpu.vram_used'] !== undefined) {
+        result['gpu.vram_used_pct'] = Math.max(0, Math.min(100, (result['gpu.vram_used'] / vramTotalGb) * 100));
       }
     }
   }
@@ -840,7 +874,7 @@ export function extractBridgeValues(
 
 function parseBridgeNumericString(raw: string): { value: number; unit: string } | null {
   const trimmed = raw.trim();
-  if (!trimmed) return null;
+  if (!trimmed || /^(?:n\/?a|nan|inf|-inf|-|—)$/i.test(trimmed)) return null;
   const match = trimmed.match(/^(-?\d[\d\s.,]*(?:e[+-]?\d+)?)\s*(.*)$/i);
   if (!match) return null;
   let numStr = match[1].replace(/[\s\u00a0]/g, '');
@@ -863,7 +897,8 @@ function parseBridgeNumericString(raw: string): { value: number; unit: string } 
     }
   }
   const parsed = Number(numStr);
-  if (!Number.isFinite(parsed)) return null;
+  // Reject non-finite values and float32 max sentinel values reported by unresponsive sensors.
+  if (!Number.isFinite(parsed) || Math.abs(parsed) >= 1e30) return null;
   return { value: parsed, unit: (match[2] ?? '').trim() };
 }
 

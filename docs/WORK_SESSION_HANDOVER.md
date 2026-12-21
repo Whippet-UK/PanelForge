@@ -482,6 +482,28 @@
 - **Next action:** `v1.6.378` is confirmed pushed (ALL previous full project updates `v1.6.1`–`v1.6.378`, covering ALL build items **1–9** plus the Sensor Panel & Designer follow-ups, are **Completed and pushed**). Only **Item 10: Final consolidated Windows/GPU/FFmpeg/ComfyUI/Forge/ACE-Step/Bark/XTTS/Kokoro/Blender/CUA live runtime & visual acceptance** remains unmarked.
 
 
+## 134. LHM 250ms Polling & GPU Matching Fixes, Power & Electricity Total Usage Cost + Global Draggable Display, Video Studio ComfyUI Controls & Image Studio Test Passes — 2026-12-21
+
+- **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.378` (covering ALL build items **1–9** plus Sensor Panel & Designer follow-ups) are Completed and user-confirmed pushed to GitHub.
+- **GitHub push status (`v1.6.379`):** Verified locally — **pending user `"pushed"` confirmation**.
+- **User-confirmed local Windows runtime test results:**
+  - **Image Studio — Test 1 (CHECKPOINTS):** Generated image successfully — **PASS**.
+  - **Image Studio — Test 2 (GGUF):** Generated image successfully — **PASS**.
+- **Completed in this update (`v1.6.379`):**
+  - `server.ts`: added `100ms` single-flight coalescing (`lhmInFlightFetch` / `lhmLastPayload`) and `Cache-Control: no-store` / `Pragma: no-cache` / `Expires: 0` headers on `GET /api/telemetry/librehardwaremonitor` (2.5s AbortController timeout, cache cleared on error).
+  - `src/App.tsx` & `src/components/display/FullscreenDisplay.tsx`: removed hardcoded `900ms` snapshot flush bottlenecks by flushing immediately inside `acceptBridgePacket`/`acceptPacket` (fallback timer aligned to `Math.max(250, Math.min(900, bridgeConfig.pollIntervalMs))`), and added `inFlight` (in `App.tsx`), monotonic `pollSeq`, 2.5s `AbortController` timeout, `cache: 'no-store'`, and `no-cache`/`Pragma` headers.
+  - `src/engine/telemetryEngine.ts`: added `preferredSectionForUnit()`, discrete-vs-integrated GPU prioritization, secondary GPU load node penalties (`memory controller`, `video engine`, `bus`, `d3d copy/decode/encode/vr/security`), excluded secondary GPU nodes from `gpu.vram_used_pct` so it derives cleanly from live LHM `GPU Memory Used`/`Total` (bug caught by test!), expanded fallback labels, and rejected `N/A`/`NaN`/`Inf`/`-`/`—` and float32 max (`>= 1e30`) sentinels.
+  - `src/utils/powerCost.ts`: shared Power & Electricity tracker with **1000× Wh→kWh divisor bug fixed** (`3_600_000` → `3_600_000_000`, caught by unit tests!), `flat-day` schedule, 365-day `archivedTotals` rollover, `formatPowerMoneyLive()`, gap `> 30s` skipping, and separate usage-only vs standing-charge totals for both Today and All-Time Total.
+  - `src/components/sensors/FloatingPowerDisplay.tsx`, `src/components/sensors/PowerCostPanel.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/App.tsx`: lifted Power & Electricity state/integration globally into `App.tsx` (zero double-counting on tariff edits), added **Power** top-header button (live W), **Open/Hide Draggable Display** button, All-Time Total strip with inline Reset confirmation, `flat-day` option, and pointer-draggable viewport-clamped `<FloatingPowerDisplay />` across all tabs.
+  - `src/components/videoStudio/VideoStudioWorkspace.tsx`: added **Start ComfyUI** (header bar + inline offline button) and **Stop ComfyUI** (header bar, disabled while rendering) wired to `/api/gif-story/services/start` and `/api/gif-story/services/stop` with Live Action Feed logging.
+  - `src/data/featureCatalog.ts`, `tests/telemetry-engine.test.ts`, `tests/power-cost.test.ts`: synced Help catalogue (`ws-sensors`, `ws-video-studio`) and added regression tests.
+- **Verified checks:** `npx tsx --test tests/telemetry-engine.test.ts tests/telemetry-matrix.test.ts tests/designer-live-separation.test.ts tests/power-cost.test.ts` (`31/31` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
+- **Local follow-up caveat:** LibreHardwareMonitor only updates sensors on its own internal polling interval (~1000ms default unless lowered inside LHM). If any GPU load/memory reading still disagrees with AIDA64/AIO after pushing `v1.6.379`, inspect the GPU subtree of `http://127.0.0.1:8085/data.json` for custom sensor labels.
+- **Next action:** Push `v1.6.379` to GitHub and confirm `"pushed"`; then re-test LHM 250ms readings, Power & Electricity totals/draggable display, and Video Studio Start/Stop ComfyUI on Windows as part of **Item 10** (remaining local Windows/GPU/engine checks).
+
+
+
 
 
 

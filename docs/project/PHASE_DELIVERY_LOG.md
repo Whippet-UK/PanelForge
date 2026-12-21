@@ -2317,6 +2317,13 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 - Files: `src/utils/storage.ts`, `src/App.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `src/data/featureCatalog.ts`, `tests/designer-live-separation.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 
 
+### v1.6.379 — LHM 250ms polling/matching fixes, Power & Electricity cumulative usage cost + global draggable display, Video Studio ComfyUI controls & Image Studio test passes (2026-12-21)
+- **Status:** Implemented & verified locally (`31/31` tests, `compile_applet`, `lint_applet`, `restart_dev_server`) — **pending user `"pushed"` confirmation** (all previous full project updates `v1.6.1`–`v1.6.378` remain **Completed and user-confirmed pushed**).
+- **Local Windows tests recorded:** Image Studio **Test 1 (CHECKPOINTS): PASS**; **Test 2 (GGUF): PASS**.
+- Files: `server.ts`, `src/engine/telemetryEngine.ts`, `src/components/display/FullscreenDisplay.tsx`, `src/utils/powerCost.ts`, `src/components/sensors/FloatingPowerDisplay.tsx`, `src/components/sensors/PowerCostPanel.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/App.tsx`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `src/data/featureCatalog.ts`, `tests/telemetry-engine.test.ts`, `tests/power-cost.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+
 
 
 

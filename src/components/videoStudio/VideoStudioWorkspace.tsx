@@ -8,7 +8,9 @@ import {
   Film,
   HardDrive,
   Layers,
+  Loader2,
   Play,
+  Power,
   RefreshCw,
   RotateCcw,
   Square,
@@ -113,6 +115,7 @@ export const VideoStudioWorkspace: React.FC<VideoStudioWorkspaceProps> = ({
   const [settings, setSettings] = useState<VideoGenerationSettings>(loadInitialSettings);
   const [capabilities, setCapabilities] = useState<VideoComfyCapabilities | null>(null);
   const [capsLoading, setCapsLoading] = useState(false);
+  const [serviceBusy, setServiceBusy] = useState<'starting' | 'stopping' | null>(null);
   const [gpuDetection, setGpuDetection] = useState<VideoGpuDetection | null>(null);
   const [detectingGpu, setDetectingGpu] = useState(false);
   const [workflowPreview, setWorkflowPreview] = useState<AdaptedComfyWorkflowResult | null>(null);
@@ -207,6 +210,95 @@ export const VideoStudioWorkspace: React.FC<VideoStudioWorkspaceProps> = ({
       setCapsLoading(false);
     }
   }, []);
+
+  const handleStartComfyUI = useCallback(async () => {
+    setServiceBusy('starting');
+    setSubmitError(null);
+    pushWorkspaceActivity({
+      scope: 'videostudio',
+      title: 'Starting local ComfyUI service…',
+      detail: 'Launching ComfyUI via /api/gif-story/services/start (port 8188).',
+      tone: 'normal',
+    });
+    try {
+      const resp = await fetch('/api/gif-story/services/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const json = (await resp.json().catch(() => ({}))) as { online?: boolean; message?: string; error?: string };
+      if (!resp.ok || json.online === false) {
+        const msg = json.message || json.error || `HTTP ${resp.status}`;
+        setSubmitError(`Could not start ComfyUI: ${msg}`);
+        pushWorkspaceActivity({
+          scope: 'videostudio',
+          title: 'ComfyUI startup notice',
+          detail: msg,
+          tone: 'warn',
+        });
+      } else {
+        pushWorkspaceActivity({
+          scope: 'videostudio',
+          title: 'ComfyUI online',
+          detail: json.message || 'Connected on 127.0.0.1:8188',
+          tone: 'success',
+        });
+      }
+      await refreshStatus();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Network error';
+      setSubmitError(`Failed to start ComfyUI: ${msg}`);
+      pushWorkspaceActivity({
+        scope: 'videostudio',
+        title: 'Failed to start ComfyUI',
+        detail: msg,
+        tone: 'error',
+      });
+    } finally {
+      setServiceBusy(null);
+    }
+  }, [refreshStatus]);
+
+  const handleStopComfyUI = useCallback(async () => {
+    if (activeJob) {
+      pushWorkspaceActivity({
+        scope: 'videostudio',
+        title: 'Cancel active render before stopping ComfyUI.',
+        tone: 'warn',
+      });
+      return;
+    }
+    setServiceBusy('stopping');
+    pushWorkspaceActivity({
+      scope: 'videostudio',
+      title: 'Stopping local ComfyUI service…',
+      tone: 'normal',
+    });
+    try {
+      const resp = await fetch('/api/gif-story/services/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const json = (await resp.json().catch(() => ({}))) as { message?: string };
+      pushWorkspaceActivity({
+        scope: 'videostudio',
+        title: 'ComfyUI stopped',
+        detail: json.message || 'ComfyUI shut down cleanly.',
+        tone: 'normal',
+      });
+      await refreshStatus();
+    } catch (err) {
+      pushWorkspaceActivity({
+        scope: 'videostudio',
+        title: 'Failed to stop ComfyUI',
+        detail: err instanceof Error ? err.message : 'Network error',
+        tone: 'error',
+      });
+    } finally {
+      setServiceBusy(null);
+    }
+  }, [activeJob, refreshStatus]);
 
   const refreshJobs = useCallback(async () => {
     try {
@@ -673,6 +765,29 @@ export const VideoStudioWorkspace: React.FC<VideoStudioWorkspaceProps> = ({
               <RefreshCw className={`h-3.5 w-3.5 ${capsLoading ? 'animate-spin' : ''}`} />
               <span>{capabilities?.online ? 'ComfyUI Online' : 'Check ComfyUI'}</span>
             </button>
+            {!capabilities?.online ? (
+              <button
+                type="button"
+                onClick={() => void handleStartComfyUI()}
+                disabled={serviceBusy !== null}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-950/50 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/50 disabled:opacity-50 cursor-pointer"
+                title="Start the local ComfyUI backend on port 8188"
+              >
+                {serviceBusy === 'starting' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Power className="h-3.5 w-3.5" />}
+                <span>{serviceBusy === 'starting' ? 'Starting ComfyUI…' : 'Start ComfyUI'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleStopComfyUI()}
+                disabled={serviceBusy !== null || Boolean(activeJob)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0A0C10] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-red-500/40 hover:bg-red-950/30 hover:text-red-200 disabled:opacity-50 cursor-pointer"
+                title={activeJob ? 'Cancel the active render before stopping ComfyUI' : 'Stop the local ComfyUI backend'}
+              >
+                {serviceBusy === 'stopping' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
+                <span>{serviceBusy === 'stopping' ? 'Stopping…' : 'Stop ComfyUI'}</span>
+              </button>
+            )}
             {isCustom && (
               <button
                 type="button"
@@ -836,6 +951,17 @@ export const VideoStudioWorkspace: React.FC<VideoStudioWorkspaceProps> = ({
               <span className="text-[11px] text-slate-500">
                 {capabilities?.online ? 'ComfyUI connected' : 'ComfyUI offline — preview workflow & presets ready'}
               </span>
+              {!capabilities?.online && (
+                <button
+                  type="button"
+                  onClick={() => void handleStartComfyUI()}
+                  disabled={serviceBusy !== null}
+                  className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-900/50 disabled:opacity-50 cursor-pointer"
+                >
+                  {serviceBusy === 'starting' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Power className="h-3 w-3" />}
+                  <span>{serviceBusy === 'starting' ? 'Starting…' : 'Start ComfyUI'}</span>
+                </button>
+              )}
             </div>
           </div>
 

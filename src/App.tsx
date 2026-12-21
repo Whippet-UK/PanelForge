@@ -2,7 +2,7 @@ import { MusicStudioWorkspace } from './components/musicStudio/MusicStudioWorksp
 import { VoiceGeneratorWorkspace } from './components/voiceGenerator/VoiceGeneratorWorkspace';
 import { UnifiedAudioDeckWorkspace } from './components/unifiedAudioDeck/UnifiedAudioDeckWorkspace';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Cable, ExternalLink, Gauge, HelpCircle, Layers, Layout, Moon, Sun, Type } from 'lucide-react';
+import { Activity, Cable, ExternalLink, Gauge, HelpCircle, Layers, Layout, Moon, Sun, Type, Zap } from 'lucide-react';
 import { AssetLibraryWorkspace } from './components/assets/AssetLibraryWorkspace';
 import { BridgeWorkspace } from './components/bridge/BridgeWorkspace';
 import { DesignerWorkspace } from './components/designer/DesignerWorkspace';
@@ -29,7 +29,18 @@ import { HelpDrawer } from './components/help/HelpDrawer';
 import { ImageStudioWorkspace } from './components/imageStudio/ImageStudioWorkspace';
 import { JinkyServiceWorkspace } from './components/jinky/JinkyServiceWorkspace';
 import { SensorsWorkspace } from './components/sensors/SensorsWorkspace';
+import { FloatingPowerDisplay } from './components/sensors/FloatingPowerDisplay';
 import { VectorTextureStudioWorkspace } from './components/vector/VectorTextureStudioWorkspace';
+import {
+  DEFAULT_TARIFF_SETTINGS,
+  POWER_SETTINGS_KEY,
+  POWER_USAGE_KEY,
+  computePowerCostSummary,
+  integratePowerSample,
+  readPowerJson,
+  type TariffSettings,
+  type UsageStore,
+} from './utils/powerCost';
 import { GifStoryStudio } from '../gif-story-maker/frontend/src/components/GifStoryStudio';
 import { GifStoryServicesToolbar } from '../gif-story-maker/frontend/src/components/GifStoryServicesToolbar';
 import { DebugLogBar } from './components/debug/DebugLogBar';
@@ -223,6 +234,87 @@ export default function App() {
   const fpsProviderRef = useRef<FpsProvider>('rtss');
   const prevBridgeConnectedRef = useRef<boolean | null>(null);
   const prevAlertMapRef = useRef<Record<string, string>>({});
+  const alertRulesRef = useRef<SensorThresholdRule[]>(alertRules);
+  alertRulesRef.current = alertRules;
+  const bridgeConfigRef = useRef<BridgeConfig>(bridgeConfig);
+  bridgeConfigRef.current = bridgeConfig;
+  const bridgeConnectedRef = useRef<boolean>(bridgeConnected);
+  bridgeConnectedRef.current = bridgeConnected;
+
+  const flushTelemetrySnapshot = useCallback((connectedOverride?: boolean) => {
+    const cfg = bridgeConfigRef.current;
+    const isConnected = connectedOverride ?? bridgeConnectedRef.current;
+    setTelemetry((prev) => {
+      const isFresh = Date.now() - bridgePacketAtRef.current <= Math.max(5000, cfg.pollIntervalMs * 3);
+      const hasFreshBridge = cfg.enabled && isConnected && isFresh;
+      const values = { ...(hasFreshBridge ? bridgeValuesRef.current : {}), ...fpsValuesRef.current };
+      const hasFps = Object.keys(fpsValuesRef.current).length > 0;
+      const source = hasFreshBridge && hasFps ? 'mixed' : hasFps ? fpsProviderRef.current : cfg.protocol;
+      return updateLiveTelemetrySnapshot(
+        prev,
+        values,
+        hasFreshBridge ? bridgeDiscoveredSensorsRef.current : [],
+        source,
+        hasFreshBridge ? bridgeHardwareInfoRef.current : {},
+        alertRulesRef.current,
+      );
+    });
+  }, []);
+
+  // Global Power & Electricity tracking (runs across all workspace tabs)
+  const [powerSettings, setPowerSettings] = useState<TariffSettings>(() =>
+    readPowerJson<TariffSettings>(POWER_SETTINGS_KEY, DEFAULT_TARIFF_SETTINGS),
+  );
+  const [powerUsage, setPowerUsage] = useState<UsageStore>(() =>
+    readPowerJson<UsageStore>(POWER_USAGE_KEY, { days: [] }),
+  );
+  const [floatingPowerOpen, setFloatingPowerOpen] = useState(false);
+  const powerSampleRef = useRef<{ at: number; watts: number } | null>(null);
+  const powerSettingsRef = useRef<TariffSettings>(powerSettings);
+  powerSettingsRef.current = powerSettings;
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(POWER_SETTINGS_KEY, JSON.stringify(powerSettings));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [powerSettings]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(POWER_USAGE_KEY, JSON.stringify(powerUsage));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [powerUsage]);
+
+  const powerSummary = useMemo(
+    () => computePowerCostSummary(powerSettings, powerUsage, telemetry),
+    [powerSettings, powerUsage, telemetry],
+  );
+
+  useEffect(() => {
+    if (!powerSummary.hasPower) {
+      powerSampleRef.current = null;
+      return;
+    }
+    const prevSample = powerSampleRef.current;
+    if (prevSample && telemetry.timestamp <= prevSample.at) {
+      return;
+    }
+    if (prevSample) {
+      setPowerUsage((prev) =>
+        integratePowerSample(prev, prevSample, telemetry.timestamp, powerSummary.livePowerW, powerSettingsRef.current),
+      );
+    }
+    powerSampleRef.current = { at: telemetry.timestamp, watts: powerSummary.livePowerW };
+  }, [telemetry.timestamp, powerSummary.hasPower, powerSummary.livePowerW]);
+
+  const handleResetPowerUsage = useCallback(() => {
+    powerSampleRef.current = null;
+    setPowerUsage({ days: [] });
+  }, []);
 
   const acceptBridgePacket = useCallback((payload: unknown) => {
     const discovered = extractDiscoveredBridgeSensors(payload);
@@ -236,11 +328,13 @@ export default function App() {
     if (Object.keys(mapped).length > 0) {
       setBridgeConnected(true);
       setBridgeError(null);
+      flushTelemetrySnapshot(true);
     } else {
       setBridgeConnected(false);
       setBridgeError('The sensor source responded, but no readings matched Jinkymark Studio sensors. Check the name mappings.');
+      flushTelemetrySnapshot(false);
     }
-  }, [bridgeConfig.sensorMap]);
+  }, [bridgeConfig.sensorMap, flushTelemetrySnapshot]);
 
   useEffect(() => {
     if (prevBridgeConnectedRef.current === bridgeConnected) return;
@@ -406,27 +500,14 @@ export default function App() {
     setDisplayWindow(null);
   }, [displayWindow]);
 
-  // Publish only current live bridge values. Missing or stale values disappear.
+  // Fallback refresh timer aligned to pollIntervalMs so FPS-only updates and stale cleanup stay prompt.
   useEffect(() => {
+    const cadenceMs = Math.max(250, Math.min(900, bridgeConfig.pollIntervalMs));
     const interval = window.setInterval(() => {
-      setTelemetry((prev) => {
-        const isFresh = Date.now() - bridgePacketAtRef.current <= Math.max(5000, bridgeConfig.pollIntervalMs * 3);
-        const hasFreshBridge = bridgeConfig.enabled && bridgeConnected && isFresh;
-        const values = { ...(hasFreshBridge ? bridgeValuesRef.current : {}), ...fpsValuesRef.current };
-        const hasFps = Object.keys(fpsValuesRef.current).length > 0;
-        const source = hasFreshBridge && hasFps ? 'mixed' : hasFps ? fpsProviderRef.current : bridgeConfig.protocol;
-        return updateLiveTelemetrySnapshot(
-          prev,
-          values,
-          hasFreshBridge ? bridgeDiscoveredSensorsRef.current : [],
-          source,
-          hasFreshBridge ? bridgeHardwareInfoRef.current : {},
-          alertRules,
-        );
-      });
-    }, 900);
+      flushTelemetrySnapshot();
+    }, cadenceMs);
     return () => window.clearInterval(interval);
-  }, [bridgeConfig.enabled, bridgeConfig.protocol, bridgeConfig.pollIntervalMs, bridgeConnected, alertRules]);
+  }, [bridgeConfig.pollIntervalMs, flushTelemetrySnapshot]);
 
   const applyFpsStatus = useCallback((status: FpsTelemetryStatus) => {
     setFpsStatus(status);
@@ -526,37 +607,59 @@ export default function App() {
       };
     }
 
-    // HTTP polling mode (e.g. LibreHardwareMonitor web server)
+    // HTTP polling mode (e.g. LibreHardwareMonitor web server) with single-flight, no-cache & sequence guard
     let cancelled = false;
+    let inFlight = false;
+    let pollSeq = 0;
+    let activeController: AbortController | null = null;
     const poll = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      const seq = ++pollSeq;
+      const controller = new AbortController();
+      activeController = controller;
+      const timeoutId = window.setTimeout(() => controller.abort(), 2500);
       try {
-        const res = await fetch(bridgeConfig.url);
+        const res = await fetch(bridgeConfig.url, {
+          cache: 'no-store',
+          headers: {
+            'Cache-Control': 'no-cache',
+            Pragma: 'no-cache',
+          },
+          signal: controller.signal,
+        });
         if (!res.ok) {
           const body = await res.json().catch(() => ({})) as { error?: string };
           throw new Error(body.error || `HTTP ${res.status}`);
         }
         const json = await res.json();
-        if (cancelled) return;
+        if (cancelled || seq !== pollSeq) return;
         acceptBridgePacket(json);
       } catch (err) {
-        if (cancelled) return;
+        if (cancelled || seq !== pollSeq) return;
         setBridgeConnected(false);
         bridgeValuesRef.current = {};
         bridgeDiscoveredSensorsRef.current = [];
         bridgeHardwareInfoRef.current = {};
         bridgePacketAtRef.current = 0;
+        flushTelemetrySnapshot(false);
         setBridgeError(
           `HTTP poll failed (${err instanceof Error ? err.message : 'network error'}). Check the endpoint and enable LibreHardwareMonitor Options → Remote Web Server → Run on port 8085.`
         );
+      } finally {
+        window.clearTimeout(timeoutId);
+        if (activeController === controller) activeController = null;
+        if (seq === pollSeq) inFlight = false;
       }
     };
-    poll();
-    const timer = window.setInterval(poll, Math.max(250, bridgeConfig.pollIntervalMs));
+    void poll();
+    const timer = window.setInterval(() => { void poll(); }, Math.max(250, bridgeConfig.pollIntervalMs));
     return () => {
       cancelled = true;
+      activeController?.abort();
       window.clearInterval(timer);
     };
-  }, [bridgeConfig, acceptBridgePacket]);
+  }, [bridgeConfig, acceptBridgePacket, flushTelemetrySnapshot]);
 
   useEffect(() => {
     if (!bridgeConfig.enabled || !bridgeConnected) return;
@@ -908,6 +1011,22 @@ export default function App() {
           </button>
           <button
             type="button"
+            onClick={() => setFloatingPowerOpen((prev) => !prev)}
+            title={floatingPowerOpen ? 'Hide draggable Power & Electricity display' : 'Open draggable Power & Electricity display across all tabs'}
+            aria-label={floatingPowerOpen ? 'Hide Power & Electricity display' : 'Open Power & Electricity display'}
+            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              floatingPowerOpen
+                ? 'border-amber-500/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                : 'border-slate-700 bg-[#0A0C10] hover:bg-slate-800 text-slate-200'
+            }`}
+          >
+            <Zap className={`w-3.5 h-3.5 ${powerSummary.hasPower ? 'text-amber-400' : 'text-slate-400'}`} />
+            <span className="tabular-nums font-mono">
+              {powerSummary.hasPower ? `${powerSummary.livePowerW.toFixed(0)}W` : 'Power'}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => setHelpOpen(true)}
             title="Open searchable offline Jinkymark Studio guide (0 AI tokens)"
             className="flex items-center gap-1.5 px-2.5 lg:px-3 py-2 rounded-lg border border-slate-700 bg-[#0A0C10] hover:bg-slate-800 text-slate-200 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
@@ -1010,6 +1129,12 @@ export default function App() {
           alertRules={alertRules}
           onSaveAlertRules={handleSaveAlertRules}
           onResetMinMax={handleResetMinMax}
+          powerSummary={powerSummary}
+          powerSettings={powerSettings}
+          onUpdatePowerSettings={setPowerSettings}
+          onResetPowerUsage={handleResetPowerUsage}
+          floatingPowerOpen={floatingPowerOpen}
+          onToggleFloatingPower={() => setFloatingPowerOpen((prev) => !prev)}
         />
       )}
 
@@ -1395,6 +1520,13 @@ export default function App() {
       </main>
 
       <DebugLogBar activeView={debugViewContext} />
+      <FloatingPowerDisplay
+        open={floatingPowerOpen}
+        onClose={() => setFloatingPowerOpen(false)}
+        onOpenSettings={() => openSensorPanelTab('sensors')}
+        summary={powerSummary}
+        settings={powerSettings}
+      />
       <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {displayWindow && !displayWindow.closed && (

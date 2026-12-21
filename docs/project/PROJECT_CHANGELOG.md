@@ -526,6 +526,36 @@
 - **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.377`).
 
 
+## v1.6.379 — 2026-12-21 — LHM 250ms Polling & GPU Matching Fixes, Power & Electricity Total Usage Cost + Global Draggable Display, Video Studio ComfyUI Controls & Image Studio Test Passes
+
+- **Status:** Implemented & verified locally — **pending user `"pushed"` confirmation** (all previous full project updates `v1.6.1`–`v1.6.378` remain **Completed and user-confirmed pushed** to GitHub).
+- **User-confirmed local Windows runtime test results:**
+  - **Image Studio — Test 1 (CHECKPOINTS):** Generated image successfully — **PASS**.
+  - **Image Studio — Test 2 (GGUF):** Generated image successfully — **PASS**.
+- **Changes:**
+  - **LHM / Live Panel 250ms update interval & GPU sensor matching:**
+    - `server.ts`: added `LHM_COALESCE_TTL_MS = 100` single-flight coalescing (`lhmInFlightFetch` / `lhmLastPayload`) and `Cache-Control: no-store` / `Pragma: no-cache` / `Expires: 0` headers on `GET /api/telemetry/librehardwaremonitor` so Main + Display Window polling never double-hammers `127.0.0.1:8085/data.json` (2.5s AbortController timeout, cache cleared immediately on error).
+    - `src/App.tsx`: removed hardcoded `900ms` UI flush throttle by adding `alertRulesRef`, `bridgeConfigRef`, `bridgeConnectedRef`, and `flushTelemetrySnapshot()` (called immediately inside `acceptBridgePacket` and aligned fallback interval to `Math.max(250, Math.min(900, bridgeConfig.pollIntervalMs))`); upgraded HTTP `poll()` with single-flight `inFlight`, monotonic `pollSeq`, 2.5s `AbortController` timeout, `cache: 'no-store'`, and `no-cache`/`Pragma` headers.
+    - `src/components/display/FullscreenDisplay.tsx`: added immediate `flushDisplaySnapshotRef` flush inside `acceptPacket`, aligned fallback timer to `Math.max(250, Math.min(900, bridgeConfig.pollIntervalMs))`, and added `pollSeq`, 2.5s `AbortController`, and `no-store`/`no-cache` headers on `displayWindow.fetch`.
+    - `src/engine/telemetryEngine.ts`: added `preferredSectionForUnit()`, discrete-vs-integrated GPU prioritization, secondary GPU load node penalties (`memory controller`, `video engine`, `bus`, `d3d copy/decode/encode/vr/security`), blocked `gpu.vram_used_pct` from falsely matching secondary GPU load nodes (bug caught by unit test!), derived missing `gpu.vram_free`, `gpu.vram_used`, and `gpu.vram_used_pct` strictly from live LHM `GPU Memory Total`, expanded fallback labels, and hardened `parseBridgeNumericString()` to reject `N/A`/`NaN`/`Inf`/`-`/`—` and float32 max sentinels (`>= 1e30`).
+  - **Power & Electricity cumulative usage cost & global draggable display:**
+    - `src/utils/powerCost.ts`: created shared tracker/math module with `flat-day` tariff option, 365-day `archivedTotals` rollover, `formatPowerMoneyLive()` (4 decimals when `0 < £ < 0.01`), `integratePowerSample()` (gaps `> 30s` ignored), and `computePowerCostSummary()` separating usage-only electric cost from standing charges for both Today and All-Time Total. **Bug fixed:** corrected Wh→kWh divisor from `3_600_000` to `3_600_000_000` (previously inflated kWh and cost 1000×; caught immediately by unit tests!).
+    - `src/components/sensors/FloatingPowerDisplay.tsx`: new pointer-draggable, viewport/resize-clamped floating overlay (persisted position & compact/expanded mode in `localStorage`) visible across all tabs with live CPU/GPU/total W, today & cumulative electric used kWh/cost, total cost incl. standing charges, Settings shortcut, and Close button.
+    - `src/components/sensors/PowerCostPanel.tsx`: updated to consume shared global props, added **Open/Hide Draggable Display** button, All-Time Total strip (`Total electric used`, `Total cost for electric used`, `Total cost incl. standing charges`, inline Confirm/Cancel **Reset**), and `flat-day` schedule option.
+    - `src/components/sensors/SensorsWorkspace.tsx` & `src/App.tsx`: lifted Power & Electricity state & `integratePowerSample()` loop into `App.tsx` (tracks continuously across all tabs with zero double-counting when editing tariff settings), added top-header **Power** toggle button with live wattage readout, passed props through `SensorsWorkspace`, and mounted `<FloatingPowerDisplay />` globally.
+  - **Video Studio ComfyUI service controls:**
+    - `src/components/videoStudio/VideoStudioWorkspace.tsx`: added **Start ComfyUI** (when offline, in both header bar and inline in Prompt & Generation card) and **Stop ComfyUI** (when online, disabled while `activeJob` is running) reusing `/api/gif-story/services/start` and `/api/gif-story/services/stop` with `videostudio` Live Action Feed logging.
+  - **Help catalogue & tests:**
+    - `src/data/featureCatalog.ts`: updated `ws-sensors` and `ws-video-studio` descriptions.
+    - `tests/telemetry-engine.test.ts`: added multi-GPU discrete-over-iGPU, section scoring, secondary-load exclusion, `gpu.vram_used_pct` derivation, and sentinel rejection tests.
+    - `tests/power-cost.test.ts`: new unit test suite covering kWh conversion, gap skipping, unselected/flat-day schedules, usage vs standing charge totals, 365-day archiving, and `formatPowerMoneyLive()`.
+- **Verification:** `npx tsx --test tests/telemetry-engine.test.ts tests/telemetry-matrix.test.ts tests/designer-live-separation.test.ts tests/power-cost.test.ts` (`31/31` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `server.ts`, `src/engine/telemetryEngine.ts`, `src/components/display/FullscreenDisplay.tsx`, `src/utils/powerCost.ts`, `src/components/sensors/FloatingPowerDisplay.tsx`, `src/components/sensors/PowerCostPanel.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/App.tsx`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `src/data/featureCatalog.ts`, `tests/telemetry-engine.test.ts`, `tests/power-cost.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** Local workspace changes verified — **pending user `"pushed"` confirmation**.
+
+
+
 
 
 

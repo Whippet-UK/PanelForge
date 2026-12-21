@@ -770,6 +770,9 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - **v1.6.378 (2026-12-21, Completed & user-confirmed pushed):** Separated Designer project editing (`activeTemplateId`) from the pinned Live Display Window (`liveTemplateId`) with **New / Clone / Save** controls (`Saved` confirmation), **LIVE** / **EDITING** badges, **Live Window Pinned** banner, **Send to Live** / **Edit Live** actions, per-project Undo stacks (`undoStacksByTemplateId`), optional `liveTemplateId` in workspace backups (backwards-compatible), Help catalogue updates, and `tests/designer-live-separation.test.ts` (`24/24` tests + build/lint clean). Joining ALL previous full project updates `v1.6.1`–`v1.6.377` (all Completed & pushed).
 
+- **v1.6.379 (2026-12-21, verified locally — pending user push confirmation):** Fixed LHM 250ms polling (removed `900ms` flush throttle in `App.tsx`/`FullscreenDisplay.tsx`, added single-flight/seq/AbortController/`no-store` + 100ms server coalescing), hardened discrete-over-iGPU & section-aware matching (blocked `gpu.vram_used_pct` from matching `GPU Memory Controller` + sentinel rejection), fixed 1000× Wh→kWh bug in `powerCost.ts`, added cumulative usage-only & standing-charge Power & Electricity totals, `flat-day` schedule, global header **Power** button & draggable `FloatingPowerDisplay`, added Video Studio **Start/Stop ComfyUI** controls, recorded user-confirmed **Image Studio Test 1 (Checkpoints: PASS) & Test 2 (GGUF: PASS)**, and added regression tests (`31/31` pass + build/lint clean + dev server restarted). All prior updates `v1.6.1`–`v1.6.378` remain Completed & pushed.
+
+
 
 
 

@@ -57,9 +57,12 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
   const templatesRef = useRef(templates);
   const templateIdRef = useRef(template.id);
   const onSelectTemplateRef = useRef(onSelectTemplate);
+  const alertRulesRef = useRef(alertRules);
+  const flushDisplaySnapshotRef = useRef<() => void>(() => {});
   templatesRef.current = templates;
   templateIdRef.current = template.id;
   onSelectTemplateRef.current = onSelectTemplate;
+  alertRulesRef.current = alertRules;
 
   useEffect(() => {
     if (displayWindow.closed) {
@@ -151,6 +154,7 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
     let websocket: WebSocket | null = null;
     let pollTimer: number | null = null;
     let pollInFlight = false;
+    let pollSeq = 0;
     const acceptPacket = (payload: unknown) => {
       if (cancelled) return;
       const discovered = extractDiscoveredBridgeSensors(payload);
@@ -161,6 +165,7 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
       displayDiscoveredSensorsRef.current = discovered.definitions;
       displayHardwareInfoRef.current = extractBridgeHardwareInfo(payload);
       displayPacketAtRef.current = Date.now();
+      flushDisplaySnapshotRef.current();
     };
 
     if (bridgeConfig.protocol === 'websocket') {
@@ -183,18 +188,28 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
     const poll = async () => {
       if (cancelled || pollInFlight) return;
       pollInFlight = true;
+      const seq = ++pollSeq;
+      const controller = new AbortController();
+      const timeoutId = displayWindow.setTimeout(() => controller.abort(), 2500);
       try {
-        const response = await displayWindow.fetch(bridgeConfig.url);
+        const response = await displayWindow.fetch(bridgeConfig.url, {
+          cache: 'no-store',
+          signal: controller.signal,
+          headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+        });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        acceptPacket(await response.json());
+        const payload = await response.json();
+        if (!cancelled && seq === pollSeq) acceptPacket(payload);
       } catch {
-        if (!cancelled) {
+        if (!cancelled && seq === pollSeq) {
           displayBridgeValuesRef.current = {};
           displayDiscoveredSensorsRef.current = [];
           displayHardwareInfoRef.current = {};
           displayPacketAtRef.current = 0;
+          flushDisplaySnapshotRef.current();
         }
       } finally {
+        displayWindow.clearTimeout(timeoutId);
         pollInFlight = false;
       }
     };
@@ -252,13 +267,18 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
           displayDiscoveredSensorsRef.current,
           source,
           displayHardwareInfoRef.current,
-          alertRules,
+          alertRulesRef.current,
         );
       });
     };
+    flushDisplaySnapshotRef.current = tick;
     tick();
-    const timer = displayWindow.setInterval(tick, 900);
-    return () => displayWindow.clearInterval(timer);
+    const flushMs = Math.max(250, Math.min(900, bridgeConfig.pollIntervalMs));
+    const timer = displayWindow.setInterval(tick, flushMs);
+    return () => {
+      displayWindow.clearInterval(timer);
+      flushDisplaySnapshotRef.current = () => {};
+    };
   }, [alertRules, bridgeConfig.enabled, bridgeConfig.pollIntervalMs, bridgeConfig.protocol, displayWindow]);
 
   useEffect(() => {

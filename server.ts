@@ -273,6 +273,10 @@ let debugLogSeq = 0;
 let debugLogBuffer: DebugLogEntry[] = [];
 let debugLogWriteChain: Promise<void> = Promise.resolve();
 let lastLhmLogKey: string | null = null;
+let lhmInFlightFetch: Promise<{ ok: true; payload: unknown } | { ok: false; status: number; error: string }> | null = null;
+let lhmLastPayload: unknown = null;
+let lhmLastFetchedAt = 0;
+const LHM_COALESCE_TTL_MS = 100;
 let lastRtssLogKey: string | null = null;
 let lastForgeLogKey: string | null = null;
 
@@ -3657,39 +3661,74 @@ Write-Output $changed
       return;
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
-    try {
-      const upstream = await fetch('http://127.0.0.1:8085/data.json', {
-        signal: controller.signal,
-        cache: 'no-store',
-      });
-      if (!upstream.ok) {
-        const errMsg = `LibreHardwareMonitor responded HTTP ${upstream.status}.`;
-        lastLhmLogKey = errMsg;
-        res.status(502).json({ error: errMsg });
-        return;
-      }
-      const payload: unknown = await upstream.json();
-      if (lastLhmLogKey !== 'ok') {
-        lastLhmLogKey = 'ok';
-        appendDebugLog('LHM', 'info', 'LibreHardwareMonitor feed connected (http://127.0.0.1:8085/data.json).');
-      }
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+
+    const respondWithPayload = (payload: unknown) => {
       if (systemCpuLoad !== null && payload && typeof payload === 'object' && !Array.isArray(payload)) {
         res.json({ ...(payload as Record<string, unknown>), 'cpu.load_total': systemCpuLoad });
       } else {
         res.json(payload);
       }
-    } catch (error) {
-      const message = error instanceof Error && error.name === 'AbortError'
-        ? 'LibreHardwareMonitor did not answer within 3 seconds.'
-        : 'LibreHardwareMonitor is unavailable. Start its local Web Server on port 8085.';
-      lastLhmLogKey = message;
-      res.status(502).json({ error: message });
-    } finally {
-      clearTimeout(timer);
+    };
+
+    // Share an extremely fresh reading (<= 100ms) across simultaneous Main + Display Window polls
+    // so LibreHardwareMonitor's embedded web server is never slammed with duplicate concurrent reads.
+    if (lhmLastPayload !== null && Date.now() - lhmLastFetchedAt <= LHM_COALESCE_TTL_MS) {
+      respondWithPayload(lhmLastPayload);
+      return;
     }
+
+    if (!lhmInFlightFetch) {
+      lhmInFlightFetch = (async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2500);
+        try {
+          const upstream = await fetch('http://127.0.0.1:8085/data.json', {
+            signal: controller.signal,
+            cache: 'no-store',
+            headers: {
+              'Cache-Control': 'no-cache',
+              Pragma: 'no-cache',
+            },
+          });
+          if (!upstream.ok) {
+            const errMsg = `LibreHardwareMonitor responded HTTP ${upstream.status}.`;
+            lastLhmLogKey = errMsg;
+            lhmLastPayload = null;
+            lhmLastFetchedAt = 0;
+            return { ok: false as const, status: 502, error: errMsg };
+          }
+          const payload: unknown = await upstream.json();
+          lhmLastPayload = payload;
+          lhmLastFetchedAt = Date.now();
+          if (lastLhmLogKey !== 'ok') {
+            lastLhmLogKey = 'ok';
+            appendDebugLog('LHM', 'info', 'LibreHardwareMonitor feed connected (http://127.0.0.1:8085/data.json).');
+          }
+          return { ok: true as const, payload };
+        } catch (error) {
+          const message = error instanceof Error && error.name === 'AbortError'
+            ? 'LibreHardwareMonitor did not answer within 2.5 seconds.'
+            : 'LibreHardwareMonitor is unavailable. Start its local Web Server on port 8085.';
+          lastLhmLogKey = message;
+          lhmLastPayload = null;
+          lhmLastFetchedAt = 0;
+          return { ok: false as const, status: 502, error: message };
+        } finally {
+          clearTimeout(timer);
+          lhmInFlightFetch = null;
+        }
+      })();
+    }
+
+    const result = await lhmInFlightFetch;
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    respondWithPayload(result.payload);
   });
 
   app.get('/api/telemetry/fps/status', async (req, res) => {

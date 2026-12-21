@@ -7,12 +7,19 @@ import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
 import { pushWorkspaceActivity } from '../../utils/liveActivityLog';
 import { PowerCostPanel } from './PowerCostPanel';
 import { TelemetryMatrix } from './TelemetryMatrix';
+import type { PowerCostSummary, TariffSettings } from '../../utils/powerCost';
 
 interface SensorsWorkspaceProps {
   telemetry: TelemetrySnapshot;
   alertRules: SensorThresholdRule[];
   onSaveAlertRules: (rules: SensorThresholdRule[]) => void;
   onResetMinMax: () => void;
+  powerSummary: PowerCostSummary;
+  powerSettings: TariffSettings;
+  onUpdatePowerSettings: (next: TariffSettings) => void;
+  onResetPowerUsage: () => void;
+  floatingPowerOpen: boolean;
+  onToggleFloatingPower: () => void;
 }
 
 const CATEGORIES: Array<'All' | SensorCategory> = [
@@ -34,6 +41,12 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
   alertRules,
   onSaveAlertRules,
   onResetMinMax,
+  powerSummary,
+  powerSettings,
+  onUpdatePowerSettings,
+  onResetPowerUsage,
+  floatingPowerOpen,
+  onToggleFloatingPower,
 }) => {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<'All' | SensorCategory>('All');
@@ -393,7 +406,14 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
       {/* Dense Telemetry Table */}
       <div className="flex-1 overflow-auto px-6 py-4 space-y-4">
         <TelemetryMatrix telemetry={telemetry} sensors={allSensors} alertRules={alertRules} onEditAlert={handleEditAlertFromMatrix} />
-        <PowerCostPanel telemetry={telemetry} />
+        <PowerCostPanel
+          summary={powerSummary}
+          settings={powerSettings}
+          onUpdateSettings={onUpdatePowerSettings}
+          onResetUsage={onResetPowerUsage}
+          floatingOpen={floatingPowerOpen}
+          onToggleFloating={onToggleFloatingPower}
+        />
         <div className="border border-slate-800 rounded-lg overflow-hidden bg-[#11151C]">
           <table className="w-full text-left border-collapse">
             <thead>
