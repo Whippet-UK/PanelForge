@@ -31,7 +31,7 @@ if "%VRAM_TIER%"=="12" if /I "%PRESET_LEVEL%"=="minimum" set "COMFY_FLAGS=--lowv
 if "%VRAM_TIER%"=="12" if /I "%PRESET_LEVEL%"=="medium" set "COMFY_FLAGS=--lowvram --reserve-vram 0.75"
 if "%VRAM_TIER%"=="12" if /I "%PRESET_LEVEL%"=="maximum" set "COMFY_FLAGS=--lowvram --reserve-vram 0.75"
 if "%VRAM_TIER%"=="16" set "COMFY_FLAGS="
-if "%VRAM_TIER%"=="24" set "COMFY_FLAGS=--highvram --cpu-text-encoder"
+if "%VRAM_TIER%"=="24" set "COMFY_FLAGS=--highvram"
 if "%VRAM_TIER%"=="32" set "COMFY_FLAGS=--gpu-only"
 
 echo Starting ComfyUI for Wan Video Studio [tier=%VRAM_TIER%GB, preset=%PRESET_LEVEL%]
