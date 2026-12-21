@@ -680,3 +680,10 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **2026-12-21 — StreamInject media-timeline v2 branch reconciliation completed:** reviewed all five branch-only application-code commits; found no unique change to port. The branch deletes newer current-main functionality and broader tests, so it is superseded and must not be merged. Remote branch retained as reference history; no deletion or force-update. See handover §100 and the StreamInject v2 branch entry in the roadmap.
+
+
+### Audit clarification — branch documentation commits (2026-12-21)
+
+- The remaining six branch-only commits are documentation-only records. They describe the code as a current-main port and refer to replacement PR #96, but the actual branch merge base is 945b997e, it is 15 commits behind current main, and the five code commits materially delete newer mainline functionality. The description 'ported onto current main' is therefore not supported by the actual ancestry/diff.
+- A repository-scoped GitHub PR search for 96 returned no result, and the direct PR #96 API lookup returned 404 at review time. Do not treat PR #96 as an existing review/CI/merge gate without a real PR record.
+- These six docs commits do not contain an additional application feature. Their status/version/PR claims are stale branch-local notes and are not authoritative over current main's source and records.
