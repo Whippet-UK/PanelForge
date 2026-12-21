@@ -421,7 +421,7 @@
 
 ## v1.6.373 — 2026-12-21 — Jinky GIF Maker RIFE / Optical-Flow Interpolation Adapter (`gif-story:interpolate`)
 
-- **Status:** **Completed — local pending (not yet pushed).**
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.372`).
 - **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.372` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` & `v1.6.372` Phase 21 AudioDeck core & cross-studio handoffs, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core, `v1.6.370` Help/descriptions/catalogue core, and `v1.6.371` Licensing and third-party notices core).
 - **Interpolation executor (`server/services/jinky-gif-story-interpolate-adapter.ts`):**
   - Added strict allowlisted input validator (`multiplier`: `2 | 4`, optional `targetFps`: `12–60`, `format`: `'mp4' | 'gif' | 'webp'`).
@@ -432,7 +432,26 @@
 - **Tests & verification:** added `tests/jinky-gif-interpolate-adapter.test.ts` (validator bounds, task-plan/DAG routing, missing-asset guard, and real FFmpeg 2× optical-flow 12→24 fps run confirming derived registration, preserved source, and zero leaked paths); verified `npx tsx --test tests/jinky-gif-interpolate-adapter.test.ts tests/jinky-gif-export-adapters.test.ts tests/jinky-render-gif-adapters.test.ts` (`12/12` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `server/services/jinky-gif-story-interpolate-adapter.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`, `tests/jinky-gif-interpolate-adapter.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.372`).
+
+
+## v1.6.374 — 2026-12-21 — Jinky Computer-Use Agent (CUA) Live Session Gateway & High-Impact Confirmation Queue
+
+- **Status:** **Completed — local pending (not yet pushed).**
+- **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.373` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` & `v1.6.373` Phase 23 core & interpolation adapter, `v1.6.364` & `v1.6.372` Phase 21 AudioDeck core & cross-studio handoffs, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core, `v1.6.370` Help/descriptions/catalogue core, and `v1.6.371` Licensing and third-party notices core).
+- **CUA live orchestrator & confirmation queue (`server/services/cua/cua-orchestrator.ts`):**
+  - Added `CuaPendingConfirmation`, `listPendingCuaConfirmations()`, `resolvePendingCuaConfirmation()`, and `requestCuaHighImpactConfirmation()` with `redactSensitiveText()` preview sanitization, 60s referenced auto-decline timer, and immediate auto-decline on Emergency Stop (`stopActiveCuaSession()`).
+  - Exposed `pendingConfirmations` on `CuaRuntimeStatus` and added `runLiveCuaSession()` requiring explicit `confirmLiveControl: true`, rejecting concurrent sessions, wiring real lazy-loaded native drivers + configured vision provider, and failing closed (`status: 'unavailable'`) when a GUI display or vision provider is absent.
+- **API, OpenAPI & catalogue sync (`server/services/jinky-task-services.ts`, `server/services/phase24-system-hub-services.ts`, `server/services/jinky-creative-capabilities.ts`, `src/data/featureCatalog.ts`):**
+  - Added localhost-only `POST /api/jinky/cua/run` (`400` missing consent/goal, `409` active session, `503` unavailable), `GET /api/jinky/cua/confirmations`, and `POST /api/jinky/cua/confirmations/:id`.
+  - Documented all 3 new routes in OpenAPI 3.1.0, updated `computer-use` capability to `partial` (keeping `video-studio` `deferred` as tested), and synced `jinky-cua-core` in `src/data/featureCatalog.ts`.
+- **UI (`src/components/jinky/JinkyCreativeRoutePlanner.tsx`):**
+  - Added **Live desktop control (consent-gated)** form (goal, max steps `1–25`, explicit consent checkbox, disabled unless `mode === 'ready'`), 1.5s live status polling during active runs, and **High-impact action awaiting your approval** alert banner with **Approve action** / **Decline & Stop** buttons.
+- **Tests & verification:** added consent, fail-closed headless, secret-redaction, approve/decline, timeout, and Emergency Stop confirmation tests in `tests/cua/cua-core.test.ts` (caught and removed `timer.unref()` so timeout auto-decline always resolves cleanly); verified `npx tsx --test tests/cua/cua-core.test.ts tests/jinky-creative-capabilities.test.ts tests/phase24-system-hub.test.ts` (`47/47` pass), `compile_applet` (succeeded), and `lint_applet` (`tsc --noEmit`, clean).
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `server/services/cua/cua-orchestrator.ts`, `server/services/jinky-task-services.ts`, `server/services/phase24-system-hub-services.ts`, `server/services/jinky-creative-capabilities.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `src/data/featureCatalog.ts`, `tests/cua/cua-core.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).
+
 
 
 

@@ -152,6 +152,17 @@ type CuaPackageStatus = { name: string; version: string; license: string; purpos
 type CuaActiveSession = { sessionId: string; goal: string; startedAt: string; currentStep: number; maxSteps: number; mode: 'dry-run' | 'live'; lastAction: string | null };
 type CuaAuditMarker = { label: string; normalizedX: number; normalizedY: number; monitorId: string };
 type CuaAuditEntry = { id: string; sessionId: string; step: number; timestamp: string; actionType: string; rationale: string; outcome: string; detail: string; redacted: boolean; marker: CuaAuditMarker | null };
+type CuaPendingConfirmation = {
+  id: string;
+  sessionId: string;
+  step: number;
+  actionType: string;
+  rationale: string;
+  preview: string;
+  reasons: string[];
+  requestedAt: string;
+  expiresAt: string;
+};
 type CuaRuntimeStatus = {
   checkedAt: string;
   mode: 'core-safeguards-only' | 'ready';
@@ -160,6 +171,7 @@ type CuaRuntimeStatus = {
   hasGuiDisplay: boolean;
   packages: CuaPackageStatus[];
   activeSession: CuaActiveSession | null;
+  pendingConfirmations?: CuaPendingConfirmation[];
   drivers: {
     screenCapture: CuaDriverStatus;
     inputControl: CuaDriverStatus;
@@ -243,6 +255,11 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [cuaAudit, setCuaAudit] = useState<CuaAuditEntry[]>([]);
   const [cuaStopMessage, setCuaStopMessage] = useState('');
   const [cuaDryRunBusy, setCuaDryRunBusy] = useState(false);
+  const [cuaLiveGoal, setCuaLiveGoal] = useState('');
+  const [cuaLiveMaxSteps, setCuaLiveMaxSteps] = useState(8);
+  const [cuaLiveConsent, setCuaLiveConsent] = useState(false);
+  const [cuaLiveBusy, setCuaLiveBusy] = useState(false);
+  const [cuaConfirmBusyId, setCuaConfirmBusyId] = useState<string | null>(null);
   const [dagBusy, setDagBusy] = useState(false);
   const [dagError, setDagError] = useState('');
   const [dagProposal, setDagProposal] = useState<{
@@ -573,6 +590,66 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       setCuaError(error instanceof Error ? error.message : 'Could not clear CUA audit log.');
     }
   };
+
+  const startCuaLiveSession = async () => {
+    const goal = cuaLiveGoal.trim();
+    if (!goal || !cuaLiveConsent) return;
+    setCuaLiveBusy(true);
+    setCuaError('');
+    setCuaStopMessage('');
+    try {
+      const res = await fetch('/api/jinky/cua/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          goal,
+          maxSteps: Math.max(1, Math.min(25, Math.round(Number(cuaLiveMaxSteps) || 8))),
+          confirmLiveControl: true,
+        }),
+      });
+      const payload = await res.json();
+      if (!res.ok) {
+        throw new Error(payload?.summary || payload?.error || 'Live CUA session could not start.');
+      }
+      setCuaStopMessage(`Live CUA ${payload?.status || 'finished'}: ${payload?.summary || 'Session completed.'}`);
+      setCuaLiveConsent(false);
+    } catch (error) {
+      setCuaError(error instanceof Error ? error.message : 'Live CUA session failed.');
+    } finally {
+      setCuaLiveBusy(false);
+      await loadCuaStatus(false);
+    }
+  };
+
+  const decideCuaConfirmation = async (id: string, approved: boolean) => {
+    setCuaConfirmBusyId(id);
+    setCuaError('');
+    try {
+      const res = await fetch(`/api/jinky/cua/confirmations/${encodeURIComponent(id)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({ approved }),
+      });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload?.error || 'Could not submit CUA confirmation.');
+      setCuaStopMessage(approved ? 'Approved high-impact CUA action.' : 'Declined high-impact CUA action; stopping session.');
+      await loadCuaStatus(false);
+    } catch (error) {
+      setCuaError(error instanceof Error ? error.message : 'Could not submit CUA confirmation.');
+    } finally {
+      setCuaConfirmBusyId(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!cuaLiveBusy && !cuaStatus?.activeSession) return;
+    const timer = window.setInterval(() => {
+      void loadCuaStatus(false);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [cuaLiveBusy, cuaStatus?.activeSession?.sessionId]);
 
   const checkStudiosHealth = async () => {
     setStudioHealthBusy(true);
@@ -1380,16 +1457,77 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         </div>
         {cuaStopMessage && <p className="text-[10px] text-amber-200">{cuaStopMessage}</p>}
         {cuaError && <p role="alert" className="text-[10px] text-rose-300">{cuaError}</p>}
+        {cuaStatus?.pendingConfirmations && cuaStatus.pendingConfirmations.length > 0 && (
+          <div role="alertdialog" aria-label="Pending high-impact CUA action confirmations" className="space-y-1.5 rounded border border-rose-500/80 bg-rose-950/35 p-2 text-[10px]">
+            <p className="font-semibold text-rose-100">High-impact action awaiting your approval (auto-declines in 60s)</p>
+            {cuaStatus.pendingConfirmations.map(item => (
+              <div key={item.id} className="space-y-1 rounded border border-rose-700/70 bg-[#0B0F15] p-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-amber-200">Step #{item.step}: {item.preview}</span>
+                  <span className="text-[9px] text-slate-400">Expires {new Date(item.expiresAt).toLocaleTimeString()}</span>
+                </div>
+                <p className="text-[9px] text-slate-300">Reason: {item.rationale}</p>
+                <p className="text-[9px] text-rose-300">{item.reasons.join(' · ')}</p>
+                <div className="flex gap-1.5">
+                  <button type="button" disabled={cuaConfirmBusyId === item.id} onClick={() => void decideCuaConfirmation(item.id, true)} className="rounded border border-emerald-600 bg-emerald-950/70 px-2 py-0.5 text-[9px] font-semibold text-emerald-200 hover:bg-emerald-900 disabled:opacity-40">
+                    Approve action
+                  </button>
+                  <button type="button" disabled={cuaConfirmBusyId === item.id} onClick={() => void decideCuaConfirmation(item.id, false)} className="rounded border border-rose-600 bg-rose-950/70 px-2 py-0.5 text-[9px] font-semibold text-rose-200 hover:bg-rose-900 disabled:opacity-40">
+                    Decline &amp; Stop
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         {cuaStatus && (
           <div className="space-y-2 text-[10px]">
             <div className="flex flex-wrap items-center gap-2 text-[9px]">
               <span className={cuaStatus.mode === 'ready' ? 'text-emerald-300' : 'text-amber-300'}>
-                Mode: {cuaStatus.mode === 'ready' ? 'Ready' : 'Core safeguards only (deferred)'}
+                Mode: {cuaStatus.mode === 'ready' ? 'Ready for live Windows control' : 'Core safeguards only (needs Windows GUI + vision provider)'}
               </span>
               <span className="text-slate-400">Host: {cuaStatus.platform} ({cuaStatus.hasGuiDisplay ? 'GUI detected' : 'headless / no display'})</span>
               <span className="text-slate-400">Approved packages installed: {cuaStatus.nativePackagesInstalled ? 'yes' : 'no'}</span>
               <span className="text-slate-400">Audit entries: {cuaStatus.auditEntryCount}</span>
               <span className="text-slate-500">Checked {new Date(cuaStatus.checkedAt).toLocaleTimeString()}</span>
+            </div>
+            <div className="rounded border border-slate-800 bg-[#080B10] p-2 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[9px] font-semibold text-slate-200">Live desktop control (consent-gated)</span>
+                <span className="text-[9px] text-slate-500">Always prefer direct PanelForge studio APIs when available.</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input
+                  type="text"
+                  value={cuaLiveGoal}
+                  onChange={e => setCuaLiveGoal(e.target.value)}
+                  placeholder="Describe the bounded desktop goal (e.g. Open Export dialog and pause)"
+                  className="min-w-[200px] flex-1 rounded border border-slate-700 bg-[#0D121A] px-2 py-1 text-[10px] text-slate-100 placeholder:text-slate-500"
+                />
+                <label className="flex items-center gap-1 text-[9px] text-slate-300">
+                  Max steps
+                  <input
+                    type="number"
+                    min={1}
+                    max={25}
+                    value={cuaLiveMaxSteps}
+                    onChange={e => setCuaLiveMaxSteps(Math.max(1, Math.min(25, Number(e.target.value) || 1)))}
+                    className="w-12 rounded border border-slate-700 bg-[#0D121A] px-1.5 py-0.5 text-[10px] text-slate-100"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={cuaLiveBusy || cuaStatus.mode !== 'ready' || !cuaLiveConsent || !cuaLiveGoal.trim() || Boolean(cuaStatus.activeSession)}
+                  onClick={() => void startCuaLiveSession()}
+                  className="rounded border border-amber-600 bg-amber-950/50 px-2 py-1 text-[9px] font-semibold text-amber-100 hover:bg-amber-900/60 disabled:opacity-40"
+                >
+                  {cuaLiveBusy ? 'Running live session…' : 'Start live session'}
+                </button>
+              </div>
+              <label className="flex items-center gap-1.5 text-[9px] text-slate-300">
+                <input type="checkbox" checked={cuaLiveConsent} onChange={e => setCuaLiveConsent(e.target.checked)} />
+                I consent to Jinky capturing redacted frames and executing validated mouse/keyboard actions (press Ctrl+Shift+Escape or Emergency Stop to abort immediately).
+              </label>
             </div>
             <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
               {([

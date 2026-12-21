@@ -34,7 +34,15 @@ import { registerJinkyImageStudioTaskExecutor } from './jinky-image-studio-task-
 import { registerJinkyCreativeAssetInspectExecutor } from './jinky-creative-asset-inspect-adapter.ts';
 import { registerJinkyCreativeAssetVerifyExecutor } from './jinky-creative-asset-verify-adapter.ts';
 import { inspectAllStudiosHealth } from './jinky-studio-health.ts';
-import { getCuaRuntimeStatusAsync, runCuaDryRunPreview, stopActiveCuaSession } from './cua/cua-orchestrator.ts';
+import {
+  getActiveCuaSession,
+  getCuaRuntimeStatusAsync,
+  listPendingCuaConfirmations,
+  resolvePendingCuaConfirmation,
+  runCuaDryRunPreview,
+  runLiveCuaSession,
+  stopActiveCuaSession,
+} from './cua/cua-orchestrator.ts';
 import { clearCuaAuditEntries, listCuaAuditEntries } from './cua/cua-audit.ts';
 import { registerJinkyGifStoryStatusExecutor } from './jinky-gif-story-status-adapter.ts';
 import { registerJinkyGifStoryRunStatusExecutor } from './jinky-gif-story-run-status-adapter.ts';
@@ -290,6 +298,56 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     clearCuaAuditEntries();
     res.setHeader('Cache-Control', 'no-store');
     return res.json({ cleared: true });
+  });
+
+  app.get('/api/jinky/cua/confirmations', (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'CUA confirmations are available only on this PC.' });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ confirmations: listPendingCuaConfirmations() });
+  });
+
+  app.post('/api/jinky/cua/confirmations/:id', (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'CUA confirmations are available only on this PC.' });
+    res.setHeader('Cache-Control', 'no-store');
+    const approved = req.body?.approved;
+    if (typeof approved !== 'boolean') {
+      return res.status(400).json({ error: 'Confirmation decision requires boolean approved: true or false.' });
+    }
+    const result = resolvePendingCuaConfirmation(String(req.params.id || ''), approved);
+    if (!result.resolved) {
+      return res.status(404).json({ error: 'Pending CUA confirmation was not found or has expired.' });
+    }
+    return res.json(result);
+  });
+
+  app.post('/api/jinky/cua/run', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Live CUA desktop control is available only on this PC.' });
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.body?.confirmLiveControl !== true) {
+      return res.status(400).json({ error: 'Live desktop control requires explicit consent (confirmLiveControl: true).' });
+    }
+    const goal = typeof req.body?.goal === 'string' ? req.body.goal.trim() : '';
+    if (!goal) {
+      return res.status(400).json({ error: 'Live CUA session requires a non-empty goal.' });
+    }
+    if (getActiveCuaSession()) {
+      return res.status(409).json({ error: 'A CUA session is already active. Stop it before starting another.' });
+    }
+    try {
+      const result = await runLiveCuaSession({
+        goal,
+        monitorId: typeof req.body?.monitorId === 'string' ? req.body.monitorId : undefined,
+        maxSteps: typeof req.body?.maxSteps === 'number' ? req.body.maxSteps : undefined,
+        confirmLiveControl: true,
+      });
+      if (result.status === 'unavailable') {
+        return res.status(503).json(result);
+      }
+      return res.json(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to start live CUA session.';
+      return res.status(400).json({ error: message });
+    }
   });
 
   app.get('/api/jinky/tasks/jobs', async (req, res) => {

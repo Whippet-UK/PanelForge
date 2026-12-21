@@ -19,6 +19,7 @@ import {
 import {
   createDefaultCuaRedactionPolicy,
   evaluateCuaRedaction,
+  redactSensitiveText,
   type CuaRedactionPolicy,
 } from './cua-redaction.ts';
 import {
@@ -89,6 +90,18 @@ export interface CuaActiveSessionSnapshot {
   lastAction: string | null;
 }
 
+export interface CuaPendingConfirmation {
+  id: string;
+  sessionId: string;
+  step: number;
+  actionType: string;
+  rationale: string;
+  preview: string;
+  reasons: string[];
+  requestedAt: string;
+  expiresAt: string;
+}
+
 export interface CuaRuntimeStatus {
   checkedAt: string;
   mode: 'core-safeguards-only' | 'ready';
@@ -97,6 +110,7 @@ export interface CuaRuntimeStatus {
   hasGuiDisplay: boolean;
   packages: CuaPackageProbeResult[];
   activeSession: CuaActiveSessionSnapshot | null;
+  pendingConfirmations: CuaPendingConfirmation[];
   drivers: {
     screenCapture: { available: boolean; provider: string; reason: string | null };
     inputControl: { available: boolean; dryRun: boolean; provider: string; reason: string | null };
@@ -122,16 +136,114 @@ const defaultInput = createUnavailableInputExecutor();
 const defaultAccessibility = createUnavailableAccessibilityAdapter();
 const defaultVision = createUnavailableVisionProvider();
 
+const CUA_HIGH_IMPACT_TIMEOUT_MS = 60_000;
+
 let activeSessionState: {
   snapshot: CuaActiveSessionSnapshot;
   abortController: AbortController;
 } | null = null;
+
+const pendingConfirmations = new Map<string, {
+  entry: CuaPendingConfirmation;
+  resolve: (approved: boolean) => void;
+  cleanup: () => void;
+}>();
+
+function summarizeActionForConfirmation(action: CuaValidatedAction): string {
+  switch (action.type) {
+    case 'click':
+    case 'double_click':
+    case 'right_click':
+      return `${action.type} at (${action.point.x.toFixed(2)}, ${action.point.y.toFixed(2)}) on ${action.monitorId}`;
+    case 'scroll':
+      return `scroll (${action.deltaX}, ${action.deltaY}) at (${action.point.x.toFixed(2)}, ${action.point.y.toFixed(2)}) on ${action.monitorId}`;
+    case 'type':
+      return `type ${action.text.length} char(s): "${redactSensitiveText(action.text).slice(0, 80)}"`;
+    case 'press_key':
+      return `press_key: ${action.keys.join('+')}`;
+    case 'wait':
+      return `wait ${action.durationMs}ms`;
+    case 'done':
+      return `done: ${action.summary.slice(0, 80)}`;
+    case 'fail':
+      return `fail: ${action.reason.slice(0, 80)}`;
+  }
+}
+
+export function listPendingCuaConfirmations(): CuaPendingConfirmation[] {
+  return Array.from(pendingConfirmations.values(), item => ({ ...item.entry, reasons: [...item.entry.reasons] }));
+}
+
+export function resolvePendingCuaConfirmation(
+  id: string,
+  approved: boolean,
+): { resolved: boolean; id: string; approved: boolean } {
+  const pending = pendingConfirmations.get(id);
+  if (!pending) {
+    return { resolved: false, id, approved };
+  }
+  pendingConfirmations.delete(id);
+  pending.cleanup();
+  pending.resolve(Boolean(approved));
+  return { resolved: true, id, approved: Boolean(approved) };
+}
+
+function declineAllPendingCuaConfirmations(): void {
+  for (const [id, pending] of Array.from(pendingConfirmations.entries())) {
+    pendingConfirmations.delete(id);
+    pending.cleanup();
+    pending.resolve(false);
+  }
+}
+
+export function requestCuaHighImpactConfirmation(options: {
+  sessionId: string;
+  step: number;
+  action: CuaValidatedAction;
+  reasons: readonly string[];
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}): Promise<boolean> {
+  if (options.signal?.aborted) {
+    return Promise.resolve(false);
+  }
+  const id = randomUUID();
+  const now = Date.now();
+  const timeoutMs = Math.max(50, Math.min(300_000, Math.round(options.timeoutMs ?? CUA_HIGH_IMPACT_TIMEOUT_MS)));
+  const entry: CuaPendingConfirmation = {
+    id,
+    sessionId: options.sessionId,
+    step: options.step,
+    actionType: options.action.type,
+    rationale: redactSensitiveText(options.action.rationale).slice(0, 240),
+    preview: summarizeActionForConfirmation(options.action),
+    reasons: options.reasons.map(r => redactSensitiveText(String(r)).slice(0, 200)),
+    requestedAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + timeoutMs).toISOString(),
+  };
+
+  return new Promise<boolean>(resolve => {
+    const onAbort = () => {
+      resolvePendingCuaConfirmation(id, false);
+    };
+    const timer = setTimeout(() => {
+      resolvePendingCuaConfirmation(id, false);
+    }, timeoutMs);
+    const cleanup = () => {
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', onAbort);
+    };
+    options.signal?.addEventListener('abort', onAbort, { once: true });
+    pendingConfirmations.set(id, { entry, resolve, cleanup });
+  });
+}
 
 export function getActiveCuaSession(): CuaActiveSessionSnapshot | null {
   return activeSessionState ? { ...activeSessionState.snapshot } : null;
 }
 
 export function stopActiveCuaSession(): { stopped: boolean; sessionId: string | null } {
+  declineAllPendingCuaConfirmations();
   if (!activeSessionState) {
     return { stopped: false, sessionId: null };
   }
@@ -163,6 +275,7 @@ export function getCuaRuntimeStatus(overrides?: {
     hasGuiDisplay: overrides?.hasGuiDisplay ?? (process.platform === 'win32' || process.platform === 'darwin' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY)),
     packages,
     activeSession: getActiveCuaSession(),
+    pendingConfirmations: listPendingCuaConfirmations(),
     drivers: {
       screenCapture: { available: capture.available, provider: capture.providerName, reason: capture.unavailableReason },
       inputControl: { available: input.available, dryRun: input.dryRun, provider: input.providerName, reason: input.unavailableReason },
@@ -180,7 +293,7 @@ export function getCuaRuntimeStatus(overrides?: {
       noHiddenChainOfThought: true,
     },
     auditEntryCount: listCuaAuditEntries(200).length,
-    approvalNote: 'Direct PanelForge studio APIs are always preferred over OS mouse/keyboard automation. Approved CUA packages (sharp, screenshot-desktop, @nut-tree-fork/nut-js, uiohook-napi) are installed; live desktop control still requires a Windows GUI desktop and a configured vision provider.',
+    approvalNote: 'Direct PanelForge studio APIs are always preferred over OS mouse/keyboard automation. Live desktop control is wired behind explicit session consent and per-action high-impact confirmation; it stays unavailable until run on a Windows GUI desktop with CUA_VISION_PROVIDER explicitly configured.',
   };
 }
 
@@ -589,6 +702,64 @@ export async function runCuaDryRunPreview(options?: {
           rationale: 'Dry-run finished cleanly',
         };
       },
+    },
+  });
+}
+
+/**
+ * Starts a real live Windows/desktop CUA session using the lazy-loaded native
+ * drivers (`screenshot-desktop` + `sharp`, `@nut-tree-fork/nut-js`, `uiohook-napi`)
+ * and the explicitly configured vision provider (`local-openai` or `gemini`).
+ * Always requires explicit `confirmLiveControl: true`, rejects concurrent runs,
+ * wires every high-impact action to the interactive confirmation queue, and
+ * fails closed when any driver or vision provider is unavailable.
+ */
+export async function runLiveCuaSession(options: {
+  goal: string;
+  monitorId?: string;
+  maxSteps?: number;
+  confirmLiveControl: boolean;
+  signal?: AbortSignal;
+}): Promise<CuaSessionResult> {
+  if (options.confirmLiveControl !== true) {
+    throw new Error('Live desktop control requires explicit confirmation (confirmLiveControl: true).');
+  }
+  const goal = typeof options.goal === 'string' ? options.goal.trim().slice(0, 1_000) : '';
+  if (!goal) {
+    throw new Error('CUA live session requires a non-empty goal.');
+  }
+  if (activeSessionState) {
+    throw new Error('A CUA session is already active. Press Emergency Stop before starting another.');
+  }
+  const monitorId = typeof options.monitorId === 'string' && /^[a-zA-Z0-9._-]{1,64}$/.test(options.monitorId)
+    ? options.monitorId
+    : 'primary';
+  const maxSteps = typeof options.maxSteps === 'number' && Number.isFinite(options.maxSteps)
+    ? Math.max(1, Math.min(CUA_MAX_STEPS, Math.round(options.maxSteps)))
+    : CUA_DEFAULT_MAX_STEPS;
+
+  const probe = await probeCuaNativePackages(false);
+  const capture = createNativeScreenCaptureAdapter(probe);
+  const input = createNativeInputExecutor(probe);
+  const vision = resolveConfiguredCuaVisionProvider();
+
+  return runCuaSession({
+    goal,
+    monitorId,
+    maxSteps,
+    signal: options.signal,
+    capture,
+    input,
+    vision,
+    confirmHighImpact: (action, reasons) => {
+      const current = activeSessionState?.snapshot;
+      return requestCuaHighImpactConfirmation({
+        sessionId: current?.sessionId ?? 'unknown',
+        step: current?.currentStep ?? 0,
+        action,
+        reasons,
+        signal: activeSessionState?.abortController.signal,
+      });
     },
   });
 }

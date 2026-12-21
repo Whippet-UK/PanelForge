@@ -305,6 +305,15 @@ export function buildOpenApiSpec() {
       '/api/jinky/cua/stop': {
         post: { summary: 'Emergency Stop active CUA session', tags: ['CUA'], responses: { '200': { description: 'Stop result' } } },
       },
+      '/api/jinky/cua/run': {
+        post: { summary: 'Start consent-gated live desktop CUA session (fails closed without Windows GUI and vision provider)', tags: ['CUA'], responses: { '200': { description: 'Session outcome' }, '400': { description: 'Missing consent or goal' }, '409': { description: 'Session already active' }, '503': { description: 'Drivers or vision provider unavailable' } } },
+      },
+      '/api/jinky/cua/confirmations': {
+        get: { summary: 'List pending high-impact CUA action confirmations', tags: ['CUA'], responses: { '200': { description: 'Pending confirmations' } } },
+      },
+      '/api/jinky/cua/confirmations/{id}': {
+        post: { summary: 'Approve or decline a pending high-impact CUA action', tags: ['CUA'], responses: { '200': { description: 'Decision applied' }, '404': { description: 'Confirmation not found or expired' } } },
+      },
       '/api/stream-inject/capabilities': {
         get: { summary: 'Probe local FFmpeg encoders and filters for StreamInject rendering', tags: ['StreamInject'], responses: { '200': { description: 'FFmpeg capabilities' } } },
       },

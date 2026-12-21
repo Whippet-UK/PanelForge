@@ -399,14 +399,30 @@
 ## 128. Jinky GIF Maker RIFE / Optical-Flow Interpolation Adapter (`gif-story:interpolate`) — 2026-12-21
 
 - **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.372` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` & `v1.6.372` Phase 21 AudioDeck core & cross-studio handoffs, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core, `v1.6.370` Help/descriptions/catalogue core, and `v1.6.371` Licensing and third-party notices core).
-- **GitHub push status (`v1.6.373`):** **Completed** — local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.373`):** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous full project updates `v1.6.1`–`v1.6.372`, all Completed & pushed).
 - **Completed in this update (`v1.6.373`):**
   - `server/services/jinky-gif-story-interpolate-adapter.ts`: created approval-gated `gif-story:interpolate` executor accepting `multiplier` (`2 | 4`), optional `targetFps` (`12–60`), and `format` (`mp4 | gif | webp`) on exactly one pinned SHA-256-verified `video`/`animation` creative asset; runs abortable FFmpeg optical-flow `minterpolate` (honestly noting ComfyUI `RIFE VFI` fallback), registers derived output with parent lineage & inherited licence warnings, preserves source untouched, and strips local paths.
   - `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`: added `createJinkyGifStoryInterpolateTaskPlan()` (24/24 parity), registered executor on startup, added `'interpolate'` capability metadata, inserted `gif-interpolate` DAG rule ahead of `gif-animate`, and synced `ws-jinky` Help description.
   - `tests/jinky-gif-interpolate-adapter.test.ts`: added validator, task-plan/DAG routing, missing-asset guard, and real FFmpeg 2× optical-flow 12→24 fps test.
 - **Verified checks:** `npx tsx --test tests/jinky-gif-interpolate-adapter.test.ts tests/jinky-gif-export-adapters.test.ts tests/jinky-render-gif-adapters.test.ts` (`12/12` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
-- **Next action:** once user confirms `v1.6.373` pushed, proceed to remaining build items: **GIF Maker & Image Studio** SVG output vectorization (if wanted) and **Jinky Creative Studio (Phase 23)** live Windows CUA desktop execution wiring (before the final consolidated testing/verification stage).
+- **Next action:** see §129.
+
+
+## 129. Jinky Computer-Use Agent (CUA) Live Session Gateway & High-Impact Confirmation Queue — 2026-12-21
+
+- **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.373` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` & `v1.6.373` Phase 23 core & interpolation adapter, `v1.6.364` & `v1.6.372` Phase 21 AudioDeck core & cross-studio handoffs, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core, `v1.6.370` Help/descriptions/catalogue core, and `v1.6.371` Licensing and third-party notices core).
+- **GitHub push status (`v1.6.374`):** **Completed** — local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.374`):**
+  - `server/services/cua/cua-orchestrator.ts`: added `CuaPendingConfirmation` registry (`listPendingCuaConfirmations`, `resolvePendingCuaConfirmation`, `requestCuaHighImpactConfirmation` with `redactSensitiveText` preview sanitization, 60s referenced auto-decline timer, and Emergency Stop cleanup), included `pendingConfirmations` on `CuaRuntimeStatus`, and added `runLiveCuaSession()` (requires `confirmLiveControl: true`, rejects concurrent runs, fails closed with `status: 'unavailable'` headless or without `CUA_VISION_PROVIDER`).
+  - `server/services/jinky-task-services.ts`: added localhost-only `POST /api/jinky/cua/run` (400/409/503 fail-closed), `GET /api/jinky/cua/confirmations`, and `POST /api/jinky/cua/confirmations/:id`.
+  - `server/services/phase24-system-hub-services.ts`, `server/services/jinky-creative-capabilities.ts`, `src/data/featureCatalog.ts`: documented all 3 new routes in OpenAPI 3.1.0, updated `computer-use` capability to `partial`, and synced `jinky-cua-core` Help catalogue entry.
+  - `src/components/jinky/JinkyCreativeRoutePlanner.tsx`: added **Live desktop control (consent-gated)** form (goal, max steps `1–25`, consent checkbox), 1.5s live polling during active sessions, and **High-impact action awaiting your approval** Approve/Decline banner.
+  - `tests/cua/cua-core.test.ts`: added consent, headless fail-closed, secret redaction, approve/decline, timeout, and Emergency Stop confirmation tests (removed `timer.unref()` bug caught by the timeout test).
+- **Verified checks:** `npx tsx --test tests/cua/cua-core.test.ts tests/jinky-creative-capabilities.test.ts tests/phase24-system-hub.test.ts` (`47/47` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
+- **Next action:** once user confirms `v1.6.374` pushed, only **SVG output vectorization** (if wanted beyond SVG input rasterization), the standing per-slice catalogue sync checkbox, and **Item 10: Final testing and verification stage** remain before full project completion.
+
 
 
 

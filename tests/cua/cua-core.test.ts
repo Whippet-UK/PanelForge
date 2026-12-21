@@ -33,8 +33,12 @@ import { createDryRunInputExecutor } from '../../server/services/cua/cua-input-e
 import {
   getActiveCuaSession,
   getCuaRuntimeStatus,
+  listPendingCuaConfirmations,
+  requestCuaHighImpactConfirmation,
+  resolvePendingCuaConfirmation,
   runCuaDryRunPreview,
   runCuaSession,
+  runLiveCuaSession,
   stopActiveCuaSession,
 } from '../../server/services/cua/cua-orchestrator.ts';
 import {
@@ -359,4 +363,66 @@ test('CUA dry-run preview completes with click marker & wait step honors Emergen
   await assert.rejects(sessionPromise, /aborted/);
   assert.equal(waitAborted, true);
   assert.equal(getActiveCuaSession(), null);
+});
+
+test('CUA live session enforces explicit consent, fails closed headless, and manages high-impact confirmations safely', async () => {
+  await assert.rejects(
+    () => runLiveCuaSession({ goal: 'Open settings', confirmLiveControl: false }),
+    /explicit confirmation/i,
+  );
+  await assert.rejects(
+    () => runLiveCuaSession({ goal: '   ', confirmLiveControl: true }),
+    /non-empty goal/i,
+  );
+
+  // On headless host or without CUA_VISION_PROVIDER, live run fails closed with status: 'unavailable'.
+  const prevProvider = process.env.CUA_VISION_PROVIDER;
+  delete process.env.CUA_VISION_PROVIDER;
+  try {
+    const unavailable = await runLiveCuaSession({ goal: 'Open PanelForge Export', confirmLiveControl: true });
+    assert.equal(unavailable.status, 'unavailable');
+    assert.equal(unavailable.stepsExecuted, 0);
+  } finally {
+    if (prevProvider !== undefined) process.env.CUA_VISION_PROVIDER = prevProvider;
+  }
+
+  const action = validateCuaAction({ type: 'type', text: 'api_key=supersecret123 delete', rationale: 'Test secret redaction in confirmation' });
+  const approvePromise = requestCuaHighImpactConfirmation({
+    sessionId: 'sess-1',
+    step: 2,
+    action,
+    reasons: ['Destructive text detected'],
+    timeoutMs: 5_000,
+  });
+  const list1 = listPendingCuaConfirmations();
+  assert.equal(list1.length, 1);
+  assert.equal(list1[0].preview.includes('supersecret123'), false);
+  assert.deepEqual(resolvePendingCuaConfirmation(list1[0].id, true), { resolved: true, id: list1[0].id, approved: true });
+  assert.equal(await approvePromise, true);
+  assert.equal(listPendingCuaConfirmations().length, 0);
+  assert.equal(resolvePendingCuaConfirmation('missing-id', true).resolved, false);
+
+  // Timeout auto-declines safely.
+  const timedOut = await requestCuaHighImpactConfirmation({
+    sessionId: 'sess-2',
+    step: 1,
+    action,
+    reasons: ['Wait timeout test'],
+    timeoutMs: 60,
+  });
+  assert.equal(timedOut, false);
+  assert.equal(listPendingCuaConfirmations().length, 0);
+
+  // Emergency stop declines any pending confirmation immediately.
+  const abortPromise = requestCuaHighImpactConfirmation({
+    sessionId: 'sess-3',
+    step: 1,
+    action,
+    reasons: ['Emergency stop test'],
+    timeoutMs: 5_000,
+  });
+  assert.equal(listPendingCuaConfirmations().length, 1);
+  stopActiveCuaSession();
+  assert.equal(await abortPromise, false);
+  assert.equal(listPendingCuaConfirmations().length, 0);
 });
