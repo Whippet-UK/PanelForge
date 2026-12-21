@@ -16,7 +16,7 @@
 - [x] Mark the branch superseded in project records; do not merge. Leave the remote branch intact as reference history (no deletion/force-update performed).
 - [ ] Retain final local Windows/FFmpeg media playback and rendered-output acceptance for the final testing stage.
 
-**Review completed (2026-12-21):** the branch remains 11 commits ahead of the merge base and 15 behind current main (common ancestor 945b997e). The five branch-only application-code commits remove current-main upload/validation, metadata, preview/audio, service safeguards and broader tests; their added test coverage is narrower than main. No unique functionality requiring a cherry-pick was identified. Do not merge; retain the branch as reference history. It has not been deleted or force-updated. Final local Windows/FFmpeg acceptance remains scheduled for the final testing stage.
+**Review completed (2026-12-21):** the branch remains 11 commits ahead of the merge base and 58 behind current main (common ancestor 945b997e). The five branch-only application-code commits remove current-main upload/validation, metadata, preview/audio, service safeguards and broader tests; their added test coverage is narrower than main. No unique functionality requiring a cherry-pick was identified. Do not merge; retain the branch as reference history. It has not been deleted or force-updated. Final local Windows/FFmpeg acceptance remains scheduled for the final testing stage.
 
 
 ### Audit clarification — branch documentation commits (2026-12-21)
@@ -28,12 +28,12 @@
 
 ## Phase 25 — Voice Generator diagnostics progress (2026-12-21)
 
-- [x] Port per-engine read-only diagnostics to current main: Bark text/coarse/fine/codec inventory and partial-cache explanation; XTTS v2 model cache detection; cache search roots; interpreter path; per-engine dependency and consent blockers.
+- [x] Port per-engine read-only diagnostics to current main: Bark text/coarse/fine GPT checkpoint inventory and partial-cache explanation; separate Encodec module detection; XTTS v2 model cache detection; cache search roots; interpreter path; per-engine dependency and consent blockers.
 - [x] Expose diagnostic fields through the Voice Generator API and show expandable Bark/XTTS blocker panels in the workspace.
-- [x] Add regression coverage for a partial Bark cache (text/coarse/fine present, codec missing) and XTTS cache/Coqui-consent blockers.
+- [x] Add regression coverage for a Bark cache containing the three GPT checkpoints, with Encodec checked separately and XTTS cache/Coqui-consent blockers.
 - [ ] Confirm hosted Windows CI for exact main test head 5754514c; current run 50765972503 is pending.
 - [ ] Final local Bark/XTTS runtime and visual acceptance remains in the final project-wide test stage. Do not install/download/repair anything in Gina's existing environment or auto-accept Coqui terms.
-- PR #93 remains an older, diverged source branch (27 ahead / 28 behind main); do not merge wholesale. The diagnostics changes have been ported directly to main. Close the stale PR only after exact-main CI is green; retain its branch as reference until then.
+- PR #93 remains an older, diverged source branch (27 ahead / 59 behind main); do not merge wholesale. The diagnostics changes have been ported directly to main. PR #93 was closed without merge after exact-main CI passed; retain its branch as reference until cleanup is approved.
 
 
 ### Final branch/CI recheck — 2026-12-21 09:05 UTC
@@ -42,3 +42,12 @@
 - StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
 - Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
 - Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
+
+
+## Branch review follow-up — 2026-12-21
+
+- **PR #93 / Voice diagnostics:** closed without merge; the improved diagnostics are on current main. Exact-head Windows CI run `50767382240` passed.
+- **PR #95 / `fix/image-studio-styles-gif-layout-v2`:** keep open for selective review only; do not merge wholesale. Main already has the shared 175-style library and the current GIF Maker QuickLayout. The branch's GIF replacement moves the Scene Selection into the left panel, drops current MOV/WhatsApp export-history recognition and removes the mainline QuickLayout; it adds a separate storyboard timeline candidate that is not yet approved. StreamInject snapshots remove newer upload validation, asset handling and regression coverage. Port no branch code wholesale.
+- **StreamInject v1/v2:** the five core application/test file snapshots are identical across both branches and materially older than current main. Both are superseded; do not merge.
+- **Branch inventory:** 9 remote branches were returned by the repository branch search, including main. Merged PR branches and closed superseded branches can be proposed for cleanup, but no branch deletion has been performed.
+- Final local Windows/GPU/FFmpeg/model and visual acceptance remains after implementation is complete.
