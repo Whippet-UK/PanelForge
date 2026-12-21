@@ -26,7 +26,7 @@ const unavailableDiagnostics = {
   ok: false,
   python_version: 'test',
   modules: { bark: false, TTS: false, pydub: false, torch: false, transformers: false, numpy: false, scipy: false },
-  models: { bark: { cache_detected: false, cache: null }, xtts_v2: { cache_detected: false, cache: null } },
+  models: { bark: { cache_detected: false, cache: 'C:/test/bark-cache', files_found: ['text', 'coarse', 'fine'], files_missing: ['codec'] }, xtts_v2: { cache_detected: false, cache: null } },
   cache_search: { bark: ['C:/test/bark-cache'], xtts_v2: ['C:/test/tts-cache'] },
   engine_blockers: {
     bark: ["Python module 'bark' is missing from the configured interpreter.", 'Bark model files were not found in the configured/default cache locations.'],
@@ -135,6 +135,9 @@ test('Voice Generator diagnostics report unavailable engines without attempting 
   assert.ok(result.body.engines.bark.blockers.some((item: string) => /model files were not found/i.test(item)));
   assert.ok(result.body.engines.xtts_v2.blockers.some((item: string) => /Coqui XTTS terms have not been explicitly acknowledged/i.test(item)));
   assert.deepEqual(result.body.engines.bark.cacheSearch, ['C:/test/bark-cache']);
+  assert.deepEqual(result.body.engines.bark.modelFilesFound, ['text', 'coarse', 'fine']);
+  assert.deepEqual(result.body.engines.bark.modelFilesMissing, ['codec']);
+  assert.ok(result.body.engines.bark.blockers.some((item: string) => /missing checkpoint\(s\): codec/i.test(item)));
 });
 
 test('Voice Generator startup warms selected engines without saving audio or downloading models', async () => {
