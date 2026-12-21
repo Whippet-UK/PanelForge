@@ -52,7 +52,14 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   const [generating, setGenerating] = useState(false);
   const [generationProgress, setGenerationProgress] = useState<{stage:string; percent:number; message:string; engine?:string; row?:number; totalRows?:number} | null>(null);
   const [error, setError] = useState<string|null>(null);
-  const [audioDiagnostics, setAudioDiagnostics] = useState<{ok:boolean; pythonVersion?:string|null; engines?:{bark?:{ready:boolean;package?:boolean;cache?:boolean};xtts_v2?:{ready:boolean;package?:boolean;cache?:boolean}}; ffmpeg?:boolean; ffprobe?:boolean; databaseReady?:boolean; coquiTermsAccepted?:boolean; error?:string|null} | null>(null);
+  const [audioDiagnostics, setAudioDiagnostics] = useState<{
+    ok:boolean; pythonVersion?:string|null; pythonExecutable?:string|null; modules?:Record<string,boolean>;
+    engines?:{
+      bark?:{ready:boolean;package?:boolean;cache?:boolean;cachePath?:string|null;cacheSearch?:string[];blockers?:string[]};
+      xtts_v2?:{ready:boolean;package?:boolean;cache?:boolean;cachePath?:string|null;cacheSearch?:string[];blockers?:string[]};
+    };
+    ffmpeg?:boolean; ffprobe?:boolean; databaseReady?:boolean; coquiTermsAccepted?:boolean; error?:string|null;
+  } | null>(null);
   const [startingEngine, setStartingEngine] = useState(false);
   const [voiceStartupMessage, setVoiceStartupMessage] = useState<string | null>(null);
   const [voiceStartupState, setVoiceStartupState] = useState<'success' | 'error' | null>(null);
@@ -517,11 +524,29 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         <span className={audioDiagnostics?.engines?.bark?.ready ? 'text-emerald-300' : 'text-slate-500'}>Bark {audioDiagnostics?.engines?.bark?.ready ? 'ready' : 'unavailable'}</span>
         <span className={audioDiagnostics?.engines?.xtts_v2?.ready ? 'text-emerald-300' : 'text-slate-500'}>XTTS v2 {audioDiagnostics?.engines?.xtts_v2?.ready ? 'ready' : 'unavailable'}</span>
       </div>
-      {!audioDiagnostics?.ok && <p className="mt-2 text-[10px] text-amber-200/80">{audioDiagnostics?.error || 'Checking the existing local Python environment and cached model files…'} No packages or models will be installed or downloaded.</p>}
+      {!audioDiagnostics?.ok && <p className="mt-2 text-[10px] text-amber-200/80">{audioDiagnostics?.error || 'One or more engine requirements are not satisfied. Expand each engine below for the exact reason.'} No packages or models will be installed or downloaded.</p>}
+      {audioDiagnostics?.pythonExecutable && <p className="mt-1 break-all text-[9px] text-slate-500">Interpreter: {audioDiagnostics.pythonExecutable}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2 text-[9px] text-slate-500">
         <span>FFmpeg {audioDiagnostics?.ffmpeg ? 'ready' : 'missing'}</span><span>FFprobe {audioDiagnostics?.ffprobe ? 'ready' : 'missing'}</span><span>Voice DB {audioDiagnostics?.databaseReady ? 'ready' : 'unavailable'}</span><span>Coqui terms {audioDiagnostics?.coquiTermsAccepted ? 'acknowledged' : 'not acknowledged'}</span>
         <button type="button" onClick={() => void fetchDiagnostics()} className="ml-auto rounded border border-slate-700 px-2 py-1 text-slate-300 hover:border-emerald-500/60">Refresh status</button>
         <button type="button" onClick={() => void startVoiceEngine()} disabled={startingEngine} title="Run a short local model warm-up using the selected engine; no audio is saved and no models are downloaded." className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50">{startingEngine ? 'Starting / warming…' : mode === 'hybrid' ? 'Start Both Engines' : 'Start Voice Engine'}</button>
+      </div>
+      <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
+        {(['bark', 'xtts_v2'] as const).map(engineKey => {
+          const engineStatus = audioDiagnostics?.engines?.[engineKey];
+          const title = engineKey === 'bark' ? 'Bark diagnostics' : 'XTTS v2 diagnostics';
+          const blockers = engineStatus?.blockers || [];
+          return (
+            <details key={engineKey} className="rounded border border-slate-800 bg-slate-950/40 p-2">
+              <summary className="cursor-pointer text-[9px] font-bold text-slate-300">{title}: {engineStatus?.ready ? 'READY' : 'NOT READY'} · {blockers.length} blocker(s)</summary>
+              <ul className="mt-2 space-y-1 text-[9px] text-amber-200/90">
+                {blockers.length ? blockers.map((item, index) => <li key={index}>• {item}</li>) : <li className="text-emerald-300">All read-only requirements detected.</li>}
+              </ul>
+              <p className="mt-2 break-all text-[8px] text-slate-500">Detected model cache: {engineStatus?.cachePath || 'not found'}</p>
+              {engineStatus?.cacheSearch?.length ? <p className="mt-1 break-all text-[8px] text-slate-600">Searched: {engineStatus.cacheSearch.join(' · ')}</p> : null}
+            </details>
+          );
+        })}
       </div>
       <p className="mt-2 text-[9px] text-slate-500">Startup runs a short local warm-up and discards its test audio. Models are loaded by each generation worker and are not kept resident between jobs. No installation or model download is attempted.</p>
       {voiceStartupMessage && <p role="status" className={`mt-2 text-[10px] ${voiceStartupState === 'error' ? 'text-red-300' : 'text-emerald-200/90'}`}>{voiceStartupMessage}</p>}
