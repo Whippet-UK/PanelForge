@@ -665,3 +665,18 @@ Additive record. Prior entries remain in git history.
 - **Evidence:** Before v1.6.345, backend marked a job completed after assigning a URL without checking that the final output file existed and had non-zero size; the UI rendered a video element without playback/error handlers. Exact maximum failure cause is unknown.
 - **Attempted fix (v1.6.345):** Verify the saved output file before marking the job complete; report browser can-play success or the actual media error code in the preview.
 - **Status:** **Implemented — validation pending.** Need the next maximum run's browser error and, where available, FFprobe/container/codec metadata to isolate the underlying cause.
+
+
+## GIF-MAKER-PR90-CI — GIF Maker workspace JSX compile failure (2026-12-21)
+
+- **Symptom:** PR #90 Windows CI TypeScript validation failed with TS17008 at `GifStoryStudio.tsx:1063` and TS1381/TS1005 at the file end.
+- **Evidence/root cause:** The main workspace wrapper opened at line 1394 was not closed before the Advanced Render Drawer and modal siblings. This left the root JSX tree unbalanced.
+- **Attempted fix:** Added the missing wrapper close on PR #90 branch commit `d66efe016ec2ecf9c9f562605e9723d7afc365a8`.
+- **Status:** **Fix authored; rerun CI pending.** The previous failed run applies to the prior branch head; do not call this resolved until the updated branch is validated.
+
+## STREAM-INJECT-PR91-CI — Filtergraph test expected the wrong audio label (2026-12-21)
+
+- **Symptom:** PR #91 Windows CI failed one assertion in `tests/stream-inject.test.ts`: expected `[aout]`, actual `[abase]`.
+- **Evidence/root cause:** The tested project mixes primary audio and BGM with no timed audio layers. `buildStreamInjectFiltergraph()` returns the named base mix `[abase]`; `[aout]` is not emitted by this implementation.
+- **Attempted fix:** Corrected the test expectation to `[abase]` on PR #91 branch commit `c7c5731a4576a42d0e46202fccb16f736b0b4c9b`.
+- **Status:** **Test correction authored; rerun CI pending.** Do not treat the PR as passed until the updated branch is validated.
