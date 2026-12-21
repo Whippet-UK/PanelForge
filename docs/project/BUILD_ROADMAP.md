@@ -31,7 +31,7 @@
 - [x] Port per-engine read-only diagnostics to current main: Bark text/coarse/fine GPT checkpoint inventory and partial-cache explanation; separate Encodec module detection; XTTS v2 model cache detection; cache search roots; interpreter path; per-engine dependency and consent blockers.
 - [x] Expose diagnostic fields through the Voice Generator API and show expandable Bark/XTTS blocker panels in the workspace.
 - [x] Add regression coverage for a Bark cache containing the three GPT checkpoints, with Encodec checked separately and XTTS cache/Coqui-consent blockers.
-- [ ] Confirm hosted Windows CI for exact main test head 5754514c; current run 50765972503 is pending.
+- [x] Exact-main hosted Windows CI passed in run `50767382240` on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`; intermediate run `50765972503` was cancelled and is superseded.
 - [ ] Final local Bark/XTTS runtime and visual acceptance remains in the final project-wide test stage. Do not install/download/repair anything in Gina's existing environment or auto-accept Coqui terms.
 - PR #93 remains an older, diverged source branch (27 ahead / 59 behind main); do not merge wholesale. The diagnostics changes have been ported directly to main. PR #93 was closed without merge after exact-main CI passed; retain its branch as reference until cleanup is approved.
 
@@ -51,3 +51,34 @@
 - **StreamInject v1/v2:** the five core application/test file snapshots are identical across both branches and materially older than current main. Both are superseded; do not merge.
 - **Branch inventory:** 9 remote branches were returned by the repository branch search, including main. Merged PR branches and closed superseded branches can be proposed for cleanup, but no branch deletion has been performed.
 - Final local Windows/GPU/FFmpeg/model and visual acceptance remains after implementation is complete.
+
+
+## Current mainline completion audit — 2026-12-21 (supersedes stale phase-status notes above)
+
+**Repository snapshot:** `main` at `d369896449a6712d15aa40c31131e5ad03e36376`. Google AI Studio direct pushes are part of the mainline history; source, tests, catalogue and changelog take precedence over old PR status. The exact application-code validation remains run `50767382240` on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. Documentation-only head `d369896` has a separate Windows workflow run `50768652134` in progress; do not report that head green until it completes.
+
+### Approved implementation still to complete
+
+- [ ] **Phase 23 — pre-response job dispatcher:** expand the narrow direct routes (Image Studio image, Render Studio image, GIF Maker still panel, cached MusicGen Small) into a reliable intent resolver for every supported job mode. Keep General Chat informational requests out of execution. A selected mode must resolve to exact registered operations, not prompt instructions alone.
+- [ ] **Phase 23 — genuine All-in-One multi-stage orchestration:** build typed single/multi-operation DAG planning with verified executor registration, live health/resource preflight, dependency ordering, exact-version asset reuse, approval gates, progress, validation and final deliverable handoff. A capability suggestion or registered executor alone must never be shown as a healthy executable route.
+- [ ] **Phase 23 — close partial specialist adapters:** GIF Maker still-panel executor exists, but native animation/storyboard/interpolation/export are not Jinky executors; Render Studio Jinky operation is prompt-to-image only; website and game builders remain limited foundations, not full end-to-end autonomous pipelines; Blender remains a fixed sphere preset. Add only bounded, verified operations and keep unsupported actions clearly unavailable.
+- [ ] **Phase 23 — checkpoint/resume completion:** current task history and resume-plan inspection are read-only. Implement safe persisted node outputs, exact completed-step skipping, retry/recovery and restoration semantics, retaining fresh approval for every consequential remaining operation.
+- [ ] **Phase 23 — Git lifecycle/research completion:** retain read-only repository research and existing staged/delivery approval boundaries; complete only the remaining approved branch/diff/commit/push/PR/recovery workflow and its conflict/unknown-outcome handling. Never force-push or bypass user approval.
+- [ ] **Phase 23 — Computer Use Agent:** keep deferred until final local Windows GUI acceptance; do not let CUA replace direct studio APIs or run it as part of normal orchestration before its capture/input and emergency-stop behaviour is verified.
+- [ ] **Phase 23 — validation and crosswalk:** reconcile the Phase 23 spec, selector, capability catalogue, executor registry, task planner, feature catalogue and in-app Help after each implementation increment. Phase 23 remains In Progress until each approved requirement is Complete or explicitly Deferred and final acceptance passes.
+
+### Other approved work and final-stage gates
+
+- [ ] **Unified AudioDeck / Phase 21:** source implementation and hosted API/build coverage exist. Complete the retained Windows acceptance checklist only in the final consolidated local test stage (Kokoro readiness, generation/takes, timeline, Music Studio handoff, WAV/MP3/FLAC availability, portable bundle round-trip, recovery, and Jinky/Music Studio non-regression).
+- [ ] **Voice Generator / Phase 25:** source diagnostics now correctly require Bark's three GPT checkpoints plus a separate Encodec dependency; XTTS cache and consent blockers are surfaced. Finish real Bark/XTTS startup, warm-up, Standard and Hybrid/Stitched generation, audio playback and visual acceptance in the final local stage. Do not install/repair packages, download models, modify Gina_AI or auto-accept Coqui terms.
+- [ ] **Project-wide UI discoverability:** incrementally audit existing workspaces against `docs/UI_EXPLANATION_STANDARDS.md`; record uncovered tabs, sections, controls, warnings, empty states and tooltips in the handover. Do not claim full coverage until each workspace is inspected and runtime-checked where needed.
+- [ ] **Connected ecosystem acceptance:** validate exact-version asset handoffs, source preservation, derived-asset lineage, missing-asset recovery and dependent-project warnings across studios in the final local workflow.
+- [ ] **Licensing and notices:** complete the broader model/engine/asset licence audit after implementation, as deferred; distinguish code licence, model-weight licence, voice/asset rights and commercial/redistribution terms. Do not imply commercial clearance while unresolved.
+- [ ] **Phase 19 Video Studio:** remains the last implementation stage/on standby, designed around the user's 8 GB RTX 3070 Ti and system limits. Do not expand or activate it ahead of the rest of the build.
+- [ ] **Final consolidated Windows acceptance:** after implementation, documentation, hosted CI and licensing work are complete, use `Start-PanelForge.bat` and the existing local environments. Gather all Windows UI, GPU/VRAM, ComfyUI/Forge, ACE-Step, Bark/XTTS, Kokoro, Blender, CUA, FFmpeg, export, recovery and cross-studio checks into this final stage. No early local tests, package repairs or model downloads.
+
+### Explicitly not approved as implementation work
+
+- PR #95's GIF storyboard timeline strip is a separate candidate, not approved for porting; do not merge PR #95 wholesale.
+- Superseded StreamInject v1/v2 and closed historical branches remain reference history. Branch cleanup is a separate housekeeping action; no remote branch has been deleted.
+- The general Phase 24 Asset Library/global shell remains undecided and must not be implemented without a new decision.
