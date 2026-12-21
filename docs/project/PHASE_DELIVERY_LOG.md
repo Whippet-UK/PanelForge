@@ -1927,3 +1927,9 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 
 
 
+
+## Local pending batch — v1.6.333 (2026-12-20) — Section C: Multi-page Website Builder support
+- **Updated source:** `server/services/jinky-website-builder.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyWebsitePreview.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-website-builder.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`12/12` Website/Game Builder tests passed, `compile_applet`, `tsc --noEmit`, and dev-server restart passed). Prior `v1.6.332` and `v1.6.333` await user push / hosted Windows CI (no `.git` directory in container).
+- No dependency/model/download/Python/`C:\Gina_AI` changes.

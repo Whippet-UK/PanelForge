@@ -6,15 +6,25 @@ export type WebsiteTheme = (typeof WEBSITE_THEMES)[number];
 export const WEBSITE_LAYOUTS = ['editorial', 'cards', 'split'] as const;
 export type WebsiteLayout = (typeof WEBSITE_LAYOUTS)[number];
 
+export const MAX_WEBSITE_PAGES = 10;
+
 export interface WebsiteSection {
   heading: string;
   body: string;
+}
+
+export interface WebsitePage {
+  slug: string;
+  title: string;
+  tagline?: string;
+  sections: WebsiteSection[];
 }
 
 export interface WebsiteDraft {
   title: string;
   tagline: string;
   sections: WebsiteSection[];
+  pages?: WebsitePage[];
   theme?: WebsiteTheme;
   layout?: WebsiteLayout;
   ctaLabel?: string;
@@ -127,14 +137,61 @@ export function sanitizeWebsiteHref(raw: unknown): string | null {
   }
 }
 
+/**
+ * Normalize a sub-page URL slug into a safe lowercase filename stem.
+ * Rejects empty values and reserved stems ('index', 'styles').
+ */
+export function normalizeWebsiteSlug(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const slug = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  if (!slug || slug === 'index' || slug === 'styles') return null;
+  return slug;
+}
+
+function sanitizeSections(raw: unknown): WebsiteSection[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((s): s is WebsiteSection => Boolean(s && typeof s === 'object' && typeof s.heading === 'string' && typeof s.body === 'string'))
+    .slice(0, 20)
+    .map((s) => ({ heading: s.heading.slice(0, 500), body: s.body.slice(0, 50000) }));
+}
+
+export function resolveWebsitePages(rawPages: unknown): WebsitePage[] {
+  if (!Array.isArray(rawPages)) return [];
+  const seen = new Set<string>();
+  const pages: WebsitePage[] = [];
+  for (const candidate of rawPages) {
+    if (pages.length >= MAX_WEBSITE_PAGES) break;
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+    const p = candidate as Record<string, unknown>;
+    const slug = normalizeWebsiteSlug(p.slug);
+    if (!slug || seen.has(slug)) continue;
+    if (typeof p.title !== 'string') continue;
+    seen.add(slug);
+    const page: WebsitePage = {
+      slug,
+      title: p.title.slice(0, 200),
+      sections: sanitizeSections(p.sections),
+    };
+    if (typeof p.tagline === 'string' && p.tagline.trim()) {
+      page.tagline = p.tagline.slice(0, 20000);
+    }
+    pages.push(page);
+  }
+  return pages;
+}
+
 export function sanitizeWebsiteDraft(raw: unknown): WebsiteDraft | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const d = raw as Record<string, unknown>;
   if (typeof d.title !== 'string' || typeof d.tagline !== 'string' || !Array.isArray(d.sections)) return null;
-  const sections = d.sections
-    .filter((s): s is WebsiteSection => Boolean(s && typeof s === 'object' && typeof s.heading === 'string' && typeof s.body === 'string'))
-    .slice(0, 20)
-    .map((s) => ({ heading: s.heading.slice(0, 500), body: s.body.slice(0, 50000) }));
+  const sections = sanitizeSections(d.sections);
   const theme: WebsiteTheme =
     typeof d.theme === 'string' && (WEBSITE_THEMES as readonly string[]).includes(d.theme)
       ? (d.theme as WebsiteTheme)
@@ -150,6 +207,8 @@ export function sanitizeWebsiteDraft(raw: unknown): WebsiteDraft | null {
     theme,
     layout,
   };
+  const pages = resolveWebsitePages(d.pages);
+  if (pages.length > 0) draft.pages = pages;
   if (typeof d.ctaLabel === 'string' && d.ctaLabel.trim()) draft.ctaLabel = d.ctaLabel.trim().slice(0, 80);
   if (typeof d.ctaHref === 'string' && d.ctaHref.trim()) draft.ctaHref = d.ctaHref.trim().slice(0, 500);
   if (typeof d.heroAlt === 'string' && d.heroAlt.trim()) draft.heroAlt = d.heroAlt.trim().slice(0, 240);
@@ -174,7 +233,8 @@ export function buildWebsite(draft: WebsiteDraft, rawPlan: unknown, extensions: 
     draft.layout && (WEBSITE_LAYOUTS as readonly string[]).includes(draft.layout) ? draft.layout : 'editorial';
   const colors = THEME_PALETTES[theme];
   const file = (role: WebsiteAssetRole) => requiredAssets.find((a) => a.role === role)?.fileName;
-  const title = escapeText(draft.title.trim() || 'Untitled website');
+  const siteTitleText = draft.title.trim() || 'Untitled website';
+  const title = escapeText(siteTitleText);
   const heroAlt = escapeText((draft.heroAlt ?? '').trim().slice(0, 240));
   const ctaLabel = (draft.ctaLabel ?? '').trim().slice(0, 80);
   const ctaHref = sanitizeWebsiteHref(draft.ctaHref);
@@ -184,12 +244,14 @@ export function buildWebsite(draft: WebsiteDraft, rawPlan: unknown, extensions: 
       ? `<p class="cta-wrap"><a class="cta" href="${escapeText(ctaHref)}"${ctaExternal ? ' rel="noopener noreferrer"' : ''}>${escapeText(ctaLabel)}</a></p>`
       : '';
   const footerNote = (draft.footerNote ?? '').trim().slice(0, 400);
-  const sectionsHtml = draft.sections
-    .map(
-      (section, i) =>
-        `<section id="section-${i + 1}"><h2>${escapeText(section.heading)}</h2><p>${escapeText(section.body)}</p></section>`,
-    )
-    .join('\n');
+  const footerHtml = `<footer><div class="footer-inner"><span>${title}</span>${footerNote ? `<span class="footer-note">${escapeText(footerNote)}</span>` : ''}</div></footer>`;
+  const renderSections = (sections: WebsiteSection[]) =>
+    sections
+      .map(
+        (section, i) =>
+          `<section id="section-${i + 1}"><h2>${escapeText(section.heading)}</h2><p>${escapeText(section.body)}</p></section>`,
+      )
+      .join('\n');
   const media = (role: WebsiteAssetRole) => {
     const src = file(role);
     if (!src) return '';
@@ -197,12 +259,35 @@ export function buildWebsite(draft: WebsiteDraft, rawPlan: unknown, extensions: 
     if (role === 'background-video') return `<video controls preload="metadata" src="${src}"></video>`;
     return `<img src="${src}" alt="${role === 'hero' ? heroAlt : ''}" loading="${role === 'hero' ? 'eager' : 'lazy'}">`;
   };
-  const nav = draft.sections.map((s, i) => `<a href="#section-${i + 1}">${escapeText(s.heading)}</a>`).join(' ');
-  const html = `<!doctype html>
+  const extraPages = resolveWebsitePages(draft.pages);
+  const isMultiPage = extraPages.length > 0;
+  const renderHeader = (activeFile: string, sections: WebsiteSection[]) => {
+    if (!isMultiPage) {
+      const nav = sections.map((s, i) => `<a href="#section-${i + 1}">${escapeText(s.heading)}</a>`).join(' ');
+      return `<header><nav aria-label="Page sections">${nav}</nav></header>`;
+    }
+    const siteLinks = [
+      { file: 'index.html', label: 'Home' },
+      ...extraPages.map((p) => ({ file: `${p.slug}.html`, label: p.title.trim() || p.slug })),
+    ]
+      .map(
+        (link) =>
+          `<a href="${link.file}"${link.file === activeFile ? ' class="active" aria-current="page"' : ''}>${escapeText(link.label)}</a>`,
+      )
+      .join(' ');
+    const sectionLinks = sections
+      .map((s, i) => (s.heading.trim() ? `<a href="#section-${i + 1}">${escapeText(s.heading)}</a>` : ''))
+      .filter(Boolean)
+      .join(' ');
+    const subnav = sectionLinks ? `<nav class="subnav" aria-label="Page sections">${sectionLinks}</nav>` : '';
+    return `<header><nav class="site-nav" aria-label="Site pages">${siteLinks}</nav>${subnav}</header>`;
+  };
+
+  const homeHtml = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="stylesheet" href="styles.css"></head>
-<body class="theme-${theme} layout-${layout}"><header><nav aria-label="Page sections">${nav}</nav></header><main><div class="hero"><div><h1>${title}</h1><p class="tagline">${escapeText(draft.tagline)}</p>${ctaHtml}</div>${media('hero')}</div>
+<body class="theme-${theme} layout-${layout}">${renderHeader('index.html', draft.sections)}<main><div class="hero"><div><h1>${title}</h1><p class="tagline">${escapeText(draft.tagline)}</p>${ctaHtml}</div>${media('hero')}</div>
 <div class="sections">
-${sectionsHtml}
+${renderSections(draft.sections)}
 </div>
 <div class="media-band">
 ${media('illustration')}
@@ -210,7 +295,22 @@ ${media('animation')}
 ${media('background-video')}
 ${media('audio')}
 </div>
-</main><footer><div class="footer-inner"><span>${title}</span>${footerNote ? `<span class="footer-note">${escapeText(footerNote)}</span>` : ''}</div></footer></body></html>`;
+</main>${footerHtml}</body></html>`;
+
+  const files: Record<string, string> = { 'index.html': homeHtml };
+  for (const page of extraPages) {
+    const pageTitleText = page.title.trim() || page.slug;
+    const pageTitle = escapeText(pageTitleText);
+    const pageTagline = page.tagline?.trim() ? `<p class="tagline">${escapeText(page.tagline)}</p>` : '';
+    const pageFile = `${page.slug}.html`;
+    files[pageFile] = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${pageTitle} — ${title}</title><link rel="stylesheet" href="styles.css"></head>
+<body class="theme-${theme} layout-${layout}">${renderHeader(pageFile, page.sections)}<main><div class="page-head"><h1>${pageTitle}</h1>${pageTagline}</div>
+<div class="sections">
+${renderSections(page.sections)}
+</div>
+</main>${footerHtml}</body></html>`;
+  }
 
   const layoutCss =
     layout === 'cards'
@@ -219,6 +319,11 @@ ${media('audio')}
         ? `.sections{display:grid;gap:0}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem 2rem;align-items:start;padding:1.75rem 0;border-top:1px solid var(--border)}section h2{margin:0}`
         : `.sections{display:block}section{padding:1.5rem 0;border-top:1px solid var(--border)}`;
 
-  const css = `:root{--bg:${colors.bg};--surface:${colors.surface};--text:${colors.text};--muted:${colors.muted};--header-bg:${colors.headerBg};--header-text:${colors.headerText};--accent:${colors.accent};--accent-text:${colors.accentText};--border:${colors.border}}*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;color:var(--text);background:var(--bg);line-height:1.6}header,footer{padding:1rem max(1rem,calc((100% - 72rem)/2));background:var(--header-bg);color:var(--header-text)}nav{display:flex;gap:1rem;flex-wrap:wrap}nav a{color:inherit;text-decoration:none}nav a:hover{text-decoration:underline}main{max-width:74rem;margin:auto;padding:clamp(1rem,4vw,3rem)}.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));align-items:center;gap:2rem;padding:2rem 0}h1{margin:0 0 0.75rem;font-size:clamp(2rem,5vw,4rem);line-height:1.1}.tagline{color:var(--muted);font-size:clamp(1rem,1.8vw,1.25rem)}.cta-wrap{margin:1.25rem 0 0}.cta{display:inline-block;padding:0.7rem 1.25rem;border-radius:0.6rem;background:var(--accent);color:var(--accent-text);font-weight:600;text-decoration:none}.cta:hover{opacity:.92}${layoutCss}.media-band{display:grid;gap:1rem;margin-top:1.5rem}.footer-inner{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0.5rem 1rem;font-size:0.9rem}.footer-note{opacity:.8}img,video{max-width:100%;height:auto;border-radius:1rem}audio{max-width:100%}p{white-space:pre-wrap;overflow-wrap:anywhere}`;
-  return { files: { 'index.html': html, 'styles.css': css }, assetPlan, requiredAssets };
+  const multiPageCss = isMultiPage
+    ? `nav.site-nav a.active{font-weight:700;text-decoration:underline;text-underline-offset:0.25rem}nav.subnav{margin-top:0.5rem;padding-top:0.5rem;border-top:1px solid rgba(255,255,255,.18);font-size:0.875rem;opacity:.9}.page-head{padding:1.75rem 0 0.75rem}`
+    : '';
+
+  const css = `:root{--bg:${colors.bg};--surface:${colors.surface};--text:${colors.text};--muted:${colors.muted};--header-bg:${colors.headerBg};--header-text:${colors.headerText};--accent:${colors.accent};--accent-text:${colors.accentText};--border:${colors.border}}*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;color:var(--text);background:var(--bg);line-height:1.6}header,footer{padding:1rem max(1rem,calc((100% - 72rem)/2));background:var(--header-bg);color:var(--header-text)}nav{display:flex;gap:1rem;flex-wrap:wrap}nav a{color:inherit;text-decoration:none}nav a:hover{text-decoration:underline}${multiPageCss}main{max-width:74rem;margin:auto;padding:clamp(1rem,4vw,3rem)}.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));align-items:center;gap:2rem;padding:2rem 0}h1{margin:0 0 0.75rem;font-size:clamp(2rem,5vw,4rem);line-height:1.1}.tagline{color:var(--muted);font-size:clamp(1rem,1.8vw,1.25rem)}.cta-wrap{margin:1.25rem 0 0}.cta{display:inline-block;padding:0.7rem 1.25rem;border-radius:0.6rem;background:var(--accent);color:var(--accent-text);font-weight:600;text-decoration:none}.cta:hover{opacity:.92}${layoutCss}.media-band{display:grid;gap:1rem;margin-top:1.5rem}.footer-inner{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0.5rem 1rem;font-size:0.9rem}.footer-note{opacity:.8}img,video{max-width:100%;height:auto;border-radius:1rem}audio{max-width:100%}p{white-space:pre-wrap;overflow-wrap:anywhere}`;
+  files['styles.css'] = css;
+  return { files, assetPlan, requiredAssets };
 }

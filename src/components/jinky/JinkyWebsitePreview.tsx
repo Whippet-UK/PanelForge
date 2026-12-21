@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   buildWebsite,
+  MAX_WEBSITE_PAGES,
+  normalizeWebsiteSlug,
   sanitizeWebsiteDraft,
   sanitizeWebsiteHref,
   WEBSITE_LAYOUTS,
   WEBSITE_THEMES,
   type WebsiteDraft,
   type WebsiteLayout,
+  type WebsitePage,
   type WebsiteTheme,
 } from '../../../server/services/jinky-website-builder.ts';
 import type { WebsiteAssetPlan } from '../../../server/services/jinky-website-assets.ts';
@@ -42,6 +45,7 @@ function readDraft(value: unknown): WebsiteDraft | null {
 
 export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, plan, assets, loadHistory, saveDraft }) => {
   const [draft, setDraft] = useState<WebsiteDraft>({ title: '', tagline: '', sections: [{ heading: '', body: '' }] });
+  const [activePageIndex, setActivePageIndex] = useState<number>(-1);
   const [width, setWidth] = useState('desktop');
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState('');
@@ -50,6 +54,7 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
     let cancelled = false;
     setReady(false);
     setMessage('');
+    setActivePageIndex(-1);
     setDraft({ title: '', tagline: '', sections: [{ heading: '', body: '' }] });
     if (sessionId) void loadHistory(projectId, sessionId).then(events => {
       if (cancelled) return;
@@ -98,17 +103,26 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mediaKey]);
 
-  const html = useMemo(() => {
+  const pages = draft.pages ?? [];
+  const activePage = activePageIndex >= 0 && activePageIndex < pages.length ? pages[activePageIndex] : null;
+  const activeSlug = activePage ? normalizeWebsiteSlug(activePage.slug) : null;
+
+  const builtPreview = useMemo(() => {
     const extensions: Parameters<typeof buildWebsite>[2] = {};
     for (const role of Object.keys(media)) extensions[role as keyof typeof extensions] = 'bin';
     const built = buildWebsite(draft, plan, extensions);
-    let page = built.files['index.html'].replace('<link rel="stylesheet" href="styles.css">', '<style>' + built.files['styles.css'] + '</style>');
+    const targetFile = activeSlug && built.files[`${activeSlug}.html`] ? `${activeSlug}.html` : 'index.html';
+    let page = built.files[targetFile].replace('<link rel="stylesheet" href="styles.css">', '<style>' + built.files['styles.css'] + '</style>');
     for (const asset of built.requiredAssets) {
       const url = media[asset.role];
       if (url) page = page.replace('src="' + asset.fileName + '"', () => 'src="' + url + '"');
     }
-    return page;
-  }, [draft, plan, media]);
+    return {
+      html: page,
+      htmlFileCount: Object.keys(built.files).filter((k) => k.endsWith('.html')).length,
+    };
+  }, [draft, plan, media, activeSlug]);
+  const html = builtPreview.html;
 
   const [brief, setBrief] = useState('');
   const [proposal, setProposal] = useState<WebsiteDraft | null>(null);
@@ -148,7 +162,11 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-      setMessage('Website ZIP prepared with linked media. Review asset licences before publishing.');
+      setMessage(
+        builtPreview.htmlFileCount > 1
+          ? `Website ZIP prepared (${builtPreview.htmlFileCount} HTML pages + linked media). Review asset licences before publishing.`
+          : 'Website ZIP prepared with linked media. Review asset licences before publishing.',
+      );
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Website export failed.'); }
     finally { setExporting(false); }
   };
@@ -163,15 +181,71 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
   };
 
   const ctaHrefInvalid = Boolean(draft.ctaHref?.trim() && !sanitizeWebsiteHref(draft.ctaHref));
-  const moveSection = (index: number, delta: -1 | 1) => {
+  const slugStatus = useMemo(() => {
+    const counts = new Map<string, number>();
+    return pages.map((page) => {
+      const norm = normalizeWebsiteSlug(page.slug);
+      if (!norm) return { norm: null as string | null, invalid: true, duplicate: false };
+      const count = (counts.get(norm) ?? 0) + 1;
+      counts.set(norm, count);
+      return { norm, invalid: false, duplicate: count > 1 };
+    });
+  }, [pages]);
+  const activeSlugIssue = activePageIndex >= 0 && activePageIndex < slugStatus.length ? slugStatus[activePageIndex] : null;
+
+  const updateActivePage = (patch: Partial<WebsitePage>) => {
+    if (activePageIndex < 0) return;
     setDraft(prev => {
-      const target = index + delta;
-      if (target < 0 || target >= prev.sections.length) return prev;
-      const next = [...prev.sections];
+      const list = [...(prev.pages ?? [])];
+      if (!list[activePageIndex]) return prev;
+      list[activePageIndex] = { ...list[activePageIndex], ...patch };
+      return { ...prev, pages: list };
+    });
+  };
+
+  const addPage = () => {
+    if (pages.length >= MAX_WEBSITE_PAGES) return;
+    const used = new Set(pages.map(p => normalizeWebsiteSlug(p.slug)).filter(Boolean));
+    let n = pages.length + 1;
+    while (used.has(`page-${n}`)) n += 1;
+    const nextPage: WebsitePage = { slug: `page-${n}`, title: `Page ${n}`, tagline: '', sections: [{ heading: '', body: '' }] };
+    setDraft(prev => ({ ...prev, pages: [...(prev.pages ?? []), nextPage] }));
+    setActivePageIndex(pages.length);
+  };
+
+  const movePage = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= pages.length) return;
+    setDraft(prev => {
+      const next = [...(prev.pages ?? [])];
       const [moved] = next.splice(index, 1);
       next.splice(target, 0, moved);
-      return { ...prev, sections: next };
+      return { ...prev, pages: next };
     });
+    setActivePageIndex(target);
+  };
+
+  const removePage = (index: number) => {
+    setDraft(prev => {
+      const next = (prev.pages ?? []).filter((_, n) => n !== index);
+      return { ...prev, pages: next.length ? next : undefined };
+    });
+    setActivePageIndex(prev => (prev === index ? -1 : prev > index ? prev - 1 : prev));
+  };
+
+  const currentSections = activePage ? activePage.sections : draft.sections;
+  const setCurrentSections = (sections: WebsiteDraft['sections']) => {
+    if (activePage) updateActivePage({ sections });
+    else setDraft(prev => ({ ...prev, sections }));
+  };
+
+  const moveSection = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= currentSections.length) return;
+    const next = [...currentSections];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    setCurrentSections(next);
   };
 
   return <details className="mt-3 rounded border border-slate-700 p-2">
@@ -179,7 +253,7 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
       <span>Website draft and responsive preview</span>
       <InfoTooltip
         label="Website draft and responsive preview"
-        description="Build an original static HTML/CSS site with pinned project media, 5 accessible color themes, 3 responsive layouts, safe call-to-action links, section reordering, desktop/tablet/mobile preview, and standalone ZIP export."
+        description="Build an original single- or multi-page static HTML/CSS site (up to 10 extra pages) with shared navigation, pinned project media, 5 accessible color themes, 3 responsive layouts, safe call-to-action links, section reordering, desktop/tablet/mobile preview, and standalone ZIP export."
       />
     </summary>
     <p className="mt-2 text-[10px] text-slate-400">Edit structured copy to preview an original static page. Linked media is loaded by pinned version for preview (up to 32 MB per asset). Use the proposal action to request local model copy, then review before applying. Saving records the draft and current asset plan in project history.</p>
@@ -209,46 +283,120 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
           </select>
         </label>
       </div>
-      <label className="text-[10px] text-slate-400">Website title
-        <input value={draft.title} maxLength={500} disabled={!ready} onChange={e => setDraft({ ...draft, title: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
-      </label>
-      <label className="text-[10px] text-slate-400">Introductory text
-        <textarea value={draft.tagline} maxLength={20000} disabled={!ready} onChange={e => setDraft({ ...draft, tagline: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
-      </label>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <label className="text-[10px] text-slate-400">CTA button label (optional)
-          <input value={draft.ctaLabel ?? ''} maxLength={80} disabled={!ready} placeholder="e.g. Get in touch" onChange={e => setDraft({ ...draft, ctaLabel: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
-        </label>
-        <label className="text-[10px] text-slate-400">CTA link (#anchor, /path, https://, mailto:)
-          <input value={draft.ctaHref ?? ''} maxLength={500} disabled={!ready} placeholder="#section-1" onChange={e => setDraft({ ...draft, ctaHref: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
-          {ctaHrefInvalid && <span className="mt-0.5 block text-[10px] text-amber-300">Ignored in preview/export: use #anchor, /path, http(s)://, or mailto:.</span>}
-        </label>
+      <div className="rounded border border-slate-700 p-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!ready}
+            onClick={() => setActivePageIndex(-1)}
+            className={`rounded border px-2 py-1 text-[10px] ${activePageIndex === -1 ? 'border-sky-400 bg-sky-500/20 text-sky-100' : 'border-slate-600 text-slate-300'}`}
+          >
+            Home (index.html)
+          </button>
+          {pages.map((page, i) => (
+            <button
+              key={i}
+              type="button"
+              disabled={!ready}
+              onClick={() => setActivePageIndex(i)}
+              className={`rounded border px-2 py-1 text-[10px] ${activePageIndex === i ? 'border-sky-400 bg-sky-500/20 text-sky-100' : 'border-slate-600 text-slate-300'} ${slugStatus[i]?.invalid || slugStatus[i]?.duplicate ? 'border-amber-400/70' : ''}`}
+            >
+              {page.title.trim() || page.slug || `Page ${i + 1}`}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={!ready || pages.length >= MAX_WEBSITE_PAGES}
+            onClick={addPage}
+            className="rounded border border-dashed border-slate-500 px-2 py-1 text-[10px] text-slate-300 disabled:opacity-40"
+          >
+            + Add page
+          </button>
+        </div>
+        {pages.length > 0 && (
+          <p className="mt-1.5 text-[10px] text-slate-400">
+            Multi-page mode active ({pages.length + 1} HTML files). Export adds shared navigation linking Home and every unique valid sub-page.
+          </p>
+        )}
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <label className="text-[10px] text-slate-400">Hero image alt text (accessibility)
-          <input value={draft.heroAlt ?? ''} maxLength={240} disabled={!ready} placeholder="Describe the hero image" onChange={e => setDraft({ ...draft, heroAlt: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
-        </label>
-        <label className="text-[10px] text-slate-400">Footer note (optional)
-          <input value={draft.footerNote ?? ''} maxLength={400} disabled={!ready} placeholder="e.g. Built locally with PanelForge" onChange={e => setDraft({ ...draft, footerNote: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
-        </label>
-      </div>
-      {draft.sections.map((section, i) => <div key={i} className="rounded border border-slate-700 p-2">
+      {activePage ? (
+        <div className="rounded border border-slate-700 p-2 grid gap-2">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-[10px] text-slate-400">Page title (nav label &amp; heading)
+              <input value={activePage.title} maxLength={200} disabled={!ready} onChange={e => updateActivePage({ title: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
+            </label>
+            <label className="text-[10px] text-slate-400">Page slug (filename stem)
+              <input value={activePage.slug} maxLength={80} disabled={!ready} placeholder="e.g. about" onChange={e => updateActivePage({ slug: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
+              {activeSlugIssue?.invalid && <span className="mt-0.5 block text-[10px] text-amber-300">Skipped in export: use letters, numbers, or hyphens (not &quot;index&quot; or &quot;styles&quot;).</span>}
+              {activeSlugIssue?.duplicate && <span className="mt-0.5 block text-[10px] text-amber-300">Skipped in export: duplicate slug ({activeSlugIssue.norm}.html).</span>}
+              {activeSlugIssue && !activeSlugIssue.invalid && !activeSlugIssue.duplicate && <span className="mt-0.5 block text-[10px] text-slate-500">Exports as {activeSlugIssue.norm}.html</span>}
+            </label>
+          </div>
+          <label className="text-[10px] text-slate-400">Page intro text (optional)
+            <textarea value={activePage.tagline ?? ''} maxLength={20000} disabled={!ready} onChange={e => updateActivePage({ tagline: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+          </label>
+          <div className="flex flex-wrap gap-3 text-[10px]">
+            <button type="button" disabled={!ready || activePageIndex === 0} onClick={() => movePage(activePageIndex, -1)} className="text-slate-300 disabled:opacity-40">Move page left</button>
+            <button type="button" disabled={!ready || activePageIndex === pages.length - 1} onClick={() => movePage(activePageIndex, 1)} className="text-slate-300 disabled:opacity-40">Move page right</button>
+            <button type="button" disabled={!ready} onClick={() => removePage(activePageIndex)} className="text-rose-300">Remove page</button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <label className="text-[10px] text-slate-400">Website title
+            <input value={draft.title} maxLength={500} disabled={!ready} onChange={e => setDraft({ ...draft, title: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+          </label>
+          <label className="text-[10px] text-slate-400">Introductory text
+            <textarea value={draft.tagline} maxLength={20000} disabled={!ready} onChange={e => setDraft({ ...draft, tagline: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+          </label>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-[10px] text-slate-400">CTA button label (optional)
+              <input value={draft.ctaLabel ?? ''} maxLength={80} disabled={!ready} placeholder="e.g. Get in touch" onChange={e => setDraft({ ...draft, ctaLabel: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
+            </label>
+            <label className="text-[10px] text-slate-400">CTA link (#anchor, /path, https://, mailto:)
+              <input value={draft.ctaHref ?? ''} maxLength={500} disabled={!ready} placeholder="#section-1" onChange={e => setDraft({ ...draft, ctaHref: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
+              {ctaHrefInvalid && <span className="mt-0.5 block text-[10px] text-amber-300">Ignored in preview/export: use #anchor, /path, http(s)://, or mailto:.</span>}
+            </label>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-[10px] text-slate-400">Hero image alt text (accessibility)
+              <input value={draft.heroAlt ?? ''} maxLength={240} disabled={!ready} placeholder="Describe the hero image" onChange={e => setDraft({ ...draft, heroAlt: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
+            </label>
+            <label className="text-[10px] text-slate-400">Footer note (optional)
+              <input value={draft.footerNote ?? ''} maxLength={400} disabled={!ready} placeholder="e.g. Built locally with PanelForge" onChange={e => setDraft({ ...draft, footerNote: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
+            </label>
+          </div>
+        </>
+      )}
+      {currentSections.map((section, i) => <div key={i} className="rounded border border-slate-700 p-2">
         <label className="text-[10px] text-slate-400">Section heading
-          <input value={section.heading} maxLength={500} disabled={!ready} onChange={e => setDraft({ ...draft, sections: draft.sections.map((s, n) => n === i ? { ...s, heading: e.target.value } : s) })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+          <input value={section.heading} maxLength={500} disabled={!ready} onChange={e => setCurrentSections(currentSections.map((s, n) => n === i ? { ...s, heading: e.target.value } : s))} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
         </label>
         <label className="text-[10px] text-slate-400">Section text
-          <textarea value={section.body} maxLength={50000} disabled={!ready} onChange={e => setDraft({ ...draft, sections: draft.sections.map((s, n) => n === i ? { ...s, body: e.target.value } : s) })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+          <textarea value={section.body} maxLength={50000} disabled={!ready} onChange={e => setCurrentSections(currentSections.map((s, n) => n === i ? { ...s, body: e.target.value } : s))} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
         </label>
         <div className="mt-1 flex flex-wrap gap-3 text-[10px]">
           <button type="button" disabled={!ready || i === 0} onClick={() => moveSection(i, -1)} className="text-slate-300 disabled:opacity-40">Move up</button>
-          <button type="button" disabled={!ready || i === draft.sections.length - 1} onClick={() => moveSection(i, 1)} className="text-slate-300 disabled:opacity-40">Move down</button>
-          <button type="button" disabled={!ready} onClick={() => setDraft({ ...draft, sections: draft.sections.filter((_, n) => n !== i) })} className="text-slate-400">Remove section</button>
+          <button type="button" disabled={!ready || i === currentSections.length - 1} onClick={() => moveSection(i, 1)} className="text-slate-300 disabled:opacity-40">Move down</button>
+          <button type="button" disabled={!ready} onClick={() => setCurrentSections(currentSections.filter((_, n) => n !== i))} className="text-slate-400">Remove section</button>
         </div>
       </div>)}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={!ready || draft.sections.length >= 20} onClick={() => setDraft({ ...draft, sections: [...draft.sections, { heading: '', body: '' }] })} className="rounded border border-slate-600 px-2 py-1 text-[10px]">Add section</button>
+      <div className="flex flex-wrap gap-2 items-center">
+        <button type="button" disabled={!ready || currentSections.length >= 20} onClick={() => setCurrentSections([...currentSections, { heading: '', body: '' }])} className="rounded border border-slate-600 px-2 py-1 text-[10px]">Add section</button>
         <button type="button" disabled={!ready || saving} onClick={() => void save()} className="rounded border border-slate-600 px-2 py-1 text-[10px]">Save draft</button>
-        <button type="button" disabled={!ready || exporting || !draft.title.trim()} onClick={() => void exportWebsite()} className="rounded border border-slate-600 px-2 py-1 text-[10px]">{exporting ? 'Exporting…' : 'Export website ZIP'}</button>
+        <button type="button" disabled={!ready || exporting || !draft.title.trim()} onClick={() => void exportWebsite()} className="rounded border border-slate-600 px-2 py-1 text-[10px]">{exporting ? 'Exporting…' : builtPreview.htmlFileCount > 1 ? `Export website ZIP (${builtPreview.htmlFileCount} pages)` : 'Export website ZIP'}</button>
+        {pages.length > 0 && (
+          <label className="text-[10px] text-slate-400">Preview page
+            <select value={String(activePageIndex)} onChange={e => setActivePageIndex(Number(e.target.value))} className="ml-2 rounded bg-[#0B0F15] p-1 text-slate-200">
+              <option value="-1">Home (index.html)</option>
+              {pages.map((p, i) => (
+                <option key={i} value={String(i)} disabled={slugStatus[i]?.invalid || slugStatus[i]?.duplicate}>
+                  {p.title.trim() || p.slug} ({slugStatus[i]?.norm ?? 'invalid'}.html)
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="text-[10px] text-slate-400">Preview width
           <select value={width} onChange={e => setWidth(e.target.value)} className="ml-2 rounded bg-[#0B0F15] p-1 text-slate-200">
             <option value="desktop">Desktop</option><option value="tablet">Tablet</option><option value="mobile">Mobile</option>

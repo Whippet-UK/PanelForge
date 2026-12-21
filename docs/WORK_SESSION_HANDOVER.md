@@ -1833,3 +1833,10 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 
+
+## 81. Section C: Multi-page Website Builder support — v1.6.333 (2026-12-20)
+- **User instruction:** `"continue"` (advancing the open multi-page Website Builder item in `docs/project/BUILD_ROADMAP.md`, line 1674).
+- **Changed:** added `MAX_WEBSITE_PAGES = 10`, `WebsitePage`, `normalizeWebsiteSlug()`, `resolveWebsitePages()`, and multi-page HTML/shared-nav emission to `server/services/jinky-website-builder.ts` (keeping single-page output unchanged); validated optional `draft.pages` bounds in `POST /api/jinky/projects/:projectId/website/export` (`server/services/jinky-project-archive-services.ts`); added Home/sub-page editor tabs, add/reorder/remove page controls, slug warnings, live preview page switcher, and multi-page export count in `src/components/jinky/JinkyWebsitePreview.tsx`; updated `jinky-website-reference` Help copy (`src/data/featureCatalog.ts`); expanded `tests/jinky-website-builder.test.ts`.
+- **Verified (AI Studio Linux container):** `npx tsx --test tests/jinky-website-builder.test.ts tests/jinky-game-starter.test.ts` passed (`12/12`, `0` fail); `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together; dev server restarted on port 3000. Zero new deps/models/downloads/`C:\Gina_AI` changes.
+- **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.333` (and prior unpushed commits) await user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
+- **Exact next action:** push `v1.6.333` for hosted Windows CI. Remaining unblocked software items are minor (e.g., removing the last `window.confirm` in `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx:75`, or local-asset/GitHub-input integration); decision-gated Phase 23 specs (`RAG panel`, `MCP adapter`, `Profile Shortcodes`, `Safe Direct mode`, `autonomous repair loop`, `freeform telemetry canvas`), Phase 19 Video Studio (standby), deferred licensing review, and final Windows acceptance remain open.

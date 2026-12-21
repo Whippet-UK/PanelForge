@@ -878,7 +878,13 @@ export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyPro
         (input.ctaLabel !== undefined && (typeof input.ctaLabel !== 'string' || input.ctaLabel.length > 80)) ||
         (input.ctaHref !== undefined && (typeof input.ctaHref !== 'string' || input.ctaHref.length > 500)) ||
         (input.heroAlt !== undefined && (typeof input.heroAlt !== 'string' || input.heroAlt.length > 240)) ||
-        (input.footerNote !== undefined && (typeof input.footerNote !== 'string' || input.footerNote.length > 400))) {
+        (input.footerNote !== undefined && (typeof input.footerNote !== 'string' || input.footerNote.length > 400)) ||
+        (input.pages !== undefined && (!Array.isArray(input.pages) || input.pages.length > 10 || input.pages.some((p: any) =>
+          !p || typeof p.slug !== 'string' || p.slug.length > 80 || typeof p.title !== 'string' || p.title.length > 200 ||
+          (p.tagline !== undefined && (typeof p.tagline !== 'string' || p.tagline.length > 20000)) ||
+          !Array.isArray(p.sections) || p.sections.length > 20 ||
+          p.sections.some((v: any) => !v || typeof v.heading !== 'string' || typeof v.body !== 'string' || v.heading.length > 500 || v.body.length > 50000)
+        )))) {
       return res.status(400).json({ error: 'Invalid website draft.' });
     }
     try {

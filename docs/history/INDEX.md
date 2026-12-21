@@ -643,3 +643,5 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 
+
+- **v1.6.333 — Section C multi-page Website Builder support:** added `MAX_WEBSITE_PAGES = 10`, `normalizeWebsiteSlug()`, `resolveWebsitePages()`, and shared-nav multi-page HTML emission to `jinky-website-builder.ts` (single-page output unchanged); validated `draft.pages` in `/website/export`; added page editor tabs, slug warnings, reorder/remove controls, and live preview page switcher in `JinkyWebsitePreview.tsx`; updated Help & `tests/jinky-website-builder.test.ts` (`12/12` passed, `compile_applet` + `tsc --noEmit` passed, dev server restarted; pending push/Windows CI). See changelog, roadmap, delivery log and handover.

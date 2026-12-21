@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildWebsite,
+  MAX_WEBSITE_PAGES,
+  normalizeWebsiteSlug,
+  resolveWebsitePages,
   sanitizeWebsiteDraft,
   sanitizeWebsiteHref,
   WEBSITE_LAYOUTS,
@@ -10,9 +13,11 @@ import {
 
 test('builds responsive static files from structured copy', () => {
   const result = buildWebsite({ title: 'Studio', tagline: 'Welcome', sections: [{ heading: 'About', body: 'Details' }] }, {});
+  assert.deepEqual(Object.keys(result.files).sort(), ['index.html', 'styles.css']);
   assert.match(result.files['index.html'], /section-1/);
   assert.match(result.files['index.html'], /viewport/);
   assert.match(result.files['index.html'], /theme-slate layout-editorial/);
+  assert.doesNotMatch(result.files['index.html'], /class="site-nav"/);
   assert.match(result.files['styles.css'], /auto-fit/);
   assert.deepEqual(result.requiredAssets, []);
 });
@@ -94,4 +99,65 @@ test('sanitizeWebsiteDraft defaults invalid theme/layout and preserves valid fie
   assert.equal(draft.ctaHref, '#section-1');
   assert.equal(draft.heroAlt, 'Preview');
   assert.equal(draft.footerNote, 'Footer');
+  assert.equal(draft.pages, undefined);
+});
+
+test('normalizeWebsiteSlug normalizes valid slugs and rejects reserved stems', () => {
+  assert.equal(normalizeWebsiteSlug('  About Us! '), 'about-us');
+  assert.equal(normalizeWebsiteSlug('Docs__v2'), 'docs-v2');
+  assert.equal(normalizeWebsiteSlug('index'), null);
+  assert.equal(normalizeWebsiteSlug('INDEX'), null);
+  assert.equal(normalizeWebsiteSlug('styles'), null);
+  assert.equal(normalizeWebsiteSlug('///'), null);
+  assert.equal(normalizeWebsiteSlug('a'.repeat(80))?.length, 48);
+});
+
+test('builds multi-page site with shared navigation, escaping, and deduplication', () => {
+  const result = buildWebsite(
+    {
+      title: 'PanelForge',
+      tagline: 'Home intro',
+      theme: 'midnight',
+      layout: 'cards',
+      footerNote: 'Shared footer',
+      sections: [{ heading: 'Overview', body: 'Main body' }],
+      pages: [
+        { slug: 'About', title: 'About <Team>', tagline: 'Who we are', sections: [{ heading: 'Story', body: 'Built locally & safely.' }] },
+        { slug: 'about', title: 'Duplicate Ignored', sections: [] },
+        { slug: 'index', title: 'Reserved Ignored', sections: [] },
+        { slug: 'contact', title: 'Contact', sections: [{ heading: 'Email', body: 'hello@example.com' }] },
+      ],
+    },
+    {},
+  );
+  assert.deepEqual(Object.keys(result.files).sort(), ['about.html', 'contact.html', 'index.html', 'styles.css']);
+  assert.match(result.files['index.html'], /href="index\.html" class="active" aria-current="page">Home<\/a>/);
+  assert.match(result.files['index.html'], /href="about\.html">About &lt;Team&gt;<\/a>/);
+  assert.match(result.files['index.html'], /href="contact\.html">Contact<\/a>/);
+  assert.match(result.files['about.html'], /href="about\.html" class="active" aria-current="page">About &lt;Team&gt;<\/a>/);
+  assert.match(result.files['about.html'], /class="theme-midnight layout-cards"/);
+  assert.match(result.files['about.html'], /Built locally &amp; safely\./);
+  assert.match(result.files['about.html'], /Shared footer/);
+  assert.doesNotMatch(result.files['index.html'], /Duplicate Ignored/);
+  assert.doesNotMatch(result.files['index.html'], /Reserved Ignored/);
+  assert.match(result.files['styles.css'], /nav\.site-nav a\.active/);
+});
+
+test('resolveWebsitePages caps extra pages and sanitizeWebsiteDraft keeps valid pages', () => {
+  const many = Array.from({ length: MAX_WEBSITE_PAGES + 4 }, (_, i) => ({
+    slug: `page-${i + 1}`,
+    title: `Page ${i + 1}`,
+    sections: [{ heading: 'H', body: 'B' }],
+  }));
+  assert.equal(resolveWebsitePages(many).length, MAX_WEBSITE_PAGES);
+  const draft = sanitizeWebsiteDraft({
+    title: 'Multi',
+    tagline: 'Tag',
+    sections: [],
+    pages: [{ slug: 'FAQ', title: 'FAQ', tagline: 'Answers', sections: [{ heading: 'Q1', body: 'A1' }] }],
+  });
+  assert.ok(draft?.pages);
+  assert.equal(draft.pages.length, 1);
+  assert.equal(draft.pages[0].slug, 'faq');
+  assert.equal(draft.pages[0].tagline, 'Answers');
 });
