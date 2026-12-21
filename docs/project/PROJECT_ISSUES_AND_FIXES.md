@@ -719,5 +719,5 @@ Additive record. Prior entries remain in git history.
 - **Root cause in PanelForge diagnostics:** the script returned only basic module/cache booleans; the API/UI hid cache search paths and per-engine requirements. A partial Bark cache could not be distinguished from a complete cache, and the missing codec checkpoint was not shown.
 - **Fix on current main:** read-only checkpoint inventory for Bark text/coarse/fine/codec; XTTS v2 model.pth/config.json cache detection; configured/default cache roots; active interpreter and per-engine blocker messages; API forwarding and expandable UI details.
 - **Regression:** test fixture models text/coarse/fine present with codec missing and asserts the explicit missing-checkpoint message, plus XTTS cache and explicit-consent blockers.
-- **Validation:** exact-main hosted Windows run 50765749059 pending. Prior PR #93 green run is for an older SHA and is not evidence for this change. Real Bark/XTTS startup remains final local acceptance.
+- **Validation:** exact-main hosted Windows run 50765972503 pending. Prior PR #93 green run is for an older SHA and is not evidence for this change. Real Bark/XTTS startup remains final local acceptance.
 - **Safety:** no package/model downloads, installs, cache writes, Gina environment changes or automatic Coqui consent.
