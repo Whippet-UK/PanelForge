@@ -186,6 +186,7 @@ test('adaptWorkflowForComfySession routes safetensors, GGUF, and VACE correctly,
   assert.equal(missingDecode.ok, false);
   assert.match(missingDecode.errors.join(' '), /UNETLoader|CLIPLoader|CLIPTextEncode|KSampler|VAELoader|VAEDecodeTiled/);
   assert.ok(gguf.warnings.some((w) => /FLUX/i.test(w)));
+  const partialSwap = sanitizeVideoSettings({ vramTier: 12, presetLevel: 'medium', offloadMode: 'partial-block-swap' });
   const partialSwapWorkflow = adaptWorkflowForComfySession({ settings: partialSwap });
   assert.ok(partialSwapWorkflow.warnings.some((w) => /explicit block-swap count/i.test(w)));
   assert.ok(gguf.warnings.some((w) => /wan2\.2_vae/i.test(w)));
