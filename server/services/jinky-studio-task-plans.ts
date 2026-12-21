@@ -909,3 +909,68 @@ export function createJinkyGifStoryStoryboardTaskPlan(params: {
   };
 }
 
+/**
+ * Inert plan builder for approval-gated GIF Story animation/export jobs
+ * (gif-story:animation). Supports gif, mp4, webm, mov, whatsapp, webp and apng.
+ */
+export function createJinkyGifStoryExportTaskPlan(params: {
+  projectId: string;
+  format?: 'gif' | 'mp4' | 'webm' | 'mov' | 'whatsapp' | 'webp' | 'apng';
+  width?: number;
+  height?: number;
+  targetSizeMb?: number;
+}) {
+  const projectId = typeof params.projectId === 'string' ? params.projectId.trim() : '';
+  if (!/^[a-zA-Z0-9._-]{1,120}$/.test(projectId)) {
+    throw new Error('GIF Story export requires a safe projectId (1–120 characters).');
+  }
+  const format = params.format ?? 'mp4';
+  const outputFormat = format === 'gif' || format === 'apng' || format === 'mp4' ? format : 'mp4';
+  return {
+    schemaVersion: 1 as const,
+    summary: `Export GIF Story project ${projectId} as ${format.toUpperCase()}.`,
+    nodes: [{
+      id: 'gif-story-export',
+      capabilityId: 'gif-story' as const,
+      operation: 'animation' as const,
+      purpose: `Start and monitor a cancellable ${format.toUpperCase()} export worker for GIF Story project ${projectId}.`,
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: [outputFormat],
+      inputs: {
+        projectId,
+        format,
+        ...(params.width !== undefined ? { width: params.width } : {}),
+        ...(params.height !== undefined ? { height: params.height } : {}),
+        ...(params.targetSizeMb !== undefined ? { targetSizeMb: params.targetSizeMb } : {}),
+      },
+    }],
+  };
+}
+
+/**
+ * Inert plan builder for low-resource approval-gated GIF Story export cancellation
+ * (gif-story-control:cancel-export).
+ */
+export function createJinkyGifStoryCancelExportTaskPlan(params: { jobId: string }) {
+  const jobId = typeof params.jobId === 'string' ? params.jobId.trim() : '';
+  if (!/^[a-zA-Z0-9._-]{1,120}$/.test(jobId)) {
+    throw new Error('GIF Story cancel-export requires a safe jobId (1–120 characters).');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: `Cancel GIF Story export job ${jobId}.`,
+    nodes: [{
+      id: 'gif-story-cancel-export',
+      capabilityId: 'gif-story-control' as const,
+      operation: 'cancel-export' as const,
+      purpose: `Stop the local FFmpeg export worker for GIF Story job ${jobId}.`,
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['job-status' as const],
+      inputs: { jobId },
+    }],
+  };
+}
+
+

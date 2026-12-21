@@ -206,7 +206,7 @@
 ## 115. Phase 23 Render Studio `image-edit` & GIF Story `storyboard` executors — 2026-12-21
 
 - **Previous checkpoint:** `v1.6.359` user-confirmed **pushed** to GitHub.
-- **GitHub push status (`v1.6.360`):** Local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.360`):** User confirmed **pushed** to GitHub.
 - **Completed in this update (`v1.6.360`):**
   - Created and registered approval-gated `render-studio:image-edit` (`server/services/jinky-render-studio-edit-adapter.ts`) wrapping `POST /api/local-sd/generate` for `img2img` (exact-version source asset + `parent` lineage) and Hires.fix (`enableHr`/`hrScale` 1.1–2.0).
   - Created and registered approval-gated `gif-story:storyboard` (`server/services/jinky-gif-story-storyboard-adapter.ts`) wrapping `POST /api/gif-story/ai/batch-storyboard` (defaults to `generateFrames: false`, strips `source_path`, supports bounded 256–768px panel rendering).
@@ -215,5 +215,19 @@
   - Synced `server/services/jinky-creative-capabilities.ts` and `src/data/featureCatalog.ts` (`jinky-studio-task-builders`: 16 → 18 builders).
   - Added `tests/jinky-render-gif-adapters.test.ts`.
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
-- **Next action:** finish remaining Phase 23 specialist adapters (GIF Maker export/animation job control, Blender beyond fixed presets), audit Git lifecycle workflow, and then proceed to Unified AudioDeck (Phase 21).
+- **Next action:** see §116.
+
+
+## 116. Phase 23 GIF Story cancellable export & control executors — 2026-12-21
+
+- **Previous checkpoint:** `v1.6.360` user-confirmed **pushed** to GitHub.
+- **GitHub push status (`v1.6.361`):** Local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.361`):**
+  - Created and registered approval-gated `gif-story:animation` (`server/services/jinky-gif-story-export-adapter.ts`) wrapping `POST /api/gif-story/projects/:projectId/export`, polling `GET /api/gif-story/export/jobs/:jobId`, cancelling on abort, and stripping local paths.
+  - Created and registered low-resource `gif-story-control:cancel-export` (`server/services/jinky-gif-story-cancel-adapter.ts`) wrapping `POST /api/gif-story/export/jobs/:jobId/cancel`.
+  - Added `createJinkyGifStoryExportTaskPlan()` and `createJinkyGifStoryCancelExportTaskPlan()` in `server/services/jinky-studio-task-plans.ts` (20/20 parity).
+  - Added `gif-story-control` capability & `cancel-export` routing (`server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-orchestrator.ts`) and synced `src/data/featureCatalog.ts` (18 → 20 builders).
+  - Added `tests/jinky-gif-export-adapters.test.ts` and updated `tests/jinky-task-services.test.ts`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
+- **Next action:** finish remaining Phase 23 items (Blender scene/multi-object preset extension, Git lifecycle workflow audit/sync) and then move to Unified AudioDeck (Phase 21).
 

@@ -192,5 +192,19 @@
 - **Regression tests:** created `tests/jinky-render-gif-adapters.test.ts`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `server/services/jinky-render-studio-edit-adapter.ts`, `server/services/jinky-gif-story-storyboard-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-task-orchestrator.ts`, `server/services/jinky-creative-capabilities.ts`, `src/data/featureCatalog.ts`, `tests/jinky-render-gif-adapters.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** User confirmed **pushed**.
+
+
+## v1.6.361 — 2026-12-21 — Phase 23 GIF Story Cancellable Export & Control Executors
+
+- **Specialist executors registered (approval-gated, zero auto-execution):**
+  - `server/services/jinky-gif-story-export-adapter.ts` (`gif-story:animation`): starts tracked local FFmpeg exports via `POST /api/gif-story/projects/:projectId/export` (`gif`, `mp4`, `webm`, `mov`, `whatsapp`, `webp`, `apng`), polls status with progress reporting, cancels remote workers when aborted, and strips local paths (keeping only sanitized `/storage/exports/` URLs).
+  - `server/services/jinky-gif-story-cancel-adapter.ts` (`gif-story-control:cancel-export`): low-resource control executor cancelling active export jobs via `POST /api/gif-story/export/jobs/:jobId/cancel`.
+  - Registered both executors in `server/services/jinky-task-services.ts`.
+- **Task-plan builder parity (20/20):** added `createJinkyGifStoryExportTaskPlan()` and `createJinkyGifStoryCancelExportTaskPlan()` in `server/services/jinky-studio-task-plans.ts`.
+- **Routing, catalogue & Help sync:** added `gif-story-control` capability and `cancel-export` routing rule in `server/services/jinky-creative-capabilities.ts`, added `gif-cancel-export` rule in `server/services/jinky-task-orchestrator.ts`, and synced `jinky-studio-task-builders` in `src/data/featureCatalog.ts` (18 → 20 builders).
+- **Regression tests:** created `tests/jinky-gif-export-adapters.test.ts` and updated `tests/jinky-task-services.test.ts` catalogue assertions.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `server/services/jinky-gif-story-export-adapter.ts`, `server/services/jinky-gif-story-cancel-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`, `tests/jinky-gif-export-adapters.test.ts`, `tests/jinky-task-services.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).
 
