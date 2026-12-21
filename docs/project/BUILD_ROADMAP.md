@@ -1751,3 +1751,9 @@ These items remain visible in the master backlog so no AI loses sight of them. T
 - Video Studio remains intentionally on standby; licensing remains deferred until implementation is complete.
 - Every material change must update this roadmap, changelog, issue/fix register when relevant, feature catalogue when user-facing capability changes, phase delivery log, history index and work-session handover.
 - Status vocabulary: **Not started**, **In progress**, **Implemented — validation pending**, **Hosted CI passed — local acceptance pending**, **User/runtime confirmed**, **Deferred**, **Decision required**, or **Excluded**. Never mark a task complete from code presence alone.
+
+
+### Voice Generator Bark cache inventory follow-up — 2026-12-21
+- [ ] Verify Bark's existing cache inventory using the new read-only per-checkpoint report. User has identified `text.pt`, `coarse.pt`, and `fine.pt` in `%USERPROFILE%\.cache\suno\bark_v0`; this does not yet establish whether the fourth checkpoint required by Gina's `preload_models()` call is present.
+- [ ] Refresh Voice Generator diagnostics after PR #93 lands and share the exact module import/cache/consent blockers. Do not install, download, patch, or acknowledge Coqui terms automatically.
+- [ ] Investigate XTTS model cache separately; Coqui package metadata alone does not prove XTTS v2 model files or successful import.
