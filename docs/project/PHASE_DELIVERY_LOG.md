@@ -2030,3 +2030,10 @@ Address the user's long-prompt style-adherence concern and the Video Studio maxi
 
 ### Status
 Changes authored on branch `fix/image-style-priority-video-preview`; test execution/build/hosted CI and user runtime confirmation pending. No dependencies, models, downloads, Python environments or Gina_AI files changed.
+
+
+## CI triage batch — v1.6.346 (2026-12-21) Existing PR #90 / #91 failures
+
+- **PR #90:** Windows CI at prior head `579c2b2` failed TypeScript validation due to one missing closing wrapper in `GifStoryStudio.tsx`. Fix authored on the PR branch at `d66efe0`; updated CI pending.
+- **PR #91:** Windows CI at prior head `0b60a8d` failed one test because it expected `[aout]` although the tested graph returns `[abase]`. Test expectation corrected on the PR branch at `c7c5731`; updated CI pending.
+- No PR was merged on the basis of a failed or stale run.
