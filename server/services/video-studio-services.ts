@@ -241,9 +241,13 @@ export function adaptWorkflowForComfySession(options: AdaptWorkflowOptions): Ada
     warnings.push(`Corrected VAE pairing from ${options.settings.vaeFile} to ${expectedVae} for ${settings.modelFile}.`);
   }
 
-  if (isGguf && options.availableNodes && options.availableNodes.unetGguf === false) {
-    errors.push('ComfyUI-GGUF (UnetLoaderGGUF) is not reported by the connected ComfyUI server.');
-  }
+  if (loaderNode === 'UnetLoaderGGUF' && options.availableNodes?.unetGguf === false) errors.push('ComfyUI-GGUF (UnetLoaderGGUF) is not reported by the connected ComfyUI server.');
+  if (loaderNode === 'UNETLoader' && options.availableNodes?.unetLoader === false) errors.push('ComfyUI UNETLoader node is not reported by the connected server.');
+  if (loaderNode === 'CheckpointLoaderSimple' && options.availableNodes?.checkpointLoader === false) errors.push('ComfyUI CheckpointLoaderSimple node is not reported by the connected server.');
+  if (options.availableNodes?.clipLoader === false) errors.push('ComfyUI CLIPLoader node is not available for UMT5.');
+  if (options.availableNodes?.clipTextEncode === false) errors.push('ComfyUI CLIPTextEncode node is not available.');
+  if (options.availableNodes?.vaeLoader === false) errors.push('ComfyUI VAELoader node is not available.');
+  if (options.availableNodes?.kSampler === false) errors.push('ComfyUI KSampler node is not available.');
   if (!isValidWanFrameCount(settings.frames)) {
     warnings.push(`Snapped frame count to valid 4n+1 value (${settings.frames}).`);
   }
@@ -317,6 +321,10 @@ export function adaptWorkflowForComfySession(options: AdaptWorkflowOptions): Ada
   const useI2v = hasStartImage || settings.mode === 'i2v';
   if (useI2v && options.availableNodes?.wanImageToVideo === false) errors.push('ComfyUI WanImageToVideo node is not available for I2V/TI2V generation or continuation.');
   if (useI2v && options.availableNodes?.loadImage === false) errors.push('ComfyUI LoadImage node is not available for I2V/TI2V start frames.');
+  if (!useI2v && options.availableNodes?.emptyHunyuanLatentVideo === false) errors.push('ComfyUI EmptyHunyuanLatentVideo node is not available for Wan T2V.');
+  if (settings.tiledVaeDecode && options.availableNodes?.vaeDecodeTiled === false) errors.push('ComfyUI VAEDecodeTiled node is not available for the selected low-VRAM preset.');
+  if (!settings.tiledVaeDecode && options.availableNodes?.vaeDecode === false) errors.push('ComfyUI VAEDecode node is not available.');
+  if (options.availableNodes?.vhsVideoCombine === false && options.availableNodes?.saveAnimatedWebp === false) errors.push('Neither VHS_VideoCombine nor SaveAnimatedWEBP is available for output encoding.');
 
   if (useI2v) {
     workflow['6'] = {
@@ -618,7 +626,10 @@ async function inspectComfyCapabilities(): Promise<VideoComfyCapabilities> {
       unetGguf: false,
       checkpointLoader: false,
       clipLoader: false,
+      clipTextEncode: false,
+      kSampler: false,
       vaeLoader: false,
+      vaeDecode: false,
       vaeDecodeTiled: false,
       wanImageToVideo: false,
       emptyHunyuanLatentVideo: false,
@@ -644,7 +655,10 @@ async function inspectComfyCapabilities(): Promise<VideoComfyCapabilities> {
     'UnetLoaderGGUF',
     'CheckpointLoaderSimple',
     'CLIPLoader',
+    'CLIPTextEncode',
+    'KSampler',
     'VAELoader',
+    'VAEDecode',
     'VAEDecodeTiled',
     'WanImageToVideo',
     'EmptyHunyuanLatentVideo',
@@ -682,7 +696,10 @@ async function inspectComfyCapabilities(): Promise<VideoComfyCapabilities> {
       unetGguf: Boolean(infos.UnetLoaderGGUF),
       checkpointLoader: Boolean(infos.CheckpointLoaderSimple),
       clipLoader: Boolean(infos.CLIPLoader),
+      clipTextEncode: Boolean(infos.CLIPTextEncode),
+      kSampler: Boolean(infos.KSampler),
       vaeLoader: Boolean(infos.VAELoader),
+      vaeDecode: Boolean(infos.VAEDecode),
       vaeDecodeTiled: Boolean(infos.VAEDecodeTiled),
       wanImageToVideo: Boolean(infos.WanImageToVideo),
       emptyHunyuanLatentVideo: Boolean(infos.EmptyHunyuanLatentVideo),

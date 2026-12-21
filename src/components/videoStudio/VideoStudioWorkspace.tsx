@@ -184,7 +184,7 @@ export const VideoStudioWorkspace: React.FC = () => {
       const resp = await fetch('/api/video-studio/preview-workflow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ settings: next, segmentIndex: 0 }),
+        body: JSON.stringify({ settings: next, startImageFile: startImageName, segmentIndex: 0 }),
       });
       if (resp.ok) {
         setWorkflowPreview((await resp.json()) as AdaptedComfyWorkflowResult);
@@ -192,7 +192,7 @@ export const VideoStudioWorkspace: React.FC = () => {
     } catch {
       // Ignore offline preview fetch failures.
     }
-  }, []);
+  }, [startImageName]);
 
   const handleDetectGpu = useCallback(async (tierOverride?: GpuVramTier) => {
     setDetectingGpu(true);
@@ -283,6 +283,7 @@ export const VideoStudioWorkspace: React.FC = () => {
   const handleModelChange = useCallback((modelFile: string) => {
     const spec = resolveWanModelSpec(modelFile);
     const pairedVae = resolvePairedVae(modelFile);
+    if (spec?.mode === 't2v' || spec?.mode === 'vace') setStartImageName(null);
     setSettings((prev) => ({
       ...prev,
       modelFile,

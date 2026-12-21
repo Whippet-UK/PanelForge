@@ -144,7 +144,10 @@ export interface VideoComfyCapabilities {
     unetGguf: boolean;
     checkpointLoader: boolean;
     clipLoader: boolean;
+    clipTextEncode: boolean;
+    kSampler: boolean;
     vaeLoader: boolean;
+    vaeDecode: boolean;
     vaeDecodeTiled: boolean;
     wanImageToVideo: boolean;
     emptyHunyuanLatentVideo: boolean;

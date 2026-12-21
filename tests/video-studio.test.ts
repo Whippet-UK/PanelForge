@@ -175,6 +175,9 @@ test('adaptWorkflowForComfySession routes safetensors, GGUF, and VACE correctly,
   const missingI2vNodes = adaptWorkflowForComfySession({ settings: buildVideoContinuationSettings(buildSettingsFromPreset(8, 'maximum')), startImageFile: 'last-frame.png', availableNodes: { unetGguf: false, wanImageToVideo: false, loadImage: false } });
   assert.equal(missingI2vNodes.ok, false);
   assert.match(missingI2vNodes.errors.join(' '), /GGUF|WanImageToVideo|LoadImage/);
+  const missingDecode = adaptWorkflowForComfySession({ settings: buildSettingsFromPreset(8, 'maximum'), availableNodes: { unetLoader: false, clipLoader: false, clipTextEncode: false, kSampler: false, vaeLoader: false, vaeDecodeTiled: false } });
+  assert.equal(missingDecode.ok, false);
+  assert.match(missingDecode.errors.join(' '), /UNETLoader|CLIPLoader|CLIPTextEncode|KSampler|VAELoader|VAEDecodeTiled/);
   assert.ok(gguf.warnings.some((w) => /FLUX/i.test(w)));
   assert.ok(gguf.warnings.some((w) => /wan2\.2_vae/i.test(w)));
 
