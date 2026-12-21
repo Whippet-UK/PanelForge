@@ -249,4 +249,33 @@ test('assessModelLicence uses fixed reference URL, matches register entries stri
   const nc = assessModelLicence('restrictedvoice.onnx', entries);
   assert.equal(nc.status, 'non-commercial-only');
   assert.equal(nc.licence, 'CC-BY-NC-4.0');
+
+  // Windows-audited verified artefacts (exact filenames and repo-relative paths only)
+  const inswapper = assessModelLicence('forge-webui\\models\\insightface\\inswapper_128.onnx');
+  assert.equal(inswapper.status, 'non-commercial-only');
+  assert.equal(inswapper.source, 'baseline');
+
+  const realvis = assessModelLicence('RealVisXL_V4.0_Lightning.safetensors');
+  assert.equal(realvis.status, 'restrictions-apply');
+  assert.equal(realvis.licence, 'openrail++');
+
+  const kokoro = assessModelLicence('models/voice/kokoro-v1.0.onnx');
+  assert.equal(kokoro.status, 'commercial-permitted');
+  assert.equal(kokoro.spdxId, 'Apache-2.0');
+
+  const voices = assessModelLicence('voices-v1.0.bin');
+  assert.equal(voices.status, 'commercial-permitted');
+  assert.equal(voices.spdxId, 'Apache-2.0');
+
+  const presentMon = assessModelLicence('tools/PresentMon/PresentMon-2.6.1-x64.exe');
+  assert.equal(presentMon.status, 'commercial-permitted');
+  assert.equal(presentMon.spdxId, 'MIT');
+  assert.equal(presentMon.sha256, '809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a');
+
+  // Sibling/unverified models never inherit verified status
+  assert.equal(assessModelLicence('RealVisXL_V5.0.safetensors').status, 'unverified');
+  assert.equal(assessModelLicence('kokoro-v2.0.onnx').status, 'unverified');
+  assert.equal(assessModelLicence('inswapper_128_fp16.onnx').status, 'unverified');
+  assert.equal(assessModelLicence('forge-webui/models/VAE-approx/model.pt').status, 'unverified');
+  assert.equal(assessModelLicence('forge-webui/models/VAE-approx/vaeapprox-sdxl.pt').status, 'unverified');
 });

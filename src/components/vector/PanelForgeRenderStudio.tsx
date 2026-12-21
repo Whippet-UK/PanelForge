@@ -1612,6 +1612,14 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
                   </label>
                 </div>
 
+                <ModelLicenseNotice
+                  models={[
+                    { name: 'inswapper_128.onnx', role: 'InsightFace / ReActor face-swap weights' },
+                  ]}
+                  compact
+                  defaultExpanded={faceSwapEnabled}
+                />
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
                   <div className="flex items-center gap-3">
                     <div className="w-20 h-20 rounded-lg bg-[#11151C] border border-slate-800 flex items-center justify-center overflow-hidden shrink-0">

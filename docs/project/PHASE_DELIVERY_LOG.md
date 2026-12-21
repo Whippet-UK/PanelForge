@@ -1995,3 +1995,11 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated files:** `.github/workflows/panelforge-validation.yml`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (`480/480` TS tests, `16` Python tests / `1` skipped, `0` popups, `0` broken links, `0` TODO/mock markers, HTTP `200` live routes). Prior `v1.6.341` reported pushed; `v1.6.342` awaits user push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+## Local pending batch — v1.6.343 (2026-12-20) — Deferred Licensing Review Pass 3 (Windows host reconciliation)
+
+- **Updated source & tests:** `src/utils/modelLicensing.ts`, `src/components/vector/PanelForgeRenderStudio.tsx`, `tests/license-register.test.ts`.
+- **Updated records:** `docs/reference/THIRD_PARTY_NOTICES.md`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** local edits awaiting push / hosted Windows CI. Verification run immediately after doc edits (`license-register`, `license-audit`, `local-model-audit`, `compile_applet`, `lint_applet`). External `C:\Gina_AI\models`, `llama-server.exe`, `RTSS`, `ffmpeg`, Voice Sidecar venv, and fonts remain unscanned.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+

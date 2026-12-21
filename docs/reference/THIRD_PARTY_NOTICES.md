@@ -1,6 +1,6 @@
 # Third-party notices and attribution
 
-Updated: 2026-12-20 (`v1.6.340` — Deferred Licensing Review Pass 1).
+Updated: 2026-12-20 (`v1.6.343` — Windows Host Licensing Audit Reconciliation, Pass 3).
 
 PanelForge uses and can interoperate with software, models, model weights, fonts, media codecs, hardware telemetry tools and other third-party components. Those components remain governed by their own licences and terms. The PanelForge MIT licence does not relicense them.
 
@@ -70,20 +70,49 @@ Distribution reported by `node scripts/audit-licenses.mjs`:
 
 | Package | Licence | Finding / obligation |
 |---|---|---|
-| `@img/sharp-libvips-linux-x64@1.3.5` *(Windows installs `@img/sharp-libvips-win32-x64`)* | `LGPL-3.0-or-later` | Prebuilt `libvips` binary dependency pulled by `sharp@0.35.6`. No top-level `LICENSE` file; `README.md` enumerates bundled libraries including **LGPLv3** (`fribidi`, `glib`, `libexif`, `libheif`, `librsvg`, `libvips`, `pango`, `proxy-libintl`), **MPL-1.1** (`cairo`), **BSD-2-Clause + AOM Patent License 1.0** (`aom`), plus MIT/BSD/zlib libraries. Preserve dynamic linking and notices if PanelForge binaries/packages are ever redistributed. |
+| `@img/sharp-libvips-linux-x64@1.3.5` *(Windows bundles libvips inside `@img/sharp-win32-x64@0.35.6`)* | `LGPL-3.0-or-later` | Prebuilt `libvips` binary dependency pulled by `sharp@0.35.6`. No top-level `LICENSE` file on Linux; `README.md` enumerates bundled libraries including **LGPLv3** (`fribidi`, `glib`, `libexif`, `libheif`, `librsvg`, `libvips`, `pango`, `proxy-libintl`), **MPL-1.1** (`cairo`), **BSD-2-Clause + AOM Patent License 1.0** (`aom`), plus MIT/BSD/zlib libraries. Preserve dynamic linking and notices if PanelForge binaries/packages are ever redistributed. |
 | `lightningcss@1.33.0`, `lightningcss-linux-x64-gnu@1.33.0` | `MPL-2.0` | Transitive CSS compiler via `@tailwindcss/vite` / `vite`. File-level weak copyleft; include MPL-2.0 notice and source link for any modified MPL-covered files if redistributed. |
 | `caniuse-lite@1.0.30001835` | `CC-BY-4.0` | Attribution required if browser compatibility data is redistributed. |
 | `exif-parser@0.1.12` | `UNDECLARED` (`MIT` in `LICENSE.md`) | `package.json` omits `license`, but bundled `LICENSE.md` explicitly grants the MIT License (Copyright 2010 Bruno Windels, Daniel Leinich). |
 | `pako@1.0.11` | `(MIT AND Zlib)` | Dual-notice permissive compression library; preserve both notices when bundling. |
 | `screenshot-desktop@1.15.8` | `MIT` (no `LICENSE` file) | Declares `"MIT"` in `package.json` without a separate `LICENSE` file in the npm tarball; fetch and retain the upstream licence notice if redistributing. |
 
-> **Platform scope note:** Running `npm run audit:licenses` on Windows will additionally inspect Windows-specific optional native binaries (e.g., `@img/sharp-win32-x64`, `@img/sharp-libvips-win32-x64`, `lightningcss-win32-x64-msvc`, `@esbuild/win32-x64`). Verify those exact packages during final Windows acceptance.
+## Windows host npm audit (`2026-12-21T03:55:17.457Z` — `317` installed packages)
+
+Captured directly on `C:\PanelForge` via `node scripts\audit-licenses.mjs` (`public/assets/aistudio/license-audit-windows_aa719d2e.txt`, `25` direct dependencies, `317` total installed packages).
+
+- Distribution: `MIT: 256`, `Apache-2.0: 21`, `BSD-3-Clause: 15`, `ISC: 13`, `BSD-2-Clause: 2`, `BlueOak-1.0.0: 2`, `MPL-2.0: 2`, `0BSD: 2`, `Apache-2.0 AND LGPL-3.0-or-later: 1`, `CC-BY-4.0: 1`, `UNDECLARED: 1`, `(MIT AND Zlib): 1`.
+- Flagged on Windows (`5`):
+  - **`@img/sharp-win32-x64@0.35.6`** — **`Apache-2.0 AND LGPL-3.0-or-later`** (`file: LICENSE`). Windows bundles `libvips` directly inside `@img/sharp-win32-x64` rather than a separate `@img/sharp-libvips-*` package.
+  - **`lightningcss@1.33.0`** & **`lightningcss-win32-x64-msvc@1.33.0`** — **`MPL-2.0`** (`file: LICENSE`).
+  - **`exif-parser@0.1.12`** — `UNDECLARED` in `package.json` (`MIT` in `LICENSE.md`).
+  - **`pako@1.0.11`** — `(MIT AND Zlib)` (`file: LICENSE`).
+- Direct package warnings: `screenshot-desktop@1.15.8` (`MIT`, missing tarball `LICENSE` file) and `caniuse-lite` (`CC-BY-4.0`).
+- Minor lockfile version differences vs Linux container (Windows lockfile versions): `@google/genai@3.8.0`, `playwright-core@1.66.0`, `vite@8.4.2`, `@types/node@22.20.7`, `@types/react@19.3.3`, `tsx@4.23.15`, `typescript@7.0.2`.
+
+## Verified Windows engine & Forge Python environment highlights (`2026-12-20`)
+
+Reconciled against user-supplied `public/assets/aistudio/forge-pip-freeze_abfa4b60.txt` (`194` packages in `forge-webui\venv`) and `public/assets/aistudio/model-audit-windows_0cafcf6e.txt`:
+
+| Component | Source / version | Licence | Key obligation / commercial note |
+|---|---|---|---|
+| **SD WebUI Forge** | `lllyasviel/stable-diffusion-webui-forge` | **`AGPL-3.0`** | **Strong network copyleft.** Local/commercial use permitted, **but** modifying and offering as a network service requires disclosing the complete modified source code under AGPL-3.0. |
+| **LibreHardwareMonitor** | `LibreHardwareMonitor/LibreHardwareMonitor` | **`MPL-2.0`** | File-level weak copyleft; retain licence notices and share modifications to MPL-covered files if redistributed. |
+| **Intel PresentMon Console** | `tools/PresentMon/PresentMon-2.6.1-x64.exe` (`v2.6.1`, SHA-256 verified) | **`MIT`** | Commercial permitted; preserve copyright and MIT notice if redistributed. |
+| **InsightFace package & `inswapper_128.onnx`** | `insightface==0.7.3` + `forge-webui/models/insightface/inswapper_128.onnx` | Code **`MIT`** / Weights **Non-commercial research only** | **Critical restriction:** pretrained InsightFace model weights (including `inswapper_128.onnx`) are **non-commercial research only**. Commercial use requires a separate licence from `contact@insightface.ai`. |
+| **RealVisXL V4.0 Lightning** | `SG161222/RealVisXL_V4.0_Lightning` (`RealVisXL_V4.0_Lightning.safetensors`) | **`openrail++`** | CreativeML Open RAIL++-M derivative. Commercial image generation permitted subject to acceptable-use/safety clauses; redistributed derivatives must carry OpenRAIL++ terms. |
+| **Kokoro-82M & `kokoro-onnx`** | `models/voice/kokoro-v1.0.onnx`, `models/voice/voices-v1.0.bin` | Weights **`Apache-2.0`** / Wrapper **`MIT`** | Commercial permitted with notices (`hexgrad/Kokoro-82M` Apache-2.0; `thewh1teagle/kokoro-onnx` MIT). Full 64-hex local SHA-256 archival via `--json` optional. |
+| **Depth-Anything v1** | `depth_anything` wheel (`2024.1.22.0`, Forge venv) | **`CC-BY-NC-4.0`** | **Non-commercial only** for v1 weights/models. |
+| **Depth-Anything v2** | `depth_anything_v2` wheel (`2024.7.1.0`, Forge venv) | **Split:** Small **`Apache-2.0`** / Base, Large, Giant **`CC-BY-NC-4.0`** | Confirm exact checkpoint size before any commercial workflow. |
+| **TAESD preview decoders** | `forge-webui/models/VAE-approx/model.pt`, `vaeapprox-sdxl.pt` (`0.20 MiB` each) | Upstream `madebyollin/taesd` is **`MIT`** | **Checksum match pending** for the exact local `.pt` files; remain `unverified` in runtime lookups until confirmed. |
+
+> **Full Forge Python venv (`194` packages):** Only the highest-risk / copyleft / weight-restricted packages above have been reconciled upstream so far; run a full `pip-licenses` pass if preparing a commercial binary redistribution. External `C:\Gina_AI\models`, `llama-server.exe`, `RTSS`, `ffmpeg`, and standalone `gif-story-maker/` manifests have not yet been audited.
 
 ## Declared standalone sub-project manifests (not installed in root `node_modules`)
 
 - **`gif-story-maker/frontend/package.json`:** `lucide-react`, `react`, `react-dom`, `@tailwindcss/vite`, `@vitejs/plugin-react`, `@types/react`, `@types/react-dom`, `tailwindcss`, `typescript`, `vite` (separate standalone frontend manifest; not audited separately in this pass).
 - **`gif-story-maker/backend/requirements.txt`:** `fastapi`, `uvicorn[standard]`, `python-multipart`, `pillow`, `pydantic`, `python-dotenv`, `httpx` (Python PyPI packages; declared only in container).
-- **Host Windows Python environments** (SD WebUI Forge venv, optional Voice Sidecar `kokoro-onnx`/`faster-whisper`/`numpy`): full installed `pip freeze` is captured in `docs/project/DEPENDENCIES_AND_DOWNLOADS.md`, but per-package Python licence verification requires running on the Windows host.
+- **Host Windows Python environments:** `forge-webui\venv` (`194` packages) captured in `public/assets/aistudio/forge-pip-freeze_abfa4b60.txt` (key restrictions reconciled above). Optional Voice Sidecar (`kokoro-onnx`/`faster-whisper`/`numpy`) full installed `pip freeze` has not yet been uploaded separately.
 
 ## External runtime font links & bundled assets
 

@@ -1,0 +1,17 @@
+﻿PanelForge Read-Only Local Model & Binary Audit (2026-12-21T03:55:21.964Z)
+Files found: 7 (7485.04 MiB)
+Scanned directories:
+  - C:\PanelForge\models
+  - C:\PanelForge\tools
+  - C:\PanelForge\forge-webui\models
+
+Discovered artefacts (all remain unverified until checked upstream):
+  - [voice-pack] forge-webui/models/insightface/inswapper_128.onnx (528.58 MiB, sha256: e4a3f08c753cb72d..., key: inswapper_128)
+  - [model-weights] forge-webui/models/Stable-diffusion/RealVisXL_V4.0_Lightning.safetensors (6617.76 MiB, sha256: d6a48d3e2025448f..., key: realvisxl_v4.0_lightning)
+  - [model-weights] forge-webui/models/VAE-approx/model.pt (0.20 MiB, sha256: 4f88c9078bb2238c..., key: model)
+  - [model-weights] forge-webui/models/VAE-approx/vaeapprox-sdxl.pt (0.20 MiB, sha256: 6c8db511f9101844..., key: vaeapprox-sdxl)
+  - [voice-pack] models/voice/kokoro-v1.0.onnx (310.45 MiB, sha256: 7d5df8ecf7d4b187..., key: kokoro-v1.0)
+  - [voice-pack] models/voice/voices-v1.0.bin (26.91 MiB, sha256: bca610b8308e8d99..., key: voices-v1.0)
+  - [engine] tools/PresentMon/PresentMon-2.6.1-x64.exe (0.93 MiB, sha256: 809c339627136cb6..., key: presentmon-2.6.1-x64.exe)
+
+Disclaimer: Read-only local file and SHA-256 inventory only ÔÇö not legal advice. Does not modify files, download models, or establish commercial clearance. Never scan or alter external folders unless explicitly passed with --dir.
