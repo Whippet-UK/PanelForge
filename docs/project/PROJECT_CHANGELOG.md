@@ -34,8 +34,8 @@
 ## Voice Generator diagnostics transparency — 2026-12-21
 
 - Ported PR #93's useful diagnostics changes directly onto current main rather than merging its diverged branch.
-- Bark diagnostics now distinguish a partial cache from a complete one and list required text/coarse/fine/codec checkpoints. XTTS diagnostics expose model cache detection and Coqui terms consent separately. Both report cache search roots and per-engine blockers, alongside the active Python interpreter.
-- Voice Generator UI now shows expandable per-engine blocker details, cache paths, Bark checkpoint inventory and searched locations. API regression coverage includes the observed partial Bark cache (three checkpoints present, codec missing).
+- Bark diagnostics now distinguish a partial cache from a complete one and list required text/coarse/fine GPT checkpoints plus the separate Encodec dependency. XTTS diagnostics expose model cache detection and Coqui terms consent separately. Both report cache search roots and per-engine blockers, alongside the active Python interpreter.
+- Voice Generator UI now shows expandable per-engine blocker details, cache paths, Bark checkpoint inventory and searched locations. API regression coverage includes the observed partial Bark cache (three GPT checkpoints present; Encodec checked separately).
 - Fixed the PR branch's inconsistent test expectation for the partial-cache blocker text.
 - Mainline commit sequence: 57912ed, 7c3dcaa, f7e1999, 5754514. Hosted Windows CI run 50765972503 is pending for the exact final test head. No local runtime validation is claimed.
 - No installs, downloads, cache writes, environment repairs or Coqui terms acknowledgement; Gina-AI remains untouched.
@@ -47,3 +47,12 @@
 - StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
 - Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
 - Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
+
+
+## Voice Generator Bark cache detection correction — 2026-12-21
+
+- Corrected the previous false-positive requirement for a fourth `codec*.pt` file in the Bark cache. Upstream Bark stores three GPT checkpoints (`text`, `coarse`, `fine`) in `bark_v0`; codec decoding uses EncodecModel separately.
+- Read-only diagnostics now report the three checkpoint files and independently report whether the `encodec` Python module is available. Bark readiness includes Encodec.
+- Updated the Voice Generator regression fixture to match the user's three-checkpoint cache and verify no nonexistent codec checkpoint is requested.
+- Exact-main Windows CI passed in run `50767382240` on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`.
+- PR #93 closed without merge after the port. PR #95 remains open but must not be merged wholesale; its only isolated candidate is a new GIF storyboard timeline, deferred pending separate approval/review.
