@@ -26,7 +26,12 @@ const unavailableDiagnostics = {
   ok: false,
   python_version: 'test',
   modules: { bark: false, TTS: false, pydub: false, torch: false, transformers: false, numpy: false, scipy: false },
-  models: { bark: { cache_detected: false }, xtts_v2: { cache_detected: false } },
+  models: { bark: { cache_detected: false, cache: null }, xtts_v2: { cache_detected: false, cache: null } },
+  cache_search: { bark: ['C:/test/bark-cache'], xtts_v2: ['C:/test/tts-cache'] },
+  engine_blockers: {
+    bark: ["Python module 'bark' is missing from the configured interpreter.", 'Bark model files were not found in the configured/default cache locations.'],
+    xtts_v2: ["Python module 'TTS' (Coqui TTS) is missing from the configured interpreter.", 'XTTS v2 model.pth/config.json were not found in the configured/default TTS cache locations.', 'Coqui XTTS terms have not been explicitly acknowledged; PanelForge will not accept them automatically.'],
+  },
   ffmpeg: false,
   ffprobe: false,
   coqui_terms_accepted: false,
@@ -126,6 +131,10 @@ test('Voice Generator diagnostics report unavailable engines without attempting 
   assert.equal(result.body.engines.xtts_v2.ready, false);
   assert.equal(result.body.ok, false);
   assert.equal(result.body.error, null);
+  assert.ok(result.body.engines.bark.blockers.some((item: string) => /module 'bark' is missing/i.test(item)));
+  assert.ok(result.body.engines.bark.blockers.some((item: string) => /model files were not found/i.test(item)));
+  assert.ok(result.body.engines.xtts_v2.blockers.some((item: string) => /Coqui XTTS terms have not been explicitly acknowledged/i.test(item)));
+  assert.deepEqual(result.body.engines.bark.cacheSearch, ['C:/test/bark-cache']);
 });
 
 test('Voice Generator startup warms selected engines without saving audio or downloading models', async () => {
@@ -281,7 +290,9 @@ function configureReadyDiagnostics() {
     ...unavailableDiagnostics,
     ok: true,
     modules: { bark: true, TTS: true, pydub: true, torch: true, transformers: true, numpy: true, scipy: true },
-    models: { bark: { cache_detected: true }, xtts_v2: { cache_detected: true } },
+    models: { bark: { cache_detected: true, cache: 'C:/test/bark-cache' }, xtts_v2: { cache_detected: true, cache: 'C:/test/tts-cache' } },
+    engine_blockers: { bark: [], xtts_v2: [] },
+    cache_search: { bark: ['C:/test/bark-cache'], xtts_v2: ['C:/test/tts-cache'] },
     ffmpeg: true, ffprobe: true, coqui_terms_accepted: true,
   };
   writeFileSync(diagnosticsPath, `process.stdout.write(${JSON.stringify(JSON.stringify(availableDiagnostics))});`);
