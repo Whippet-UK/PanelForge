@@ -70,7 +70,7 @@
 - Verified current `main` head: `d369896449a6712d15aa40c31131e5ad03e36376`. Recent direct Google AI Studio pushes were included in the review; current main is authoritative.
 - Corrected the stale Phase 25 CI checkbox: exact-main application validation run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. The newer documentation-only commit `d369896` has run `50768652134` in progress; at this checkpoint the Windows job had passed Python syntax and GIF Maker FFmpeg-path checks and was progressing through the API/test suite. Recheck before reporting its result.
 - Reviewed `AI_START_HERE.md`, `AGENTS.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PROJECT_OVERVIEW.md`, the Phase 21 plan/checklist, Phase 23 specification, Phase 25 spec, connected-ecosystem architecture and UI explanation standard.
-- Found that the short build roadmap did not capture the approved Phase 23 work still open in its detailed specification. Added a superseding, source-grounded completion crosswalk: pre-response dispatch; real All-in-One DAG orchestration; partial GIF/Render/Website/Game/Blender adapters; true resumable node outputs; remaining Git lifecycle/recovery; final-stage CUA; ongoing UI discoverability; connected-asset acceptance; Phase 21 and 25 final local acceptance; deferred licensing; Phase 19 Video Studio last/on standby.
+- Found that the short build roadmap did not capture the approved Phase 23 work still open in its detailed specification. Added a superseding, source-grounded completion crosswalk: pre-response dispatch; real All-in-One DAG orchestration; partial GIF/Render/Website/Game/Blender adapters; true resumable node outputs; remaining Git lifecycle/recovery; final-stage CUA; ongoing UI discoverability; connected-asset acceptance; Phase 21 and 25 final local acceptance; deferred licensing; Phase 19 Video Studio was approved and implemented on 2026-12-21; only its final local acceptance remains last (see sections 108–110).
 - Current Phase 23 status remains **ACTIVE IMPLEMENTATION**, not complete. The existing selector and narrow direct routes do not satisfy the complete orchestration requirement. GIF Maker still-panel and Render Studio prompt-to-image Jinky adapters remain partial; website/game/Blender are not full autonomous pipelines; task resume plan remains read-only.
 - Local Windows/GPU/FFmpeg/model/GUI testing remains the final project-wide stage. No local machine access, Gina_AI changes, installs, downloads, model/cache writes or Coqui consent occurred.
 - PR #95 remains open for selective review only; storyboard timeline not approved. No branch deletion, merge or force-update performed.
@@ -93,7 +93,7 @@
 - **Regression:** `tests/jinky-task-services.test.ts` asserts that Image Studio has an authoritative health state (available or unavailable depending on environment), while Website Builder remains unknown because no probe is registered. Existing exact executor assertions remain.
 - **Safety:** probes are read-only; no model loads, generation, installs, downloads, model/cache writes, Gina_AI changes or local runtime tests.
 - **Hosted validation:** run `50770191353` was started for implementation head `7ddd383292d794b3f6e906cb4ffe13b6815d2b75`; check final outcome and any later run after the Help/docs follow-up.
-- **Next:** continue Phase 23 with the pre-response dispatcher and multi-stage planning contract; do not broaden a route until exact executor, health, resource and output contracts exist. Keep Video Studio last/on standby and local testing last.
+- **Next:** continue Phase 23 with the pre-response dispatcher and multi-stage planning contract; do not broaden a route until exact executor, health, resource and output contracts exist. Keep Video Studio local acceptance last; its implementation is approved and delivered (see sections 108–110). Local testing remains last.
 
 
 ## 106. CI rerun and stale resume wording cleanup — 2026-12-21
@@ -111,7 +111,7 @@
 - The Jinky task approval API and route catalogue health assertions passed. The UI/Help additions were included in the validated snapshot.
 - No local Windows, GPU, ComfyUI/Forge, ACE-Step, Bark/XTTS, Kokoro, Blender, CUA, FFmpeg export or visual acceptance was performed. No installs, downloads, local environment or Gina_AI changes.
 - Corrected the final stale feature-catalogue sentence about task history: bounded public node-output summaries and exact asset-version/hash metadata are retained; raw outputs are excluded. Actual resume dispatch remains outstanding.
-- Next implementation work remains Phase 23 pre-response dispatcher and multi-stage orchestration; Video Studio remains last/on standby and local acceptance remains the final stage.
+- Next implementation work remains Phase 23 pre-response dispatcher and multi-stage orchestration; Phase 19 Video Studio implementation is approved and delivered; local acceptance remains the final stage.
 
 
 ## 108. Phase 19 approved and safety correction follow-up — 2026-12-21
