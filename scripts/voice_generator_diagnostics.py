@@ -67,12 +67,22 @@ def find_xtts_cache() -> str | None:
     return None
 
 
-def find_bark_cache() -> str | None:
-    required = ("text*.pt", "coarse*.pt", "fine*.pt", "codec*.pt")
+def find_bark_cache() -> tuple[str | None, dict[str, bool]]:
+    # Bark's text/coarse/fine checkpoints live in bark_v0. The EnCodec
+    # codec model is loaded through the separate EnCodec package/cache and
+    # is not a fourth *.pt checkpoint in this directory.
+    required = {
+        "text": "text*.pt",
+        "coarse": "coarse*.pt",
+        "fine": "fine*.pt",
+    }
     for root in bark_cache_roots():
-        if root.is_dir() and all(any(root.rglob(pattern)) for pattern in required):
-            return str(root)
-    return None
+        if not root.is_dir():
+            continue
+        present = {name: any(root.rglob(pattern)) for name, pattern in required.items()}
+        if all(present.values()):
+            return str(root), present
+    return None, {name: False for name in required}
 
 
 def engine_blockers(engine: str, modules: dict[str, bool], bark_cache: str | None, xtts_cache: str | None,
@@ -86,7 +96,8 @@ def engine_blockers(engine: str, modules: dict[str, bool], bark_cache: str | Non
         if not modules.get("bark", False):
             blockers.append("Python module 'bark' is missing from the configured interpreter.")
         if not bark_cache:
-            blockers.append("Bark model files were not found in the configured/default cache locations.")
+            missing = [name for name, present in bark_checkpoints.items() if not present]
+            blockers.append("Bark cache is missing required checkpoint(s): " + ", ".join(missing) + ". Expected text.pt, coarse.pt and fine.pt in a configured/default Bark cache location.")
     else:
         if not modules.get("TTS", False):
             blockers.append("Python module 'TTS' (Coqui TTS) is missing from the configured interpreter.")
@@ -102,7 +113,7 @@ def engine_blockers(engine: str, modules: dict[str, bool], bark_cache: str | Non
 
 modules = {name: module_available(name) for name in ("bark", "TTS", "pydub", "torch", "transformers", "numpy", "scipy")}
 xtts_cache = find_xtts_cache()
-bark_cache = find_bark_cache()
+bark_cache, bark_checkpoints = find_bark_cache()
 ffmpeg = shutil.which("ffmpeg")
 ffprobe = shutil.which("ffprobe")
 coqui_terms_accepted = os.environ.get("COQUI_TOS_AGREED") == "1"
@@ -112,7 +123,7 @@ result = {
     "python_version": sys.version.split()[0],
     "modules": modules,
     "models": {
-        "bark": {"cache_detected": bool(bark_cache), "cache": bark_cache},
+        "bark": {"cache_detected": bool(bark_cache), "cache": bark_cache, "checkpoints": bark_checkpoints},
         "xtts_v2": {"cache_detected": bool(xtts_cache), "cache": xtts_cache},
     },
     "cache_search": {
