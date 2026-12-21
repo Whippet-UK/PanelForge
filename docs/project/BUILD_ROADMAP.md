@@ -31,6 +31,6 @@
 - [x] Port per-engine read-only diagnostics to current main: Bark text/coarse/fine/codec inventory and partial-cache explanation; XTTS v2 model cache detection; cache search roots; interpreter path; per-engine dependency and consent blockers.
 - [x] Expose diagnostic fields through the Voice Generator API and show expandable Bark/XTTS blocker panels in the workspace.
 - [x] Add regression coverage for a partial Bark cache (text/coarse/fine present, codec missing) and XTTS cache/Coqui-consent blockers.
-- [ ] Confirm hosted Windows CI for exact main test head 5754514c; current run 50765749059 is pending.
+- [ ] Confirm hosted Windows CI for exact main test head 5754514c; current run 50765972503 is pending.
 - [ ] Final local Bark/XTTS runtime and visual acceptance remains in the final project-wide test stage. Do not install/download/repair anything in Gina's existing environment or auto-accept Coqui terms.
 - PR #93 remains an older, diverged source branch (27 ahead / 28 behind main); do not merge wholesale. The diagnostics changes have been ported directly to main. Close the stale PR only after exact-main CI is green; retain its branch as reference until then.
