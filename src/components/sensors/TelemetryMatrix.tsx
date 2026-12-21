@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   Maximize2,
   Minimize2,
+  Move,
   Plus,
   RotateCcw,
   X,
@@ -15,11 +16,15 @@ import type { SensorDefinition, SensorThresholdRule, TelemetrySnapshot } from '.
 import { InfoTooltip } from '../help/InfoTooltip';
 import { pushWorkspaceActivity } from '../../utils/liveActivityLog';
 import {
+  CANVAS_DEFAULT_TILE_H,
+  CANVAS_DEFAULT_TILE_W,
+  CANVAS_DEFAULT_WIDE_W,
   MATRIX_MAX_TILES,
   MATRIX_STALE_AFTER_MS,
   addMatrixTile,
   buildSparklinePoints,
   createDefaultMatrixLayout,
+  ensureCanvasPositions,
   formatAlertRuleSummary,
   formatMatrixAge,
   getMatrixSparklineValues,
@@ -29,7 +34,11 @@ import {
   moveMatrixTile,
   moveMatrixTileBy,
   removeMatrixTile,
+  resetCanvasPositions,
   saveMatrixLayout,
+  setMatrixLayoutMode,
+  setMatrixTileDimensions,
+  setMatrixTilePosition,
   setMatrixTileSize,
   type MatrixLayout,
   type MatrixTileFreshness,
@@ -61,7 +70,18 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
   const [saveFailed, setSaveFailed] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [addId, setAddId] = useState('');
+  const [canvasInteraction, setCanvasInteraction] = useState<{
+    kind: 'move' | 'resize';
+    sensorId: string;
+    startClientX: number;
+    startClientY: number;
+    originX: number;
+    originY: number;
+    originW: number;
+    originH: number;
+  } | null>(null);
   const lastFreshness = useRef<Map<string, MatrixTileFreshness>>(new Map());
+  const isCanvas = layout.mode === 'canvas';
 
   const sensorById = useMemo(() => new Map(sensors.map((s) => [s.id, s])), [sensors]);
   const labelFor = useCallback((id: string) => sensorById.get(id)?.shortLabel ?? id, [sensorById]);
@@ -140,10 +160,68 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
     if (!event.altKey) return;
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault();
+    if (isCanvas) {
+      const tile = layout.tiles.find((t) => t.sensorId === sensorId);
+      if (!tile) return;
+      const step = event.shiftKey ? 40 : 16;
+      const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+      const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+      const next = setMatrixTilePosition(layout, sensorId, (tile.x ?? 0) + dx, (tile.y ?? 0) + dy);
+      commit(next, `Repositioned matrix tile ${labelFor(sensorId)}`, `x=${next.tiles.find((t) => t.sensorId === sensorId)?.x ?? 0}, y=${next.tiles.find((t) => t.sensorId === sensorId)?.y ?? 0}`);
+      return;
+    }
     const delta = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
     const next = moveMatrixTileBy(layout, sensorId, delta);
     commit(next, `Moved matrix tile ${labelFor(sensorId)}`, delta < 0 ? 'One position earlier' : 'One position later');
   };
+
+  useEffect(() => {
+    if (!canvasInteraction) return;
+    const onMove = (e: PointerEvent) => {
+      const dx = e.clientX - canvasInteraction.startClientX;
+      const dy = e.clientY - canvasInteraction.startClientY;
+      setLayout((prev) =>
+        canvasInteraction.kind === 'move'
+          ? setMatrixTilePosition(prev, canvasInteraction.sensorId, canvasInteraction.originX + dx, canvasInteraction.originY + dy)
+          : setMatrixTileDimensions(prev, canvasInteraction.sensorId, canvasInteraction.originW + dx, canvasInteraction.originH + dy),
+      );
+    };
+    const onUp = () => {
+      const current = canvasInteraction;
+      setCanvasInteraction(null);
+      setLayout((latest) => {
+        const saved = saveMatrixLayout(latest);
+        setSaveFailed(!saved);
+        const tile = latest.tiles.find((t) => t.sensorId === current.sensorId);
+        pushWorkspaceActivity({
+          scope: 'sensors',
+          source: 'Matrix',
+          tone: saved ? 'success' : 'warn',
+          title: current.kind === 'move' ? `Moved canvas tile ${labelFor(current.sensorId)}` : `Resized canvas tile ${labelFor(current.sensorId)}`,
+          detail: tile ? (current.kind === 'move' ? `x=${tile.x ?? 0}, y=${tile.y ?? 0}` : `${tile.w ?? CANVAS_DEFAULT_TILE_W}×${tile.h ?? CANVAS_DEFAULT_TILE_H}px`) : undefined,
+        });
+        return latest;
+      });
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [canvasInteraction, labelFor]);
+
+  const canvasHeight = useMemo(() => {
+    if (!isCanvas) return 0;
+    let maxBottom = 420;
+    for (const tile of layout.tiles) {
+      const bottom = (tile.y ?? 0) + (tile.h ?? CANVAS_DEFAULT_TILE_H) + 32;
+      if (bottom > maxBottom) maxBottom = bottom;
+    }
+    return Math.min(2600, maxBottom);
+  }, [isCanvas, layout.tiles]);
 
   const customised = !isDefaultMatrixLayout(layout);
 
@@ -167,6 +245,35 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Telemetry matrix layout mode" className="inline-flex overflow-hidden rounded-md border border-slate-700 bg-[#0A0C10]">
+            <button
+              type="button"
+              onClick={() => commit(setMatrixLayoutMode(layout, 'grid'), 'Switched Live Telemetry Matrix to Grid mode')}
+              aria-pressed={!isCanvas}
+              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium ${!isCanvas ? 'bg-red-600/20 text-red-200' : 'text-slate-400 hover:text-slate-200'}`}
+            >
+              <LayoutGrid className="h-3 w-3" aria-hidden="true" />
+              <span>Grid</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => commit(setMatrixLayoutMode(layout, 'canvas'), 'Switched Live Telemetry Matrix to Free-form Canvas mode')}
+              aria-pressed={isCanvas}
+              className={`inline-flex items-center gap-1 border-l border-slate-700 px-2 py-1 text-[11px] font-medium ${isCanvas ? 'bg-red-600/20 text-red-200' : 'text-slate-400 hover:text-slate-200'}`}
+            >
+              <Move className="h-3 w-3" aria-hidden="true" />
+              <span>Canvas</span>
+            </button>
+          </div>
+          {isCanvas && (
+            <button
+              type="button"
+              onClick={() => commit(resetCanvasPositions(layout), 'Tidy canvas tile positions')}
+              className="rounded-md border border-slate-700 bg-[#161B24] px-2 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-[#1E2532]"
+            >
+              Tidy grid
+            </button>
+          )}
           <label className="flex items-center gap-1.5 text-[11px] text-slate-400">
             <span className="sr-only">Add sensor tile</span>
             <select
@@ -187,7 +294,8 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
             type="button"
             disabled={!addId}
             onClick={() => {
-              const next = addMatrixTile(layout, addId);
+              const added = addMatrixTile(layout, addId);
+              const next = isCanvas ? ensureCanvasPositions(added) : added;
               commit(next, `Added matrix tile ${labelFor(addId)}`, `${next.tiles.length} of ${MATRIX_MAX_TILES} tiles`);
               setAddId('');
             }}
@@ -224,7 +332,15 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
           The matrix is empty. Use “Add a sensor…” to place a tile, or Reset layout for the defaults.
         </p>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 p-4 md:grid-cols-4" aria-label="Telemetry tiles">
+        <ul
+          className={
+            isCanvas
+              ? 'relative overflow-auto border-t border-slate-800/50 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:20px_20px]'
+              : 'grid grid-cols-2 gap-3 p-4 md:grid-cols-4'
+          }
+          style={isCanvas ? { height: `${canvasHeight}px` } : undefined}
+          aria-label="Telemetry tiles"
+        >
           {layout.tiles.map((tile, index) => {
             const def = sensorById.get(tile.sensorId);
             const reading = telemetry.readings[tile.sensorId];
@@ -237,12 +353,14 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
             const decimals = def?.decimals ?? 1;
             const alertSummary = formatAlertRuleSummary(ruleBySensor.get(tile.sensorId));
             const rim = isLive && reading ? statusRim[reading.status] ?? statusRim.nominal : 'border-slate-800';
-            const isOver = overIndex === index && dragIndex !== null && dragIndex !== index;
+            const isOver = !isCanvas && overIndex === index && dragIndex !== null && dragIndex !== index;
+            const tileW = tile.w ?? (tile.size === 'wide' ? CANVAS_DEFAULT_WIDE_W : CANVAS_DEFAULT_TILE_W);
+            const tileH = tile.h ?? CANVAS_DEFAULT_TILE_H;
 
             return (
               <li
                 key={tile.sensorId}
-                draggable
+                draggable={!isCanvas}
                 tabIndex={0}
                 aria-label={`${label}. ${
                   isLive && reading
@@ -251,20 +369,33 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
                       ? 'stale reading, value hidden'
                       : 'unavailable'
                 }. Press Alt and an arrow key to move this tile.`}
+                style={
+                  isCanvas
+                    ? {
+                        position: 'absolute',
+                        left: `${tile.x ?? 12}px`,
+                        top: `${tile.y ?? 12}px`,
+                        width: `${tileW}px`,
+                        height: `${tileH}px`,
+                      }
+                    : undefined
+                }
                 onKeyDown={(e) => handleKeyMove(e, tile.sensorId)}
                 onDragStart={(e) => {
+                  if (isCanvas) return;
                   setDragIndex(index);
                   e.dataTransfer.effectAllowed = 'move';
                   e.dataTransfer.setData('text/plain', tile.sensorId);
                 }}
                 onDragOver={(e) => {
-                  if (dragIndex === null) return;
+                  if (isCanvas || dragIndex === null) return;
                   e.preventDefault();
                   e.dataTransfer.dropEffect = 'move';
                   if (overIndex !== index) setOverIndex(index);
                 }}
                 onDragLeave={() => setOverIndex((cur) => (cur === index ? null : cur))}
                 onDrop={(e) => {
+                  if (isCanvas) return;
                   e.preventDefault();
                   handleDrop(index);
                 }}
@@ -272,12 +403,28 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
                   setDragIndex(null);
                   setOverIndex(null);
                 }}
-                className={`${tile.size === 'wide' ? 'col-span-2' : ''} group rounded-lg border bg-[#0D1016] p-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-red-500/60 ${rim} ${
+                className={`${!isCanvas && tile.size === 'wide' ? 'col-span-2' : ''} group flex flex-col justify-between rounded-lg border bg-[#0D1016] p-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-red-500/60 ${rim} ${
                   dragIndex === index ? 'opacity-40' : ''
-                } ${isOver ? 'ring-2 ring-red-500/70' : ''}`}
+                } ${isOver ? 'ring-2 ring-red-500/70' : ''} ${canvasInteraction?.sensorId === tile.sensorId ? 'z-20 ring-2 ring-sky-500/60 select-none' : ''}`}
               >
                 <div className="flex items-start justify-between gap-1">
-                  <div className="flex min-w-0 items-center gap-1">
+                  <div
+                    className={`flex min-w-0 items-center gap-1 ${isCanvas ? 'cursor-move touch-none' : ''}`}
+                    onPointerDown={(e) => {
+                      if (!isCanvas || e.button !== 0) return;
+                      e.preventDefault();
+                      setCanvasInteraction({
+                        kind: 'move',
+                        sensorId: tile.sensorId,
+                        startClientX: e.clientX,
+                        startClientY: e.clientY,
+                        originX: tile.x ?? 12,
+                        originY: tile.y ?? 12,
+                        originW: tileW,
+                        originH: tileH,
+                      });
+                    }}
+                  >
                     <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-slate-600 group-hover:text-slate-400" aria-hidden="true" />
                     <span className="truncate text-[11px] font-medium text-slate-300" title={label}>
                       {def?.shortLabel ?? tile.sensorId}
@@ -380,6 +527,33 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
                   <p className="mt-1 truncate text-[10px] text-amber-300/80" title="Active alert rule for this sensor">
                     Alert {alertSummary}
                   </p>
+                )}
+                {isCanvas && (
+                  <button
+                    type="button"
+                    aria-label={`Resize ${label} tile`}
+                    title="Drag to resize tile"
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setCanvasInteraction({
+                        kind: 'resize',
+                        sensorId: tile.sensorId,
+                        startClientX: e.clientX,
+                        startClientY: e.clientY,
+                        originX: tile.x ?? 12,
+                        originY: tile.y ?? 12,
+                        originW: tileW,
+                        originH: tileH,
+                      });
+                    }}
+                    className="absolute bottom-0.5 right-0.5 h-3.5 w-3.5 cursor-nwse-resize rounded-br touch-none text-slate-600 hover:text-sky-300"
+                  >
+                    <svg viewBox="0 0 12 12" className="h-full w-full" aria-hidden="true">
+                      <path d="M11 3L3 11M11 7L7 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                  </button>
                 )}
               </li>
             );

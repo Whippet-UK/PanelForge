@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   chunkRagDocument,
+  computeLocalEmbeddingVector,
+  cosineSimilarity,
   isAllowedRagFileName,
   retrieveLocalRagContext,
   sanitizeRagDocument,
@@ -83,3 +85,26 @@ test('isAllowedRagFileName permits text/code files and rejects binaries', () => 
   assert.equal(isAllowedRagFileName('model.gguf'), false);
   assert.equal(isAllowedRagFileName('archive.zip'), false);
 });
+
+test('local hashed n-gram vectors match morphological variants offline and separate unrelated text', () => {
+  const v1 = computeLocalEmbeddingVector('turbine calibration procedure');
+  const v2 = computeLocalEmbeddingVector('calibrating turbines offset');
+  const v3 = computeLocalEmbeddingVector('chocolate banana milkshake');
+  assert.equal(v1.length, 128);
+  assert.ok(cosineSimilarity(v1, v2) > cosineSimilarity(v1, v3));
+  assert.ok(cosineSimilarity(v1, v2) > 0.25);
+
+  const docs = [
+    makeDoc({ name: 'engine.md', content: 'Turbine calibration procedure uses offset sensors.' }),
+    makeDoc({ name: 'recipes.md', content: 'Chocolate banana milkshake with cold vanilla cream.' }),
+  ];
+  const vecOnly = retrieveLocalRagContext('calibrating turbines', docs, null, { mode: 'vector' });
+  assert.equal(vecOnly.mode, 'vector');
+  assert.equal(vecOnly.hits[0]?.docName, 'engine.md');
+  assert.ok((vecOnly.hits[0]?.vectorScore ?? 0) > 0.2);
+
+  const lexOnly = retrieveLocalRagContext('calibrating turbines', docs, null, { mode: 'lexical' });
+  assert.equal(lexOnly.mode, 'lexical');
+  assert.equal(lexOnly.hits.length, 0);
+});
+

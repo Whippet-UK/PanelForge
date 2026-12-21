@@ -32,6 +32,8 @@ import { registerAudioDeckExportServices } from './server/services/audiodeck-exp
 import { registerVoiceGeneratorServices } from './server/services/voice-generator-services.ts';
 import { consumeJinkyPatchApproval, prepareJinkyPatchApproval } from './server/services/jinky-patch-approval-services.ts';
 import { getJinkyResponseStyleDirective, sanitizeJinkyResponseStyle, type JinkyResponseStyle } from './src/utils/jinkyResponseStyle.ts';
+import { registerJinkyMcpAdapterServices } from './server/services/jinky-mcp-adapter.ts';
+import { registerJinkyRepairLoopServices } from './server/services/jinky-repair-loop.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -4943,7 +4945,44 @@ Write-Output $changed
   registerJinkyProjectToolServices(app, { isLocalRequest });
   registerJinkyGitRepositoryServices(app, { isLocalRequest });
   registerJinkyTaskServices(app, { isLocalRequest, appendDebugLog });
+  registerJinkyMcpAdapterServices(app, { isLocalRequest });
+  registerJinkyRepairLoopServices(app, { isLocalRequest });
   registerJinkyProjectArchiveServices(app, { isLocalRequest });
+
+  app.post('/api/jinky/rag/embeddings', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    const text = typeof req.body?.input === 'string' ? req.body.input.trim().slice(0, 4000) : '';
+    if (!text) return res.status(400).json({ error: 'Provide text input for embeddings probe.' });
+    if (!(await probeJinkyApi())) {
+      return res.status(503).json({ error: 'Local llama-server is not running — using offline n-gram vector + BM25 hybrid.' });
+    }
+    const config = getJinkyConfig();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const upstream = await fetch(`http://127.0.0.1:${config.port}/v1/embeddings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input: text }),
+        signal: controller.signal,
+      });
+      if (!upstream.ok) {
+        return res.status(503).json({
+          error: `Local llama-server returned HTTP ${upstream.status} on /v1/embeddings (server may be started without --embeddings). Using offline n-gram vector + BM25 hybrid.`,
+        });
+      }
+      const data = await upstream.json() as { data?: Array<{ embedding?: number[] }> };
+      const vec = data?.data?.[0]?.embedding;
+      if (!Array.isArray(vec) || vec.length === 0) {
+        return res.status(503).json({ error: 'Local llama-server returned no embedding vector.' });
+      }
+      return res.json({ available: true, dimensions: vec.length });
+    } catch {
+      return res.status(503).json({ error: 'Local llama-server /v1/embeddings unavailable — using offline n-gram vector + BM25 hybrid.' });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
   registerUnifiedAudioDeckServices(app, { isLocalRequest });
   registerAudioDeckEngineServices(app, { isLocalRequest });
   registerVoiceGeneratorServices(app, { isLocalRequest });

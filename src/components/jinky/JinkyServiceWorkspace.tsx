@@ -5,6 +5,8 @@ import { JinkyCreativeRoutePlanner } from './JinkyCreativeRoutePlanner';
 import { JinkyProjectManager, type JinkyProjectContext, type JinkyProjectCheckpoint, type JinkyProjectRecord, type JinkyProjectWorkspaceEntry } from './JinkyProjectManager';
 import { JinkyProfileShortcodesPanel } from './JinkyProfileShortcodesPanel';
 import { JinkyLocalRagPanel } from './JinkyLocalRagPanel';
+import { JinkyMcpAdapterPanel } from './JinkyMcpAdapterPanel';
+import { JinkyRepairLoopPanel } from './JinkyRepairLoopPanel';
 import { expandProfileShortcodes, loadProfileShortcodes, saveProfileShortcodes, type ProfileShortcode } from '../../utils/jinkyProfileShortcodes';
 import {
   DEFAULT_RAG_CHAR_BUDGET,
@@ -612,6 +614,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
     saveProfileShortcodes(profileShortcodes);
   }, [profileShortcodes]);
   const [showRagPanel, setShowRagPanel] = useState(false);
+  const [showMcpPanel, setShowMcpPanel] = useState(false);
+  const [showRepairPanel, setShowRepairPanel] = useState(false);
   const [ragDocuments, setRagDocuments] = useState<RagDocument[]>(() => loadLocalRagDocuments());
   const [ragEnabled, setRagEnabled] = useState(false);
   const [ragTopK, setRagTopK] = useState(DEFAULT_RAG_TOP_K);
@@ -3542,6 +3546,14 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 />
               )}
 
+              {showMcpPanel && (
+                <JinkyMcpAdapterPanel onActivity={recordActivity} />
+              )}
+
+              {showRepairPanel && (
+                <JinkyRepairLoopPanel onActivity={recordActivity} />
+              )}
+
               {showCommandsCard && (
                 <section aria-label="Slash-command reference" className="rounded-md border border-slate-700 bg-[#0D1016] p-3">
                   <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
@@ -3827,6 +3839,24 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     title="Manage offline local knowledge documents for cited BM25-lite retrieval"
                   >
                     <span>Knowledge{ragDocuments.length > 0 ? ` (${ragDocuments.length}${ragEnabled ? ' on' : ''})` : ''}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowMcpPanel((current) => !current)}
+                    aria-expanded={showMcpPanel}
+                    className={'inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0 transition-colors ' + (showMcpPanel ? 'border-sky-500/50 bg-sky-500/10 text-sky-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800')}
+                    title="Manage loopback-only local MCP servers and per-tool allowlists"
+                  >
+                    <span>MCP</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowRepairPanel((current) => !current)}
+                    aria-expanded={showRepairPanel}
+                    className={'inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0 transition-colors ' + (showRepairPanel ? 'border-amber-500/50 bg-amber-500/10 text-amber-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800')}
+                    title="Run allowlisted TypeScript/build checks with bounded retries and rollback"
+                  >
+                    <span>Repair</span>
                   </button>
                   <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
                     <input type="checkbox" checked={includeHistory} onChange={(event) => setIncludeHistory(event.target.checked)} disabled={generating} />

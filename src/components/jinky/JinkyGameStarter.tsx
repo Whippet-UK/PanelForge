@@ -16,6 +16,7 @@ import {
   type GameStarterTemplate,
 } from '../../../server/services/jinky-game-starter.ts';
 import type { JinkyProjectAsset, JinkyProjectHistoryEvent } from './JinkyProjectManager.tsx';
+import { validateCustomGameJs } from '../../utils/jinkyGameCodeEdit';
 import { InfoTooltip } from '../help/InfoTooltip';
 
 const TEMPLATE_LABELS: Record<GameStarterTemplate, string> = {
@@ -78,6 +79,14 @@ export const JinkyGameStarter: React.FC<{
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [customGameJs, setCustomGameJs] = useState<string | null>(null);
+  const [customJsHistory, setCustomJsHistory] = useState<string[]>([]);
+  const [draftGameJs, setDraftGameJs] = useState<string>('');
+  const [editPrompt, setEditPrompt] = useState('');
+  const [editBusy, setEditBusy] = useState(false);
+  const [editNotice, setEditNotice] = useState('');
+  const [editErrors, setEditErrors] = useState<string[]>([]);
+  const [showCodeEditor, setShowCodeEditor] = useState(false);
 
   useEffect(() => {
     if (!sessionId || !loadHistory) return;
@@ -161,10 +170,109 @@ export const JinkyGameStarter: React.FC<{
     () => buildGameStarter(config, { assetFiles: previewAssetFiles }),
     [config, previewAssetFiles],
   );
+  const activeGameJs = customGameJs ?? files['game.js'];
   const preview = useMemo(
-    () => files['index.html'].replace('<script src="game.js"></script>', () => '<script>' + files['game.js'] + '</script>'),
-    [files],
+    () => files['index.html'].replace('<script src="game.js"></script>', () => '<script>' + activeGameJs + '</script>'),
+    [files, activeGameJs],
   );
+
+  const openCodeEditor = () => {
+    const nextOpen = !showCodeEditor;
+    setShowCodeEditor(nextOpen);
+    if (nextOpen && !draftGameJs) setDraftGameJs(activeGameJs);
+  };
+
+  const applyDraftGameJs = () => {
+    setEditErrors([]);
+    setEditNotice('');
+    const result = validateCustomGameJs(draftGameJs);
+    if (!result.valid) {
+      setEditErrors(result.errors);
+      return;
+    }
+    if (customGameJs !== null) setCustomJsHistory((prev) => [...prev.slice(-9), customGameJs]);
+    setCustomGameJs(result.code);
+    setDraftGameJs(result.code);
+    setEditNotice('Validated custom game.js applied to preview and ZIP export.');
+  };
+
+  const undoCustomGameJs = () => {
+    setEditErrors([]);
+    setCustomJsHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const previous = prev[prev.length - 1];
+      setCustomGameJs(previous);
+      setDraftGameJs(previous);
+      setEditNotice('Restored previous custom game.js edit.');
+      return prev.slice(0, -1);
+    });
+  };
+
+  const revertToTemplateJs = () => {
+    setEditErrors([]);
+    setCustomGameJs(null);
+    setCustomJsHistory([]);
+    setDraftGameJs(files['game.js']);
+    setEditNotice('Reverted to built-in template game.js.');
+  };
+
+  const proposeAiGameEdit = async () => {
+    const instruction = editPrompt.trim();
+    if (!instruction) return;
+    setEditBusy(true);
+    setEditErrors([]);
+    setEditNotice('');
+    try {
+      const response = await fetch('/api/jinky/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          intent: 'build',
+          profile: 'implementer',
+          jobMode: 'game-builder',
+          responseStyle: 'direct',
+          enableThinking: false,
+          messages: [
+            {
+              role: 'user',
+              content: `Update this offline HTML5 Canvas game.js according to the request. Return ONLY the complete updated JavaScript file with no Markdown explanation and no external URLs, fetch, eval, localStorage, or window.parent calls.\n\nRequest: ${instruction}\n\nCurrent game.js:\n${(draftGameJs || activeGameJs).slice(0, 24000)}`,
+            },
+          ],
+        }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({ error: 'Local Jinky is unavailable.' })) as { error?: string };
+        throw new Error(data.error || 'Local Jinky is unavailable.');
+      }
+      const rawText = await response.text();
+      let assembled = '';
+      for (const line of rawText.split(/\r?\n/)) {
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(payload) as { content?: string; delta?: string; choices?: Array<{ delta?: { content?: string } }> };
+          const chunk = parsed.content ?? parsed.delta ?? parsed.choices?.[0]?.delta?.content ?? '';
+          if (typeof chunk === 'string') assembled += chunk;
+        } catch {
+          // Ignore non-JSON SSE control frames.
+        }
+      }
+      const candidate = assembled.trim() || rawText.trim();
+      const validation = validateCustomGameJs(candidate);
+      setDraftGameJs(validation.code || candidate);
+      if (!validation.valid) {
+        setEditErrors(validation.errors);
+        setEditNotice('Proposal loaded for review, but failed safety/syntax validation. Fix errors before applying.');
+      } else {
+        setEditNotice('Validated proposal loaded into editor. Review the code and click "Apply to preview" to activate it.');
+      }
+    } catch (cause) {
+      setEditErrors([cause instanceof Error ? cause.message : 'Could not reach local Jinky model.']);
+    } finally {
+      setEditBusy(false);
+    }
+  };
 
   const setRoleAsset = (role: GameAssetRole, rawValue: string) => {
     setAssetPlan((prev) => {
@@ -203,7 +311,7 @@ export const JinkyGameStarter: React.FC<{
       const response = await fetch('/api/jinky/projects/' + encodeURIComponent(projectId) + '/game-starter/export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...config, assetPlan }),
+        body: JSON.stringify({ ...config, assetPlan, ...(customGameJs ? { customGameJs } : {}) }),
       });
       if (!response.ok) throw new Error((await response.json()).error || 'Export failed.');
       const url = URL.createObjectURL(await response.blob());
@@ -372,6 +480,13 @@ export const JinkyGameStarter: React.FC<{
       <div className="mt-2 flex flex-wrap gap-2">
         <button
           type="button"
+          onClick={openCodeEditor}
+          className="rounded border border-slate-600 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800 cursor-pointer"
+        >
+          {showCodeEditor ? 'Close code editor' : customGameJs ? 'Edit custom game.js (active)' : 'Edit game.js / AI tweak'}
+        </button>
+        <button
+          type="button"
           onClick={() => setShow(!show)}
           className="rounded border border-slate-600 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800 cursor-pointer"
         >
@@ -403,6 +518,76 @@ export const JinkyGameStarter: React.FC<{
           {exporting ? 'Exporting…' : 'Export ZIP'}
         </button>
       </div>
+      {showCodeEditor && (
+        <div className="mt-2 rounded border border-slate-700 bg-[#0B0F15] p-2 space-y-2">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-slate-200">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <span>Custom game.js editor &amp; AI proposal</span>
+              <InfoTooltip
+                label="Custom game.js Editor"
+                description="Ask your running local Jinky model for a reviewed code tweak or edit game.js directly. Every edit is statically checked (no network, storage, eval, frame escape, or external URLs) and syntax-parsed before you apply it to the sandboxed preview or ZIP export."
+              />
+            </span>
+            {customGameJs && <span className="text-[10px] text-emerald-300">Custom code active</span>}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <input
+              value={editPrompt}
+              maxLength={400}
+              placeholder="Ask local Jinky (e.g. 'Add double jump and a trail effect')"
+              onChange={(e) => setEditPrompt(e.target.value)}
+              className="min-w-[200px] flex-1 rounded border border-slate-700 bg-[#0D1016] px-2 py-1 text-[11px] text-slate-100"
+            />
+            <button
+              type="button"
+              disabled={editBusy || !editPrompt.trim()}
+              onClick={() => void proposeAiGameEdit()}
+              className="rounded border border-sky-500/50 bg-sky-500/15 px-2.5 py-1 text-[11px] font-medium text-sky-100 hover:bg-sky-500/25 disabled:opacity-40 cursor-pointer"
+            >
+              {editBusy ? 'Drafting…' : 'Propose edit'}
+            </button>
+          </div>
+          <textarea
+            value={draftGameJs}
+            rows={10}
+            spellCheck={false}
+            aria-label="Editable game.js source"
+            onChange={(e) => setDraftGameJs(e.target.value)}
+            className="w-full rounded border border-slate-800 bg-[#080B10] p-2 font-mono text-[10px] text-slate-200"
+          />
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={applyDraftGameJs}
+              className="rounded border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-500/25 cursor-pointer"
+            >
+              Validate &amp; apply to preview
+            </button>
+            <button
+              type="button"
+              disabled={customJsHistory.length === 0}
+              onClick={undoCustomGameJs}
+              className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+            >
+              Undo edit
+            </button>
+            <button
+              type="button"
+              disabled={!customGameJs}
+              onClick={revertToTemplateJs}
+              className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+            >
+              Revert to template
+            </button>
+          </div>
+          {editNotice && <p role="status" className="text-[10px] text-emerald-300">{editNotice}</p>}
+          {editErrors.length > 0 && (
+            <ul role="alert" className="list-disc pl-4 text-[10px] text-rose-300">
+              {editErrors.map((err, i) => <li key={i}>{err}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
       {show && (
         <div className={`mt-2 ${compactPreview ? 'max-w-[420px]' : 'w-full'}`}>
           <iframe

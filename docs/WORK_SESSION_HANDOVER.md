@@ -1883,3 +1883,18 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Verified (AI Studio Linux container):** `npx tsx --test tests/jinky-response-style.test.ts tests/jinky-local-rag.test.ts tests/jinky-profile-shortcodes.test.ts` passed (`14/14`, `0` fail); `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together; `restart_dev_server` succeeded. Zero new deps/models/downloads/`C:\Gina_AI` changes.
 - **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.338` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
 - **Exact next action:** push `v1.6.338` for hosted Windows CI. Remaining Phase 23 design/decision-gated items: `MCP server adapter`, `Autonomous repair loop`, `Free-form draggable telemetry canvas`, optional vector-embedding upgrade for RAG, AI-driven game code editing; plus `Phase 19 Video Studio` (standby), deferred licensing review, and final Windows acceptance.
+
+
+## 87. Phase 23 five-item completion batch — v1.6.339 (2026-12-20)
+
+- **User instruction:** `"pushed continue Phase 23 items (MCP server adapter, Autonomous repair loop, free-form telemetry canvas, vector embeddings for RAG, AI-driven game code editing)"` (user confirmed `v1.6.338` pushed).
+- **Changed:** delivered all 5 requested Phase 23 items with zero new dependencies and strict local-first safety guardrails:
+  1. **Free-form Telemetry Canvas** (`telemetryMatrix.ts`, `TelemetryMatrix.tsx`, `tests/telemetry-matrix.test.ts`).
+  2. **Hybrid Vector Embeddings RAG** (`jinkyLocalRag.ts`, `JinkyLocalRagPanel.tsx`, loopback `POST /api/jinky/rag/embeddings` probe in `server.ts`, `tests/jinky-local-rag.test.ts`).
+  3. **Local MCP Server Adapter** (`server/services/jinky-mcp-adapter.ts`, `JinkyMcpAdapterPanel.tsx`, `tests/jinky-mcp-adapter.test.ts`).
+  4. **Bounded Autonomous Repair Loop** (`server/services/jinky-repair-loop.ts`, `JinkyRepairLoopPanel.tsx`, `tests/jinky-repair-loop.test.ts`).
+  5. **AI-Driven Game Code Editing** (`src/utils/jinkyGameCodeEdit.ts`, `JinkyGameStarter.tsx`, `server/services/jinky-project-archive-services.ts`, `tests/jinky-game-code-edit.test.ts`).
+  Plus `MCP`/`Repair` toggles in `JinkyServiceWorkspace.tsx` and updated Help entries in `src/data/featureCatalog.ts`.
+- **Verified (AI Studio Linux container):** `npx tsx --test tests/telemetry-matrix.test.ts tests/jinky-local-rag.test.ts tests/jinky-mcp-adapter.test.ts tests/jinky-repair-loop.test.ts tests/jinky-game-code-edit.test.ts tests/jinky-game-starter.test.ts` passed (`32/32`, `0` fail); `compile_applet`, `lint_applet` (`tsc --noEmit`), and `restart_dev_server` passed. Zero new deps/models/downloads/`C:\Gina_AI` changes.
+- **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.339` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
+- **Exact next action:** push `v1.6.339` for hosted Windows CI. Next major milestones are hosted CI green verification, deferred licensing review, optional `Phase 19 Video Studio` (still on standby), and final local Windows acceptance from `Start-PanelForge.bat`.

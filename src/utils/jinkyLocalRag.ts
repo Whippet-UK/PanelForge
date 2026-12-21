@@ -21,8 +21,11 @@ export const MIN_RAG_CHAR_BUDGET = 500;
 export const MAX_RAG_CHAR_BUDGET = 8000;
 export const RAG_CHUNK_MAX_CHARS = 900;
 export const RAG_CHUNK_OVERLAP_LINES = 2;
+export const RAG_VECTOR_DIMS = 128;
+export const RAG_VECTOR_MIN_COSINE = 0.22;
 
 export type RagDocumentScope = 'global' | 'project';
+export type RagRetrievalMode = 'hybrid' | 'lexical' | 'vector';
 
 export interface RagDocument {
   id: string;
@@ -54,6 +57,8 @@ export interface RagSearchHit {
   lineStart: number;
   lineEnd: number;
   score: number;
+  lexicalScore?: number;
+  vectorScore?: number;
   text: string;
 }
 
@@ -61,6 +66,7 @@ export interface RagRetrievalResult {
   hits: RagSearchHit[];
   totalChars: number;
   truncated: boolean;
+  mode: RagRetrievalMode;
   contextBlock: string;
 }
 
@@ -76,6 +82,69 @@ export function tokenizeRagText(text: string): string[] {
     .toLowerCase()
     .split(/[^a-z0-9_]+/)
     .filter((token) => token.length >= 2 && !STOP_WORDS.has(token));
+}
+
+function fnv1aHash(input: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/**
+ * Deterministic zero-dependency local embedding (L2-normalized signed feature hash
+ * over word tokens, word bigrams, and character 3-grams). Handles morphological
+ * variants and slight typos offline with zero model downloads.
+ */
+export function computeLocalEmbeddingVector(text: string, dims: number = RAG_VECTOR_DIMS): number[] {
+  const safeDims = Math.max(16, Math.min(512, Math.floor(dims)));
+  const vec = new Array<number>(safeDims).fill(0);
+  const tokens = tokenizeRagText(text);
+  if (tokens.length === 0) return vec;
+
+  const addFeature = (feature: string, weight: number) => {
+    const h = fnv1aHash(feature);
+    const idx = h % safeDims;
+    const sign = ((h >>> 31) & 1) === 0 ? 1 : -1;
+    vec[idx] += sign * weight;
+  };
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    addFeature(`w:${tok}`, 0.75);
+    if (i + 1 < tokens.length) addFeature(`bg:${tok}_${tokens[i + 1]}`, 0.45);
+    if (tok.length >= 3) {
+      for (let j = 0; j <= tok.length - 3; j += 1) {
+        addFeature(`c3:${tok.slice(j, j + 3)}`, 0.55);
+      }
+    }
+  }
+
+  let normSq = 0;
+  for (let i = 0; i < vec.length; i += 1) normSq += vec[i] * vec[i];
+  const norm = Math.sqrt(normSq);
+  if (norm > 0) {
+    for (let i = 0; i < vec.length; i += 1) vec[i] /= norm;
+  }
+  return vec;
+}
+
+export function cosineSimilarity(a: ReadonlyArray<number>, b: ReadonlyArray<number>): number {
+  const len = Math.min(a.length, b.length);
+  if (len === 0) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < len; i += 1) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  if (denom === 0) return 0;
+  return dot / denom;
 }
 
 function byteLength(text: string): number {
@@ -169,8 +238,12 @@ export function retrieveLocalRagContext(
   query: string,
   documents: ReadonlyArray<RagDocument>,
   activeProjectId: string | null,
-  options: { topK?: number; charBudget?: number } = {},
+  options: { topK?: number; charBudget?: number; mode?: RagRetrievalMode } = {},
 ): RagRetrievalResult {
+  const mode: RagRetrievalMode =
+    options.mode === 'lexical' || options.mode === 'vector' || options.mode === 'hybrid'
+      ? options.mode
+      : 'hybrid';
   const topK = Math.max(1, Math.min(6, Math.round(options.topK ?? DEFAULT_RAG_TOP_K)));
   const charBudget = Math.max(
     MIN_RAG_CHAR_BUDGET,
@@ -178,7 +251,7 @@ export function retrieveLocalRagContext(
   );
   const queryTerms = [...new Set(tokenizeRagText(query))];
   if (queryTerms.length === 0) {
-    return { hits: [], totalChars: 0, truncated: false, contextBlock: '' };
+    return { hits: [], totalChars: 0, truncated: false, mode, contextBlock: '' };
   }
 
   const eligibleDocs = documents.filter(
@@ -191,7 +264,7 @@ export function retrieveLocalRagContext(
     chunks.push(...chunkRagDocument(doc));
   }
   if (chunks.length === 0) {
-    return { hits: [], totalChars: 0, truncated: false, contextBlock: '' };
+    return { hits: [], totalChars: 0, truncated: false, mode, contextBlock: '' };
   }
 
   const docFreq = new Map<string, number>();
@@ -206,6 +279,7 @@ export function retrieveLocalRagContext(
   const avgLen = totalTokens / chunks.length || 1;
   const k1 = 1.5;
   const b = 0.75;
+  const queryVec = mode === 'lexical' ? null : computeLocalEmbeddingVector(query);
 
   const scored: RagSearchHit[] = [];
   for (const chunk of chunks) {
@@ -213,16 +287,26 @@ export function retrieveLocalRagContext(
     for (const token of chunk.tokens) {
       tfMap.set(token, (tfMap.get(token) ?? 0) + 1);
     }
-    let score = 0;
-    for (const term of queryTerms) {
-      const tf = tfMap.get(term) ?? 0;
-      if (tf === 0) continue;
-      const df = docFreq.get(term) ?? 0;
-      const idf = Math.log(1 + (chunks.length - df + 0.5) / (df + 0.5));
-      const denom = tf + k1 * (1 - b + b * (chunk.tokens.length / avgLen));
-      score += idf * ((tf * (k1 + 1)) / denom);
+    let lexicalScore = 0;
+    if (mode !== 'vector') {
+      for (const term of queryTerms) {
+        const tf = tfMap.get(term) ?? 0;
+        if (tf === 0) continue;
+        const df = docFreq.get(term) ?? 0;
+        const idf = Math.log(1 + (chunks.length - df + 0.5) / (df + 0.5));
+        const denom = tf + k1 * (1 - b + b * (chunk.tokens.length / avgLen));
+        lexicalScore += idf * ((tf * (k1 + 1)) / denom);
+      }
     }
-    if (score > 0) {
+    const rawVectorScore = queryVec ? Math.max(0, cosineSimilarity(queryVec, computeLocalEmbeddingVector(`${chunk.docName} ${chunk.text}`))) : 0;
+    const vectorScore = rawVectorScore >= RAG_VECTOR_MIN_COSINE ? rawVectorScore : 0;
+    const combined =
+      mode === 'lexical'
+        ? lexicalScore
+        : mode === 'vector'
+          ? vectorScore
+          : lexicalScore + vectorScore * 1.6;
+    if (combined > 0) {
       scored.push({
         docId: chunk.docId,
         docName: chunk.docName,
@@ -230,7 +314,9 @@ export function retrieveLocalRagContext(
         chunkIndex: chunk.chunkIndex,
         lineStart: chunk.lineStart,
         lineEnd: chunk.lineEnd,
-        score: Math.round(score * 1000) / 1000,
+        score: Math.round(combined * 1000) / 1000,
+        lexicalScore: Math.round(lexicalScore * 1000) / 1000,
+        vectorScore: Math.round(vectorScore * 1000) / 1000,
         text: chunk.text,
       });
     }
@@ -271,7 +357,7 @@ export function retrieveLocalRagContext(
         ].join('\n\n')
       : '';
 
-  return { hits, totalChars, truncated, contextBlock };
+  return { hits, totalChars, truncated, mode, contextBlock };
 }
 
 export function totalRagBytes(documents: ReadonlyArray<RagDocument>): number {

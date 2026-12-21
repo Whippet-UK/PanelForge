@@ -1967,3 +1967,11 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (`14/14` style + RAG + Shortcodes tests passed, `compile_applet` + `tsc --noEmit` passed, dev server restarted). Prior `v1.6.337` reported pushed by user; `v1.6.338` ready for push / hosted Windows CI (no `.git` directory in container).
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+
+## Local pending batch — v1.6.339 (2026-12-20) — Phase 23 batch: Free-form Canvas, Hybrid Vector RAG, MCP Adapter, Autonomous Repair Loop & AI Game Code Editing
+
+- **Updated/created source:** `src/utils/telemetryMatrix.ts`, `src/components/sensors/TelemetryMatrix.tsx`, `src/utils/jinkyLocalRag.ts`, `src/components/jinky/JinkyLocalRagPanel.tsx`, `server/services/jinky-mcp-adapter.ts` (new), `src/components/jinky/JinkyMcpAdapterPanel.tsx` (new), `server/services/jinky-repair-loop.ts` (new), `src/components/jinky/JinkyRepairLoopPanel.tsx` (new), `src/utils/jinkyGameCodeEdit.ts` (new), `src/components/jinky/JinkyGameStarter.tsx`, `server/services/jinky-project-archive-services.ts`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/data/featureCatalog.ts`, `tests/telemetry-matrix.test.ts`, `tests/jinky-local-rag.test.ts`, `tests/jinky-mcp-adapter.test.ts` (new), `tests/jinky-repair-loop.test.ts` (new), `tests/jinky-game-code-edit.test.ts` (new).
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`32/32` targeted tests passed, `compile_applet` + `tsc --noEmit` passed, dev server restarted). Prior `v1.6.338` reported pushed by user; `v1.6.339` ready for push / hosted Windows CI (no `.git` directory in container).
+- No dependency/model/download/Python/`C:\Gina_AI` changes.

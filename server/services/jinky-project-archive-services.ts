@@ -1,6 +1,7 @@
 import { runProjectTool } from './jinky-tool-runner.ts';
 import { blenderPresetStatus, createBlenderPreset } from './jinky-blender-presets.ts';
 import { buildGameStarter, sanitizeGameAssetPlan, sanitizeGameStarterConfig, type GameAssetRole } from './jinky-game-starter.ts';
+import { validateCustomGameJs } from '../../src/utils/jinkyGameCodeEdit.ts';
 import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText, workspaceRelativePath, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
 import { buildWebsite, type WebsiteDraft } from './jinky-website-builder.ts';
 import { readWebsiteAssetPlan, acceptsWebsiteAsset } from './jinky-website-assets.ts';
@@ -859,7 +860,15 @@ export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyPro
         const stat = await fs.promises.stat(filePath);
         mediaEntries.push({ name: zipName, filePath, size: stat.size, crc: await crc32File(filePath), offset: 0 });
       }
-      const textEntries: ZipEntry[] = Object.entries(buildGameStarter(config, { assetFiles })).map(([name, text]) => {
+      const built = buildGameStarter(config, { assetFiles });
+      if (typeof req.body?.customGameJs === 'string' && req.body.customGameJs.trim()) {
+        const check = validateCustomGameJs(req.body.customGameJs);
+        if (!check.valid) {
+          throw new Error(`Custom game.js rejected: ${check.errors[0]}`);
+        }
+        built['game.js'] = check.code;
+      }
+      const textEntries: ZipEntry[] = Object.entries(built).map(([name, text]) => {
         const buffer = Buffer.from(text, 'utf8');
         return { name, buffer, size: buffer.length, crc: crc32Buffer(buffer), offset: 0 };
       });

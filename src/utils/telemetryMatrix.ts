@@ -12,14 +12,31 @@
  */
 
 export type MatrixTileSize = 'compact' | 'wide';
+export type MatrixLayoutMode = 'grid' | 'canvas';
+
+export const CANVAS_DEFAULT_TILE_W = 210;
+export const CANVAS_DEFAULT_WIDE_W = 432;
+export const CANVAS_DEFAULT_TILE_H = 148;
+export const CANVAS_MIN_TILE_W = 160;
+export const CANVAS_MIN_TILE_H = 124;
+export const CANVAS_MAX_X = 2400;
+export const CANVAS_MAX_Y = 2400;
+export const CANVAS_MAX_W = 640;
+export const CANVAS_MAX_H = 420;
+export const CANVAS_GAP = 12;
 
 export interface MatrixTile {
   sensorId: string;
   size: MatrixTileSize;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
 }
 
 export interface MatrixLayout {
   version: 1;
+  mode?: MatrixLayoutMode;
   tiles: MatrixTile[];
 }
 
@@ -65,17 +82,32 @@ export function normalizeMatrixLayout(raw: unknown): MatrixLayout {
   const rawTiles = (raw as { tiles?: unknown }).tiles;
   if (!Array.isArray(rawTiles)) return createDefaultMatrixLayout();
 
+  const rawMode = (raw as { mode?: unknown }).mode;
+  const mode: MatrixLayoutMode | undefined = rawMode === 'canvas' ? 'canvas' : undefined;
+
   const seen = new Set<string>();
   const tiles: MatrixTile[] = [];
   for (const item of rawTiles) {
     if (tiles.length >= MATRIX_MAX_TILES) break;
     if (!item || typeof item !== 'object') continue;
-    const { sensorId, size } = item as { sensorId?: unknown; size?: unknown };
+    const { sensorId, size, x, y, w, h } = item as {
+      sensorId?: unknown;
+      size?: unknown;
+      x?: unknown;
+      y?: unknown;
+      w?: unknown;
+      h?: unknown;
+    };
     if (!isValidSensorId(sensorId) || seen.has(sensorId)) continue;
     seen.add(sensorId);
-    tiles.push({ sensorId, size: size === 'wide' ? 'wide' : 'compact' });
+    const tile: MatrixTile = { sensorId, size: size === 'wide' ? 'wide' : 'compact' };
+    if (typeof x === 'number' && Number.isFinite(x)) tile.x = Math.round(Math.max(0, Math.min(CANVAS_MAX_X, x)));
+    if (typeof y === 'number' && Number.isFinite(y)) tile.y = Math.round(Math.max(0, Math.min(CANVAS_MAX_Y, y)));
+    if (typeof w === 'number' && Number.isFinite(w)) tile.w = Math.round(Math.max(CANVAS_MIN_TILE_W, Math.min(CANVAS_MAX_W, w)));
+    if (typeof h === 'number' && Number.isFinite(h)) tile.h = Math.round(Math.max(CANVAS_MIN_TILE_H, Math.min(CANVAS_MAX_H, h)));
+    tiles.push(tile);
   }
-  return { version: 1, tiles };
+  return mode ? { version: 1, mode, tiles } : { version: 1, tiles };
 }
 
 /** Moves a tile; indices are clamped. Returns the same object when nothing changes. */
@@ -118,12 +150,91 @@ export function setMatrixTileSize(layout: MatrixLayout, sensorId: string, size: 
   return { ...layout, tiles };
 }
 
+/** Assigns non-overlapping default canvas coordinates to any tile missing x/y/w/h. */
+export function ensureCanvasPositions(layout: MatrixLayout, columns = 4): MatrixLayout {
+  const safeCols = Math.max(1, Math.min(6, Math.floor(columns)));
+  let changed = false;
+  const tiles = layout.tiles.map((tile, index) => {
+    const hasCoords =
+      typeof tile.x === 'number' && Number.isFinite(tile.x) &&
+      typeof tile.y === 'number' && Number.isFinite(tile.y) &&
+      typeof tile.w === 'number' && Number.isFinite(tile.w) &&
+      typeof tile.h === 'number' && Number.isFinite(tile.h);
+    if (hasCoords) return tile;
+    changed = true;
+    const col = index % safeCols;
+    const row = Math.floor(index / safeCols);
+    const defaultW = tile.size === 'wide' ? CANVAS_DEFAULT_WIDE_W : CANVAS_DEFAULT_TILE_W;
+    return {
+      ...tile,
+      x: typeof tile.x === 'number' && Number.isFinite(tile.x) ? tile.x : col * (CANVAS_DEFAULT_TILE_W + CANVAS_GAP) + CANVAS_GAP,
+      y: typeof tile.y === 'number' && Number.isFinite(tile.y) ? tile.y : row * (CANVAS_DEFAULT_TILE_H + CANVAS_GAP) + CANVAS_GAP,
+      w: typeof tile.w === 'number' && Number.isFinite(tile.w) ? tile.w : defaultW,
+      h: typeof tile.h === 'number' && Number.isFinite(tile.h) ? tile.h : CANVAS_DEFAULT_TILE_H,
+    };
+  });
+  return changed ? { ...layout, tiles } : layout;
+}
+
+export function setMatrixLayoutMode(layout: MatrixLayout, mode: MatrixLayoutMode): MatrixLayout {
+  const current: MatrixLayoutMode = layout.mode === 'canvas' ? 'canvas' : 'grid';
+  if (current === mode) return layout;
+  if (mode === 'canvas') {
+    return { ...ensureCanvasPositions(layout), mode: 'canvas' };
+  }
+  const next: MatrixLayout = { version: 1, tiles: layout.tiles };
+  return next;
+}
+
+export function setMatrixTilePosition(layout: MatrixLayout, sensorId: string, x: number, y: number): MatrixLayout {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return layout;
+  const index = layout.tiles.findIndex((tile) => tile.sensorId === sensorId);
+  if (index < 0) return layout;
+  const nextX = Math.round(Math.max(0, Math.min(CANVAS_MAX_X, x)));
+  const nextY = Math.round(Math.max(0, Math.min(CANVAS_MAX_Y, y)));
+  const cur = layout.tiles[index];
+  if (cur.x === nextX && cur.y === nextY) return layout;
+  const tiles = layout.tiles.slice();
+  tiles[index] = { ...cur, x: nextX, y: nextY };
+  return { ...layout, tiles };
+}
+
+export function setMatrixTileDimensions(layout: MatrixLayout, sensorId: string, w: number, h: number): MatrixLayout {
+  if (!Number.isFinite(w) || !Number.isFinite(h)) return layout;
+  const index = layout.tiles.findIndex((tile) => tile.sensorId === sensorId);
+  if (index < 0) return layout;
+  const nextW = Math.round(Math.max(CANVAS_MIN_TILE_W, Math.min(CANVAS_MAX_W, w)));
+  const nextH = Math.round(Math.max(CANVAS_MIN_TILE_H, Math.min(CANVAS_MAX_H, h)));
+  const cur = layout.tiles[index];
+  if (cur.w === nextW && cur.h === nextH) return layout;
+  const tiles = layout.tiles.slice();
+  tiles[index] = { ...cur, w: nextW, h: nextH };
+  return { ...layout, tiles };
+}
+
+export function resetCanvasPositions(layout: MatrixLayout): MatrixLayout {
+  const stripped: MatrixLayout = {
+    ...layout,
+    tiles: layout.tiles.map(({ sensorId, size }) => ({ sensorId, size })),
+  };
+  return ensureCanvasPositions(stripped);
+}
+
 /** True when the layout differs from the shipped default (used to enable the Reset button). */
 export function isDefaultMatrixLayout(layout: MatrixLayout): boolean {
+  if (layout.mode === 'canvas') return false;
   const def = createDefaultMatrixLayout();
   return (
     layout.tiles.length === def.tiles.length &&
-    layout.tiles.every((tile, i) => tile.sensorId === def.tiles[i].sensorId && tile.size === def.tiles[i].size)
+    layout.tiles.every(
+      (tile, i) =>
+        tile.sensorId === def.tiles[i].sensorId &&
+        tile.size === def.tiles[i].size &&
+        tile.x === undefined &&
+        tile.y === undefined &&
+        tile.w === undefined &&
+        tile.h === undefined,
+    )
   );
 }
 

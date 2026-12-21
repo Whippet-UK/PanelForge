@@ -19,7 +19,14 @@ import {
   moveMatrixTileBy,
   normalizeMatrixLayout,
   removeMatrixTile,
+  CANVAS_MAX_X,
+  CANVAS_MIN_TILE_H,
+  CANVAS_MIN_TILE_W,
+  resetCanvasPositions,
   saveMatrixLayout,
+  setMatrixLayoutMode,
+  setMatrixTileDimensions,
+  setMatrixTilePosition,
   setMatrixTileSize,
   type MatrixStorageLike,
 } from '../src/utils/telemetryMatrix.ts';
@@ -187,3 +194,39 @@ test('alert rule summary shows only active, finite bounds', () => {
   assert.equal(formatAlertRuleSummary({ enabled: true, warnBelow: 11.5, critBelow: 10.8 }), 'W≤11.5 · C≤10.8');
   assert.equal(formatAlertRuleSummary({ enabled: true, warnAbove: Number.NaN, critAbove: 70 }), 'C≥70');
 });
+
+test('free-form canvas mode assigns positions, clamps drags/resizes, persists, and resets cleanly', () => {
+  const base = createDefaultMatrixLayout();
+  assert.equal(base.mode, undefined);
+
+  const canvas = setMatrixLayoutMode(base, 'canvas');
+  assert.equal(canvas.mode, 'canvas');
+  assert.equal(isDefaultMatrixLayout(canvas), false);
+  for (const tile of canvas.tiles) {
+    assert.equal(typeof tile.x, 'number');
+    assert.equal(typeof tile.y, 'number');
+    assert.equal(typeof tile.w, 'number');
+    assert.equal(typeof tile.h, 'number');
+  }
+
+  const moved = setMatrixTilePosition(canvas, 'cpu.package_temp', -50, CANVAS_MAX_X + 500);
+  assert.equal(moved.tiles[0].x, 0);
+  assert.equal(moved.tiles[0].y, CANVAS_MAX_X);
+
+  const resized = setMatrixTileDimensions(moved, 'cpu.package_temp', 10, 9999);
+  assert.equal(resized.tiles[0].w, CANVAS_MIN_TILE_W);
+  assert.equal(resized.tiles[0].h, 420);
+
+  const storage = memoryStorage();
+  assert.equal(saveMatrixLayout(resized, storage), true);
+  const loaded = loadMatrixLayout(storage);
+  assert.equal(loaded.mode, 'canvas');
+  assert.equal(loaded.tiles[0].x, 0);
+  assert.equal(loaded.tiles[0].w, CANVAS_MIN_TILE_W);
+
+  const tidied = resetCanvasPositions(resized);
+  assert.ok((tidied.tiles[0].x ?? 0) > 0);
+  const backToGrid = setMatrixLayoutMode(tidied, 'grid');
+  assert.equal(backToGrid.mode, undefined);
+});
+

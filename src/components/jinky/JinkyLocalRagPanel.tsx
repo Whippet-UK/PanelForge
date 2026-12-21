@@ -12,6 +12,7 @@ import {
   totalRagBytes,
   type RagDocument,
   type RagDocumentScope,
+  type RagRetrievalMode,
 } from '../../utils/jinkyLocalRag';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { useInlineConfirm } from '../common/InlineConfirmDialog';
@@ -53,6 +54,9 @@ export const JinkyLocalRagPanel: React.FC<JinkyLocalRagPanelProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [scope, setScope] = useState<RagDocumentScope>('global');
+  const [retrievalMode, setRetrievalMode] = useState<RagRetrievalMode>('hybrid');
+  const [embedStatus, setEmbedStatus] = useState<string>('');
+  const [checkingEmbed, setCheckingEmbed] = useState(false);
   const [pasteName, setPasteName] = useState('');
   const [pasteBody, setPasteBody] = useState('');
   const [testQuery, setTestQuery] = useState('');
@@ -71,8 +75,31 @@ export const JinkyLocalRagPanel: React.FC<JinkyLocalRagPanelProps> = ({
 
   const previewResult = useMemo(() => {
     if (!testQuery.trim()) return null;
-    return retrieveLocalRagContext(testQuery, documents, activeProjectId, { topK, charBudget });
-  }, [testQuery, documents, activeProjectId, topK, charBudget]);
+    return retrieveLocalRagContext(testQuery, documents, activeProjectId, { topK, charBudget, mode: retrievalMode });
+  }, [testQuery, documents, activeProjectId, topK, charBudget, retrievalMode]);
+
+  const checkLocalEmbeddings = async () => {
+    setCheckingEmbed(true);
+    setEmbedStatus('');
+    try {
+      const response = await fetch('/api/jinky/rag/embeddings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input: 'PanelForge embedding probe' }),
+      });
+      const data = await response.json() as { dimensions?: number; error?: string };
+      if (!response.ok) {
+        setEmbedStatus(data.error || 'Local llama.cpp embeddings unavailable — using offline n-gram vector + BM25 hybrid.');
+        return;
+      }
+      setEmbedStatus(`Local llama.cpp embeddings live (${data.dimensions ?? '?'} dims).`);
+      onActivity?.('Checked local embeddings', `${data.dimensions ?? '?'} dimensions`);
+    } catch {
+      setEmbedStatus('Local embeddings probe unreachable — using offline n-gram vector + BM25 hybrid.');
+    } finally {
+      setCheckingEmbed(false);
+    }
+  };
 
   const handleUploadFiles = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
@@ -268,6 +295,18 @@ export const JinkyLocalRagPanel: React.FC<JinkyLocalRagPanelProps> = ({
           </select>
         </label>
         <label className="inline-flex items-center gap-1 text-slate-400">
+          Ranking
+          <select
+            value={retrievalMode}
+            onChange={(e) => setRetrievalMode(e.target.value as RagRetrievalMode)}
+            className="rounded border border-slate-700 bg-[#0D1016] px-1.5 py-1 text-slate-200"
+          >
+            <option value="hybrid">Hybrid (BM25 + Vector)</option>
+            <option value="vector">Vector (n-gram cosine)</option>
+            <option value="lexical">Lexical (BM25-lite)</option>
+          </select>
+        </label>
+        <label className="inline-flex items-center gap-1 text-slate-400">
           Budget
           <input
             type="number"
@@ -285,6 +324,14 @@ export const JinkyLocalRagPanel: React.FC<JinkyLocalRagPanelProps> = ({
           />
           <span>chars</span>
         </label>
+        <button
+          type="button"
+          disabled={checkingEmbed}
+          onClick={() => void checkLocalEmbeddings()}
+          className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+        >
+          {checkingEmbed ? 'Checking…' : 'Probe llama.cpp embeddings'}
+        </button>
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
@@ -326,6 +373,7 @@ export const JinkyLocalRagPanel: React.FC<JinkyLocalRagPanelProps> = ({
         </button>
       </div>
 
+      {embedStatus && <p role="status" className="text-[10px] text-sky-300">{embedStatus}</p>}
       {error && <p role="alert" className="text-[10px] text-rose-300">{error}</p>}
       {feedback && <p role="status" className="text-[10px] text-emerald-300">{feedback}</p>}
 
@@ -379,7 +427,9 @@ export const JinkyLocalRagPanel: React.FC<JinkyLocalRagPanelProps> = ({
                 <div key={`${hit.docId}-${hit.chunkIndex}`} className="rounded border border-slate-800 bg-[#0B0F15] p-1.5">
                   <div className="flex items-center justify-between text-emerald-300">
                     <span>{hit.docName} · lines {hit.lineStart}–{hit.lineEnd}</span>
-                    <span className="text-slate-500 tabular-nums">score {hit.score}</span>
+                    <span className="text-slate-500 tabular-nums">
+                      score {hit.score} (lex {hit.lexicalScore ?? 0} · vec {hit.vectorScore ?? 0})
+                    </span>
                   </div>
                   <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-slate-300">{hit.text}</p>
                 </div>
