@@ -689,3 +689,10 @@ Additive record. Prior entries remain in git history.
 - **Original PR #90:** its branch contained the requested Image Studio 175-style parity and GIF Maker layout changes, plus a missing JSX wrapper fix. Its first Windows CI failed with TS17008/TS1381/TS1005 before that wrapper fix. The fix was authored, but the branch diverged from current `main` after later merges and did not receive a fresh post-fix run.
 - **Current-main replacement PR #95:** ports `ImageSettingsTabs.tsx` and corrected `GifStoryStudio.tsx`; applies shared `GIF_VISUAL_STYLES` to `ImageStudioWorkspace.tsx` on top of merged PR #92's style-first prompt composition. It also carries the Voice Generator diagnostics changes originally prepared in PR #94, so all code and project records can be validated against one current-main base.
 - **Status:** PR #95 hosted Windows CI pending. Do not mark the Image/GIF visual change or Voice diagnostics as validated until exact-head checks pass; final screenshot/Windows and local engine acceptance remain final-stage.
+
+
+## STREAM-INJECT-PR91-SUPERSEDED — StreamInject timed media included in consolidated current-main PR #95 (2026-12-21)
+
+- **Original PR #91:** implementation included local media upload, FFprobe metadata, timeline timing and FFmpeg overlay/audio composition. Its previous Windows CI failed one filtergraph assertion because the tested no-timed-layer mix returned `[abase]`, while the test expected `[aout]`. The expectation was corrected on the old branch, but no post-fix run was observed and the branch diverged from current `main`.
+- **Consolidated delivery:** the service, engine, workspace, shared types and tests have now been ported onto the current-main PR #95 branch, retaining the corrected `[abase]` expectation. This also carries Image Studio/GIF Maker and Voice Generator diagnostics changes.
+- **Status:** PR #95 hosted Windows CI pending. Do not mark timed media layers validated until exact-head tests/build pass and final local FFmpeg workflow is accepted.
