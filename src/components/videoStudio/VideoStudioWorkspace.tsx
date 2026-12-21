@@ -758,6 +758,7 @@ export const VideoStudioWorkspace: React.FC = () => {
                   <option key={mode} value={mode}>{OFFLOAD_MODE_LABELS[mode]}</option>
                 ))}
               </select>
+              <p className="text-[10px] leading-relaxed text-amber-300">ComfyUI memory flags are startup-only. Stop and restart ComfyUI with the selected tier/preset using the Wan reference launcher to apply them; changing this selector cannot alter an already-running ComfyUI process.</p>
             </label>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-[11px]">
