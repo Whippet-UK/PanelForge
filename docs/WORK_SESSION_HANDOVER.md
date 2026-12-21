@@ -37,7 +37,7 @@
 
 ## 101. Voice Generator actionable diagnostics ported to current main — 2026-12-21
 
-- User's latest supplied status remains: Python 3.12.10, FFmpeg/FFprobe and Voice DB ready; Bark and XTTS v2 unavailable; Coqui terms not acknowledged. The user separately confirmed the Gina Bark package directory exists, speaker presets are under assets/prompts, and the Bark cache contains text.pt, coarse.pt and fine.pt. Those three files alone do not prove Bark readiness; the codec checkpoint is also required.
+- User's latest supplied status remains: Python 3.12.10, FFmpeg/FFprobe and Voice DB ready; Bark and XTTS v2 unavailable; Coqui terms not acknowledged. The user separately confirmed the Gina Bark package directory exists, speaker presets are under assets/prompts, and the Bark cache contains text.pt, coarse.pt and fine.pt. Those three files are the complete Bark GPT checkpoint set. Codec decoding is loaded through `EncodecModel`, so PanelForge separately checks the `encodec` Python module; no fourth `codec*.pt` checkpoint is required in `bark_v0`.
 - Audited PR #93 (fix/voice-generator-diagnostics-transparency). It remains open at head 314204e, but is based on an older mainline snapshot and diverges 27 commits ahead / 28 behind current main. The previous green run 50756895770 was for older head 0280029, not the current PR head. Do not merge the stale branch wholesale.
 - Ported the diagnostics improvement directly to current main: scripts/voice_generator_diagnostics.py reports partial Bark checkpoint inventory, XTTS cache roots, active interpreter and per-engine blockers; voice-generator-services.ts returns those fields; VoiceGeneratorWorkspace.tsx renders expandable per-engine blockers/cache locations; voice-generator-services.test.ts covers the partial Bark cache and XTTS consent/cache blockers.
 - Corrected a mismatch in the PR test assertion: a partial cache produces the explicit incomplete-checkpoint message, not the separate no-model-files message.
@@ -48,6 +48,18 @@
 ### Final branch/CI recheck — 2026-12-21 09:05 UTC
 
 - Current main head at this recheck: 4377ba90845db7649208913f326b23a66775cbe6.
-- StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
+- StreamInject v2 branch: 11 commits ahead of its merge base, 58 behind current main; still superseded and not to be merged.
 - Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
 - Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
+
+
+## 102. Bark cache false-negative corrected; Voice diagnostics validated; consolidated PR reviewed — 2026-12-21
+
+- **Bark cache correction:** the earlier diagnostic wrongly expected `codec*.pt` beside `text.pt`, `coarse.pt` and `fine.pt`. Upstream Bark uses three GPT checkpoints in `bark_v0`; codec decoding uses the separate Encodec package/model. PanelForge now checks the three checkpoint files and independently checks `encodec` module availability. No fourth Bark cache checkpoint is required.
+- **Regression test:** service fixture now models the user's actual three-file Bark cache and confirms it is not reported as incomplete; Encodec is included in the ready fixture and readiness gate.
+- **Hosted validation:** exact-main Windows run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. TypeScript, Voice Generator diagnostics/DB tests, the full listed regression suite and production build passed. Local model/runtime/visual acceptance remains last.
+- **PR #93:** closed without merge after its useful diagnostics were ported and improved on main. Its source branch remains intact as reference history. No merge of the stale branch.
+- **PR #95:** remains open and is not safe to merge wholesale. Its Image Studio shared-style changes are already represented by the current 175-style shared library. Its GIF Maker replacement removes the current QuickLayout split and some export-history formats; it adds a separate storyboard timeline candidate not present on main. Its StreamInject snapshots remove newer upload/validation/asset and regression coverage. Do not merge; consider the storyboard timeline only as a separate scoped feature if it is later approved.
+- **StreamInject v1 branch:** its five core source/test file SHAs match the already-reviewed v2 branch snapshots, so it is the same superseded implementation; main contains the richer current implementation. Neither v1 nor v2 branch is merged or deleted.
+- **Branch inventory:** repository search currently returns 9 remote branches total, including main—not 80+. PR history is a separate larger list. Merged PR branches and superseded closed branches are cleanup candidates, but no remote branch was deleted in this session.
+- No local Windows/GPU testing, Gina environment modification, installs, downloads, model/cache writes or Coqui consent acknowledgement.
