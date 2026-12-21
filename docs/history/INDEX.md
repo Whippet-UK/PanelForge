@@ -697,7 +697,7 @@ Exact historical snapshots previously stored in the repository root are retained
 - Current main head at this recheck: 4377ba90845db7649208913f326b23a66775cbe6.
 - StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
 - Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
-- Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
+- That intermediate run was cancelled by subsequent main pushes; final exact-main Windows validation run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`.
 
 
 - **2026-12-21 — Bark cache detector correction and CI completion:** Bark cache readiness now requires only `text.pt`, `coarse.pt` and `fine.pt`; Encodec is detected separately as the codec-decoding dependency. Exact-main Windows CI run `50767382240` passed. PR #93 closed without merge; PR #95 remains under selective review and is not safe to merge wholesale.
