@@ -2052,3 +2052,10 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - **Source files:** `src/components/imageStudio/ImageSettingsTabs.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `scripts/voice_generator_diagnostics.py`, `server/services/voice-generator-services.ts`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `tests/voice-generator-services.test.ts`.
 - **Change:** combined current-main Image Studio 175-style parity and corrected GIF Maker layout with actionable read-only Voice Generator diagnostics; preserved PR #92's style-first prompt composition.
 - **Status:** PR #95 hosted Windows CI pending. No local visual/model testing; final acceptance remains last. No dependency/model/download/Gina-AI changes.
+
+
+## v1.6.349 — 2026-12-21 — StreamInject timed media added to consolidated PR #95
+
+- **Source files:** `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `src/types/streamInject.ts`, `tests/stream-inject.test.ts`.
+- **Change:** consolidated PR #95 now includes image/video/audio uploads, FFprobe source duration metadata, source in-point, timeline start/end, duration, gain, active-window preview and timed FFmpeg layer composition; corrected the test's expected audio graph label to `[abase]`.
+- **Status:** PR #95 exact-head hosted Windows CI pending. No local FFmpeg/render acceptance; final local test stage remains last. No dependencies/models/downloads/Gina-AI changes.
