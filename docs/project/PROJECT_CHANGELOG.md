@@ -79,5 +79,12 @@
 - Extended the local-only Jinky task catalogue with a read-only live health state for each capability, separate from exact operation-level executor registration.
 - Updated the Job / Tool selector to show both facts; unprobed capabilities remain Unknown rather than being assumed healthy.
 - Added regression coverage for probed Image Studio health and unprobed Website Builder health.
-- Updated the Phase 23 specification, in-app Help catalogue and project feature catalogue. Hosted Windows CI run `50770191353` was in progress at the time of this changelog entry; final local GUI/engine acceptance remains last.
+- Updated the Phase 23 specification, in-app Help catalogue and project feature catalogue. Initial hosted run `50770191353` was cancelled by subsequent pushes. The exact source/Help head `63a816f3c7197e90b4b9bf99dcdb86ed783cae11` is being revalidated by rerun `50770393762` (in progress at this update); final local GUI/engine acceptance remains last.
 - No dependencies, models, downloads, Python environments or Gina_AI files changed.
+
+
+## v1.6.355 — 2026-12-21 — Correct resume metadata wording and CI rerun status
+
+- Corrected remaining historical Phase 23 and feature-catalogue text: completed nodes retain bounded public output summaries and exact asset-version/hash metadata, but raw handler results, file bytes, private paths, prompts and arbitrary execution context are excluded. The resume-plan endpoint remains read-only; actual continuation/dispatch and integrity-gated skipping are outstanding.
+- Recorded that initial Windows run `50770191353` was cancelled by subsequent pushes, not failed or passed. Rerun `50770393762` validates exact source/Help head `63a816f3c7197e90b4b9bf99dcdb86ed783cae11` and was in progress at this update.
+- Documentation-only correction; no additional application source changes or local tests.
