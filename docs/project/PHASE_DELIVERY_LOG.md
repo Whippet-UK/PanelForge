@@ -2064,3 +2064,13 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - The remaining six branch-only commits are documentation-only records. They describe the code as a current-main port and refer to replacement PR #96, but the actual branch merge base is 945b997e, it is 15 commits behind current main, and the five code commits materially delete newer mainline functionality. The description 'ported onto current main' is therefore not supported by the actual ancestry/diff.
 - A repository-scoped GitHub PR search for 96 returned no result, and the direct PR #96 API lookup returned 404 at review time. Do not treat PR #96 as an existing review/CI/merge gate without a real PR record.
 - These six docs commits do not contain an additional application feature. Their status/version/PR claims are stale branch-local notes and are not authoritative over current main's source and records.
+
+
+## 2026-12-21 — Voice Generator actionable diagnostics ported to main
+
+- Ported the useful diagnostics changes from diverged PR #93 directly onto current main; no wholesale merge.
+- Added Bark partial-cache inventory (text/coarse/fine/codec), XTTS v2 model-cache detection, configured/default cache search roots, interpreter path and per-engine dependency/consent blockers.
+- API now forwards the diagnostic details; Voice Generator workspace renders per-engine blocker panels, cache paths and checkpoint status.
+- Added a regression test for the partial Bark cache observed by the user and XTTS consent/cache blockers; corrected the partial-cache message assertion.
+- Commits: 57912ed (diagnostics), 7c3dcaa (API), f7e1999 (UI), 5754514 (tests). Hosted Windows run 50765749059 pending on exact test head. No local model/runtime test performed.
+- No installs, downloads, model/cache writes, Python environment changes or Gina-AI modifications. Final local acceptance remains last.
