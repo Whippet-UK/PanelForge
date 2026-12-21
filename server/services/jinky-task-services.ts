@@ -1,7 +1,7 @@
 import type { Express, Request, Response } from 'express';
 import { validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
 import { compareJinkyTaskRuns, planJinkyTaskResume } from './jinky-task-resume.ts';
-import { listRegisteredCreativeCapabilities } from './jinky-capability-registry.ts';
+import { inspectCapabilityHealth, listRegisteredCreativeCapabilities } from './jinky-capability-registry.ts';
 import { registerJinkyAudioDeckTaskExecutor } from './jinky-audio-deck-task-adapter.ts';
 import { registerJinkyAudioDeckProjectSummaryExecutor } from './jinky-audio-deck-project-summary-adapter.ts';
 import { registerJinkyAudioDeckJobStatusExecutor } from './jinky-audio-deck-job-status-adapter.ts';
@@ -125,12 +125,13 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!musicStudioGenerateExecutorUnregister) musicStudioGenerateExecutorUnregister = registerJinkyMusicStudioGenerateExecutor();
   if (!musicStudioCancelExecutorUnregister) musicStudioCancelExecutorUnregister = registerJinkyMusicStudioCancelExecutor();
   if (!imageStudioInpaintExecutorUnregister) imageStudioInpaintExecutorUnregister = registerJinkyImageStudioInpaintExecutor();
-  app.get('/api/jinky/tasks/catalogue', (req, res) => {
+  app.get('/api/jinky/tasks/catalogue', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task route catalogue is available only on this PC.' });
     const registeredExecutors = listRegisteredJinkyTaskExecutors();
     const executorKeys = new Set(registeredExecutors.map(item => `${item.capabilityId}:${item.operation}`));
-    const capabilities = listRegisteredCreativeCapabilities().map(capability => ({
+    const capabilities = await Promise.all(listRegisteredCreativeCapabilities().map(async capability => ({
       id: capability.id,
+      health: await inspectCapabilityHealth(capability),
       purpose: capability.purpose,
       availability: capability.availability,
       permission: capability.permission,
@@ -140,7 +141,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
         id: operation,
         executorRegistered: executorKeys.has(`${capability.id}:${operation}`),
       })),
-    }));
+    })));
     res.setHeader('Cache-Control', 'no-store');
     return res.json({ checkedAt: new Date().toISOString(), capabilities, registeredExecutorCount: registeredExecutors.length });
   });
