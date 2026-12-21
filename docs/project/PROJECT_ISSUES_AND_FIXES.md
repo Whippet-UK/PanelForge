@@ -716,9 +716,9 @@ Additive record. Prior entries remain in git history.
 ## VOICEGEN-DIAGNOSTICS — Generic unavailable status did not identify Bark/XTTS blockers (2026-12-21)
 
 - **Symptom:** user reported Bark and XTTS v2 unavailable despite the existing Bark package directory, speaker preset files and three Bark cache checkpoints being present.
-- **Root cause in PanelForge diagnostics:** the script returned only basic module/cache booleans; the API/UI hid cache search paths and per-engine requirements. A partial Bark cache could not be distinguished from a complete cache, and the missing codec checkpoint was not shown.
-- **Fix on current main:** read-only checkpoint inventory for Bark text/coarse/fine/codec; XTTS v2 model.pth/config.json cache detection; configured/default cache roots; active interpreter and per-engine blocker messages; API forwarding and expandable UI details.
-- **Regression:** test fixture models text/coarse/fine present with codec missing and asserts the explicit missing-checkpoint message, plus XTTS cache and explicit-consent blockers.
+- **Root cause in PanelForge diagnostics:** the script returned only basic module/cache booleans; the API/UI hid cache search paths and per-engine requirements. The detector falsely required a fourth `codec*.pt` file in `bark_v0`, although Bark uses three GPT checkpoints and a separate Encodec model.
+- **Fix on current main:** read-only checkpoint inventory for Bark text/coarse/fine plus separate Encodec module detection; XTTS v2 model.pth/config.json cache detection; configured/default cache roots; active interpreter and per-engine blocker messages; API forwarding and expandable UI details.
+- **Regression:** test fixture models text/coarse/fine present with Encodec checked separately and asserts the explicit missing-checkpoint message, plus XTTS cache and explicit-consent blockers.
 - **Validation:** exact-main hosted Windows run 50765972503 pending. Prior PR #93 green run is for an older SHA and is not evidence for this change. Real Bark/XTTS startup remains final local acceptance.
 - **Safety:** no package/model downloads, installs, cache writes, Gina environment changes or automatic Coqui consent.
 
@@ -729,3 +729,12 @@ Additive record. Prior entries remain in git history.
 - StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
 - Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
 - Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
+
+
+## VOICEGEN-BARK-CACHE — False missing-codec checkpoint corrected (2026-12-21)
+
+- **Earlier detector error:** it looked for `codec*.pt` alongside Bark's text/coarse/fine GPT checkpoints. This is incorrect for upstream Bark: codec decoding uses `EncodecModel` from the separate Encodec dependency; there is no fourth codec checkpoint in the Bark cache directory.
+- **Fix:** require only text/coarse/fine files in the Bark cache; detect the `encodec` module separately; include Encodec in the Bark readiness gate and blocker list.
+- **Regression:** fixture models the user's three present GPT files and asserts no fourth codec file is requested. Ready fixture includes Encodec.
+- **Validation:** exact-main Windows CI run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`.
+- **Remaining:** real Bark import/preload/warm-up and XTTS runtime checks are local final-stage acceptance only. No Gina environment repair or Coqui consent was performed.
