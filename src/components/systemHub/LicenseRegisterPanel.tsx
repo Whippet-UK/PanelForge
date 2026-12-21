@@ -18,6 +18,7 @@ import type {
   LicenseRegisterStatus,
 } from '../../types/licenseRegister';
 import { LICENSE_REGISTER_UPDATED_EVENT } from '../../utils/modelLicensing';
+import { REFERENCE_LICENSE_CATALOG, type ReferenceLicenseEntry } from '../../data/referenceLicenseCatalog';
 
 interface EntryDraft {
   name: string;
@@ -116,6 +117,29 @@ export function LicenseRegisterPanel({ onMutated }: LicenseRegisterPanelProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [draft, setDraft] = useState<EntryDraft>(EMPTY_DRAFT);
+  const [showReferenceGuide, setShowReferenceGuide] = useState(true);
+  const [refFilter, setRefFilter] = useState('');
+
+  const applyReferenceTemplate = (ref: ReferenceLicenseEntry) => {
+    setEditingId(null);
+    setDraft({
+      name: ref.name,
+      category: ref.category,
+      studio: ref.studio,
+      status: ref.status,
+      licenceName: ref.licenceName,
+      spdxId: ref.spdxId ?? '',
+      versionOrRevision: '',
+      sha256: '',
+      sourceUrl: ref.sourceUrl,
+      weightsTermsNote: ref.weightsTermsNote,
+      outputTermsNote: ref.outputTermsNote,
+      attributionNote: ref.attributionNote ?? '',
+      summary: ref.summary,
+    });
+    setShowAddForm(true);
+    setNotice(`Prefilled "${ref.name}" from the reference guide — verify exact local version/SHA-256 before saving.`);
+  };
 
   const loadRegister = useCallback(async () => {
     setBusy(true);
@@ -498,6 +522,89 @@ export function LicenseRegisterPanel({ onMutated }: LicenseRegisterPanelProps) {
           </p>
         )}
       </div>
+
+      {/* Collapsible 17-entry Reference Engine & Model Licence Guide */}
+      <section className="rounded-xl border border-slate-800 bg-[#0F131A] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-100">
+              Engine & Model Family Reference Guide ({REFERENCE_LICENSE_CATALOG.length})
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              Authoritative upstream licence links & non-commercial restrictions across ACE-Step, AudioCraft/MusicGen/AudioGen, Demucs, Bark, XTTS v2, Kokoro, Whisper, ComfyUI, Forge, Wan, Blender, llama.cpp/GGUF, FFmpeg, RIFE, LHM, PresentMon & RTSS.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {showReferenceGuide && (
+              <input
+                type="search"
+                value={refFilter}
+                onChange={(e) => setRefFilter(e.target.value)}
+                placeholder="Filter engines / models..."
+                className="rounded-md border border-slate-700 bg-[#0A0C10] px-2.5 py-1 text-xs text-slate-100 placeholder:text-slate-500"
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => setShowReferenceGuide((v) => !v)}
+              className="rounded-md border border-slate-700 bg-[#141A24] px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-800 cursor-pointer"
+            >
+              {showReferenceGuide ? 'Hide guide' : 'Show guide'}
+            </button>
+          </div>
+        </div>
+        {showReferenceGuide && (
+          <div className="grid gap-2.5 md:grid-cols-2">
+            {REFERENCE_LICENSE_CATALOG.filter((item) => {
+              const q = refFilter.trim().toLowerCase();
+              if (!q) return true;
+              return (
+                item.name.toLowerCase().includes(q) ||
+                item.licenceName.toLowerCase().includes(q) ||
+                item.studio.toLowerCase().includes(q) ||
+                item.summary.toLowerCase().includes(q)
+              );
+            }).map((item) => {
+              const meta = STATUS_META[item.status];
+              return (
+                <article key={item.id} className="rounded-lg border border-slate-800 bg-[#0A0C10] p-3 space-y-1.5 text-[11px]">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h4 className="font-semibold text-slate-100">{item.name}</h4>
+                      <p className="text-[10px] text-slate-500">{item.studio} · {CATEGORY_LABELS[item.category]}</p>
+                    </div>
+                    <span className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${meta.badge}`}>
+                      {meta.label}
+                    </span>
+                  </div>
+                  <p className="text-slate-300 leading-snug">{item.summary}</p>
+                  <p className="text-[10px] text-slate-400"><strong className="text-slate-300">Licence:</strong> {item.licenceName}</p>
+                  <p className="text-[10px] text-slate-400"><strong className="text-slate-300">Weights:</strong> {item.weightsTermsNote}</p>
+                  <p className="text-[10px] text-slate-400"><strong className="text-slate-300">Outputs:</strong> {item.outputTermsNote}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <a
+                      href={item.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] text-sky-300 hover:text-sky-200 underline underline-offset-2"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      Upstream licence
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => applyReferenceTemplate(item)}
+                      className="rounded border border-slate-700 bg-[#141A24] px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:bg-slate-800 cursor-pointer"
+                    >
+                      Use as template
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

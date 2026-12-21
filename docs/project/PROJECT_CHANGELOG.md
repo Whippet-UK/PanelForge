@@ -369,7 +369,7 @@
 
 ## v1.6.370 — 2026-12-21 — Help, Descriptions, Feature Catalogue & Interface Consistency Sync
 
-- **Status:** **Completed — local pending (not yet pushed).**
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.369`).
 - **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.369` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, and `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core).
 - **Offline Help Drawer & Feature Catalogue (`src/data/featureCatalog.ts`, `src/components/help/HelpDrawer.tsx`, `docs/project/PROJECT_FEATURE_CATALOG.md`):**
   - Updated all 8 stale workspace descriptions (`ws-audio-deck`, `ws-voice-generator`, `ws-image-studio`, `ws-jinky`, `ws-gifstory`, `ws-video-studio`, `phase24-asset-library`, `phase22-stream-inject`) to match `v1.6.357`–`v1.6.369`, explicitly removing the outdated Video Studio block-swap fallback wording.
@@ -380,4 +380,23 @@
 - **Verification:** `compile_applet` (succeeded) and `lint_applet` (`tsc --noEmit`, clean), plus `restart_dev_server`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `src/data/featureCatalog.ts`, `src/components/help/HelpDrawer.tsx`, `src/components/musicStudio/MusicStudioWorkspace.tsx`, `src/components/systemHub/SystemHubWorkspace.tsx`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.369`).
+
+
+## v1.6.371 — 2026-12-21 — Licensing Register Reference Matrix, Third-Party Notices & Studio UI Warnings
+
+- **Status:** **Completed — local pending (not yet pushed).**
+- **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.370` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core, and `v1.6.370` Help, descriptions, feature catalogue & interface consistency core).
+- **Reference catalogue & System Hub UI (`src/data/referenceLicenseCatalog.ts`, `src/components/systemHub/LicenseRegisterPanel.tsx`):**
+  - Created `src/data/referenceLicenseCatalog.ts` exporting `ReferenceLicenseEntry` and the 17-entry `REFERENCE_LICENSE_CATALOG` covering `ACE-Step 1.5`, `AudioCraft / MusicGen / AudioGen` (`CC-BY-NC-4.0` weights), `Demucs`, `Suno Bark`, `Coqui XTTS v2` (`CPML` non-commercial), `Kokoro-82M & kokoro-onnx`, `Faster-Whisper`, `ComfyUI` (`GPL-3.0-only`), `SD WebUI Forge` (`AGPL-3.0-only`), `Wan 2.1 / Wan 2.2 / Wan VACE`, `inswapper_128.onnx` (non-commercial research only), `Blender` (`GPL-2.0-or-later`), `llama.cpp & Local GGUF Models`, `FFmpeg / FFprobe`, `Practical-RIFE`, `LibreHardwareMonitor` (`MPL-2.0`), and `Intel PresentMon 2.6.1 & RTSS`.
+  - Kept `buildBaselineEntries()` in `server/services/license-register-services.ts` and strict non-inheriting `assessModelLicence()` unchanged to preserve tested conservative compliance guarantees (`6/6` tests passing).
+  - Added a collapsible, searchable **Engine & Model Family Reference Guide (17)** section to `LicenseRegisterPanel.tsx` showing upstream licence links, status badges, weights vs output terms, and a **Use as template** button that prefills the Add Entry form.
+- **Studio UI warning (`src/components/streamInject/StreamInjectWorkspace.tsx`):**
+  - Added a compact `<ModelLicenseNotice />` inside the StreamInject Render tab covering `FFmpeg / libx264` and up to 3 pinned layer assets (fixing `l.kind` instead of `l.type` during TypeScript check), closing the last studio workspace UI-warning gap.
+- **Reference documentation (`docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/reference/THIRD_PARTY_NOTICES.md`):**
+  - Appended the `v1.6.371` 17-component reference matrix to `MODEL_AND_ENGINE_LICENSES.md` and the **External engines, media tools & non-commercial weight notices — `v1.6.371`** addendum to `THIRD_PARTY_NOTICES.md` with upstream source links, SPDX/licence labels, and non-commercial weight restrictions.
+- **Verification:** `npx tsx --test tests/license-register.test.ts tests/license-audit.test.ts` (`6/6` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `src/data/referenceLicenseCatalog.ts`, `src/components/systemHub/LicenseRegisterPanel.tsx`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/reference/THIRD_PARTY_NOTICES.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).
+

@@ -38,6 +38,7 @@ import type {
 } from '../../types/streamInject';
 import { emitJobProgress } from '../../utils/globalShell';
 import { InfoTooltip } from '../help/InfoTooltip';
+import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 
 type InspectorTab = 'layers' | 'captions' | 'audio' | 'render';
 
@@ -2421,6 +2422,16 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                       Refresh
                     </button>
                   </div>
+                  <ModelLicenseNotice
+                    compact
+                    models={[
+                      { name: 'FFmpeg / libx264', role: 'Compositing engine' },
+                      ...project.layers
+                        .filter((l) => l.assetRef?.name)
+                        .slice(0, 3)
+                        .map((l) => ({ name: l.assetRef!.name!, role: `Layer (${l.kind})` })),
+                    ]}
+                  />
                   <div className="grid grid-cols-3 gap-2">
                     <label className="text-[10px] text-slate-400">
                       Duration (sec)

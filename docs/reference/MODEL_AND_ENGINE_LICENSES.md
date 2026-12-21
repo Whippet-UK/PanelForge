@@ -124,3 +124,27 @@ Reconciled against the user's real Windows outputs from `C:\PanelForge`:
 
 - **Live in-app enforcement updated:** `src/utils/modelLicensing.ts` now maps the 5 exact verified Windows artefacts above (matching both bare filename and repo-relative path without family-level inheritance; `model.pt` and `vaeapprox-sdxl.pt` stay `unverified`). `src/components/vector/PanelForgeRenderStudio.tsx` now displays a live **Non-commercial only** `<ModelLicenseNotice />` for `inswapper_128.onnx` inside the Face Swap panel (auto-expanded when Face Swap is enabled). Note: the 10-entry seeded baseline in `server/services/license-register-services.ts` is kept intact so existing register API baseline tests remain backward-compatible.
 - **Still unscanned / NOT commercially cleared:** external `C:\Gina_AI\models` (no `model-audit-external.txt` supplied — Qwen/Gemma GGUFs, ACE-Step, MusicGen/AudioGen, Demucs, Bark/XTTS, Whisper), `llama-server.exe`, `RTSS`, `ffmpeg`/`ffprobe`, standalone `gif-story-maker/` manifests, Voice Sidecar Python venv, Google Fonts runtime links, and full 64-hex SHA-256 digests for the non-PresentMon local files (re-run with `node scripts\audit-local-models.mjs --json` and optionally `--dir "C:\Gina_AI\models"` if full archival hashes are desired).
+
+## Complete Engine & Model Family Reference Matrix — `v1.6.371` (2026-12-21)
+
+Mirrored interactively inside **System Hub → Licensing Register** (`src/data/referenceLicenseCatalog.ts`, with one-click **Use as template** prefill). Informational only — not legal advice; exact local files still require per-file revision/SHA-256 checks before commercial clearance.
+
+| Component / Family | Studio | Status | Licence / SPDX | Authoritative link | Key restriction / note |
+|---|---|---|---|---|---|
+| **ACE-Step 1.5** | `music-studio` | Restrictions apply | `Apache-2.0` *(verify checkpoint)* | https://github.com/ace-step/ACE-Step | Verify DiT, vocoder & LM checkpoint cards individually. |
+| **AudioCraft / MusicGen / AudioGen** | `music-studio` | **Non-commercial only** | `MIT` (code) / **`CC-BY-NC-4.0`** (weights) | https://github.com/facebookresearch/audiocraft | Code is MIT, **pretrained weights restrict commercial use**. |
+| **Demucs** | `music-studio` | Restrictions apply | `MIT` *(check checkpoint)* | https://github.com/facebookresearch/demucs | Separating stems never grants rights to copyrighted source audio. |
+| **Suno Bark** | `voice-generator` | Commercial permitted | `MIT` | https://github.com/suno-ai/bark | Preserve MIT notice; does not indemnify voice/likeness claims. |
+| **Coqui XTTS v2** | `voice-generator` | **Non-commercial only** | **CPML** | https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt | Commercial use & outputs restricted; voice cloning requires consent. |
+| **Kokoro-82M & `kokoro-onnx`** | `unified-audio-deck` | Commercial permitted | `Apache-2.0` (weights) / `MIT` (runtime) | https://github.com/hexgrad/kokoro | Preserve both Apache-2.0 and MIT notices. |
+| **Faster-Whisper (STT)** | `jinky` | Restrictions apply | `MIT` *(verify conversion)* | https://github.com/SYSTRAN/faster-whisper | Assess CTranslate2 conversion & OpenAI Whisper weights separately. |
+| **ComfyUI** | `image-studio` | Restrictions apply | `GPL-3.0-only` | https://github.com/comfyanonymous/ComfyUI | Custom nodes, checkpoints, VAEs & LoRAs carry separate licences. |
+| **SD WebUI Forge** | `render-studio` | Restrictions apply | `AGPL-3.0-only` | https://github.com/lllyasviel/stable-diffusion-webui-forge | Network-service redistribution triggers AGPL-3.0 source disclosure. |
+| **Wan 2.1 / 2.2 / VACE** | `video-studio` | Commercial permitted | `Apache-2.0` *(verify quantizer)* | https://github.com/Wan-Video/Wan2.1 | Confirm exact GGUF quantizer, UMT5 encoder & VAE repos. |
+| **`inswapper_128.onnx` (InsightFace)** | `render-studio` | **Non-commercial only** | Non-commercial research only | https://github.com/deepinsight/insightface | Code is MIT, **pretrained weights are non-commercial only**. |
+| **Blender** | `jinky` | Restrictions apply | `GPL-2.0-or-later` | https://www.blender.org/about/license/ | Software is GPL; rendered outputs/3D assets belong to the creator. |
+| **`llama.cpp` & GGUF Models** | `jinky` | Unverified | `MIT` (runtime) / varies (GGUF) | https://github.com/ggerganov/llama.cpp | Every downloaded GGUF & `mmproj` file must be checked individually. |
+| **FFmpeg / FFprobe** | `stream-inject` | Restrictions apply | `LGPL-2.1+` or `GPL-2.0+/3.0` | https://ffmpeg.org/legal.html | Licence depends on build flags (`--enable-gpl`, `libx264`, `--enable-nonfree`). |
+| **Practical-RIFE** | `gif-story` | Unverified | `MIT` *(verify weights)* | https://github.com/hzwer/Practical-RIFE | Confirm exact flownet checkpoint and bundled weights. |
+| **LibreHardwareMonitor** | `sensors` | Restrictions apply | `MPL-2.0` | https://github.com/LibreHardwareMonitor/LibreHardwareMonitor | Weak file-level copyleft; retain MPL-2.0 notices. |
+| **Intel PresentMon 2.6.1 & RTSS** | `sensors` | Restrictions apply | `MIT` (PresentMon) / Proprietary (RTSS) | https://github.com/GameTechDev/PresentMon | Do not bundle proprietary RTSS installer. |

@@ -2273,5 +2273,11 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 
 
 ### v1.6.370 — Help, descriptions, feature catalogue & interface consistency sync (2026-12-21)
-- **Status:** **Completed** — local pending batch (not yet pushed to GitHub).
+- **Status:** **Completed** and user confirmed **pushed** to GitHub (joining ALL previous Completed & pushed updates `v1.6.1`–`v1.6.369`).
 - Files: `src/data/featureCatalog.ts`, `src/components/help/HelpDrawer.tsx`, `src/components/musicStudio/MusicStudioWorkspace.tsx`, `src/components/systemHub/SystemHubWorkspace.tsx`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+### v1.6.371 — Licensing register reference matrix, third-party notices & studio UI warnings (2026-12-21)
+- **Status:** **Completed** — local pending batch (not yet pushed to GitHub).
+- Files: `src/data/referenceLicenseCatalog.ts`, `src/components/systemHub/LicenseRegisterPanel.tsx`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/reference/THIRD_PARTY_NOTICES.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+

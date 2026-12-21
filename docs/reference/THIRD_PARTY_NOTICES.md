@@ -133,3 +133,28 @@ When a third-party component is bundled or redistributed:
 5. check redistribution, patent, trademark, data, model and output restrictions separately.
 
 This file is a living notice index. It must be updated whenever a dependency, model, font, binary, extension, dataset or other third-party asset is added, removed or upgraded.
+
+## External engines, media tools & non-commercial weight notices — `v1.6.371` (`2026-12-21`)
+
+Cross-referenced with `src/data/referenceLicenseCatalog.ts` (surfaced inside System Hub → **License Register** → **Engine & Model Family Reference Guide**) and [`MODEL_AND_ENGINE_LICENSES.md`](MODEL_AND_ENGINE_LICENSES.md). This matrix is informational only — **not legal advice** — and does not mark any local checkpoint commercially cleared without per-file revision/SHA-256 verification.
+
+| Component | Studio | Upstream Source | Licence / SPDX | Commercial & Non-Commercial Notice |
+|---|---|---|---|---|
+| **ACE-Step 1.5** | `music-studio` | https://github.com/ace-step/ACE-Step | `Apache-2.0` (verify exact checkpoint card) | Upstream repo declares Apache-2.0. Verify individual DiT, vocoder, and LM checkpoint cards and preserve notices. |
+| **AudioCraft / MusicGen / AudioGen** | `music-studio` | https://github.com/facebookresearch/audiocraft | `MIT` (code) / **`CC-BY-NC-4.0`** (weights) | **Non-commercial weight warning:** code is MIT, while pretrained Meta MusicGen/AudioGen weights are typically `CC-BY-NC-4.0`. Do not assume commercial output rights. |
+| **Demucs (Stem Separation)** | `music-studio` | https://github.com/facebookresearch/demucs | `MIT` (check pretrained checkpoint) | Preserve MIT notice. Verify pretrained model card; separating stems never grants rights to copyrighted source audio. |
+| **Suno Bark** | `voice-generator` | https://github.com/suno-ai/bark | `MIT` | Software and released Bark checkpoints are MIT-licensed. Recheck downloaded revision; MIT does not indemnify third-party voice/likeness claims. |
+| **Coqui XTTS v2** | `voice-generator` | https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt | **`CPML`** (non-commercial) | **Strictly non-commercial** under Coqui Public Model License without a separate written licence. Voice cloning also requires speaker consent. |
+| **Kokoro-82M & `kokoro-onnx`** | `unified-audio-deck` | https://github.com/hexgrad/kokoro | `Apache-2.0` (weights/voices) / `MIT` (runtime) | Commercial use permitted with preserved Apache-2.0 & MIT notices; verify local SHA-256 digests via `npm run audit:models`. |
+| **Faster-Whisper (STT)** | `jinky` | https://github.com/SYSTRAN/faster-whisper | `MIT` (verify CTranslate2 conversion) | Retain SYSTRAN/faster-whisper and OpenAI Whisper MIT notices; verify converted checkpoint source and revision. |
+| **ComfyUI** | `image-studio` | https://github.com/comfyanonymous/ComfyUI | **`GPL-3.0-only`** | Engine is GPL-3.0. Custom nodes, checkpoints, VAEs, and LoRAs carry separate licences; redistributing modified ComfyUI code triggers GPL-3.0 source-disclosure duties. |
+| **SD WebUI Forge** | `render-studio` | https://github.com/lllyasviel/stable-diffusion-webui-forge | **`AGPL-3.0-only`** | Strong network copyleft. Modifying and serving Forge over a network triggers AGPL-3.0 source-disclosure obligations. Check every loaded checkpoint independently. |
+| **Wan 2.1 / Wan 2.2 / Wan VACE** | `video-studio` | https://github.com/Wan-Video/Wan2.1 | `Apache-2.0` (verify quantizer & GGUF repo) | Upstream Wan 2.1 / 2.2 weights are Apache-2.0; confirm exact GGUF quantizer, UMT5 encoder, and VAE repos and preserve Apache-2.0 NOTICE. |
+| **`inswapper_128.onnx` (InsightFace)** | `render-studio` | https://github.com/deepinsight/insightface | `MIT` (code) / **Non-commercial research only** (weights) | **Strictly non-commercial.** Commercial use requires written licensing from `contact@insightface.ai`; face swaps also require consent. |
+| **Blender** | `jinky` | https://www.blender.org/about/license/ | **`GPL-2.0-or-later`** | Retain GPL notices if redistributing Blender itself. Rendered images, videos, and 3D assets you create are not GPL-encumbered; add-ons/HDRIs carry separate terms. |
+| **`llama.cpp` & Local GGUF Models** | `jinky` | https://github.com/ggerganov/llama.cpp | `MIT` (`llama.cpp`) / Varies per GGUF | Runtime is MIT; every downloaded GGUF and `mmproj` projector file has distinct Hugging Face model-card terms that must be checked individually. |
+| **FFmpeg / FFprobe** | `stream-inject` | https://ffmpeg.org/legal.html | **`LGPL-2.1+` / `GPL-2.0+` / `GPL-3.0`** (build-dependent) | Exact obligations depend on `--enable-gpl` / `libx264` / `libx265` / `--enable-nonfree` flags. Outputs are not GPL-encumbered; record exact build source before bundling `ffmpeg.exe`. |
+| **Practical-RIFE (Frame Interpolation)** | `gif-story` | https://github.com/hzwer/Practical-RIFE | `MIT` (code; verify checkpoint weights) | Retain upstream MIT notice and verify exact downloaded `flownet` version and any bundled PyTorch/ncnn weights. |
+| **LibreHardwareMonitor** | `sensors` | https://github.com/LibreHardwareMonitor/LibreHardwareMonitor | **`MPL-2.0`** | Weak file-level copyleft; preserve MPL-2.0 notices and source link if redistributing. Unmodified external HTTP relay use is permitted. |
+| **Intel PresentMon 2.6.1 & RTSS** | `sensors` | https://github.com/GameTechDev/PresentMon | `MIT` (PresentMon) / **Proprietary freeware** (RTSS) | PresentMon 2.6.1 x64 is MIT (Authenticode verified). RivaTuner Statistics Server (RTSS) is proprietary external user-installed software — do not bundle. |
+

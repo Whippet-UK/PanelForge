@@ -358,11 +358,26 @@
 ## 125. Help, Descriptions, Feature Catalogue & Interface Consistency Sync — 2026-12-21
 
 - **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.369` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, and `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core).
-- **GitHub push status (`v1.6.370`):** **Completed** — local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.370`):** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous full project updates `v1.6.1`–`v1.6.369`, all Completed & pushed).
 - **Completed in this update (`v1.6.370`):**
   - `src/data/featureCatalog.ts` & `docs/project/PROJECT_FEATURE_CATALOG.md`: synced all 8 stale workspace entries (`ws-audio-deck`, `ws-voice-generator`, `ws-image-studio`, `ws-jinky`, `ws-gifstory`, `ws-video-studio`, `phase24-asset-library`, `phase22-stream-inject`) with `v1.6.357`–`v1.6.369`, explicitly superseding the outdated Video Studio block-swap limitation wording.
   - `src/components/help/HelpDrawer.tsx`: added live `Showing X of Y entries` counter and `Press Esc to close` hint.
   - `src/components/musicStudio/MusicStudioWorkspace.tsx` & `src/components/systemHub/SystemHubWorkspace.tsx`: added 7 keyboard-accessible `InfoTooltip` explanations on operational headings (`ACE-Step 1.5`, `AudioCraft & Demucs`, `Track Library`, `VRAMGuard Breath`, `Prometheus Metrics`, `OpenAPI Explorer`, `ComfyUI Workflow & Local Studio Pre-Warm Readiness`).
 - **Verified checks:** `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
-- **Next action:** once user confirms `v1.6.370` pushed, proceed to **Licensing and third-party notices** (complete register, links, non-commercial limitations, and UI warnings).
+- **Next action:** see §126.
+
+
+## 126. Licensing Register Reference Matrix, Third-Party Notices & Studio UI Warnings — 2026-12-21
+
+- **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.370` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core, and `v1.6.370` Help, descriptions, feature catalogue & interface consistency core).
+- **GitHub push status (`v1.6.371`):** **Completed** — local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.371`):**
+  - `src/data/referenceLicenseCatalog.ts`: created 17-entry `REFERENCE_LICENSE_CATALOG` covering all PanelForge studio engines/model families (`ACE-Step 1.5`, `AudioCraft / MusicGen / AudioGen` `CC-BY-NC-4.0`, `Demucs`, `Suno Bark`, `Coqui XTTS v2` `CPML`, `Kokoro-82M & kokoro-onnx`, `Faster-Whisper`, `ComfyUI` `GPL-3.0-only`, `SD WebUI Forge` `AGPL-3.0-only`, `Wan 2.1/2.2/VACE`, `inswapper_128.onnx`, `Blender`, `llama.cpp & Local GGUF Models`, `FFmpeg / FFprobe`, `Practical-RIFE`, `LibreHardwareMonitor`, `Intel PresentMon 2.6.1 & RTSS`).
+  - `src/components/systemHub/LicenseRegisterPanel.tsx`: added collapsible searchable **Engine & Model Family Reference Guide (17)** with upstream links, status badges, weights vs outputs notes, and **Use as template** prefill for Add Entry. Kept `buildBaselineEntries()` and non-inheriting `assessModelLicence()` untouched.
+  - `src/components/streamInject/StreamInjectWorkspace.tsx`: added compact `<ModelLicenseNotice />` to Render tab for `FFmpeg / libx264` and up to 3 pinned layer assets (using `l.kind`).
+  - `docs/reference/MODEL_AND_ENGINE_LICENSES.md` & `docs/reference/THIRD_PARTY_NOTICES.md`: appended matching `v1.6.371` 17-component upstream/licence/non-commercial matrices.
+- **Verified checks:** `npx tsx --test tests/license-register.test.ts tests/license-audit.test.ts` (`6/6` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no changes to `buildBaselineEntries()` or `assessModelLicence()`.
+- **Next action:** once user confirms `v1.6.371` pushed, proceed to the remaining build items: Jinky RIFE interpolation adapter / live Windows CUA integration, Unified AudioDeck cross-studio handoff to Video Studio / StreamInject, or GIF Maker SVG output vectorization (before the final consolidated testing/verification stage).
+
