@@ -94,3 +94,11 @@
 - **Safety:** probes are read-only; no model loads, generation, installs, downloads, model/cache writes, Gina_AI changes or local runtime tests.
 - **Hosted validation:** run `50770191353` was started for implementation head `7ddd383292d794b3f6e906cb4ffe13b6815d2b75`; check final outcome and any later run after the Help/docs follow-up.
 - **Next:** continue Phase 23 with the pre-response dispatcher and multi-stage planning contract; do not broaden a route until exact executor, health, resource and output contracts exist. Keep Video Studio last/on standby and local testing last.
+
+
+## 106. CI rerun and stale resume wording cleanup — 2026-12-21
+
+- Reran the cancelled Windows job for exact source/Help commit `63a816f3c7197e90b4b9bf99dcdb86ed783cae11` using workflow run `50770393762`; it was in progress at this checkpoint. This head includes the route catalogue health API, selector UI, regression tests and new in-app Help entry. Later commits were documentation-only.
+- Run `50770191353` was cancelled by subsequent pushes and must not be called a failure or a pass. Do not use its partial TypeScript/early test progress as a green result.
+- Corrected remaining stale Phase 23/feature-catalogue wording: task history retains sanitised public output summaries and exact asset-version/hash metadata, but raw node results, bytes, private paths, prompts and arbitrary context are not retained. Actual continuation/dispatch and integrity-gated skipping remain outstanding.
+- No further application source changes after `63a816f`; no local Windows/GUI/model/FFmpeg tests, installs, downloads or Gina_AI changes.
