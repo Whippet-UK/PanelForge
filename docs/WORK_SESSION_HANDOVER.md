@@ -1948,3 +1948,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Critical safety:** never run Gina's `scripts/check_audio_env.py`; it patches XTTS package files, creates/removes site-packages shims and can affect the shared ComfyUI interpreter.
 - **Validation:** PR #93 hosted Windows CI and post-merge user refresh remain pending. Once merged, ask the user to expand both engine diagnostics and share the exact blocker output. Then correct only confirmed existing environment/cache path configuration; do not install/download anything.
 - **Other queue:** PR #90/#91/#92 remain the current delivery queue; PR #93 adds the diagnostics improvement. Keep comprehensive local Windows/model/GPU/visual acceptance as the final project stage.
+
+
+## 96. Voice Generator — Bark checkpoint evidence and diagnostic refinement — v1.6.348 (2026-12-21)
+- User confirmed Bark package files exist in `C:\Gina_AI\g_env\Lib\site-packages\bark`, with speaker prompt files under `bark\assets\prompts`.
+- User confirmed `text.pt`, `coarse.pt`, and `fine.pt` are present in the default Bark cache `%USERPROFILE%\.cache\suno\bark_v0`. Do not infer the cache is complete from these three files alone.
+- Read-only review of Gina's `unified_audio_backend.py` confirms Bark generation calls the package's `preload_models()`; its exact checkpoint requirements must be respected. PanelForge diagnostics previously collapsed a partial cache into a generic missing-model message because it required text/coarse/fine/codec but did not report which individual checkpoints were found.
+- PR #93 reopened after being found closed/unmerged. Added per-checkpoint Bark inventory (found/missing) to the Python diagnostic output, API and UI; the UI can now explicitly identify a missing codec checkpoint rather than hiding the three files already present.
+- Existing PR #93 Windows CI success applies to the earlier head `0280029`; the new diagnostic changes require a fresh run. No install, download, environment repair, model/cache write, Coqui consent, or Gina-AI modification.
+- Music Studio ACE-Step startup, one successful generation and playable output are user-confirmed. AudioCraft MusicGen/AudioGen and Demucs remain separate unverified workflows.
+- PR #90 and #91 are currently closed and unmerged; their branch changes are not on main. PR #92 is merged. Reconcile #90/#91 separately; do not describe them as open or merged.
+- Next: validate the latest PR #93 head in hosted CI; then have the user refresh the expanded diagnostics and share the exact Bark checkpoint/import and XTTS package/cache/consent output. Comprehensive local testing remains last.
