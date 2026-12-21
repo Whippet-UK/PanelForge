@@ -123,15 +123,25 @@ function normalizeLevel(value: unknown): VideoPresetLevel {
 
 /** Resolve an image-conditioned model for continuation. T2V-only and VACE sources switch to Wan 2.2 TI2V. */
 export function resolveVideoComfyLaunchFlags(settings: VideoGenerationSettings): string[] {
+  // Preserve the user's proven Gina ComfyUI baseline. The selected offload profile
+  // adds only a memory-mode flag; UMT5 placement and tiled decode are workflow-level settings.
+  const flags = ['--fp8_e4m3fn-text-enc', '--disable-xformers'];
   switch (settings.offloadMode) {
-    case 'aggressive-sequential': return ['--novram', '--reserve-vram', '1.0'];
-    case 'sequential-lowvram': return ['--lowvram', '--reserve-vram', settings.vramTier <= 8 ? '0.9' : '0.75'];
-    case 'partial-block-swap': return ['--lowvram', '--reserve-vram', '0.75'];
-    case 'whole-model-offload': return [];
-    case 'text-encoder-only': return ['--highvram'];
-    case 'none': return ['--gpu-only'];
-    default: return [];
+    case 'aggressive-sequential':
+    case 'sequential-lowvram':
+    case 'partial-block-swap':
+      flags.push('--lowvram');
+      break;
+    case 'whole-model-offload':
+      break;
+    case 'text-encoder-only':
+      flags.push('--highvram');
+      break;
+    case 'none':
+      flags.push('--gpu-only');
+      break;
   }
+  return flags;
 }
 
 export function buildVideoContinuationSettings(settings: VideoGenerationSettings): VideoGenerationSettings {
