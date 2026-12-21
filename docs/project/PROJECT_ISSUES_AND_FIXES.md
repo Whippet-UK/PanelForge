@@ -756,3 +756,12 @@ Additive record. Prior entries remain in git history.
 - **v1.6.345 application files:** `src/types/videoStudio.ts`, `src/utils/videoStudioPresets.ts`, `server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `tests/video-studio.test.ts`, `scripts/Start_ComfyUI_Wan_Reference.bat`.
 - **Version sync:** `package.json` and `package-lock.json` identify `panelforge@1.6.345`; `bun.lock` root workspace is `panelforge`; `AGENTS.md` no longer contradicts the explicit Phase 19 approval.
 - **Status:** implementation committed on main; hosted Windows CI pending; user-visible generation behaviour remains unconfirmed until final local ComfyUI/GPU acceptance.
+
+
+## VIDEO-STUDIO-BLOCK-SWAP — Explicit 12 GB transformer block swap remains open (2026-12-21)
+
+- **Requirement:** 12 GB Medium/Maximum requested partial transformer block swapping.
+- **Finding:** the current generic ComfyUI `UNETLoader` / `UnetLoaderGGUF` graph returns a standard Comfy `MODEL` and has no block-swap count input. The current implementation therefore maps the profile to supported `--lowvram --reserve-vram 0.75` startup flags and warns that this is a fallback, not true block swapping.
+- **Why not silently switch:** WanVideoWrapper exposes dedicated block-swap nodes, but it uses a separate `WANVIDEOMODEL` workflow path and must be checked against the user's exact UMT5 FP8 model, GGUF models, VAE and installed node versions before adoption. No custom node was installed and no local ComfyUI environment was changed.
+- **Current UI:** labels the mode as “Partial Block Swap (best-effort low-VRAM fallback)” and includes a warning. The reference launcher supports the matching low-VRAM flags.
+- **Status:** open DoD item. Next decision should be based on the actual installed ComfyUI node inventory during final local acceptance; then either implement a compatible optional WanVideoWrapper adapter or explicitly re-scope the 12 GB setting.
