@@ -2065,3 +2065,11 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 
 - Initial exact-head Windows CI `50758384761` failed TypeScript at `ImageStudioWorkspace.tsx:496` because the shared style union does not guarantee a `negative` property.
 - Added an `'negative' in st` guard before appending optional negative prompts. Fresh exact-head CI pending.
+
+
+## v1.6.350 — 2026-12-21 — Voice Generator Bark cache false-negative correction
+
+- **Evidence:** user confirmed Bark checkpoints text.pt, coarse.pt, fine.pt in %USERPROFILE%\\.cache\\suno\\bark_v0; Bark package and speaker presets are present in C:\\Gina_AI\\g_env.
+- **Cause:** diagnostics incorrectly required a fourth codec*.pt file in the Bark cache directory.
+- **Change:** require the three Bark checkpoint groups only; include per-checkpoint status and a precise missing-checkpoint blocker.
+- **Status:** PR #95 hosted CI pending. No model warm-up or generation runtime claimed; final local acceptance remains last. No installs/downloads/cache writes/Gina_AI modifications.
