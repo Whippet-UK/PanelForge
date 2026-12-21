@@ -68,11 +68,16 @@ function loadInitialSettings(): VideoGenerationSettings {
     const modelFile = typeof parsed.modelFile === 'string' && !/ltx/i.test(parsed.modelFile)
       ? parsed.modelFile
       : base.modelFile;
+    const modelSpec = resolveWanModelSpec(modelFile);
+    const width = modelSpec?.maxRecommendedWidth ? snapToResolutionMultiple(Math.min(Number(parsed.width ?? base.width), modelSpec.maxRecommendedWidth), 32, 256, modelSpec.maxRecommendedWidth) : Number(parsed.width ?? base.width);
+    const height = modelSpec?.maxRecommendedHeight ? snapToResolutionMultiple(Math.min(Number(parsed.height ?? base.height), modelSpec.maxRecommendedHeight), 32, 256, modelSpec.maxRecommendedHeight) : Number(parsed.height ?? base.height);
     return {
       ...base,
       ...parsed,
       vramTier: tier,
       presetLevel: level,
+      width,
+      height,
       modelFile,
       vaeFile: resolvePairedVae(modelFile),
       textEncoder: WAN_TEXT_ENCODER,
@@ -93,6 +98,8 @@ export const VideoStudioWorkspace: React.FC = () => {
   const [jobs, setJobs] = useState<VideoRenderJob[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [startImageName, setStartImageName] = useState<string | null>(null);
+  const [uploadingStartFrame, setUploadingStartFrame] = useState(false);
   const [showWorkflowJson, setShowWorkflowJson] = useState(false);
   const [showMatrix, setShowMatrix] = useState(true);
   const [previewState, setPreviewState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -281,7 +288,37 @@ export const VideoStudioWorkspace: React.FC = () => {
       modelFile,
       vaeFile: pairedVae,
       mode: spec?.mode ?? prev.mode,
+      ...(spec?.maxRecommendedWidth ? { width: snapToResolutionMultiple(Math.min(prev.width, spec.maxRecommendedWidth), 32, 256, spec.maxRecommendedWidth) } : {}),
+      ...(spec?.maxRecommendedHeight ? { height: snapToResolutionMultiple(Math.min(prev.height, spec.maxRecommendedHeight), 32, 256, spec.maxRecommendedHeight) } : {}),
     }));
+  }, []);
+
+  const handleStartFrameUpload = useCallback(async (file: File | null) => {
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setSubmitError('Start frame must be PNG, JPEG or WebP.'); return; }
+    if (file.size > 12 * 1024 * 1024) { setSubmitError('Start frame must be no larger than 12 MB.'); return; }
+    setUploadingStartFrame(true);
+    setSubmitError(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Unable to read the selected start frame.'));
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Invalid image data.'));
+        reader.readAsDataURL(file);
+      });
+      const response = await fetch('/api/video-studio/start-frame', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataUrl }) });
+      const result = await response.json() as { ok?: boolean; name?: string; error?: string };
+      if (!response.ok || !result.name) throw new Error(result.error || `Start-frame upload failed (${response.status}).`);
+      setStartImageName(result.name);
+      setSettings((prev) => {
+        const spec = resolveWanModelSpec(prev.modelFile);
+        if (spec?.mode === 't2v' || spec?.mode === 'vace') return { ...prev, modelFile: 'Wan2.2-TI2V-5B-Q4_K_M.gguf', vaeFile: WAN_VAE_22, mode: 'ti2v' };
+        return prev;
+      });
+      pushWorkspaceActivity({ scope: 'videostudio', title: 'I2V start frame uploaded', detail: `${result.name} is ready in ComfyUI input.`, tone: 'success' });
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to upload start frame.');
+    } finally { setUploadingStartFrame(false); }
   }, []);
 
   const handleStartJob = useCallback(async () => {
@@ -290,12 +327,13 @@ export const VideoStudioWorkspace: React.FC = () => {
       setSubmitError('Enter a video prompt before generating.');
       return;
     }
+    if (activeModelSpec?.mode === 'i2v' && !startImageName) { setSubmitError('The selected Wan I2V model requires a start image. Upload a PNG, JPEG or WebP frame first.'); return; }
     setSubmitting(true);
     try {
       const resp = await fetch('/api/video-studio/jobs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ settings }),
+        body: JSON.stringify({ settings, startImageName }),
       });
       const data = (await resp.json()) as { ok?: boolean; error?: string; job?: VideoRenderJob };
       if (!resp.ok) {
@@ -324,7 +362,7 @@ export const VideoStudioWorkspace: React.FC = () => {
     } finally {
       setSubmitting(false);
     }
-  }, [settings]);
+  }, [settings, startImageName, activeModelSpec]);
 
   const handleCancelJob = useCallback(async (jobId: string) => {
     await fetch(`/api/video-studio/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
@@ -356,7 +394,7 @@ export const VideoStudioWorkspace: React.FC = () => {
     return Array.from(allowed);
   }, [activeCell]);
 
-  const sliderMax = Math.max(activeCell.framesSliderMax, settings.vramTier >= 32 ? 601 : activeCell.framesSliderMax);
+  const sliderMax = activeCell.framesSliderMax;
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#0A0C10] text-slate-100">
@@ -604,6 +642,16 @@ export const VideoStudioWorkspace: React.FC = () => {
                 })}
               </select>
             </label>
+
+            <div className="rounded-lg border border-slate-800 bg-[#0A0C10] p-2.5 text-[11px]">
+              <label className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-slate-300">Optional I2V / TI2V start frame</span>
+                <input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploadingStartFrame} onChange={(event) => void handleStartFrameUpload(event.target.files?.[0] ?? null)} className="max-w-[220px] text-[10px] text-slate-400 file:mr-2 file:rounded file:border-0 file:bg-slate-700 file:px-2 file:py-1 file:text-slate-100" />
+              </label>
+              <p className="mt-1 text-[10px] text-slate-500">PNG, JPEG or WebP · max 12 MB. Upload sends the image to the connected local ComfyUI input folder. Selecting a start frame with a T2V-only model switches to Wan 2.2 TI2V.</p>
+              {uploadingStartFrame && <p className="mt-1 text-sky-300">Uploading start frame to ComfyUI…</p>}
+              {startImageName && <div className="mt-1 flex items-center justify-between gap-2 text-emerald-300"><span className="truncate">Ready: {startImageName}</span><button type="button" onClick={() => setStartImageName(null)} className="text-slate-400 underline hover:text-white">Clear</button></div>}
+            </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div className="rounded-lg border border-slate-800 bg-[#0A0C10] px-2.5 py-1.5 text-[11px]">

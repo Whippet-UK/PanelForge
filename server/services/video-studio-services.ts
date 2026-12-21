@@ -93,6 +93,20 @@ function sanitizeFilename(input: string): string {
   return input.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.+/g, '.').slice(0, 120);
 }
 
+export function decodeVideoStartFrameDataUrl(value: unknown): { buffer: Buffer; mimeType: string; extension: string } {
+  if (typeof value !== 'string') throw new Error('Start frame must be supplied as an image data URL.');
+  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match) throw new Error('Start frame must be a PNG, JPEG or WebP image.');
+  const mimeType = `image/${match[1]}`;
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length === 0 || buffer.length > 12 * 1024 * 1024) throw new Error('Start frame must be non-empty and no larger than 12 MB.');
+  const isPng = mimeType === 'image/png' && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const isJpeg = mimeType === 'image/jpeg' && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isWebp = mimeType === 'image/webp' && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
+  if (!isPng && !isJpeg && !isWebp) throw new Error('Start frame image signature does not match its declared file type.');
+  return { buffer, mimeType, extension: match[1] === 'jpeg' ? 'jpg' : match[1] };
+}
+
 function normalizeTier(value: unknown): GpuVramTier {
   const n = Number(value);
   return (GPU_VRAM_TIERS as readonly number[]).includes(n)
@@ -105,6 +119,20 @@ function normalizeLevel(value: unknown): VideoPresetLevel {
   return (VIDEO_PRESET_LEVELS as readonly string[]).includes(s)
     ? (s as VideoPresetLevel)
     : DEFAULT_VIDEO_PRESET_LEVEL;
+}
+
+/** Resolve an image-conditioned model for continuation. T2V-only and VACE sources switch to Wan 2.2 TI2V. */
+export function buildVideoContinuationSettings(settings: VideoGenerationSettings): VideoGenerationSettings {
+  const sourceSpec = resolveWanModelSpec(settings.modelFile);
+  const continuationModel = !sourceSpec || sourceSpec.mode === 't2v' || sourceSpec.mode === 'vace'
+    ? 'Wan2.2-TI2V-5B-Q4_K_M.gguf'
+    : settings.modelFile;
+  return {
+    ...settings,
+    modelFile: continuationModel,
+    vaeFile: resolvePairedVae(continuationModel),
+    mode: resolveWanModelSpec(continuationModel)?.mode ?? 'ti2v',
+  };
 }
 
 export function sanitizeVideoSettings(raw: unknown): VideoGenerationSettings {
@@ -123,10 +151,13 @@ export function sanitizeVideoSettings(raw: unknown): VideoGenerationSettings {
   const spec = resolveWanModelSpec(modelFile);
   const pairedVae = resolvePairedVae(modelFile);
 
-  const width = snapToResolutionMultiple(Number(input.width ?? base.width), 32, 256, 1920);
-  const height = snapToResolutionMultiple(Number(input.height ?? base.height), 32, 256, 1088);
+  const widthCeiling = spec?.maxRecommendedWidth ?? 1920;
+  const heightCeiling = spec?.maxRecommendedHeight ?? 1088;
+  const width = snapToResolutionMultiple(Number(input.width ?? base.width), 32, 256, widthCeiling);
+  const height = snapToResolutionMultiple(Number(input.height ?? base.height), 32, 256, heightCeiling);
   const fps = Math.max(8, Math.min(60, Math.round(Number(input.fps ?? base.fps) || base.fps)));
-  const maxFrames = Math.max(cell.framesSliderMax, tier >= 32 ? 601 : 481);
+  // The server and UI enforce the same selected-preset single-pass frame ceiling.
+  const maxFrames = cell.framesSliderMax;
   const frames = snapToWanFrameCount(Number(input.frames ?? base.frames), 5, maxFrames);
   const segments = Math.max(1, Math.min(8, Math.floor(Number(input.segments ?? base.segments) || 1)));
   const multiSegmentEnabled = typeof input.multiSegmentEnabled === 'boolean'
@@ -284,6 +315,8 @@ export function adaptWorkflowForComfySession(options: AdaptWorkflowOptions): Ada
 
   const hasStartImage = Boolean(options.startImageFile && options.startImageFile.trim());
   const useI2v = hasStartImage || settings.mode === 'i2v';
+  if (useI2v && options.availableNodes?.wanImageToVideo === false) errors.push('ComfyUI WanImageToVideo node is not available for I2V/TI2V generation or continuation.');
+  if (useI2v && options.availableNodes?.loadImage === false) errors.push('ComfyUI LoadImage node is not available for I2V/TI2V start frames.');
 
   if (useI2v) {
     workflow['6'] = {
@@ -716,6 +749,24 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
     res.json(detection);
   });
 
+  app.post('/api/video-studio/start-frame', async (req, res) => {
+    if (!guard(req, res)) return;
+    try {
+      const decoded = decodeVideoStartFrameDataUrl(req.body?.dataUrl);
+      const filename = `panelforge_start_${crypto.randomUUID()}.${decoded.extension}`;
+      const form = new FormData();
+      form.append('image', new Blob([decoded.buffer], { type: decoded.mimeType }), filename);
+      form.append('overwrite', 'true');
+      const upload = await fetch(`${resolveComfyUrl()}/upload/image`, { method: 'POST', body: form, signal: AbortSignal.timeout(20_000) });
+      if (!upload.ok) return res.status(503).json({ error: `ComfyUI start-frame upload failed (HTTP ${upload.status}).` });
+      const result = await upload.json() as { name?: string };
+      return res.json({ ok: true, name: result.name || filename });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to upload start frame to ComfyUI.';
+      return res.status(400).json({ error: message });
+    }
+  });
+
   app.post('/api/video-studio/preview-workflow', (req, res) => {
     if (!guard(req, res)) return;
     const settings = sanitizeVideoSettings(req.body?.settings);
@@ -776,13 +827,34 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
       });
     }
 
-    const adaptedCheck = adaptWorkflowForComfySession({ settings, availableNodes: caps.nodes });
-    if (!adaptedCheck.ok) {
-      return res.status(400).json({ error: adaptedCheck.errors.join(' '), warnings: adaptedCheck.warnings });
+    const startImageName = typeof req.body?.startImageName === 'string' ? sanitizeFilename(req.body.startImageName) : null;
+    const selectedModelSpec = resolveWanModelSpec(settings.modelFile);
+    if (selectedModelSpec?.mode === 'i2v' && !startImageName) return res.status(400).json({ error: 'The selected Wan I2V model requires an uploaded start frame.' });
+    if (startImageName && selectedModelSpec?.mode === 't2v') return res.status(400).json({ error: 'T2V-only models cannot consume a start image. Select Wan 2.2 TI2V or Wan 2.1 I2V.' });
+    const adaptedCheck = adaptWorkflowForComfySession({ settings, startImageFile: startImageName, availableNodes: caps.nodes });
+    if (!adaptedCheck.ok) return res.status(400).json({ error: adaptedCheck.errors.join(' '), warnings: adaptedCheck.warnings });
+    const installedFor = (spec: ReturnType<typeof resolveWanModelSpec>): string[] => !spec ? [] : spec.loaderNode === 'UnetLoaderGGUF' ? caps.installedModels.ggufUnets : spec.loaderNode === 'CheckpointLoaderSimple' ? caps.installedModels.checkpoints : caps.installedModels.unets;
+    const missingAssets = (spec: ReturnType<typeof resolveWanModelSpec>, vae: string): string[] => {
+      const missing: string[] = [];
+      const models = installedFor(spec);
+      if (spec && models.length > 0 && !models.includes(spec.filename)) missing.push(spec.filename);
+      if (caps.installedModels.textEncoders.length > 0 && !caps.installedModels.textEncoders.includes(WAN_TEXT_ENCODER)) missing.push(WAN_TEXT_ENCODER);
+      if (caps.installedModels.vaes.length > 0 && !caps.installedModels.vaes.includes(vae)) missing.push(vae);
+      return missing;
+    };
+    const initialMissing = missingAssets(selectedModelSpec, settings.vaeFile);
+    if (initialMissing.length > 0) return res.status(400).json({ error: `ComfyUI does not report these required Wan files: ${initialMissing.join(', ')}.` });
+    const totalSegments = settings.multiSegmentEnabled ? settings.segments : 1;
+    if (totalSegments > 1) {
+      const continuationSettings = buildVideoContinuationSettings(settings);
+      const continuation = adaptWorkflowForComfySession({ settings: continuationSettings, startImageFile: '__panelforge_continuation_preflight__.png', segmentIndex: 1, availableNodes: caps.nodes });
+      if (!continuation.ok) return res.status(400).json({ error: continuation.errors.join(' '), warnings: continuation.warnings });
+      const continuationMissing = missingAssets(resolveWanModelSpec(continuationSettings.modelFile), continuationSettings.vaeFile);
+      if (continuationMissing.length > 0) return res.status(400).json({ error: `Multi-segment continuation is unavailable; ComfyUI does not report: ${continuationMissing.join(', ')}.` });
+      if (!caps.ffmpegAvailable) return res.status(400).json({ error: 'FFmpeg is required for multi-segment last-frame continuation and final MP4 concatenation.' });
     }
 
     const jobId = `vid-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-    const totalSegments = settings.multiSegmentEnabled ? settings.segments : 1;
     const segments: VideoSegmentInfo[] = Array.from({ length: totalSegments }, (_, i) => ({
       index: i,
       status: 'pending',
@@ -805,9 +877,7 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
       await fs.promises.mkdir(outDir, { recursive: true });
       const comfyUrl = resolveComfyUrl();
       const segmentPaths: string[] = [];
-      let currentStartImage: string | null = typeof req.body?.startImageName === 'string'
-        ? sanitizeFilename(req.body.startImageName)
-        : null;
+      let currentStartImage: string | null = startImageName;
 
       job.status = 'running';
       job.startedAt = new Date().toISOString();
@@ -821,13 +891,9 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
           const seg = segments[i];
           seg.status = 'running';
           const segSeed = settings.seed >= 0 ? settings.seed + i : Math.floor(Math.random() * 2_000_000_000);
-          const adapted = adaptWorkflowForComfySession({
-            settings: i > 0 ? { ...settings, mode: 'i2v' } : settings,
-            startImageFile: currentStartImage,
-            segmentIndex: i,
-            seedOverride: segSeed,
-            availableNodes: caps.nodes,
-          });
+          const segmentSettings = i > 0 ? buildVideoContinuationSettings(settings) : settings;
+          const adapted = adaptWorkflowForComfySession({ settings: segmentSettings, startImageFile: currentStartImage, segmentIndex: i, seedOverride: segSeed, availableNodes: caps.nodes });
+          if (!adapted.ok) throw new Error(adapted.errors.join(' '));
           logEvent(job, 'info', `Segment ${i + 1}/${segments.length}: dispatching ${adapted.loaderNode} (${adapted.modelFile} + ${adapted.vaeFile}).`);
 
           const submit = await fetch(`${comfyUrl}/prompt`, {

@@ -28,6 +28,9 @@ export interface WanModelSpec {
   mode: WanTaskMode;
   isGguf: boolean;
   weightDtype?: 'default' | 'fp8_e4m3fn' | 'fp8_e4m3fn_fast' | 'fp8_e5m2';
+  /** Model-specific maximum safe generation dimensions, when narrower than the preset tier. */
+  maxRecommendedWidth?: number;
+  maxRecommendedHeight?: number;
   notes: string;
 }
 

@@ -28,7 +28,9 @@ import {
 } from '../src/utils/videoStudioPresets.ts';
 import {
   adaptWorkflowForComfySession,
+  buildVideoContinuationSettings,
   concatVideoSegments,
+  decodeVideoStartFrameDataUrl,
   extractLastFramePng,
   registerVideoStudioServices,
   verifyVideoOutputFile,
@@ -99,6 +101,21 @@ test('2-axis VRAM x Preset matrix defaults to 8 GB Maximum, obeys 4n+1 and resol
   assert.equal(VIDEO_PRESET_MATRIX[24].maximum.frames, 361);
   assert.equal(VIDEO_PRESET_MATRIX[32].maximum.frames, 481);
   assert.equal(VIDEO_PRESET_MATRIX[32].maximum.offloadMode, 'none');
+  assert.equal(VIDEO_PRESET_MATRIX[24].medium.defaultModel, 'Wan2.2-TI2V-5B-Q4_K_M.gguf');
+  assert.equal(VIDEO_PRESET_MATRIX[24].maximum.defaultModel, 'Wan2.2-TI2V-5B-Q4_K_M.gguf');
+  assert.equal(VIDEO_PRESET_MATRIX[24].medium.defaultVae, WAN_VAE_22);
+  for (const tier of GPU_VRAM_TIERS) for (const level of VIDEO_PRESET_LEVELS) {
+    const cell = VIDEO_PRESET_MATRIX[tier][level];
+    assert.equal(sanitizeVideoSettings({ vramTier: tier, presetLevel: level, frames: 999 }).frames, cell.framesSliderMax, `${tier}/${level} server frame ceiling must match UI`);
+  }
+  const cappedI2v = sanitizeVideoSettings({ vramTier: 24, presetLevel: 'maximum', modelFile: 'wan2.1-i2v-14b-480p-Q4_K_M.gguf', width: 1280, height: 704 });
+  assert.equal(cappedI2v.width, 832);
+  assert.equal(cappedI2v.height, 480);
+  const continuation = buildVideoContinuationSettings(def);
+  assert.equal(continuation.modelFile, 'Wan2.2-TI2V-5B-Q4_K_M.gguf');
+  assert.equal(continuation.vaeFile, WAN_VAE_22);
+  assert.equal(continuation.mode, 'ti2v');
+  assert.equal(buildVideoContinuationSettings(cappedI2v).modelFile, 'wan2.1-i2v-14b-480p-Q4_K_M.gguf');
   assert.equal(estimateClipDurationSec(81, 16, 2), 10);
 });
 
@@ -155,6 +172,9 @@ test('adaptWorkflowForComfySession routes safetensors, GGUF, and VACE correctly,
   assert.equal(gguf.workflow['6'].class_type, 'LoadImage');
   assert.equal(gguf.workflow['6'].inputs.image, 'prev_last.png');
   assert.equal(gguf.workflow['7'].class_type, 'WanImageToVideo');
+  const missingI2vNodes = adaptWorkflowForComfySession({ settings: buildVideoContinuationSettings(buildSettingsFromPreset(8, 'maximum')), startImageFile: 'last-frame.png', availableNodes: { unetGguf: false, wanImageToVideo: false, loadImage: false } });
+  assert.equal(missingI2vNodes.ok, false);
+  assert.match(missingI2vNodes.errors.join(' '), /GGUF|WanImageToVideo|LoadImage/);
   assert.ok(gguf.warnings.some((w) => /FLUX/i.test(w)));
   assert.ok(gguf.warnings.some((w) => /wan2\.2_vae/i.test(w)));
 
@@ -221,6 +241,17 @@ test('Reference workflow JSON templates under scripts/workflows contain exact Wa
   assert.match(t2v, /wan_2\.1_vae\.safetensors/);
   assert.match(gguf, /UnetLoaderGGUF/);
   assert.match(gguf, /wan2\.2_vae\.safetensors/);
+});
+
+test('Video Studio start-frame parser accepts matching PNG/JPEG/WebP signatures and rejects invalid data', () => {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const parsed = decodeVideoStartFrameDataUrl(`data:image/png;base64,${signature.toString('base64')}`);
+  assert.equal(parsed.mimeType, 'image/png');
+  assert.equal(parsed.extension, 'png');
+  assert.deepEqual(parsed.buffer, signature);
+  assert.throws(() => decodeVideoStartFrameDataUrl('data:image/png;base64,SGVsbG8='), /signature/);
+  assert.throws(() => decodeVideoStartFrameDataUrl('data:image/gif;base64,R0lGODlh'), /PNG, JPEG or WebP/);
+  assert.throws(() => decodeVideoStartFrameDataUrl(null), /data URL/);
 });
 
 test('FFmpeg last-frame extraction and multi-segment concatenation produce valid outputs', async () => {
