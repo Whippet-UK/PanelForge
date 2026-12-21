@@ -2001,3 +2001,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Initial Windows CI run `50758384761` failed TypeScript at `src/components/imageStudio/ImageStudioWorkspace.tsx:496`: `negative` is not guaranteed on the combined `ImageVisualStyle | VisualStyle` union.
 - Added the narrowing guard `'negative' in st && st.negative`; style-first positive prompt composition and original user prompt preservation remain intact.
 - Current exact-head Windows CI must pass before merge. StreamInject, Voice Generator diagnostics and Image/GIF UI are all part of this consolidated PR.
+
+
+## 98. Voice Generator Bark cache detection correction — v1.6.350 (2026-12-21)
+
+- **User evidence:** %USERPROFILE%\\.cache\\suno\\bark_v0 contains text.pt, coarse.pt, fine.pt; C:\\Gina_AI\\g_env\\Lib\\site-packages\\bark contains Bark modules and assets/prompts speaker presets.
+- **Finding:** PanelForge scripts/voice_generator_diagnostics.py incorrectly required codec*.pt as a fourth file inside bark_v0. EnCodec is supplied separately; Bark's local checkpoint cache is the three text/coarse/fine checkpoints.
+- **Fix:** PR #95 removes the false fourth-file requirement and reports presence/missing state for each required checkpoint. Existing offline/read-only behavior remains.
+- **Files changed:** scripts/voice_generator_diagnostics.py; issue register, changelog, phase delivery log, history index and this handover.
+- **Status:** source/doc updates authored on fix/image-studio-styles-gif-layout-v2; latest branch head and exact-head CI still need checking. User's local Bark warm-up/runtime is not yet verified. XTTS cache/model path and package compatibility remain separate unresolved checks; Coqui terms remain unacknowledged until the user explicitly accepts them.
+- **Safety:** no installs, downloads, model/cache changes, consent changes, repair scripts or Gina_AI edits.
+- **Next action:** inspect exact-head PR #95 CI; then address any remaining blockers reported independently for Bark and XTTS. Preserve comprehensive local Windows/model/GPU acceptance as the final project test stage.
