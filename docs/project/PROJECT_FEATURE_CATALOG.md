@@ -685,3 +685,11 @@ Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, act
 
 ### Jinky task history — output retention clarification (2026-12-21)
 Completed nodes persist bounded public output summaries and exact asset ID/version/SHA-256 metadata. Raw output payloads, base64/data URLs, private storage paths, prompts and arbitrary nested results are excluded. The read-only resume plan can identify completed nodes with retained metadata as candidates for skipping after asset integrity verification, but does not execute a continuation. Fresh-plan dispatch, skip/retry/restore execution remain outstanding.
+
+
+## Jinky Job / Tool selector — executor registration and live engine health
+
+The Job / Tool selector now reads the local-only `GET /api/jinky/tasks/catalogue` endpoint. Each capability reports:
+- **Executor registration:** whether the exact capability/operation pair has a registered task handler.
+- **Live health:** `available`, `unavailable`, or `unknown` when no authoritative probe exists.
+- **Separation:** a registered executor does not imply the local engine is running or healthy; an unprobed capability is never assumed healthy. The catalogue performs read-only probes and does not start models, engines or jobs.
