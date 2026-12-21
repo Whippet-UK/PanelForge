@@ -1,6 +1,6 @@
 # Phase 25 — Voice Generator Studio
 
-**Status:** In Progress — first PanelForge implementation committed; hosted Windows CI passed in run `50610980647` on `dc86b140d39601bc243dd7ed3ac6f33aaae98c08`; local engine/runtime validation pending.  
+**Status:** In Progress — Voice Generator UI, database, read-only diagnostics, offline backend, local API, Hybrid timeline, startup warm-up controls and asset registration are implemented. Hosted Windows CI passed the Voice Generator safety suite and production build in run `50645588731`; local real Bark/XTTS runtime validation remains pending.  
 **Date:** 2026-12-20  
 **Reference:** `screenshots/gina-voice.png` and `screenshots/gina-voice-2.png`  
 **Source reference only:** `Whippet-UK/Gina-AI-Assistant` is read-only. No Gina-AI source, environment, database, cache, model or media file may be modified.
@@ -102,3 +102,14 @@ Phase 25 local model/runtime and desktop visual acceptance is part of the final 
 - The local-only start route verifies readiness, then warms Bark and/or XTTS v2 sequentially through the existing audio resource queue using a short test phrase. It deletes the temporary audio and does not register it as a Creative Asset.
 - The action does not install dependencies, download models, modify Gina files or keep model weights resident after the worker exits. The UI states that generation workers load the selected model when each job runs.
 - API route tests use an injected warm-up executor; real model startup/warm-up remains part of final local Windows acceptance.
+
+
+## Current local diagnostics follow-up — 2026-12-21
+
+- **User-reported current screen:** Python 3.12.10 detected; FFmpeg, FFprobe and Voice DB ready; Bark unavailable; XTTS v2 unavailable; Coqui terms not acknowledged. Voice Generator remains unusable.
+- **Important distinction:** Python interpreter detection does not prove that `bark`, `TTS`, `torch`, `transformers`, `pydub`, `numpy` and `scipy` are discoverable in that interpreter, nor that the exact Bark/XTTS weight files are in a cache directory PanelForge searches.
+- **Audit finding:** the previous diagnostics endpoint returned module booleans, but the workspace did not display them or show searched cache paths. It therefore showed only "unavailable" without identifying which prerequisite failed.
+- **Follow-up implementation (PR #94):** read-only diagnostics report per-engine blockers, configured Python executable, detected model cache path and every cache root searched. The UI exposes reasons in expandable Bark and XTTS panels.
+- **Consent:** XTTS remains unavailable until the user explicitly acknowledges Coqui CPML terms. PanelForge must never set `COQUI_TOS_AGREED=1` automatically. The user must review the terms and decide whether the non-commercial restriction is acceptable.
+- **Safety:** do not run Gina's `scripts/check_audio_env.py`; it modifies XTTS files and Python site-packages and can affect the shared ComfyUI environment. No pip, model download, cache creation, environment repair or Gina file modification is authorised.
+- **Next diagnostic step:** after PR #94 is merged, refresh Voice Generator status and share expanded blocker details if any remain. Only then identify whether existing package paths or cache paths need correcting.
