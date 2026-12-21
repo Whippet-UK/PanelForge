@@ -12,8 +12,8 @@
 
 - [x] Audit `feature/streaminject-media-timeline-v2` against current `main`.
 - [x] Confirm current `main` already contains the evolved media-timeline workflow: secure multipart upload/asset registration, per-layer start/end, source in-point and duration, audio gain, preview/timeline synchronization, timed FFmpeg video/audio composition, and expanded tests.
-- [ ] Review the branch's 11 commits ahead of main for any unique requirement or fix not already represented in the evolved mainline implementation.
-- [ ] If no unique value remains, mark the branch superseded and close/archive it without merging its older snapshots over main.
+- [x] Review the branch's 11 branch-only commits and patches for unique requirements/fixes; no unique value requiring a port was found.
+- [x] Mark the branch superseded in project records; do not merge. Leave the remote branch intact as reference history (no deletion/force-update performed).
 - [ ] Retain final local Windows/FFmpeg media playback and rendered-output acceptance for the final testing stage.
 
-**Important:** branch comparison reports `feature/streaminject-media-timeline-v2` is 11 commits ahead and 10 behind `main` (common ancestor `945b997e`). Do not merge wholesale: its versions of StreamInject core files are materially older than the current mainline versions. The outstanding task is a commit-level uniqueness review, not rebuilding the media timeline.
+**Review completed (2026-12-21):** the branch remains 11 commits ahead of the merge base and 15 behind current main (common ancestor 945b997e). The five branch-only application-code commits remove current-main upload/validation, metadata, preview/audio, service safeguards and broader tests; their added test coverage is narrower than main. No unique functionality requiring a cherry-pick was identified. Do not merge; retain the branch as reference history. It has not been deleted or force-updated. Final local Windows/FFmpeg acceptance remains scheduled for the final testing stage.
