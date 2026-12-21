@@ -1950,3 +1950,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not done / not claimed:** No tests, lint, typecheck, build, Windows runtime test or hosted CI have been run for this batch. The new behaviour is not user-confirmed.
 - **No dependency/model/download/Python/Gina_AI changes.**
 - **Exact next action:** run the focused tests and full project CI/build checks after implementation batch is complete; fix failures; then merge through the repository PR process. After merge, user retests the same long Image Studio prompt and Video Studio Maximum preview. Keep comprehensive local Windows/model/GPU/visual acceptance last.
+
+
+## 94. Existing delivery queue CI triage — v1.6.346 (2026-12-21)
+
+- **PR #90 status:** Open. Previous Windows run `50657826940` failed at TypeScript validation: `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` had an unclosed wrapper opened at line 1394, causing TS17008/TS1381/TS1005. Added the missing closing `</div>` before `AdvancedRenderDrawer` on branch `fix/gif-maker-workspace-and-image-styles`, commit `d66efe016ec2ecf9c9f562605e9723d7afc365a8`. Post-fix CI has not yet been observed.
+- **PR #91 status:** Open. Previous Windows run `50662426290` failed one StreamInject filtergraph assertion: the no-timed-layer audio mix returns `[abase]`, while the test expected nonexistent `[aout]`. Corrected the assertion on branch `feature/streaminject-media-timeline`, commit `c7c5731a4576a42d0e46202fccb16f736b0b4c9b`. Post-fix CI has not yet been observed.
+- **PR #92 status:** Open, head branch `fix/image-style-priority-video-preview`; style-priority/video-preview changes are in place. Current Windows CI run `50752985883` is in progress (run was started for head `534b649`; a later docs-only commit moved the branch to `98578a4`, so ensure validation covers the latest head before merge).
+- **No merges:** PR #90, #91 and #92 are not merged. The earlier CI failures are retained as history; the branch fixes are attempts until fresh checks pass.
+- **Next actions:** obtain fresh CI for PR #90 and #91; finish PR #92 CI and ensure it covers current head; fix any new failures; then merge each PR in dependency order and verify main head. Continue with the 148 open roadmap checklist items; final local Windows/model/GPU/visual acceptance remains last.
