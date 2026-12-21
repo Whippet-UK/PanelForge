@@ -679,3 +679,5 @@ Exact historical snapshots previously stored in the repository root are retained
 - **v1.6.348 (2026-12-21):** current-main PR #95 combines Image Studio 175-style parity, corrected GIF Maker workspace and actionable Voice Generator Bark/XTTS diagnostics while preserving merged PR #92 style-first prompt priority; hosted CI pending. See changelog, issue register, delivery log and handover §96.
 
 - **v1.6.349 (2026-12-21):** consolidated PR #95 also includes StreamInject image/video/audio timed media layers and corrected [abase] graph assertion, alongside Image Studio/GIF Maker and Voice Generator fixes; hosted CI pending. See changelog, issue register, delivery log and handover §97.
+
+- **v1.6.350 (2026-12-21):** PR #95 fixes Bark cache false negative by requiring the three user-confirmed text.pt, coarse.pt, fine.pt checkpoints rather than an extra codec*.pt in bark_v0; per-checkpoint diagnostics added. Hosted CI pending.
