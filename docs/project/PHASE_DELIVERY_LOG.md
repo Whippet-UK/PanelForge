@@ -2045,3 +2045,10 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - **Voice Generator:** added detailed read-only package/cache/consent blocker diagnostics and expandable UI details on PR #94; no installs, downloads, repairs, cache writes or Gina-AI changes.
 - **Image/Video:** PR #92 merged at `945b997e7ea32ba028c88dd61fc2a3f45ab5fe8f`; exact-head Windows CI run `50753334103` passed. Local style and Video Studio Maximum preview retests remain.
 - **Roadmap:** corrected stale open items for implemented AudioDeck, Phase 23, music routing, website/game builder, telemetry and Video Studio. Keep final local Windows/model/GPU/visual acceptance last.
+
+
+## Current change batch — v1.6.348 (2026-12-21) Current-main Image/GIF + Voice Generator consolidation
+
+- **Source files:** `src/components/imageStudio/ImageSettingsTabs.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `scripts/voice_generator_diagnostics.py`, `server/services/voice-generator-services.ts`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `tests/voice-generator-services.test.ts`.
+- **Change:** combined current-main Image Studio 175-style parity and corrected GIF Maker layout with actionable read-only Voice Generator diagnostics; preserved PR #92's style-first prompt composition.
+- **Status:** PR #95 hosted Windows CI pending. No local visual/model testing; final acceptance remains last. No dependency/model/download/Gina-AI changes.
