@@ -139,18 +139,46 @@ function storedClonePath(relative: unknown): string | null {
   return candidate;
 }
 
+const SAFE_BARK_PRESET_RE = /^v2\/[a-z]{2}_speaker_[0-9]$/;
+const SHORT_BARK_PRESET_RE = /^[a-z]{2}_speaker_[0-9]$/;
+
+export function normalizeCustomBarkPreset(raw: unknown): string | null {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return null;
+  const candidate = SHORT_BARK_PRESET_RE.test(trimmed) ? `v2/${trimmed}` : trimmed;
+  if (!SAFE_BARK_PRESET_RE.test(candidate)) {
+    throw new Error('Custom Bark preset code must match v2/<lang>_speaker_<0-9> (for example v2/en_speaker_9). File paths are not accepted.');
+  }
+  return candidate;
+}
+
+class ClientValidationError extends Error {
+  status = 400;
+}
+
 async function enrichPayload(input: any): Promise<any> {
   const payload = { ...(input || {}) };
+  const customBarkPresetRaw = payload.custom_bark_preset;
   delete payload.voiceClonePath;
   delete payload.speaker_wav;
   delete payload.speaker;
   delete payload.voice_preset;
+  delete payload.custom_bark_preset;
   if (payload.engine !== undefined && payload.engine !== null && !['bark', 'xtts_v2'].includes(String(payload.engine))) {
-    throw new Error('Standard generation engine must be Bark or XTTS v2.');
+    throw new ClientValidationError('Standard generation engine must be Bark or XTTS v2.');
+  }
+  const mode = String(payload.mode || 'standard').toLowerCase();
+  const isHybrid = mode === 'hybrid' || mode.includes('stitched');
+  let validatedCustomPreset: string | null = null;
+  if (!isHybrid && (payload.engine ?? 'bark') === 'bark') {
+    try {
+      validatedCustomPreset = normalizeCustomBarkPreset(customBarkPresetRaw);
+    } catch (error: any) {
+      throw new ClientValidationError(error?.message || 'Invalid custom Bark preset code.');
+    }
   }
   const diagnostics = await getDiagnostics();
-  const mode = String(payload.mode || 'standard').toLowerCase();
-  if (mode === 'hybrid' || mode.includes('stitched')) {
+  if (isHybrid) {
     assertEngineReady(diagnostics, 'bark');
     assertEngineReady(diagnostics, 'xtts_v2');
     const timeline = Array.isArray(payload.timeline) ? payload.timeline : [];
@@ -184,14 +212,19 @@ async function enrichPayload(input: any): Promise<any> {
       const compatibility = engine === 'bark' ? 'bark' : 'xtts';
       if (!voice.engine_compatibility.includes(compatibility)) throw new Error(voice.speaker_name + ' is not compatible with ' + engine + '.');
       payload.speaker = engine === 'xtts_v2' ? (voice.speaker_name_xtts || voice.speaker_name) : voice.speaker_name;
-      payload.voice_preset = voice.bark_prompt_path || (engine === 'bark' ? voice.speaker_name : undefined);
+      payload.voice_preset = (engine === 'bark' && validatedCustomPreset)
+        ? validatedCustomPreset
+        : (voice.bark_prompt_path || (engine === 'bark' ? voice.speaker_name : undefined));
       if (engine === 'xtts_v2') payload.speaker_wav = storedClonePath(voice.xtts_embedding_path);
+    } else if (engine === 'bark' && validatedCustomPreset) {
+      payload.voice_preset = validatedCustomPreset;
     }
   }
   return payload;
 }
 
-async function runPython(payload: any, onProgress?: (event: any) => void, registerAsset = true, registerAssetFile = registerCreativeAssetFile): Promise<any> {
+async function runPython(payload: any, onProgress?: (event: any) => void, registerAsset = true, registerAssetFile = registerCreativeAssetFile, signal?: AbortSignal): Promise<any> {
+  if (signal?.aborted) throw new Error('Generation cancelled by client.');
   await fs.mkdir(audioRoot, { recursive: true });
   await fs.mkdir(path.join(dataRoot, 'tmp'), { recursive: true });
   if (!fsSync.existsSync(backendScript)) throw new Error('PanelForge offline Voice Generator backend script is missing.');
@@ -221,6 +254,12 @@ async function runPython(payload: any, onProgress?: (event: any) => void, regist
     let stdout = '';
     let stderr = '';
     let lineBuffer = '';
+    let aborted = false;
+    const onAbort = () => {
+      aborted = true;
+      try { child.kill('SIGTERM'); } catch { /* ignore */ }
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
@@ -236,8 +275,16 @@ async function runPython(payload: any, onProgress?: (event: any) => void, regist
       }
     });
     child.stderr.on('data', (chunk: string) => { stderr += chunk; });
-    child.on('error', reject);
+    child.on('error', err => {
+      signal?.removeEventListener('abort', onAbort);
+      reject(err);
+    });
     child.on('close', async (code) => {
+      signal?.removeEventListener('abort', onAbort);
+      if (aborted) {
+        reject(new Error('Generation cancelled by client.'));
+        return;
+      }
       if (lineBuffer.trim()) {
         try {
           const event = JSON.parse(lineBuffer.trim());
@@ -436,6 +483,7 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
       if (compatibility.includes('xtts') && !cloneRelative && !speakerNameXtts) return res.status(400).json({ ok: false, error: 'XTTS voices require a model speaker ID or an uploaded reference sample.' });
       const voice = await upsertVoice({
         voice_id: String(body.voice_id || ('custom_' + Date.now())), speaker_name: speakerName,
+        speaker_name_xtts: speakerNameXtts || null,
         gender: (String(body.gender || '').toLowerCase() === 'male' ? 'Male' : String(body.gender || '').toLowerCase() === 'female' ? 'Female' : 'Non-binary') as VoiceRecord['gender'],
         age_group: (String(body.age_group || '').toLowerCase() === 'child' ? 'Child' : String(body.age_group || '').toLowerCase().includes('middle') ? 'Middle Aged' : String(body.age_group || '').toLowerCase() === 'senior' ? 'Senior' : 'Young Adult') as VoiceRecord['age_group'],
         primary_language: String(body.primary_language || 'en'), accent_dialect: String(body.accent_dialect || 'Custom'),
@@ -560,39 +608,53 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
         return res.status(400).json({ ok: false, error: 'Generation engine must be Bark or XTTS v2.' });
       }
       const payload = await enrichPayload(req.body);
-      if (streaming) {
-        req.setTimeout(30 * 60 * 1000);
-        res.setTimeout(30 * 60 * 1000);
-        res.status(200);
-        res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-cache, no-transform');
-        res.setHeader('Connection', 'keep-alive');
-        res.flushHeaders?.();
-        const send = (event: any) => { if (!res.writableEnded) res.write(JSON.stringify(event) + '\n'); };
-        send({ type: 'progress', stage: 'QUEUED', percent: 0, message: 'Waiting for the local audio resource slot…' });
-        const result = await enqueueAudioDeckTask('Voice Generator generation', () => runPython(payload, send, true, deps.registerAssetFile));
-        send({ type: 'result', ...result });
-        return res.end();
+      const abortController = new AbortController();
+      const onClose = () => {
+        if (!res.writableEnded) abortController.abort();
+      };
+      if (typeof res.on === 'function') res.on('close', onClose);
+      try {
+        if (streaming) {
+          req.setTimeout(30 * 60 * 1000);
+          res.setTimeout(30 * 60 * 1000);
+          res.status(200);
+          res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache, no-transform');
+          res.setHeader('Connection', 'keep-alive');
+          res.flushHeaders?.();
+          const send = (event: any) => { if (!res.writableEnded) res.write(JSON.stringify(event) + '\n'); };
+          send({ type: 'progress', stage: 'QUEUED', percent: 0, message: 'Waiting for the local audio resource slot…' });
+          const result = await enqueueAudioDeckTask('Voice Generator generation', () => runPython(payload, send, true, deps.registerAssetFile, abortController.signal));
+          send({ type: 'result', ...result });
+          return res.end();
+        }
+        const result = await enqueueAudioDeckTask('Voice Generator generation', () => runPython(payload, undefined, true, deps.registerAssetFile, abortController.signal));
+        if (Boolean(payload.enable_streaming)) {
+          const contentType = payload.output_format === 'mp3' ? 'audio/mpeg' : payload.output_format === 'flac' ? 'audio/flac' : 'audio/wav';
+          res.setHeader('Content-Type', contentType);
+          res.setHeader('Content-Length', String(result.bytes));
+          res.setHeader('Content-Disposition', 'inline; filename="' + path.basename(result.path) + '"');
+          res.setHeader('Access-Control-Expose-Headers', 'X-Creative-Asset-Id, X-Creative-Asset-Version, X-Creative-Asset-Registration-Error');
+          if (result.assetId) res.setHeader('X-Creative-Asset-Id', result.assetId);
+          if (result.assetVersion) res.setHeader('X-Creative-Asset-Version', String(result.assetVersion));
+          if (result.assetRegistrationError) res.setHeader('X-Creative-Asset-Registration-Error', result.assetRegistrationError);
+          return fsSync.createReadStream(path.join(audioRoot, result.path)).on('error', error => { if (!res.headersSent) res.status(500); res.end(String(error)); }).pipe(res);
+        }
+        return res.json(result);
+      } finally {
+        if (typeof res.off === 'function') res.off('close', onClose);
+        else if (typeof res.removeListener === 'function') res.removeListener('close', onClose);
       }
-      const result = await enqueueAudioDeckTask('Voice Generator generation', () => runPython(payload, undefined, true, deps.registerAssetFile));
-      if (Boolean(payload.enable_streaming)) {
-        const contentType = payload.output_format === 'mp3' ? 'audio/mpeg' : payload.output_format === 'flac' ? 'audio/flac' : 'audio/wav';
-        res.setHeader('Content-Type', contentType);
-        res.setHeader('Content-Length', String(result.bytes));
-        res.setHeader('Content-Disposition', 'inline; filename="' + path.basename(result.path) + '"');
-        res.setHeader('Access-Control-Expose-Headers', 'X-Creative-Asset-Id, X-Creative-Asset-Version, X-Creative-Asset-Registration-Error');
-        if (result.assetId) res.setHeader('X-Creative-Asset-Id', result.assetId);
-        if (result.assetVersion) res.setHeader('X-Creative-Asset-Version', String(result.assetVersion));
-        if (result.assetRegistrationError) res.setHeader('X-Creative-Asset-Registration-Error', result.assetRegistrationError);
-        return fsSync.createReadStream(path.join(audioRoot, result.path)).on('error', error => { if (!res.headersSent) res.status(500); res.end(String(error)); }).pipe(res);
-      }
-      return res.json(result);
     } catch (error: any) {
       if (streaming && res.headersSent) {
-        res.write(JSON.stringify({ type: 'error', ok: false, error: error?.message || 'Voice Generator failed.' }) + '\n');
-        return res.end();
+        if (!res.writableEnded) {
+          res.write(JSON.stringify({ type: 'error', ok: false, error: error?.message || 'Voice Generator failed.' }) + '\n');
+          return res.end();
+        }
+        return;
       }
-      return res.status(503).json({ ok: false, error: error?.message || 'Voice Generator generation failed.' });
+      const status = error instanceof ClientValidationError ? error.status : 503;
+      return res.status(status).json({ ok: false, error: error?.message || 'Voice Generator generation failed.' });
     }
   };
 

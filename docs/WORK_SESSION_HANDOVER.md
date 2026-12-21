@@ -265,7 +265,7 @@
 ## 119. Phase 21 Unified AudioDeck visual timeline, transport, voice audition & export fixes — 2026-12-21
 
 - **Previous completed checkpoints (user-confirmed pushed):** `v1.6.357` (continuation/recovery + route resolver), `v1.6.358` (All-in-One DAG planner), `v1.6.359` (Website/Game ZIP executors), `v1.6.360` (Render `image-edit` + GIF `storyboard`), `v1.6.361` (GIF cancellable export + control), `v1.6.362` (Blender scene composition), and `v1.6.363` (Render `set-model` & `inpaint`, img2img denoise fix, Git 23-route audit).
-- **GitHub push status (`v1.6.364`):** Local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.364`):** **Completed** and user-confirmed **pushed** to GitHub (joining previously Completed & pushed `v1.6.357`–`v1.6.363`).
 - **Completed in this update (`v1.6.364`):**
   - Created `src/utils/audioDeckHelpers.ts` (server-matching Unicode word-boundary pronunciation preview, clip/timeline duration math, `splitClipAtTimelineMs`, snap grid, timecode formatting, Music Studio source filtering).
   - Created `src/components/unifiedAudioDeck/AudioTimelineOverview.tsx` (time ruler scrubbing, snap grid, drag-to-reposition clips committed to Undo/Redo, Split at playhead, Mute/Solo/Lock visual badges).
@@ -276,6 +276,19 @@
   - Added `tests/audio-deck-helpers.test.ts` and voice audition API tests in `tests/unified-audio-deck-api.test.ts`.
 - **Verified checks:** `npx tsx --test tests/audio-deck-helpers.test.ts tests/unified-audio-deck-api.test.ts tests/jinky-audio-deck-*.test.ts` (`87/87` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), `restart_dev_server`, and live probes (`GET /api/unified-audio-deck/engines → 200`, `POST .../engines/unknown/preview → 404`, `POST .../engines/kokoro-onnx-cpu/preview → 503` with honest offline message, `GET /api/unified-audio-deck/export-capabilities → ffmpegAvailable: true, wav: true, mp3: true, flac: true`).
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU/Kokoro tests run.
-- **Next action:** continue remaining Phase 21 polish (if needed) and begin **Section 3 — Voice Generator (Phase 25)** (Bark 3-checkpoint integration, XTTS integration, Standard & Hybrid/Stitched modes, hybrid timeline, speaker/voice selection, preview/takes, Gina-style layout).
+- **Next action:** see §120.
 
+
+## 120. Phase 25 Voice Generator metadata, preset validation, cancel & Hybrid timeline — 2026-12-21
+
+- **Previous Completed checkpoints (user-confirmed pushed):** `v1.6.357` (Completed & pushed — continuation/recovery + route resolver), `v1.6.358` (Completed & pushed — All-in-One DAG planner), `v1.6.359` (Completed & pushed — Website/Game ZIP executors), `v1.6.360` (Completed & pushed — Render `image-edit` + GIF `storyboard`), `v1.6.361` (Completed & pushed — GIF cancellable export + control), `v1.6.362` (Completed & pushed — Blender scene composition), `v1.6.363` (Completed & pushed — Render `set-model` & `inpaint`, img2img denoise fix, Git 23-route audit), and `v1.6.364` (Completed & pushed — Unified AudioDeck visual multitrack timeline, transport, voice audition & export fixes).
+- **GitHub push status (`v1.6.365`):** **Completed** — local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.365`):**
+  - Fixed `POST /api/voice-generator/voices` in `server/services/voice-generator-services.ts` to persist `speaker_name_xtts`.
+  - Added `normalizeCustomBarkPreset()` allowlist validation (`/^v2\/[a-z]{2}_speaker_[0-9]$/`) rejecting arbitrary file paths/traversal with HTTP `400` and safely honoring valid Bark preset overrides.
+  - Wired `AbortSignal` into `runPython()` and client-close cancellation into `generationHandler` so cancelling terminates active Python synthesis workers.
+  - Upgraded `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`: `speaker_name_xtts` input in Add Voice modal, validated `custom_bark_preset` forwarding, case-insensitive `gender` fallback, Hybrid Timeline row-type badges + Move Up/Down/Duplicate/Remove + quick **+ XTTS Dialogue / + Bark Cue** buttons, **Cancel** generation + streamed Blob URL cleanup, active-engine-aware preview with label & close button, Physical Audio Manipulation **Reset**, Standard editor word/char count + **Clear**, generated take **Copy asset ref** + **Clear takes**, and `InfoTooltip` guidance on controls.
+  - Added 3 regression tests in `tests/voice-generator-services.test.ts` (`24/24` Node tests + `py_compile` + `6/6` Python worker tests pass).
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no Coqui terms accepted; no local Windows/GPU/Bark/XTTS tests run.
+- **Next action:** once user confirms `v1.6.365` pushed, proceed to **Section 4 — GIF Maker & Image Studio** (storyboard/animation/interpolation/exports, WhatsApp/WebP/APNG/AVIF/JXL/SVG conversions, GIF analyser, compact 2-column layout without duplicate model selector; Describe Image accuracy, vision/mmproj loading, shared style application).
 

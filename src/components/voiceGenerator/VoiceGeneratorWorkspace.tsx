@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AudioLines, ChevronDown, Dice5, Download, Heart, Lock, Plus, Play, Search, Sparkles, Trash2, Upload, Wand2, UserCheck, X, Settings2, Share2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, AudioLines, Check, Copy, Dice5, Download, Heart, Lock, Plus, Play, RotateCcw, Search, Sparkles, Square, Trash2, Upload, Wand2, UserCheck, X, Share2 } from 'lucide-react';
 import { useInlineConfirm } from '../common/InlineConfirmDialog';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
@@ -66,6 +66,8 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   const [result, setResult] = useState<{url:string; path:string; bytes:number; seed:number; assetId?:string|null; assetVersion?:number|null; assetRegistrationError?:string|null}|null>(null);
   const [batchResults, setBatchResults] = useState<Array<{url:string;path:string;bytes:number;seed:number;assetId?:string|null;assetVersion?:number|null;assetRegistrationError?:string|null}>>([]);
   const [previewUrl, setPreviewUrl] = useState<string|null>(null);
+  const [previewLabel, setPreviewLabel] = useState<string|null>(null);
+  const [copiedAssetKey, setCopiedAssetKey] = useState<string|null>(null);
   const [activeRowId, setActiveRowId] = useState('row_1');
   const [showAddVoiceModal, setShowAddVoiceModal] = useState(false);
   const [newVoiceName, setNewVoiceName] = useState('');
@@ -79,7 +81,21 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   const [newVoiceEmbeddingPath, setNewVoiceEmbeddingPath] = useState('');
   const [addingVoice, setAddingVoice] = useState(false);
   const textareaRefs = useRef<Record<string, HTMLTextAreaElement|null>>({});
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const streamedUrlsRef = useRef<string[]>([]);
   const { confirmDialog, requestConfirm } = useInlineConfirm();
+
+  const revokeStreamedUrls = useCallback(() => {
+    for (const url of streamedUrlsRef.current) {
+      try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+    }
+    streamedUrlsRef.current = [];
+  }, []);
+
+  useEffect(() => () => {
+    abortControllerRef.current?.abort();
+    revokeStreamedUrls();
+  }, [revokeStreamedUrls]);
 
   const fetchDiagnostics = useCallback(async () => {
     try {
@@ -286,7 +302,9 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         engine_compatibility: compat,
         xtts_embedding_path: newVoiceEmbeddingPath.trim() || (clonePath || null),
         bark_prompt_path: newVoiceBarkPrompt.trim() || null,
-        speaker_name_xtts: newVoiceSpeakerName.trim() || newVoiceName.trim(),
+        speaker_name_xtts: (newVoiceEngine === 'xtts' || newVoiceEngine === 'both')
+          ? (newVoiceSpeakerName.trim() || (newVoiceEmbeddingPath.trim() ? null : newVoiceName.trim()))
+          : null,
         preview_audio_url: null,
         category: 'cloned' as const,
         favorite: true,
@@ -316,19 +334,72 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
     }
   };
 
+  const resolvePreviewEngine = useCallback((voice: VoiceRecord): 'bark' | 'xtts_v2' => {
+    const preferredKey = activeVoiceEngine === 'xtts_v2' ? 'xtts' : 'bark';
+    if (voice.engine_compatibility.includes(preferredKey)) return activeVoiceEngine;
+    return voice.engine_compatibility.includes('bark') ? 'bark' : 'xtts_v2';
+  }, [activeVoiceEngine]);
+
   const previewVoice = async (voice:VoiceRecord) => {
     setError(null);
     try {
-      const previewEngine = voice.engine_compatibility.includes('bark') ? 'bark' : 'xtts_v2';
-      if (previewEngine === 'xtts_v2' && !voice.xtts_embedding_path && !voice.speaker_name) throw new Error('This XTTS voice has no speaker ID or reference recording.');
-      const r = await fetch('/api/voice-generator/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice_id:voice.voice_id,engine:previewEngine,voice_preset:voice.bark_prompt_path || undefined,speaker:voice.speaker_name,speaker_wav:voice.xtts_embedding_path || undefined})});
+      const previewEngine = resolvePreviewEngine(voice);
+      if (previewEngine === 'xtts_v2' && !voice.xtts_embedding_path && !(voice.speaker_name_xtts || voice.speaker_name)) {
+        throw new Error('This XTTS voice has no speaker ID or reference recording.');
+      }
+      const r = await fetch('/api/voice-generator/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice_id:voice.voice_id,engine:previewEngine})});
       const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'Preview failed.');
       setPreviewUrl(d.url);
+      setPreviewLabel(`${voice.speaker_name} · ${previewEngine === 'xtts_v2' ? 'XTTS v2' : 'Bark'}`);
     } catch (e:any) { setError(e?.message || 'Voice preview failed.'); }
   };
 
-  const addRow = () => setRows(prev => [...prev,{id:`row_${Date.now()}_${Math.random().toString(36).slice(2,5)}`,text:'',engine:'xtts_v2',voiceId:'',language:'en'}]);
+  const addRow = (rowEngine: 'bark' | 'xtts_v2' = 'xtts_v2') => {
+    const defaultVoiceId = rowEngine === 'bark' ? 'bark_en_speaker_3' : (selectedVoice?.engine_compatibility.includes('xtts') ? selectedVoice.voice_id : '');
+    const id = `row_${Date.now()}_${Math.random().toString(36).slice(2,5)}`;
+    setRows(prev => [...prev, { id, text: '', engine: rowEngine, voiceId: defaultVoiceId, language }]);
+    setActiveRowId(id);
+  };
   const removeRow = (id:string) => setRows(prev => prev.length > 1 ? prev.filter(r => r.id !== id) : prev);
+  const moveRow = (id: string, direction: -1 | 1) => setRows(prev => {
+    const index = prev.findIndex(r => r.id === id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= prev.length) return prev;
+    const next = [...prev];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    return next;
+  });
+  const duplicateRow = (id: string) => setRows(prev => {
+    const index = prev.findIndex(r => r.id === id);
+    if (index < 0) return prev;
+    const source = prev[index];
+    const copy: Row = { ...source, id: `row_${Date.now()}_${Math.random().toString(36).slice(2,5)}` };
+    const next = [...prev];
+    next.splice(index + 1, 0, copy);
+    return next;
+  });
+
+  const copyAssetRef = async (assetId: string, version?: number | null) => {
+    const ref = `${assetId}@v${version || 1}`;
+    try {
+      await navigator.clipboard.writeText(ref);
+      setCopiedAssetKey(ref);
+      window.setTimeout(() => setCopiedAssetKey(prev => prev === ref ? null : prev), 1800);
+    } catch {
+      setError(`Could not copy asset ref automatically. Reference: ${ref}`);
+    }
+  };
+
+  const clearTakes = () => {
+    revokeStreamedUrls();
+    setResult(null);
+    setBatchResults([]);
+  };
+
+  const cancelGeneration = () => {
+    abortControllerRef.current?.abort();
+  };
 
   const voicesForEngine = useCallback((rowEngine:'bark'|'xtts_v2') => {
     const key = rowEngine === 'bark' ? 'bark' : 'xtts';
@@ -343,13 +414,20 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
     : Boolean(audioDiagnostics?.engines?.[engine]?.ready);
 
   const generate = async () => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    revokeStreamedUrls();
     setGenerating(true); setError(null); setResult(null); setBatchResults([]);
     setGenerationProgress({stage:'QUEUED', percent:0, message:'Starting local audio generation…'});
     setWorkspaceActiveRun('voicegen', { active: true, stepLabel: `Generating ${mode === 'hybrid' ? 'hybrid timeline' : engine === 'bark' ? 'Bark' : 'XTTS v2'} audio…`, startedAt: Date.now() });
     pushWorkspaceActivity({ scope: 'voicegen', source: 'Generate', title: `Queued ${batchSize} variation${batchSize === 1 ? '' : 's'} (${mode})` });
     try {
-      const effectiveVoicePreset = selectedVoice?.bark_prompt_path || (engine === 'bark' ? (customBarkPreset.trim() || (selectedVoice?.category === 'cloned' ? (selectedVoice.gender === 'Male' ? 'v2/en_speaker_0' : 'v2/en_speaker_6') : (selectedVoice?.speaker_name || 'v2/en_speaker_6'))) : undefined);
-      const effectiveSpeaker = selectedVoice?.speaker_name || (engine === 'xtts_v2' && !clonePath ? 'Ana Florence' : undefined);
+      const trimmedCustomPreset = customBarkPreset.trim();
+      const effectiveVoicePreset = (engine === 'bark' && mode === 'standard' && trimmedCustomPreset)
+        ? trimmedCustomPreset
+        : (selectedVoice?.bark_prompt_path || (engine === 'bark' ? (selectedVoice?.category === 'cloned' ? (selectedVoice.gender.toLowerCase() === 'male' ? 'v2/en_speaker_0' : 'v2/en_speaker_6') : (selectedVoice?.speaker_name || 'v2/en_speaker_6')) : undefined));
+      const effectiveSpeaker = selectedVoice?.speaker_name_xtts || selectedVoice?.speaker_name || (engine === 'xtts_v2' && !clonePath ? 'Ana Florence' : undefined);
       const effectiveSpeakerWav = clonePath || selectedVoice?.xtts_embedding_path || undefined;
 
       const basePayload:any = {
@@ -357,6 +435,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         mode,
         text,
         voice_id: selectedVoice?.voice_id,
+        custom_bark_preset: (engine === 'bark' && mode === 'standard' && trimmedCustomPreset) ? trimmedCustomPreset : undefined,
         timeline: rows.map(r => {
           const rv = voices.find(v => v.voice_id === r.voiceId) || null;
           const globalCompatible = selectedVoice && selectedVoice.engine_compatibility.includes(r.engine === 'bark' ? 'bark' : 'xtts') ? selectedVoice : null;
@@ -367,8 +446,8 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
             engine: r.engine,
             voice_id: effective?.voice_id,
             language: r.language,
-            voice_preset: effective ? (effective.bark_prompt_path || (effective.category === 'cloned' ? (effective.gender === 'Male' ? 'v2/en_speaker_0' : 'v2/en_speaker_6') : effective.speaker_name)) : (r.engine === 'bark' ? 'v2/en_speaker_6' : undefined),
-            speaker: effective ? (effective.speaker_name || undefined) : (r.engine === 'xtts_v2' ? 'Ana Florence' : undefined),
+            voice_preset: effective ? (effective.bark_prompt_path || (effective.category === 'cloned' ? (effective.gender.toLowerCase() === 'male' ? 'v2/en_speaker_0' : 'v2/en_speaker_6') : effective.speaker_name)) : (r.engine === 'bark' ? 'v2/en_speaker_6' : undefined),
+            speaker: effective ? (effective.speaker_name_xtts || effective.speaker_name || undefined) : (r.engine === 'xtts_v2' ? 'Ana Florence' : undefined),
             speaker_wav: effective ? (effective.xtts_embedding_path || undefined) : undefined,
           };
         }),
@@ -394,21 +473,26 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
 
       const results:any[] = [];
       for (let i=0; i<Math.max(1,Math.min(4,batchSize)); i++) {
+        if (controller.signal.aborted) {
+          throw new DOMException('Generation cancelled.', 'AbortError');
+        }
         const payload = {...basePayload};
         if (batchMode === 'iterate_seeds') payload.seed = seedLocked ? seed : (seed < 0 ? makeSeed() : seed + i);
         if (batchMode === 'iterate_voices' && filteredVoices[i]) {
           payload.voice_id = filteredVoices[i].voice_id;
+          payload.custom_bark_preset = undefined;
           payload.voice_preset = filteredVoices[i].bark_prompt_path || filteredVoices[i].speaker_name;
-          payload.speaker = filteredVoices[i].speaker_name;
+          payload.speaker = filteredVoices[i].speaker_name_xtts || filteredVoices[i].speaker_name;
           payload.speaker_wav = filteredVoices[i].xtts_embedding_path || payload.speaker_wav;
         }
         const useAudioStream = enableStreaming && batchSize === 1;
-        const r = await fetch(useAudioStream ? '/api/voice-generator/generate' : '/api/voice-generator/generate-stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+        const r = await fetch(useAudioStream ? '/api/voice-generator/generate' : '/api/voice-generator/generate-stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
         if (useAudioStream) {
           if (!r.ok) { const failure = await r.json().catch(() => ({})); throw new Error(failure.error || `Generation failed (HTTP ${r.status})`); }
           setGenerationProgress({stage:'DOWNLOADING', percent:100, message:'Generation complete; receiving audio…'});
           const blob = await r.blob();
           const url = URL.createObjectURL(blob);
+          streamedUrlsRef.current.push(url);
           results.push({ok:true,url,path:'streamed',bytes:blob.size,seed:Number(payload.seed),assetId:r.headers.get('X-Creative-Asset-Id'),assetVersion:Number(r.headers.get('X-Creative-Asset-Version') || 0) || null,assetRegistrationError:r.headers.get('X-Creative-Asset-Registration-Error')});
         } else {
           if (!r.ok || !r.body) { const failure = await r.json().catch(() => ({})); throw new Error(failure.error || `Generation failed (HTTP ${r.status})`); }
@@ -443,7 +527,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       const first = results[0];
       setResult(first);
       setBatchResults(results);
-      onAddLog?.('SEC', `Voice Generator generated ${results.length} variation${results.length===1?'':'s'} using ${engine === 'bark' ? 'Bark' : 'XTTS v2'}.`);
+      onAddLog?.('SEC', `Voice Generator generated ${results.length} variation${results.length===1?'':'s'} using ${mode === 'hybrid' ? 'Hybrid (Bark + XTTS v2)' : engine === 'bark' ? 'Bark' : 'XTTS v2'}.`);
       pushWorkspaceActivity({
         scope: 'voicegen',
         source: mode === 'hybrid' ? 'Hybrid' : engine === 'bark' ? 'Bark' : 'XTTS v2',
@@ -452,11 +536,19 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         detail: first?.bytes ? `${Math.round(first.bytes / 1024)} KB · seed ${first.seed}` : undefined,
       });
     } catch (e:any) {
-      const msg = e?.message || 'Voice Generator generation failed.';
-      setError(msg);
-      setGenerationProgress(prev => prev ? {...prev, stage:'ERROR', message:msg} : {stage:'ERROR', percent:0, message:msg});
-      pushWorkspaceActivity({ scope: 'voicegen', source: 'Generate', tone: 'error', title: 'Generation failed', detail: msg });
+      if (e?.name === 'AbortError') {
+        const msg = 'Generation cancelled.';
+        setError(msg);
+        setGenerationProgress(prev => prev ? {...prev, stage:'CANCELLED', message:msg} : {stage:'CANCELLED', percent:0, message:msg});
+        pushWorkspaceActivity({ scope: 'voicegen', source: 'Generate', tone: 'warn', title: msg });
+      } else {
+        const msg = e?.message || 'Voice Generator generation failed.';
+        setError(msg);
+        setGenerationProgress(prev => prev ? {...prev, stage:'ERROR', message:msg} : {stage:'ERROR', percent:0, message:msg});
+        pushWorkspaceActivity({ scope: 'voicegen', source: 'Generate', tone: 'error', title: 'Generation failed', detail: msg });
+      }
     } finally {
+      if (abortControllerRef.current === controller) abortControllerRef.current = null;
       setWorkspaceActiveRun('voicegen', { active: false, stepLabel: '', startedAt: null });
       setGenerating(false);
     }
@@ -628,7 +720,10 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
 
             {activeVoiceEngine === 'bark' ? (
               <div>
-                <label className="block text-[8px] uppercase tracking-wider text-slate-500 mb-1">Custom Bark Preset Code (Optional)</label>
+                <div className="flex items-center gap-1 mb-1">
+                  <label className="text-[8px] uppercase tracking-wider text-slate-500">Custom Bark Preset Code (Optional)</label>
+                  <InfoTooltip label="Custom Bark Preset Code" description="Overrides the selected database preset for Bark Standard generation. Accepts only safe built-in codes matching v2/<lang>_speaker_<0-9>, such as v2/en_speaker_9. Arbitrary file paths are rejected." />
+                </div>
                 <input
                   type="text"
                   value={customBarkPreset}
@@ -674,13 +769,27 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
 
         {/* Text Input Block */}
         <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
-              {mode==='standard'?'Main Text':'Hybrid Timeline'}
-            </span>
-            {mode==='hybrid'&& (
-              <button onClick={addRow} className="px-2 py-1 rounded border border-emerald-500/30 text-emerald-300 text-[9px] flex items-center gap-1">
-                <Plus className="w-3 h-3"/> Add row
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                {mode==='standard'?'Main Text':'Hybrid Timeline'}
+              </span>
+              {mode === 'hybrid' && (
+                <InfoTooltip label="Hybrid / Stitched Timeline" description="Each row is rendered with its own engine and voice in top-to-bottom order, then stitched into one audio deliverable. Reorder, duplicate, or insert XTTS dialogue and Bark non-verbal cue rows." />
+              )}
+            </div>
+            {mode==='hybrid' ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button type="button" onClick={() => addRow('xtts_v2')} className="px-2 py-1 rounded border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-[9px] flex items-center gap-1">
+                  <Plus className="w-3 h-3"/> XTTS Dialogue
+                </button>
+                <button type="button" onClick={() => addRow('bark')} className="px-2 py-1 rounded border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 text-[9px] flex items-center gap-1">
+                  <Plus className="w-3 h-3"/> Bark Cue
+                </button>
+              </div>
+            ) : text.length > 0 && (
+              <button type="button" onClick={() => setText('')} className="px-2 py-0.5 rounded border border-slate-700 text-slate-400 hover:text-slate-200 text-[9px]">
+                Clear
               </button>
             )}
           </div>
@@ -695,20 +804,24 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
                 placeholder={engine==='bark'?'Write expressive dialogue and use the Bark quick-insert cues below…':'Write clean narration or paste your script…'}
                 className="w-full resize-y min-h-[180px] bg-slate-950 border border-slate-800 rounded-lg p-3 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
               />
-              <div className="mt-2 text-[8px] text-slate-600">
-                Sentence splitting: {autoSplit?'ON':'OFF'} · tags stripped on XTTS: {stripTags?'ON':'OFF'}
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[8px] text-slate-600">
+                <span>Sentence splitting: {autoSplit?'ON':'OFF'} · tags stripped on XTTS: {stripTags?'ON':'OFF'}</span>
+                <span className="font-mono text-slate-500">{text.trim() ? text.trim().split(/\s+/).length : 0} words · {text.length} chars</span>
               </div>
             </div>
           ) : (
             <div className="space-y-2">
               {rows.map((row,index)=>(
-                <div key={row.id} className="rounded border border-slate-800 bg-slate-950 p-2">
+                <div key={row.id} className={`rounded border bg-slate-950 p-2 ${row.engine === 'bark' ? 'border-sky-500/25' : 'border-emerald-500/25'}`}>
                   <div className="flex items-center gap-2 mb-2 flex-wrap">
-                    <span className="text-[8px] font-mono text-slate-600">ROW {index+1}</span>
+                    <span className="text-[8px] font-mono text-slate-500">ROW {index+1}</span>
+                    <span className={`px-1.5 py-0.5 rounded text-[7px] font-bold uppercase tracking-wider ${row.engine === 'bark' ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'}`}>
+                      {row.engine === 'bark' ? 'Non-Verbal Cue' : 'Dialogue'}
+                    </span>
                     <select
                       value={row.engine}
                       onChange={e=>{
-                        const nextEngine=e.target.value as any;
+                        const nextEngine=e.target.value as 'bark'|'xtts_v2';
                         setRows(prev=>prev.map(r=>r.id===row.id?{...r,engine:nextEngine,voiceId:''}:r));
                       }}
                       className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[9px] text-slate-300"
@@ -719,7 +832,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
                     <select
                       value={row.voiceId}
                       onChange={e=>setRows(prev=>prev.map(r=>r.id===row.id?{...r,voiceId:e.target.value}:r))}
-                      className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[9px] text-slate-300 max-w-[140px]"
+                      className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[9px] text-slate-300 max-w-[160px]"
                     >
                       <option value="">Default voice</option>
                       {voicesForEngine(row.engine).map(v=>(
@@ -733,9 +846,20 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
                     >
                       {LANGUAGES.map(l=><option key={l}>{l}</option>)}
                     </select>
-                    <button onClick={()=>removeRow(row.id)} className="ml-auto text-slate-600 hover:text-rose-300">
-                      <Trash2 className="w-3.5 h-3.5"/>
-                    </button>
+                    <div className="ml-auto flex items-center gap-1">
+                      <button type="button" title="Move row up" aria-label={`Move row ${index+1} up`} disabled={index === 0} onClick={()=>moveRow(row.id, -1)} className="p-1 rounded border border-slate-800 text-slate-500 hover:text-slate-200 disabled:opacity-30">
+                        <ArrowUp className="w-3 h-3"/>
+                      </button>
+                      <button type="button" title="Move row down" aria-label={`Move row ${index+1} down`} disabled={index === rows.length - 1} onClick={()=>moveRow(row.id, 1)} className="p-1 rounded border border-slate-800 text-slate-500 hover:text-slate-200 disabled:opacity-30">
+                        <ArrowDown className="w-3 h-3"/>
+                      </button>
+                      <button type="button" title="Duplicate row" aria-label={`Duplicate row ${index+1}`} onClick={()=>duplicateRow(row.id)} className="p-1 rounded border border-slate-800 text-slate-500 hover:text-emerald-300">
+                        <Copy className="w-3 h-3"/>
+                      </button>
+                      <button type="button" title="Remove row" aria-label={`Remove row ${index+1}`} disabled={rows.length <= 1} onClick={()=>removeRow(row.id)} className="p-1 rounded border border-slate-800 text-slate-500 hover:text-rose-300 disabled:opacity-30">
+                        <Trash2 className="w-3 h-3"/>
+                      </button>
+                    </div>
                   </div>
                   <textarea
                     ref={el=>{textareaRefs.current[row.id]=el}}
@@ -743,13 +867,13 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
                     onFocus={()=>setActiveRowId(row.id)}
                     onChange={e=>setRows(prev=>prev.map(r=>r.id===row.id?{...r,text:e.target.value}:r))}
                     rows={3}
-                    placeholder={`Sentence block ${index+1}…`}
+                    placeholder={row.engine === 'bark' ? `Bark cue or expressive line ${index+1} (e.g. [sighs], [laughter])…` : `XTTS dialogue block ${index+1}…`}
                     className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-xs text-slate-200 outline-none focus:border-emerald-500/50"
                   />
                   {row.engine==='bark'&& (
                     <div className="mt-2 flex flex-wrap gap-1">
                       {BARK_TAGS.map(tag=>(
-                        <button key={tag} onClick={()=>insertTag(tag,row.id)} className="px-1.5 py-1 rounded bg-slate-900 border border-slate-700 text-[8px] text-sky-300">
+                        <button type="button" key={tag} onClick={()=>insertTag(tag,row.id)} className="px-1.5 py-1 rounded bg-slate-900 border border-slate-700 text-[8px] text-sky-300 hover:border-sky-400/50">
                           {tag}
                         </button>
                       ))}
@@ -776,7 +900,10 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3 space-y-3">
-            <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Hyperparameters</div>
+            <div className="flex items-center gap-1.5">
+              <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Hyperparameters</div>
+              <InfoTooltip label="Generation Hyperparameters" description="Temperature controls expressiveness vs stability. Repetition and length penalties apply to XTTS v2 phrasing. Use a fixed seed and lock it to reproduce the same take." />
+            </div>
             <label className="block text-[9px] text-slate-500">
               Temperature <b className="text-slate-300">{temperature.toFixed(2)}</b>
               <input type="range" min="0.1" max="1.2" step="0.05" value={temperature} onChange={e=>setTemperature(Number(e.target.value))} className="w-full"/>
@@ -794,17 +921,20 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
               </>
             )}
             <div className="flex gap-2">
-              <input type="number" value={seed} onChange={e=>setSeed(Number(e.target.value))} className="flex-1 bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-xs font-mono text-slate-300"/>
-              <button title="Randomize seed" onClick={()=>setSeed(makeSeed())} className="p-2 rounded border border-slate-700 text-slate-300"><Dice5 className="w-4 h-4"/></button>
-              <button title="Freeze seed" onClick={()=>setSeedLocked(v=>!v)} className={`p-2 rounded border ${seedLocked?'border-emerald-400 text-emerald-300':'border-slate-700 text-slate-500'}`}><Lock className="w-4 h-4"/></button>
+              <input type="number" aria-label="Generation seed" value={seed} onChange={e=>setSeed(Number(e.target.value))} className="flex-1 bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-xs font-mono text-slate-300"/>
+              <button type="button" title="Randomize seed" onClick={()=>setSeed(makeSeed())} className="p-2 rounded border border-slate-700 text-slate-300 hover:border-emerald-500/50"><Dice5 className="w-4 h-4"/></button>
+              <button type="button" title={seedLocked ? 'Seed locked (click to unlock)' : 'Lock seed for reproducible takes'} onClick={()=>setSeedLocked(v=>!v)} className={`p-2 rounded border ${seedLocked?'border-emerald-400 text-emerald-300 bg-emerald-500/10':'border-slate-700 text-slate-500'}`}><Lock className="w-4 h-4"/></button>
             </div>
           </div>
 
           <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3 space-y-3">
-            <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Output Hub</div>
+            <div className="flex items-center gap-1.5">
+              <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Output Hub</div>
+              <InfoTooltip label="Output Hub" description="Select WAV (uncompressed master), MP3, or FLAC output. Normalization evens loudness; trimming removes dead air; auto-split chunks long scripts; auto-strip removes Bark tags from XTTS dialogue." />
+            </div>
             <div className="flex gap-2">
               {(['wav','mp3','flac'] as const).map(f=>(
-                <button key={f} onClick={()=>setFormat(f)} className={`flex-1 py-1.5 rounded border text-[9px] font-bold uppercase ${format===f?'border-emerald-400 text-emerald-300 bg-emerald-500/10':'border-slate-700 text-slate-500'}`}>
+                <button type="button" key={f} onClick={()=>setFormat(f)} className={`flex-1 py-1.5 rounded border text-[9px] font-bold uppercase ${format===f?'border-emerald-400 text-emerald-300 bg-emerald-500/10':'border-slate-700 text-slate-500'}`}>
                   {f}
                 </button>
               ))}
@@ -818,9 +948,23 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         </div>
 
         <div className="rounded-lg border border-violet-500/20 bg-violet-500/5 p-3 space-y-3">
-          <div>
-            <div className="text-[9px] font-bold uppercase tracking-widest text-violet-300">Physical Audio Manipulation</div>
-            <div className="text-[8px] text-slate-500 mt-1">Post-processes the final rendered audio locally, after Bark/XTTS generation.</div>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-1.5">
+                <div className="text-[9px] font-bold uppercase tracking-widest text-violet-300">Physical Audio Manipulation</div>
+                <InfoTooltip label="Physical Audio Manipulation" description="Runs local post-processing after synthesis: pitch shift changes musical pitch, formant shift alters vocal tract warmth/brightness, and playback rate stretches tempo without chipmunking." />
+              </div>
+              <div className="text-[8px] text-slate-500 mt-1">Post-processes the final rendered audio locally, after Bark/XTTS generation.</div>
+            </div>
+            {(pitchShiftSemitones !== 0 || formantShift !== 1 || speedFactor !== 1) && (
+              <button
+                type="button"
+                onClick={() => { setPitchShiftSemitones(0); setFormantShift(1); setSpeedFactor(1); }}
+                className="px-2 py-1 rounded border border-violet-500/30 bg-violet-500/10 text-[9px] text-violet-200 hover:bg-violet-500/20 flex items-center gap-1"
+              >
+                <RotateCcw className="w-3 h-3"/> Reset
+              </button>
+            )}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <label className="block text-[9px] text-slate-500">
@@ -842,8 +986,11 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         </div>
 
         <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
-          <div className="flex items-center justify-between">
-            <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Batch Variations</div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Batch Variations</div>
+              <InfoTooltip label="Batch Variations" description="Generate 1 to 4 sequential takes using incremented/random seeds or across the currently filtered voices (Standard mode only)." />
+            </div>
             <div className="flex items-center gap-2">
               <input type="range" min="1" max="4" value={batchSize} onChange={e=>setBatchSize(Number(e.target.value))}/>
               <span className="text-xs font-mono text-emerald-300">{batchSize}</span>
@@ -876,34 +1023,68 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
 
         {error && <div className="p-3 rounded border border-rose-500/30 bg-rose-500/5 text-xs text-rose-300">{error}</div>}
 
-        <button
-          onClick={()=>void generate()}
-          disabled={generating || !canGenerate || !engineReadyForCurrentMode}
-          className="w-full py-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold uppercase tracking-widest text-[10px] disabled:opacity-30 flex items-center justify-center gap-2 transition-colors cursor-pointer"
-        >
-          {generating ? <><Sparkles className="w-4 h-4 animate-pulse"/> Generating locally…</> : <><Wand2 className="w-4 h-4"/> Generate Audio</>}
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={()=>void generate()}
+            disabled={generating || !canGenerate || !engineReadyForCurrentMode}
+            className="flex-1 py-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold uppercase tracking-widest text-[10px] disabled:opacity-30 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            {generating ? <><Sparkles className="w-4 h-4 animate-pulse"/> Generating locally…</> : <><Wand2 className="w-4 h-4"/> Generate Audio</>}
+          </button>
+          {generating && (
+            <button
+              type="button"
+              onClick={cancelGeneration}
+              className="px-4 py-3 rounded-lg border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-200 font-bold uppercase tracking-widest text-[10px] flex items-center gap-2 transition-colors"
+            >
+              <Square className="w-3.5 h-3.5"/> Cancel
+            </button>
+          )}
+        </div>
 
         {result && (
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-[9px] font-bold uppercase tracking-widest text-emerald-300">Generated Audio · {result.path}</div>
-              <a href={result.url} download className="text-[9px] text-emerald-300 hover:underline flex items-center gap-1"><Download className="w-3 h-3"/>Download</a>
+              <div className="flex items-center gap-2">
+                {result.assetId && (
+                  <button
+                    type="button"
+                    onClick={() => void copyAssetRef(result.assetId!, result.assetVersion)}
+                    className="text-[9px] text-slate-300 hover:text-emerald-300 flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-700"
+                  >
+                    {copiedAssetKey === `${result.assetId}@v${result.assetVersion || 1}` ? <><Check className="w-3 h-3 text-emerald-300"/> Copied ref</> : <><Copy className="w-3 h-3"/> Copy asset ref</>}
+                  </button>
+                )}
+                <a href={result.url} download className="text-[9px] text-emerald-300 hover:underline flex items-center gap-1"><Download className="w-3 h-3"/>Download</a>
+                <button type="button" onClick={clearTakes} className="text-[9px] text-slate-500 hover:text-rose-300">Clear</button>
+              </div>
             </div>
             <audio controls src={result.url} className="w-full"/>
-            {result.assetId ? <p className="text-[9px] text-emerald-300">Registered in Creative Assets · {result.assetId.slice(0,8)} · v{result.assetVersion || 1}. Available to other studios.</p> : result.assetRegistrationError ? <p className="text-[9px] text-amber-300">Audio generated, but Creative Asset registration failed: {result.assetRegistrationError}</p> : <p className="text-[9px] text-slate-500">Local audio output is ready.</p>}
+            {result.assetId ? <p className="text-[9px] text-emerald-300">Registered in Creative Assets · {result.assetId.slice(0,8)} · v{result.assetVersion || 1}. Available to AudioDeck, Video Studio and StreamInject.</p> : result.assetRegistrationError ? <p className="text-[9px] text-amber-300">Audio generated, but Creative Asset registration failed: {result.assetRegistrationError}</p> : <p className="text-[9px] text-slate-500">Local audio output is ready.</p>}
           </div>
         )}
 
         {batchResults.length > 0 && (
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
-            <div className="text-[9px] uppercase tracking-widest text-emerald-300 font-bold mb-2">Batch Matrix · {batchResults.length} variation{batchResults.length===1?'':'s'}</div>
+            <div className="flex items-center justify-between mb-2">
+              <div className="text-[9px] uppercase tracking-widest text-emerald-300 font-bold">Batch Matrix · {batchResults.length} variation{batchResults.length===1?'':'s'}</div>
+              <button type="button" onClick={clearTakes} className="text-[9px] text-slate-500 hover:text-rose-300">Clear takes</button>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               {batchResults.map((item,index)=>(
                 <div key={`${item.seed}-${index}`} className="rounded border border-slate-800 bg-slate-950 p-2">
-                  <div className="flex items-center justify-between text-[8px] font-mono text-slate-500">
-                    <span>Variation {index+1} · Seed {item.seed}{item.assetId ? ' · Asset v' + (item.assetVersion || 1) : ''}</span>
-                    <a href={item.url} download className="text-emerald-300 flex items-center gap-1 hover:underline"><Download className="w-3 h-3"/>Save</a>
+                  <div className="flex items-center justify-between gap-2 text-[8px] font-mono text-slate-500">
+                    <span className="truncate">Take {index+1} · Seed {item.seed}{item.assetId ? ' · v' + (item.assetVersion || 1) : ''}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {item.assetId && (
+                        <button type="button" onClick={() => void copyAssetRef(item.assetId!, item.assetVersion)} className="text-slate-400 hover:text-emerald-300">
+                          {copiedAssetKey === `${item.assetId}@v${item.assetVersion || 1}` ? 'Copied' : 'Copy ref'}
+                        </button>
+                      )}
+                      <a href={item.url} download className="text-emerald-300 flex items-center gap-1 hover:underline"><Download className="w-3 h-3"/>Save</a>
+                    </div>
                   </div>
                   <audio controls src={item.url} className="w-full mt-2"/>
                 </div>
@@ -1002,10 +1183,11 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
                   </div>
                 </button>
                 <button
-                  title={v.engine_compatibility.includes('xtts') && !v.xtts_embedding_path && !v.speaker_name ? 'XTTS requires a speaker or reference recording' : 'Preview voice'}
-                  disabled={(v.engine_compatibility.includes('xtts') && !v.xtts_embedding_path && !v.speaker_name) || !audioDiagnostics?.engines?.[v.engine_compatibility.includes('bark') ? 'bark' : 'xtts_v2']?.ready}
+                  type="button"
+                  title={v.engine_compatibility.includes('xtts') && !v.xtts_embedding_path && !(v.speaker_name_xtts || v.speaker_name) ? 'XTTS requires a speaker ID or reference recording' : `Preview with ${resolvePreviewEngine(v) === 'xtts_v2' ? 'XTTS v2' : 'Bark'}`}
+                  disabled={(resolvePreviewEngine(v) === 'xtts_v2' && !v.xtts_embedding_path && !(v.speaker_name_xtts || v.speaker_name)) || !audioDiagnostics?.engines?.[resolvePreviewEngine(v)]?.ready}
                   onClick={()=>void previewVoice(v)}
-                  className="p-1.5 rounded border border-slate-700 text-slate-400 hover:text-slate-200"
+                  className="p-1.5 rounded border border-slate-700 text-slate-400 hover:text-slate-200 disabled:opacity-40"
                 >
                   <Play className="w-3 h-3"/>
                 </button>
@@ -1072,7 +1254,20 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         )}
 
         {previewUrl && (
-          <div className="mt-3">
+          <div className="mt-3 rounded border border-emerald-500/20 bg-slate-950 p-2 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-300 truncate">
+                Preview{previewLabel ? ` · ${previewLabel}` : ''}
+              </span>
+              <button
+                type="button"
+                aria-label="Close voice preview"
+                onClick={() => { setPreviewUrl(null); setPreviewLabel(null); }}
+                className="text-slate-500 hover:text-slate-200"
+              >
+                <X className="w-3.5 h-3.5"/>
+              </button>
+            </div>
             <audio controls src={previewUrl} className="w-full"/>
           </div>
         )}
@@ -1184,24 +1379,36 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
             )}
 
             {(newVoiceEngine === 'xtts' || newVoiceEngine === 'both') && (
-              <div>
-                <label className="block text-[9px] uppercase font-bold text-emerald-400 mb-1">XTTS Reference Sample (uploaded above)</label>
-                <input
-                  type="text"
-                  value={newVoiceEmbeddingPath}
-                  readOnly
-                  placeholder={clonePath || 'Upload a reference sample above'}
-                  className="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 placeholder:text-slate-600 outline-none focus:border-emerald-500"
-                />
-                {clonePath && (
-                  <button
-                    type="button"
-                    onClick={() => setNewVoiceEmbeddingPath(clonePath)}
-                    className="mt-1 text-[8px] text-emerald-400 underline cursor-pointer"
-                  >
-                    Use currently uploaded clone audio ({clonePath.split(/[\\/]/).pop()})
-                  </button>
-                )}
+              <div className="space-y-2">
+                <div>
+                  <label className="block text-[9px] uppercase font-bold text-emerald-400 mb-1">XTTS Model Speaker ID (Optional if sample uploaded)</label>
+                  <input
+                    type="text"
+                    value={newVoiceSpeakerName}
+                    onChange={e => setNewVoiceSpeakerName(e.target.value)}
+                    placeholder="e.g. Ana Florence, Damien Black, Claribel Dervla"
+                    className="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[9px] uppercase font-bold text-emerald-400 mb-1">XTTS Reference Sample (uploaded above)</label>
+                  <input
+                    type="text"
+                    value={newVoiceEmbeddingPath}
+                    readOnly
+                    placeholder={clonePath || 'Upload a reference sample above'}
+                    className="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200 placeholder:text-slate-600 outline-none focus:border-emerald-500"
+                  />
+                  {clonePath && (
+                    <button
+                      type="button"
+                      onClick={() => setNewVoiceEmbeddingPath(clonePath)}
+                      className="mt-1 text-[8px] text-emerald-400 underline cursor-pointer"
+                    >
+                      Use currently uploaded clone audio ({clonePath.split(/[\\/]/).pop()})
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 

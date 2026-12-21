@@ -39,7 +39,7 @@ const unavailableDiagnostics = {
 writeFileSync(diagnosticsPath, `process.stdout.write(${JSON.stringify(JSON.stringify(unavailableDiagnostics))});`);
 
 const database = await import('../server/services/voice-generator-database.ts');
-const { registerVoiceGeneratorServices } = await import('../server/services/voice-generator-services.ts');
+const { registerVoiceGeneratorServices, normalizeCustomBarkPreset } = await import('../server/services/voice-generator-services.ts');
 
 const routes = new Map<string, Function>();
 const voiceWarmupCalls: string[] = [];
@@ -417,6 +417,71 @@ test('Voice preview rejects unknown engine values instead of silently previewing
   });
   assert.equal(result.statusCode, 400);
   assert.match(result.body.error, /Preview engine must be Bark or XTTS v2/i);
+});
+
+test('Voice creation persists speaker_name_xtts for XTTS speaker-ID voices', async () => {
+  const created = await invoke('POST /api/voice-generator/voices', {
+    body: {
+      voice_id: 'test_xtts_speaker_id_persist',
+      speaker_name: 'Studio Narrator',
+      speaker_name_xtts: 'Damien Black',
+      engine_compatibility: ['xtts'],
+    },
+  });
+  assert.equal(created.statusCode, 201);
+  assert.equal(created.body.voice.speaker_name_xtts, 'Damien Black');
+  const listed = await invoke('GET /api/voice-generator/voices', { query: { engine: 'xtts_v2' } });
+  const saved = listed.body.voices.find((v: any) => v.voice_id === 'test_xtts_speaker_id_persist');
+  assert.ok(saved);
+  assert.equal(saved.speaker_name_xtts, 'Damien Black');
+  database.deleteVoice('test_xtts_speaker_id_persist');
+});
+
+test('Custom Bark preset normalization accepts safe v2 codes and rejects paths or traversal', () => {
+  assert.equal(normalizeCustomBarkPreset(''), null);
+  assert.equal(normalizeCustomBarkPreset('v2/en_speaker_9'), 'v2/en_speaker_9');
+  assert.equal(normalizeCustomBarkPreset('es_speaker_0'), 'v2/es_speaker_0');
+  assert.throws(() => normalizeCustomBarkPreset('../foo.npz'), /v2\/<lang>_speaker_<0-9>/i);
+  assert.throws(() => normalizeCustomBarkPreset('C:\\evil.npz'), /v2\/<lang>_speaker_<0-9>/i);
+  assert.throws(() => normalizeCustomBarkPreset('v2/en_speaker_99'), /v2\/<lang>_speaker_<0-9>/i);
+});
+
+test('Generation forwards validated custom_bark_preset and rejects invalid codes with HTTP 400', async () => {
+  const invalid = await invoke('POST /api/voice-generator/generate', {
+    body: { mode: 'standard', engine: 'bark', text: 'Reject unsafe preset', custom_bark_preset: '../outside.npz' },
+  });
+  assert.equal(invalid.statusCode, 400);
+  assert.match(invalid.body.error, /File paths are not accepted/i);
+
+  configureReadyDiagnostics();
+  const target = path.join(testRoot, 'data', 'media', 'unified_audio', 'custom-preset-test.wav');
+  const capturePath = path.join(testRoot, 'captured-payload.json');
+  const worker = `
+const fs = require('node:fs');
+const path = require('node:path');
+let input = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', chunk => input += chunk);
+process.stdin.on('end', () => {
+  const payload = JSON.parse(input);
+  fs.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify(payload));
+  const target = ${JSON.stringify(target)};
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, 'fake-audio-output');
+  process.stdout.write(JSON.stringify({ ok: true, path: target, engine: 'bark', mode: 'standard', format: 'wav', bytes: 17, seed: -1 }) + '\\n');
+});
+`;
+  writeFileSync(backendPath, worker);
+  const voices = await invoke('GET /api/voice-generator/voices', { query: { engine: 'bark' } });
+  const result = await invoke('POST /api/voice-generator/generate', {
+    body: { mode: 'standard', engine: 'bark', voice_id: voices.body.voices[0].voice_id, custom_bark_preset: 'en_speaker_9', text: 'Test preset override' },
+  });
+  assert.equal(result.statusCode, 200);
+  const captured = JSON.parse((await import('node:fs')).readFileSync(capturePath, 'utf8'));
+  assert.equal(captured.voice_preset, 'v2/en_speaker_9');
+  assert.equal(captured.custom_bark_preset, undefined);
+  rmSync(target, { force: true });
+  rmSync(capturePath, { force: true });
 });
 
 test.after(() => {

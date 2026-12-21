@@ -255,6 +255,26 @@
 - **Tests & verification:** created `tests/audio-deck-helpers.test.ts` and added voice audition API tests to `tests/unified-audio-deck-api.test.ts`; verified `87/87` AudioDeck tests pass, production build succeeds, `tsc --noEmit` passes, and live API probes report `unknown/preview → 404`, `kokoro-onnx-cpu/preview → 503` (honest offline message), and `export-capabilities → ffmpegAvailable: true (wav/mp3/flac)`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `src/utils/audioDeckHelpers.ts`, `src/components/unifiedAudioDeck/AudioTimelineOverview.tsx`, `src/components/unifiedAudioDeck/AudioTimelineTransport.tsx`, `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `server/services/audiodeck-engine-services.ts`, `server/services/audiodeck-export-services.ts`, `tests/audio-deck-helpers.test.ts`, `tests/unified-audio-deck-api.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
-- **GitHub push status:** Local pending batch (not yet pushed).
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining previously Completed & pushed updates `v1.6.357`–`v1.6.363`).
 
+
+## v1.6.365 — 2026-12-21 — Phase 25 Voice Generator Metadata, Preset Validation, Cancel & Hybrid Timeline
+
+- **Status:** **Completed — local pending (not yet pushed).**
+- **Previous Completed updates (user-confirmed pushed):** `v1.6.357` (Completed & pushed — continuation/recovery + route resolver), `v1.6.358` (Completed & pushed — All-in-One DAG planner), `v1.6.359` (Completed & pushed — Website/Game ZIP executors), `v1.6.360` (Completed & pushed — Render `image-edit` + GIF `storyboard`), `v1.6.361` (Completed & pushed — GIF cancellable export + control), `v1.6.362` (Completed & pushed — Blender scene composition), `v1.6.363` (Completed & pushed — Render `set-model` & `inpaint`, img2img denoise fix, Git 23-route audit), and `v1.6.364` (Completed & pushed — Unified AudioDeck visual multitrack timeline, playhead transport, split-at-playhead, voice audition & export fixes).
+- **Server fixes (`server/services/voice-generator-services.ts`):**
+  - Fixed `POST /api/voice-generator/voices` dropping `speaker_name_xtts` when creating XTTS speaker-ID voices.
+  - Added `normalizeCustomBarkPreset()` validating explicit custom Bark preset codes against `/^v2\/[a-z]{2}_speaker_[0-9]$/` (normalizing `<lang>_speaker_<digit>` to `v2/...` and rejecting arbitrary file paths/traversal with HTTP `400` via `ClientValidationError`).
+  - Wired `AbortSignal` into `runPython()` and client-close cancellation into `generationHandler` so aborting a generation terminates the child Python worker instead of leaving orphaned jobs.
+- **UI & Gina-style workflow upgrades (`src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`):**
+  - Added `speaker_name_xtts` (XTTS Model Speaker ID) input to the Add Voice modal for `xtts`/`both` engines and avoided writing display names into `speaker_name_xtts` for Bark-only voices.
+  - Forwarded validated `custom_bark_preset` on Standard Bark generation and fixed case-insensitive `gender` fallback (`'Male'` vs `'male'`).
+  - Upgraded **Hybrid / Stitched Timeline** with row-type badges (`Dialogue` / `Non-Verbal Cue`), **Move Up / Move Down / Duplicate / Remove** row actions, and quick **+ XTTS Dialogue** / **+ Bark Cue** add buttons.
+  - Added **Cancel** button during active generation runs via `AbortController`, plus revocation of streamed `URL.createObjectURL()` blob URLs on re-run/unmount.
+  - Updated voice preview to prefer the active engine when a voice supports both Bark and XTTS v2, displaying the previewed voice/engine label with a close button.
+  - Added **Reset** button on Physical Audio Manipulation (`0 st / 1.00x / 1.00x`), **Clear** + word/char counter on Standard text editor, **Copy asset ref** (`assetId@vN`) + **Clear takes** on generated takes, and `InfoTooltip` guidance on Custom Bark Preset Code, Hybrid Timeline, Hyperparameters, Output Hub, Physical Audio Manipulation, and Batch Variations.
+- **Tests & verification:** added 3 new regression tests in `tests/voice-generator-services.test.ts`; verified `24/24` Node Voice Generator tests (`tests/voice-generator-database.test.ts`, `tests/voice-generator-services.test.ts`), `python3 -m py_compile`, and `6/6` Python worker tests (`tests/voice_generator_backend_test.py`).
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `server/services/voice-generator-services.ts`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `tests/voice-generator-services.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** Local pending batch (not yet pushed).
 
