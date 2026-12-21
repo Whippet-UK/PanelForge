@@ -2056,7 +2056,7 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - Reviewed the five branch-only application-code commits and their diffs against current main.
 - Confirmed the branch is not an additive patch: it deletes newer upload/validation/asset-registration, metadata, source-duration/in-point/audio, synchronized preview/service safeguards and broader regression coverage. Its additional timed-media test is a subset of main's coverage.
 - No unique requirement/fix needs porting. Branch disposition: superseded; no merge/cherry-pick, deletion or force-update. Keep as reference history.
-- Current divergence: 11 commits ahead of merge base / 15 behind current main; merge base 945b997e. Local Windows/FFmpeg acceptance remains for the final testing stage.
+- Initial divergence was 11 ahead / 15 behind; current recheck is 11 ahead / 58 behind current main; merge base 945b997e. Local Windows/FFmpeg acceptance remains for the final testing stage.
 
 
 ### Audit clarification — branch documentation commits (2026-12-21)
@@ -2081,7 +2081,7 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - Current main head at this recheck: 4377ba90845db7649208913f326b23a66775cbe6.
 - StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
 - Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
-- Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
+- The earlier intermediate run 50766113473 was cancelled; exact-main Windows CI subsequently passed in run `50767382240` on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`.
 
 
 ## 2026-12-21 — Bark cache false-negative corrected; exact-main validation passed
