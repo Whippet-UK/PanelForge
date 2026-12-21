@@ -106,3 +106,11 @@
 - Added image-conditioned continuation model routing for T2V/VACE segment follow-ons and preflight checks for GGUF, WanImageToVideo, LoadImage, required models/VAE/UMT5 and FFmpeg before queueing.
 - Removed unsupported `--cpu-text-encoder` and `--normalvram` flags from the reference launcher; UMT5 CPU placement is set on CLIPLoader, and the UI explains that ComfyUI startup flags require a restart.
 - Hosted CI and local GPU/ComfyUI acceptance pending. No changes to `Start-PanelForge.bat`, `C:\Gina_AI`, Python environments, model files or caches.
+
+
+### v1.6.345 affected-file and version-synchronization record
+
+- **Application:** `src/types/videoStudio.ts`; `src/utils/videoStudioPresets.ts`; `server/services/video-studio-services.ts`; `src/components/videoStudio/VideoStudioWorkspace.tsx`; `tests/video-studio.test.ts`; `scripts/Start_ComfyUI_Wan_Reference.bat`.
+- **Package/release identity:** `package.json`, `package-lock.json`, and the root workspace name in `bun.lock` are synchronized to package `panelforge`, version `1.6.345`.
+- **Project rules and records:** `AGENTS.md`; `docs/project/BUILD_ROADMAP.md`; `docs/project/PROJECT_CHANGELOG.md`; `docs/project/PROJECT_ISSUES_AND_FIXES.md`; `docs/project/PHASE_DELIVERY_LOG.md`; `docs/project/PROJECT_FEATURE_CATALOG.md`; `docs/WORK_SESSION_HANDOVER.md`; `docs/history/INDEX.md`; `src/data/featureCatalog.ts`.
+- No dependency versions were added, removed or upgraded. No model download, package installation, Python environment or Gina_AI file was touched.
