@@ -2022,3 +2022,11 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Changed:** detailed read-only blocker/cache diagnostics in `scripts/voice_generator_diagnostics.py`; API response fields in `server/services/voice-generator-services.ts`; expandable per-engine diagnostics in `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`; assertions in `tests/voice-generator-services.test.ts`.
 - **Safety:** no installs, downloads, repairs, model/cache writes or Gina-AI modifications. XTTS CPML terms are never auto-accepted. Gina's mutating `scripts/check_audio_env.py` must not be run.
 - **Status:** PR #93 authored; hosted CI and user refresh of the expanded diagnostics remain pending.
+
+
+## Voice Generator — Bark cache inventory follow-up (2026-12-21)
+- Confirmed from user-provided file locations: Bark package modules, speaker prompt assets, and three default-cache checkpoints (`text.pt`, `coarse.pt`, `fine.pt`).
+- Reviewed Gina's read-only reference backend: it calls Bark `preload_models()` for runtime loading. The prior PanelForge diagnostic required four checkpoint groups but did not show partial results.
+- PR #93 now exposes per-checkpoint cache inventory through diagnostics/API/UI and regression tests. This is a diagnostic improvement, not a claim that Bark is runnable; the codec checkpoint and import compatibility still need verification.
+- XTTS v2 remains separately unverified: Coqui package files do not establish the XTTS model cache or import compatibility. Explicit Coqui CPML acknowledgement remains user-controlled.
+- No modifications to Gina files/environment/cache and no downloads/installations.
