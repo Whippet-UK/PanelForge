@@ -1989,3 +1989,9 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated records:** `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (`23/23` tests passed, `CI_COVERAGE: 85/85 MISSING: []`, `node scripts/audit-local-models.mjs` passed, `compile_applet` + `tsc --noEmit` passed). No `.git` directory in container; prior `v1.6.339`–`v1.6.340` reported pushed; `v1.6.341` awaits user push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+## Local pending batch — v1.6.342 (2026-12-20) — Full regression sweep, duplicate CI cleanup & feature catalog sync
+
+- **Updated files:** `.github/workflows/panelforge-validation.yml`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`480/480` TS tests, `16` Python tests / `1` skipped, `0` popups, `0` broken links, `0` TODO/mock markers, HTTP `200` live routes). Prior `v1.6.341` reported pushed; `v1.6.342` awaits user push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.

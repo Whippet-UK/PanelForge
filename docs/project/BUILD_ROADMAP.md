@@ -1726,7 +1726,7 @@ These items remain visible in the master backlog so no AI loses sight of them. T
 
 ## G. Final validation — strictly last, after all implementation
 
-- [ ] Complete all hosted CI checks, TypeScript validation, automated regression suites and production builds for every delivered branch/PR.
+- [ ] Complete all hosted CI checks, TypeScript validation, automated regression suites and production builds for every delivered branch/PR. _(Container sweep `v1.6.342`: `480/480` TypeScript tests passed, `16` Python tests ran with `1` skipped, `85/85` `tests/*.test.ts` suites wired in CI with duplicate `test:jinky-task-services` step removed, `0` popups, `0` TODO/mock markers, `0` broken relative doc links, HTTP `200` on live routes, `compile_applet` + `tsc --noEmit` passed; hosted Windows CI confirmation remains pending.)_
 - [ ] Reconcile all outstanding branches/PRs and verify main contains the intended completed changes.
 - [ ] Run the complete Windows acceptance pass from the normal `Start-PanelForge.bat` launcher.
 - [ ] Confirm startup does not unexpectedly reinstall, replace or overwrite Python environments, dependencies, models or user configuration.
