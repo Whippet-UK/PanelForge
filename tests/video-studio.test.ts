@@ -30,6 +30,7 @@ import {
   adaptWorkflowForComfySession,
   buildVideoContinuationSettings,
   concatVideoSegments,
+  muxVideoWithAudio,
   resolveVideoComfyLaunchFlags,
   decodeVideoStartFrameDataUrl,
   extractLastFramePng,
@@ -367,3 +368,71 @@ test('Video Studio output verification rejects missing/empty files and accepts a
     await fs.promises.rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('muxVideoWithAudio non-destructively adds audio stream and mux-audio route enforces validation and localhost-only access', async () => {
+  await withServer(true, async (baseUrl) => {
+    const bad = await fetch(`${baseUrl}/api/video-studio/mux-audio`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ videoFileName: '', audioAssetId: '', audioAssetVersion: 0 }),
+    });
+    assert.equal(bad.status, 400);
+  });
+
+  await withServer(false, async (baseUrl) => {
+    const blocked = await fetch(`${baseUrl}/api/video-studio/mux-audio`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ videoFileName: 'test.mp4', audioAssetId: 'a', audioAssetVersion: 1 }),
+    });
+    assert.equal(blocked.status, 403);
+  });
+
+  let hasFfmpeg = false;
+  try {
+    await execFileAsync('ffmpeg', ['-version'], { timeout: 3000 });
+    hasFfmpeg = true;
+  } catch {
+    hasFfmpeg = false;
+  }
+  if (!hasFfmpeg) return;
+
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-wan-mux-'));
+  try {
+    const silentMp4 = path.join(tmpDir, 'silent.mp4');
+    const audioWav = path.join(tmpDir, 'tone.wav');
+    const muxedMp4 = path.join(tmpDir, 'muxed.mp4');
+
+    await execFileAsync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'color=c=green:s=320x240:r=16:d=0.5', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', silentMp4]);
+    await execFileAsync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=0.6', audioWav]);
+
+    const origVideoSize = (await fs.promises.stat(silentMp4)).size;
+    const origAudioSize = (await fs.promises.stat(audioWav)).size;
+
+    await muxVideoWithAudio({
+      videoPath: silentMp4,
+      audioPath: audioWav,
+      outputMp4Path: muxedMp4,
+      volumeDb: -3,
+      loopAudio: false,
+      trimToVideo: true,
+    });
+
+    const muxStat = await fs.promises.stat(muxedMp4);
+    assert.ok(muxStat.size > origVideoSize);
+    assert.equal((await fs.promises.stat(silentMp4)).size, origVideoSize);
+    assert.equal((await fs.promises.stat(audioWav)).size, origAudioSize);
+
+    const { stdout } = await execFileAsync('ffprobe', [
+      '-v', 'error',
+      '-show_entries', 'stream=codec_type',
+      '-of', 'default=noprint_wrappers=1:nokey=1',
+      muxedMp4,
+    ]);
+    assert.match(stdout, /video/);
+    assert.match(stdout, /audio/);
+  } finally {
+    await fs.promises.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+

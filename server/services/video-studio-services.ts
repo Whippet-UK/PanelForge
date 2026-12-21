@@ -37,7 +37,7 @@ import {
   snapToResolutionMultiple,
   snapToWanFrameCount,
 } from '../../src/utils/videoStudioPresets.ts';
-import { registerCreativeAssetFile } from './creative-asset-services.ts';
+import { registerCreativeAssetFile, resolveCreativeAssetFile } from './creative-asset-services.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -708,6 +708,39 @@ export async function extractLastFramePng(inputVideoPath: string, outputPngPath:
   }
 }
 
+/** Non-destructively muxes a video MP4 with an audio track into a new MP4 file via FFmpeg. */
+export async function muxVideoWithAudio(options: {
+  videoPath: string;
+  audioPath: string;
+  outputMp4Path: string;
+  volumeDb?: number;
+  loopAudio?: boolean;
+  trimToVideo?: boolean;
+}): Promise<void> {
+  const volumeDb = Number.isFinite(options.volumeDb)
+    ? Math.max(-36, Math.min(12, Number(options.volumeDb)))
+    : 0;
+  const loopAudio = options.loopAudio === true;
+  const trimToVideo = options.trimToVideo !== false;
+  await fs.promises.mkdir(path.dirname(options.outputMp4Path), { recursive: true });
+
+  const args: string[] = ['-y', '-i', options.videoPath];
+  if (loopAudio) {
+    args.push('-stream_loop', '-1');
+  }
+  args.push('-i', options.audioPath);
+  args.push('-map', '0:v:0', '-map', '1:a:0');
+  if (volumeDb !== 0) {
+    args.push('-af', `volume=${volumeDb.toFixed(1)}dB`);
+  }
+  args.push('-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k');
+  if (trimToVideo) {
+    args.push('-shortest');
+  }
+  args.push('-movflags', '+faststart', options.outputMp4Path);
+  await execFileAsync(resolveFfmpegBin(), args, { timeout: 120_000 });
+}
+
 /** Concatenates sequential video segments into a single MP4 via FFmpeg concat demuxer (re-encodes cleanly on copy mismatch). */
 export async function concatVideoSegments(segmentPaths: string[], outputMp4Path: string): Promise<void> {
   if (segmentPaths.length === 0) {
@@ -1114,6 +1147,112 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
       return res.sendFile(target);
     } catch {
       return res.status(404).json({ error: 'Output file not found.' });
+    }
+  });
+
+  app.post('/api/video-studio/mux-audio', async (req, res) => {
+    if (!guard(req, res)) return;
+    const videoFileName = typeof req.body?.videoFileName === 'string' ? req.body.videoFileName.trim() : '';
+    const audioAssetId = typeof req.body?.audioAssetId === 'string' ? req.body.audioAssetId.trim() : '';
+    const audioAssetVersion = Number(req.body?.audioAssetVersion);
+    const volumeDb = req.body?.volumeDb !== undefined ? Number(req.body.volumeDb) : 0;
+    const loopAudio = req.body?.loopAudio === true;
+    const trimToVideo = req.body?.trimToVideo !== false;
+    const videoAssetId = typeof req.body?.videoAssetId === 'string' ? req.body.videoAssetId.trim() : '';
+    const videoAssetVersion = Number(req.body?.videoAssetVersion);
+
+    if (!videoFileName || !audioAssetId || !Number.isSafeInteger(audioAssetVersion) || audioAssetVersion < 1) {
+      return res.status(400).json({ error: 'Provide videoFileName, audioAssetId, and a positive integer audioAssetVersion.' });
+    }
+
+    const outDir = resolveOutputDir();
+    const safeVideoName = sanitizeFilename(videoFileName);
+    const videoPath = path.resolve(outDir, safeVideoName);
+    if (isRelativeOutside(outDir, videoPath)) {
+      return res.status(400).json({ error: 'Invalid video output filename.' });
+    }
+
+    try {
+      await fs.promises.access(videoPath, fs.constants.R_OK);
+    } catch {
+      return res.status(404).json({ error: `Video output file not found: ${safeVideoName}.` });
+    }
+
+    const mediaCaps = await probeFfmpegCapabilities();
+    if (!mediaCaps.ffmpegAvailable) {
+      return res.status(503).json({ error: 'FFmpeg is unavailable on this PC. Install FFmpeg or configure FFMPEG_BIN to mux audio.' });
+    }
+
+    let resolvedAudio: Awaited<ReturnType<typeof resolveCreativeAssetFile>>;
+    try {
+      resolvedAudio = await resolveCreativeAssetFile(audioAssetId, audioAssetVersion);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to resolve audio asset.';
+      return res.status(404).json({ error: msg });
+    }
+    if (resolvedAudio.record.mediaFamily !== 'audio' && resolvedAudio.record.mediaFamily !== 'music') {
+      return res.status(400).json({ error: `Selected asset is ${resolvedAudio.record.mediaFamily}; only audio or music assets can be muxed.` });
+    }
+
+    const baseName = path.basename(safeVideoName, path.extname(safeVideoName)).slice(0, 48);
+    const muxFileName = `${baseName}_audio_${Date.now().toString(36)}.mp4`;
+    const muxPath = path.resolve(outDir, muxFileName);
+    if (isRelativeOutside(outDir, muxPath)) {
+      return res.status(400).json({ error: 'Invalid mux output path.' });
+    }
+
+    try {
+      await muxVideoWithAudio({
+        videoPath,
+        audioPath: resolvedAudio.filePath,
+        outputMp4Path: muxPath,
+        volumeDb,
+        loopAudio,
+        trimToVideo,
+      });
+      const verified = await verifyVideoOutputFile(muxPath);
+      const durationSec = mediaCaps.ffprobeAvailable ? await probeVideoDurationSec(muxPath) : null;
+      const inheritedStatus = resolvedAudio.record.licensing?.status === 'non-commercial-only'
+        ? 'non-commercial-only'
+        : 'unverified';
+      const inheritedWarning = resolvedAudio.record.licensing?.status === 'non-commercial-only'
+        ? 'Audio source is marked non-commercial-only; this muxed video inherits that restriction.'
+        : 'Derived muxed video combines Wan video and pinned audio; review both source licences before commercial use.';
+      const parentRef = videoAssetId && Number.isSafeInteger(videoAssetVersion) && videoAssetVersion >= 1
+        ? { assetId: videoAssetId, version: videoAssetVersion }
+        : { assetId: resolvedAudio.record.assetId, version: resolvedAudio.record.version };
+      const registered = await registerCreativeAssetFile(muxPath, outDir, {
+        name: `${baseName} + ${resolvedAudio.record.name.slice(0, 40)}`,
+        mediaFamily: 'video',
+        origin: 'derived',
+        parent: parentRef,
+        source: {
+          studio: 'video-studio',
+          operation: 'mux-audio',
+        },
+        technical: durationSec !== null ? { durationMs: Math.round(durationSec * 1000) } : undefined,
+        licensing: {
+          status: inheritedStatus,
+          warning: inheritedWarning,
+        },
+        originalFileName: muxFileName,
+      });
+      return res.json({
+        ok: true,
+        fileName: muxFileName,
+        outputUrl: `/api/video-studio/outputs/${encodeURIComponent(muxFileName)}`,
+        bytes: verified.sizeBytes,
+        durationSec,
+        durationSource: durationSec !== null ? 'ffprobe' : null,
+        outputAssetRef: { assetId: registered.assetId, version: registered.version },
+        audioAssetRef: { assetId: resolvedAudio.record.assetId, version: resolvedAudio.record.version },
+        licenseStatus: inheritedStatus,
+        licenseWarning: inheritedWarning,
+      });
+    } catch (err) {
+      await fs.promises.unlink(muxPath).catch(() => undefined);
+      const msg = err instanceof Error ? err.message : 'FFmpeg audio muxing failed.';
+      return res.status(500).json({ error: msg });
     }
   });
 

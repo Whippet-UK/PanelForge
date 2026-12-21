@@ -385,7 +385,7 @@
 
 ## v1.6.371 — 2026-12-21 — Licensing Register Reference Matrix, Third-Party Notices & Studio UI Warnings
 
-- **Status:** **Completed — local pending (not yet pushed).**
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.370`).
 - **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.370` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core, and `v1.6.370` Help, descriptions, feature catalogue & interface consistency core).
 - **Reference catalogue & System Hub UI (`src/data/referenceLicenseCatalog.ts`, `src/components/systemHub/LicenseRegisterPanel.tsx`):**
   - Created `src/data/referenceLicenseCatalog.ts` exporting `ReferenceLicenseEntry` and the 17-entry `REFERENCE_LICENSE_CATALOG` covering `ACE-Step 1.5`, `AudioCraft / MusicGen / AudioGen` (`CC-BY-NC-4.0` weights), `Demucs`, `Suno Bark`, `Coqui XTTS v2` (`CPML` non-commercial), `Kokoro-82M & kokoro-onnx`, `Faster-Whisper`, `ComfyUI` (`GPL-3.0-only`), `SD WebUI Forge` (`AGPL-3.0-only`), `Wan 2.1 / Wan 2.2 / Wan VACE`, `inswapper_128.onnx` (non-commercial research only), `Blender` (`GPL-2.0-or-later`), `llama.cpp & Local GGUF Models`, `FFmpeg / FFprobe`, `Practical-RIFE`, `LibreHardwareMonitor` (`MPL-2.0`), and `Intel PresentMon 2.6.1 & RTSS`.
@@ -398,5 +398,24 @@
 - **Verification:** `npx tsx --test tests/license-register.test.ts tests/license-audit.test.ts` (`6/6` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `src/data/referenceLicenseCatalog.ts`, `src/components/systemHub/LicenseRegisterPanel.tsx`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/reference/THIRD_PARTY_NOTICES.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.370`).
+
+
+## v1.6.372 — 2026-12-21 — Unified AudioDeck Cross-Studio Handoff to StreamInject & Video Studio
+
+- **Status:** **Completed — local pending (not yet pushed).**
+- **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.371` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core, `v1.6.370` Help, descriptions, feature catalogue & interface consistency core, and `v1.6.371` Licensing and third-party notices core).
+- **AudioDeck handoff controls (`src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `src/App.tsx`):**
+  - Added `onSendToStreamInject` (`primary-audio` / `bgm-audio`) and `onSendToVideoStudioAudio` callbacks wired in `src/App.tsx` through existing `streamInjectIncomingAsset` and new `videoStudioIncomingAudio` state.
+  - Added `sendAssetHandoff()` fetching authoritative exact-version `CreativeAssetPublicRecord` metadata via `GET /api/creative-assets/:assetId/:version`.
+  - Added **→ StreamInject Primary**, **→ StreamInject BGM**, and **→ Video Studio Audio** buttons on completed audio exports (excluding `project-bundle`) and completed generated takes.
+- **Video Studio non-destructive FFmpeg audio muxing (`server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`):**
+  - Added exported `muxVideoWithAudio()` helper (`-c:v copy -c:a aac -b:a 192k`, optional `volumeDb` `-36..+12`, `loopAudio`, `trimToVideo`/`-shortest`, `+faststart`) preserving original video and audio assets untouched.
+  - Added localhost-only `POST /api/video-studio/mux-audio` verifying video file containment, FFmpeg/FFprobe availability via `probeFfmpegCapabilities()`, exact-version SHA-256 audio asset resolution via `resolveCreativeAssetFile()`, media-family validation (`audio`/`music`), derived MP4 registration with parent lineage via `registerCreativeAssetFile()`, and conservative inherited licence status/warning.
+  - Added **Soundtrack / AudioDeck Handoff** panel inside Video Studio Output Preview with on-demand shared audio browser, pinned asset/licence badge, inline `<audio>` preview, gain/loop/trim controls, **Mux Audio into New MP4** button, and derived MP4 preview/download + `outputAssetRef` badge.
+- **Tests & verification:** added `muxVideoWithAudio` + route validation/localhost-guard test (including real FFmpeg mux + `ffprobe` stream check) in `tests/video-studio.test.ts`; verified `npx tsx --test tests/video-studio.test.ts tests/stream-inject.test.ts` (`20/20` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `server/services/video-studio-services.ts`, `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `src/App.tsx`, `tests/video-studio.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).
+
 

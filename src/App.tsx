@@ -136,6 +136,7 @@ export default function App() {
   const [audioDeckLaunchAssetName, setAudioDeckLaunchAssetName] = useState<string | null>(null);
   const [streamInjectIncomingAsset, setStreamInjectIncomingAsset] = useState<StreamInjectIncomingAsset | null>(null);
   const [videoStudioIncomingAsset, setVideoStudioIncomingAsset] = useState<{ asset: import('./types/creativeAssets').CreativeAssetPublicRecord; nonce: number } | null>(null);
+  const [videoStudioIncomingAudio, setVideoStudioIncomingAudio] = useState<{ asset: import('./types/creativeAssets').CreativeAssetPublicRecord; nonce: number } | null>(null);
   useEffect(() => {
     const openAudioDeck = (event: Event) => {
       const detail = (event as CustomEvent<{ assetName?: string }>).detail;
@@ -1235,7 +1236,20 @@ export default function App() {
 
       {activeView === 'music-studio' && <MusicStudioWorkspace />}
       {activeView === 'voice-generator' && <VoiceGeneratorWorkspace />}
-      {activeView === 'audio-deck' && <UnifiedAudioDeckWorkspace initialAssetName={audioDeckLaunchAssetName} onInitialAssetHandled={() => setAudioDeckLaunchAssetName(null)} />}
+      {activeView === 'audio-deck' && (
+        <UnifiedAudioDeckWorkspace
+          initialAssetName={audioDeckLaunchAssetName}
+          onInitialAssetHandled={() => setAudioDeckLaunchAssetName(null)}
+          onSendToStreamInject={(asset, role) => {
+            setStreamInjectIncomingAsset({ asset, role, nonce: Date.now() });
+            setActiveView('stream-inject');
+          }}
+          onSendToVideoStudioAudio={(asset) => {
+            setVideoStudioIncomingAudio({ asset, nonce: Date.now() });
+            setActiveView('video-studio');
+          }}
+        />
+      )}
       {activeView === 'jinky' && <JinkyServiceWorkspace />}
       {activeView === 'gifstory' && (
         <div className="flex h-full min-h-0 flex-col">
@@ -1249,6 +1263,8 @@ export default function App() {
         <VideoStudioWorkspace
           incomingStartAsset={videoStudioIncomingAsset}
           onConsumeIncomingAsset={() => setVideoStudioIncomingAsset(null)}
+          incomingAudioAsset={videoStudioIncomingAudio}
+          onConsumeIncomingAudioAsset={() => setVideoStudioIncomingAudio(null)}
         />
       )}
       {activeView === 'stream-inject' && (

@@ -13,6 +13,8 @@ import {
   RotateCcw,
   Square,
   SlidersHorizontal,
+  Volume2,
+  X,
 } from 'lucide-react';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
@@ -60,6 +62,8 @@ export interface VideoStudioIncomingAsset {
 export interface VideoStudioWorkspaceProps {
   incomingStartAsset?: VideoStudioIncomingAsset | null;
   onConsumeIncomingAsset?: () => void;
+  incomingAudioAsset?: VideoStudioIncomingAsset | null;
+  onConsumeIncomingAudioAsset?: () => void;
 }
 
 const STORAGE_KEY = 'panelforge.videoStudio.settings.v1';
@@ -103,6 +107,8 @@ function loadInitialSettings(): VideoGenerationSettings {
 export const VideoStudioWorkspace: React.FC<VideoStudioWorkspaceProps> = ({
   incomingStartAsset = null,
   onConsumeIncomingAsset,
+  incomingAudioAsset = null,
+  onConsumeIncomingAudioAsset,
 }) => {
   const [settings, setSettings] = useState<VideoGenerationSettings>(loadInitialSettings);
   const [capabilities, setCapabilities] = useState<VideoComfyCapabilities | null>(null);
@@ -117,6 +123,22 @@ export const VideoStudioWorkspace: React.FC<VideoStudioWorkspaceProps> = ({
   const [startImageName, setStartImageName] = useState<string | null>(null);
   const [pinnedStartAssetRef, setPinnedStartAssetRef] = useState<{ assetId: string; version: number; name: string } | null>(null);
   const [uploadingStartFrame, setUploadingStartFrame] = useState(false);
+  const [pinnedAudioAsset, setPinnedAudioAsset] = useState<CreativeAssetPublicRecord | null>(null);
+  const [audioAssets, setAudioAssets] = useState<CreativeAssetPublicRecord[]>([]);
+  const [loadingAudioAssets, setLoadingAudioAssets] = useState(false);
+  const [audioVolumeDb, setAudioVolumeDb] = useState(0);
+  const [audioLoop, setAudioLoop] = useState(false);
+  const [audioTrimToVideo, setAudioTrimToVideo] = useState(true);
+  const [muxingAudio, setMuxingAudio] = useState(false);
+  const [muxError, setMuxError] = useState<string | null>(null);
+  const [muxResult, setMuxResult] = useState<{
+    fileName: string;
+    outputUrl: string;
+    bytes: number;
+    durationSec: number | null;
+    outputAssetRef: { assetId: string; version: number };
+    licenseWarning?: string;
+  } | null>(null);
   const [showWorkflowJson, setShowWorkflowJson] = useState(false);
   const [previewEngine, setPreviewEngine] = useState<'auto' | 'wan-video-wrapper'>('auto');
   const [showSegmentPrompts, setShowSegmentPrompts] = useState(false);
@@ -413,6 +435,100 @@ export const VideoStudioWorkspace: React.FC<VideoStudioWorkspaceProps> = ({
       cancelled = true;
     };
   }, [incomingStartAsset, onConsumeIncomingAsset]);
+
+  useEffect(() => {
+    if (!incomingAudioAsset) return;
+    const { asset } = incomingAudioAsset;
+    setPinnedAudioAsset(asset);
+    setMuxError(null);
+    setMuxResult(null);
+    pushWorkspaceActivity({
+      scope: 'videostudio',
+      title: 'Pinned audio track from handoff',
+      detail: `${asset.name} (${asset.assetId.slice(0, 8)}…@v${asset.version})`,
+      tone: 'success',
+    });
+    onConsumeIncomingAudioAsset?.();
+  }, [incomingAudioAsset, onConsumeIncomingAudioAsset]);
+
+  const handleLoadAudioAssets = useCallback(async () => {
+    setLoadingAudioAssets(true);
+    setMuxError(null);
+    try {
+      const [audioRes, musicRes] = await Promise.all([
+        fetch('/api/creative-assets?mediaFamily=audio', { cache: 'no-store' }),
+        fetch('/api/creative-assets?mediaFamily=music', { cache: 'no-store' }),
+      ]);
+      const audioJson = audioRes.ok ? (await audioRes.json() as { assets?: CreativeAssetPublicRecord[] }) : { assets: [] };
+      const musicJson = musicRes.ok ? (await musicRes.json() as { assets?: CreativeAssetPublicRecord[] }) : { assets: [] };
+      const combined = [...(audioJson.assets || []), ...(musicJson.assets || [])];
+      setAudioAssets(combined);
+    } catch (err) {
+      setMuxError(err instanceof Error ? err.message : 'Unable to load shared audio assets.');
+    } finally {
+      setLoadingAudioAssets(false);
+    }
+  }, []);
+
+  const handleMuxAudio = useCallback(async (videoFileName: string, videoAssetRef?: { assetId: string; version: number }) => {
+    if (!pinnedAudioAsset) return;
+    setMuxingAudio(true);
+    setMuxError(null);
+    setMuxResult(null);
+    try {
+      const res = await fetch('/api/video-studio/mux-audio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          videoFileName,
+          audioAssetId: pinnedAudioAsset.assetId,
+          audioAssetVersion: pinnedAudioAsset.version,
+          volumeDb: audioVolumeDb,
+          loopAudio: audioLoop,
+          trimToVideo: audioTrimToVideo,
+          ...(videoAssetRef ? { videoAssetId: videoAssetRef.assetId, videoAssetVersion: videoAssetRef.version } : {}),
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        fileName?: string;
+        outputUrl?: string;
+        bytes?: number;
+        durationSec?: number | null;
+        outputAssetRef?: { assetId: string; version: number };
+        licenseWarning?: string;
+        error?: string;
+      };
+      if (!res.ok || !body.ok || !body.outputUrl || !body.fileName || !body.outputAssetRef) {
+        throw new Error(body.error || `Audio muxing failed (HTTP ${res.status}).`);
+      }
+      setMuxResult({
+        fileName: body.fileName,
+        outputUrl: body.outputUrl,
+        bytes: body.bytes || 0,
+        durationSec: body.durationSec ?? null,
+        outputAssetRef: body.outputAssetRef,
+        licenseWarning: body.licenseWarning,
+      });
+      pushWorkspaceActivity({
+        scope: 'videostudio',
+        title: 'Muxed audio track into new MP4',
+        detail: `${body.fileName} (asset ${body.outputAssetRef.assetId.slice(0, 8)}…@v${body.outputAssetRef.version})`,
+        tone: 'success',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to mux audio track.';
+      setMuxError(msg);
+      pushWorkspaceActivity({
+        scope: 'videostudio',
+        title: 'Audio mux failed',
+        detail: msg,
+        tone: 'error',
+      });
+    } finally {
+      setMuxingAudio(false);
+    }
+  }, [pinnedAudioAsset, audioVolumeDb, audioLoop, audioTrimToVideo]);
 
   const handleStartJob = useCallback(async () => {
     setSubmitError(null);
@@ -1161,6 +1277,160 @@ export const VideoStudioWorkspace: React.FC<VideoStudioWorkspaceProps> = ({
                   </p>
                 </div>
               )}
+
+              {/* Soundtrack / AudioDeck Handoff & Non-Destructive FFmpeg Mux */}
+              <div className="mt-3 w-full rounded-lg border border-slate-800 bg-[#11151C] p-3 text-[11px] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-200">
+                    <Volume2 className="h-3.5 w-3.5 text-cyan-400" />
+                    <span>Soundtrack / AudioDeck Handoff</span>
+                    <InfoTooltip
+                      label="Audio mux handoff"
+                      description="Pin an exact-version audio or music asset (including exports/takes sent from Unified AudioDeck) and non-destructively mux it onto the rendered MP4 via FFmpeg. Both original files stay untouched and the new MP4 is registered as a derived creative asset."
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleLoadAudioAssets()}
+                      disabled={loadingAudioAssets}
+                      className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      {loadingAudioAssets ? 'Loading…' : audioAssets.length ? 'Refresh audio list' : 'Browse shared audio'}
+                    </button>
+                    {pinnedAudioAsset && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPinnedAudioAsset(null);
+                          setMuxResult(null);
+                          setMuxError(null);
+                        }}
+                        className="inline-flex items-center gap-0.5 rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800"
+                        title="Clear pinned audio asset"
+                      >
+                        <X className="h-3 w-3" />
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {audioAssets.length > 0 && (
+                  <select
+                    aria-label="Select registered audio asset"
+                    value={pinnedAudioAsset ? `${pinnedAudioAsset.assetId}@${pinnedAudioAsset.version}` : ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) {
+                        setPinnedAudioAsset(null);
+                        return;
+                      }
+                      const [id, ver] = val.split('@');
+                      const found = audioAssets.find((a) => a.assetId === id && a.version === Number(ver));
+                      if (found) {
+                        setPinnedAudioAsset(found);
+                        setMuxResult(null);
+                        setMuxError(null);
+                      }
+                    }}
+                    className="w-full rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-[11px] text-slate-100"
+                  >
+                    <option value="">Choose a registered audio / music asset…</option>
+                    {audioAssets.map((a) => (
+                      <option key={`${a.assetId}@${a.version}`} value={`${a.assetId}@${a.version}`}>
+                        {a.name} · v{a.version} ({a.mediaFamily})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {pinnedAudioAsset ? (
+                  <div className="space-y-2 rounded border border-cyan-500/20 bg-[#0A0C10] p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                      <span className="font-mono text-cyan-200">
+                        Pinned: {pinnedAudioAsset.name} ({pinnedAudioAsset.assetId.slice(0, 8)}…@v{pinnedAudioAsset.version})
+                      </span>
+                      <span className={pinnedAudioAsset.licensing?.status === 'non-commercial-only' ? 'text-amber-300' : 'text-slate-400'}>
+                        Licence: {pinnedAudioAsset.licensing?.status || 'unverified'}
+                      </span>
+                    </div>
+                    <audio
+                      controls
+                      preload="metadata"
+                      src={`/api/creative-assets/${encodeURIComponent(pinnedAudioAsset.assetId)}/${pinnedAudioAsset.version}/content`}
+                      className="h-8 w-full"
+                    />
+                    <div className="flex flex-wrap items-center gap-3 text-[10px] text-slate-300">
+                      <label className="flex items-center gap-1.5">
+                        Gain ({audioVolumeDb > 0 ? '+' : ''}{audioVolumeDb} dB)
+                        <input
+                          type="range"
+                          min={-24}
+                          max={12}
+                          step={1}
+                          value={audioVolumeDb}
+                          onChange={(e) => setAudioVolumeDb(Number(e.target.value))}
+                          className="w-20 accent-cyan-400"
+                        />
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <input type="checkbox" checked={audioLoop} onChange={(e) => setAudioLoop(e.target.checked)} />
+                        Loop audio
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <input type="checkbox" checked={audioTrimToVideo} onChange={(e) => setAudioTrimToVideo(e.target.checked)} />
+                        Trim to video
+                      </label>
+                      <button
+                        type="button"
+                        disabled={!latestCompletedJob?.finalOutputFile || muxingAudio}
+                        onClick={() => latestCompletedJob?.finalOutputFile && void handleMuxAudio(latestCompletedJob.finalOutputFile, latestCompletedJob.outputAssetRef)}
+                        className="ml-auto rounded border border-cyan-500/40 bg-cyan-950/60 px-2.5 py-1 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-900/60 disabled:opacity-40"
+                        title={latestCompletedJob?.finalOutputFile ? 'Create a new derived MP4 combining the rendered video and pinned audio' : 'Render a video clip first to mux audio'}
+                      >
+                        {muxingAudio ? 'Muxing…' : 'Mux Audio into New MP4'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-slate-500">
+                    No audio track pinned yet. Send an export or take from Unified AudioDeck, or browse shared audio assets above.
+                  </p>
+                )}
+
+                {muxError && (
+                  <p role="alert" className="text-[10px] text-rose-300">{muxError}</p>
+                )}
+
+                {muxResult && (
+                  <div className="space-y-2 rounded border border-emerald-500/30 bg-emerald-950/20 p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                      <span className="font-mono text-emerald-200">
+                        Muxed copy: {muxResult.fileName} ({(muxResult.bytes / (1024 * 1024)).toFixed(2)} MB
+                        {muxResult.durationSec !== null ? ` · ${muxResult.durationSec}s` : ''}) · asset {muxResult.outputAssetRef.assetId.slice(0, 8)}…@v{muxResult.outputAssetRef.version}
+                      </span>
+                      <a
+                        href={`${muxResult.outputUrl}?download=1`}
+                        download={muxResult.fileName}
+                        className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-950 px-2 py-0.5 text-[10px] text-emerald-100 hover:bg-emerald-900"
+                      >
+                        <Download className="h-3 w-3" />
+                        Download Muxed MP4
+                      </a>
+                    </div>
+                    <video
+                      src={muxResult.outputUrl}
+                      controls
+                      preload="metadata"
+                      className="max-h-[260px] w-full rounded border border-slate-800 bg-black object-contain"
+                    />
+                    {muxResult.licenseWarning && (
+                      <p className="text-[10px] text-amber-200">{muxResult.licenseWarning}</p>
+                    )}
+                  </div>
+                )}
+              </div>
 
               {displayedJob && displayedJob.segments.length > 0 && (
                 <div className="mt-3 w-full rounded-lg border border-slate-800 bg-[#11151C] p-2.5 text-[10px]">
