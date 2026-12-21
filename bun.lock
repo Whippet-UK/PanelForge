@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "react-example",
+      "name": "panelforge",
       "dependencies": {
         "@google/genai": "^3.8.0",
         "@nut-tree-fork/nut-js": "^4.2.6",
