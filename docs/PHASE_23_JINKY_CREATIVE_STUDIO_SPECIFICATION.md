@@ -1190,3 +1190,31 @@ No files under `C:\Gina_AI` are to be modified as part of this work. No paid ser
 
 
 
+
+
+## 2026-12-21 — Mainline completion audit and outstanding Phase 23 work crosswalk
+
+Current `main` is authoritative, including direct Google AI Studio pushes. This update reconciles this detailed specification with the feature catalogue and current project roadmap; it does not mark Phase 23 complete.
+
+### Verified implementation already present
+- User-facing Job / Tool selector with General Chat, specialist selections and Auto Orchestrate.
+- Exact executor-registration catalogue and UI distinctions between route suggestion, executor registration and health.
+- Narrow pre-inference routes for Image Studio image generation, Render Studio prompt-to-image, GIF Maker still-panel generation and explicit cached MusicGen Small requests; each prepares a bounded plan and requires approval.
+- Approval-gated task APIs, typed plans, sequential dispatch, resource preflight, GPU lease controls, task history and a read-only resume-plan inspector.
+- Shared Creative Asset Registry integration for supported generation adapters, exact-version references and project history.
+- Local RAG, profile shortcodes, Safe Direct tone profile, bounded repair loop, loopback MCP adapter, Live Telemetry Matrix and measured token-speed watchdog are present in source/catalogue; their hosted and local acceptance status must be kept distinct.
+
+### Remaining approved implementation
+1. Generalise the pre-response resolver beyond the four narrow routes, driven by supported job modes and exact registered operation contracts. Preserve General Chat for questions/research and explicit code requests.
+2. Implement true All-in-One single/multi-operation planning and execution: typed DAG, exact operation IDs, live health/resource preflight, dependency ordering, version-pinned asset reuse, approval, streamed progress, output validation, asset publication and final deliverable handoff.
+3. Close partial specialist routes only where real executors can be safely bounded: GIF animation/storyboard/interpolation/export; broader Render Studio editing operations; website and game build pipelines; and Blender operations beyond the fixed sphere preset. Do not advertise unsupported routes as executable.
+4. Implement persisted node outputs and safe step-skipping resume/retry/recovery. The current resume-plan endpoint is inspection-only and task history does not retain step outputs.
+5. Complete the approved Git lifecycle/recovery workflow while preserving read-only preflight, exact-path staging approvals, non-force delivery and explicit branch/PR approvals.
+6. Keep CUA deferred to the final Windows GUI acceptance stage; direct studio APIs remain preferred.
+7. Continue the project-wide UI explanation/discoverability audit and keep the selector, capability catalogue, executor registry, Help and feature catalogue consistent.
+
+### Validation and deferrals
+- Phase 23 remains **ACTIVE IMPLEMENTATION**. Existing source and hosted test evidence do not prove complete end-to-end multi-studio orchestration or local runtime readiness.
+- No new dependency, model, paid service or Gina_AI change is authorised by this crosswalk.
+- Video Studio remains the final implementation stage/on standby. Licensing remains deferred until the rest of the build is complete. Phase 24 Asset Library/global shell remains undecided.
+- Final local Windows/GPU/FFmpeg/model/GUI acceptance occurs once, after all implementation and hosted validation are complete.
