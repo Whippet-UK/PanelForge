@@ -4179,3 +4179,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Evidence:** PR #90 prior run failed `npm run lint` with TS17008/TS1381/TS1005; PR #91 prior run failed one StreamInject test assertion. Both branch fixes are authored, but no post-fix CI run has been observed yet.
 - **Validation:** Pending updated Windows CI for PR #90 and #91. PR #92 Windows CI is running separately.
 - **Affected files:** PR #90 `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`; PR #91 `tests/stream-inject.test.ts`; project roadmap, issue register and changelog.
+
+
+## v1.6.349 — 2026-12-21 — Reconcile delivery records with current mainline
+- Corrected the previous handover's misleading inference that closed/unmerged PR #90 and #91 meant GIF Maker and StreamInject work was missing.
+- Verified 175 shared visual style entries in `src/data/visualStyles.ts`; GIF Maker consumes the shared registry. Verified current GIF Maker workspace/media upload and StreamInject media upload, active-window timeline, start/end timing and source-duration handling on `main`.
+- Verified later mainline commits beyond the old PR snapshots: GIF Maker cleanup `e8136f1e`, expanded formats `13c0f9a5`; StreamInject cancellation `d6b4e71c`, asset lineage `40cc56da`. PR #89 is merged (`a1009eed`).
+- PR #90/#91 remain closed and unmerged according to GitHub; this describes the PR records only, not the delivery state of equivalent or later mainline work. Their unique residual diffs need a targeted comparison before any work is re-added to the backlog.
+- Documentation-only reconciliation; no application code or local environment changed.
