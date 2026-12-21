@@ -134,6 +134,7 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
         source: 'Stream',
         tone: 'warn',
         title: 'Hardware telemetry stream paused or unavailable',
+        mirrorToDebugBar: false,
       });
     }
   }, [liveCount, telemetry.hardwareInfo.cpuModel, telemetry.hardwareInfo.gpuModel]);

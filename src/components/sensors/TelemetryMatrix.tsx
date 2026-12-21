@@ -132,6 +132,7 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
         tone: 'warn',
         title: `${wentDown.length} matrix tile${wentDown.length === 1 ? '' : 's'} lost a live reading`,
         detail: wentDown.join(', '),
+        mirrorToDebugBar: false,
       });
     }
     if (recovered.length > 0) {

@@ -232,6 +232,8 @@ export function loadBridgeConfig(): BridgeConfig {
       'net.up_total_gb': ['Ethernet Upload Total (GB)', 'Ethernet 2 / Data / Data Uploaded'],
       'fan.pump_rpm': ['AIO Pump Speed', 'Fan #6'],
       'fan.cpu_rpm': ['Radiator Fan Speed', 'Fan #2'],
+      'gpu.vram_used': ['VRAM Used', 'GPU Memory Used'],
+      'gpu.vram_free': ['VRAM Free', 'GPU Memory Free'],
     };
     for (const [sensorId, [oldLabel, newLabel]] of Object.entries(legacyDefaults)) {
       const isOldGpuPowerMapping = sensorId === 'gpu.power'

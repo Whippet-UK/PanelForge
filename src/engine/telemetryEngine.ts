@@ -156,8 +156,8 @@ export const SENSOR_DEFINITIONS: SensorDefinition[] = [
   },
   {
     id: 'gpu.vram_used',
-    label: 'GPU VRAM Used',
-    shortLabel: 'VRAM USED',
+    label: 'GPU Memory Used (VRAM)',
+    shortLabel: 'GPU MEM USED',
     category: 'GPU',
     unit: 'GB',
     decimals: 2,
@@ -165,12 +165,12 @@ export const SENSOR_DEFINITIONS: SensorDefinition[] = [
     max: 24,
     warnThreshold: 7.2,
     critThreshold: 7.8,
-    description: 'Dedicated graphics memory currently allocated by applications.',
+    description: 'Dedicated graphics memory currently used (LibreHardwareMonitor: GPU Memory Used).',
   },
   {
     id: 'gpu.vram_free',
-    label: 'GPU VRAM Free',
-    shortLabel: 'VRAM FREE',
+    label: 'GPU Memory Free (VRAM)',
+    shortLabel: 'GPU MEM FREE',
     category: 'GPU',
     unit: 'GB',
     decimals: 2,
@@ -179,7 +179,7 @@ export const SENSOR_DEFINITIONS: SensorDefinition[] = [
     warnThreshold: 1.5,
     critThreshold: 0.6,
     invertThreshold: true,
-    description: 'Dedicated graphics memory currently available on the GPU.',
+    description: 'Dedicated graphics memory currently free (LibreHardwareMonitor: GPU Memory Free).',
   },
   {
     id: 'gpu.core_clock',
@@ -623,8 +623,8 @@ const LIVE_SENSOR_FALLBACK_LABELS: Record<string, string[]> = {
   'gpu.power': ['GPU Package'],
   'gpu.vram_temp': ['GPU Memory Junction'],
   'gpu.vram_used_pct': ['GPU Memory'],
-  'gpu.vram_used': ['GPU Memory Used'],
-  'gpu.vram_free': ['GPU Memory Free'],
+  'gpu.vram_used': ['GPU Memory Used', 'GPU Dedicated Memory Used', 'D3D Dedicated Memory Used'],
+  'gpu.vram_free': ['GPU Memory Free', 'GPU Dedicated Memory Free'],
   'ram.used_gb': ['Memory Used'],
   'ram.free_gb': ['Memory Available'],
   'fan.pump_rpm': ['Fan #6'],
@@ -767,14 +767,14 @@ export function extractBridgeValues(
     const n = node as Record<string, unknown>;
     const text = typeof n.Text === 'string' ? n.Text : '';
     const path = text ? [...parents, text] : parents;
-    const sensorValue = n.RawValue ?? n.Value;
-    if (text && (typeof sensorValue === 'string' || typeof sensorValue === 'number')) {
-      const rawValue = String(sensorValue).trim();
-      const match = rawValue.match(/^(-?\d+(?:[.,]\d+)?(?:e[+-]?\d+)?)\s*(.*)$/i);
-      const parsed = match ? Number(match[1].replace(',', '.')) : Number.NaN;
-      if (!Number.isNaN(parsed)) {
-        flatLabels.push({ text: text.toLowerCase(), path: path.join(' / ').toLowerCase(), value: parsed, unit: (match?.[2] ?? '').trim().toLowerCase() });
-      }
+    const parsedReading = parseBridgeNodeReading(n);
+    if (text && parsedReading) {
+      flatLabels.push({
+        text: text.toLowerCase(),
+        path: path.join(' / ').toLowerCase(),
+        value: parsedReading.value,
+        unit: parsedReading.unit.toLowerCase(),
+      });
     }
     if (Array.isArray(n.Children)) {
       for (const child of n.Children) walkLhm(child, path);
@@ -783,24 +783,106 @@ export function extractBridgeValues(
   walkLhm(payload);
 
   if (flatLabels.length > 0) {
+    const pickCompatibleMatch = (
+      label: string,
+      targetUnit: string | undefined,
+      avoidSharedMemory: boolean,
+    ): number | null => {
+      const candidates = flatLabels.filter((item) => item.path.includes(label));
+      if (candidates.length === 0) return null;
+      const scored = candidates
+        .map((item) => {
+          const value = normalizeBridgeUnit(item.value, item.unit, targetUnit);
+          if (value === null) return null;
+          const isExactText = item.text === label;
+          const isSharedMemory = avoidSharedMemory && /\bshared\b/i.test(item.path);
+          const isDedicatedGpu = /\bgpu|nvidia|geforce|radeon|intel arc\b/i.test(item.path);
+          const priority = (isExactText ? 4 : 0) + (isDedicatedGpu ? 2 : 0) - (isSharedMemory ? 8 : 0);
+          return { value, priority };
+        })
+        .filter((entry): entry is { value: number; priority: number } => entry !== null)
+        .sort((a, b) => b.priority - a.priority);
+      return scored.length > 0 ? scored[0].value : null;
+    };
+
     for (const [sensorId, matchLabel] of Object.entries(sensorMap)) {
+      if (result[sensorId] !== undefined) continue;
       const needle = matchLabel.trim().toLowerCase();
       const def = SENSOR_MAP[sensorId];
       const labelsToTry = [...(needle ? [needle] : []), ...(LIVE_SENSOR_FALLBACK_LABELS[sensorId] ?? []).map((label) => label.toLowerCase())];
+      const avoidSharedMemory = sensorId === 'gpu.vram_used' || sensorId === 'gpu.vram_free';
       for (const label of labelsToTry) {
-        const candidates = flatLabels.filter((item) => item.path.includes(label));
-        const compatible = candidates
-          .map((item) => ({ item, value: normalizeBridgeUnit(item.value, item.unit, def?.unit) }))
-          .filter((candidate) => candidate.value !== null);
-        if (compatible.length > 0 && result[sensorId] === undefined) {
-          result[sensorId] = compatible[0].value as number;
+        const matched = pickCompatibleMatch(label, def?.unit, avoidSharedMemory);
+        if (matched !== null) {
+          result[sensorId] = matched;
           break;
+        }
+      }
+    }
+
+    // Derive missing GPU Memory Free or Used strictly from real live LHM GPU Memory Total when available.
+    if (result['gpu.vram_used'] === undefined || result['gpu.vram_free'] === undefined) {
+      const vramTotalGb =
+        pickCompatibleMatch('gpu memory total', 'GB', true)
+        ?? pickCompatibleMatch('gpu dedicated memory total', 'GB', true);
+      if (vramTotalGb !== null && vramTotalGb > 0) {
+        if (result['gpu.vram_free'] === undefined && result['gpu.vram_used'] !== undefined) {
+          result['gpu.vram_free'] = Math.max(0, vramTotalGb - result['gpu.vram_used']);
+        } else if (result['gpu.vram_used'] === undefined && result['gpu.vram_free'] !== undefined) {
+          result['gpu.vram_used'] = Math.max(0, vramTotalGb - result['gpu.vram_free']);
         }
       }
     }
   }
 
   return result;
+}
+
+function parseBridgeNumericString(raw: string): { value: number; unit: string } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const match = trimmed.match(/^(-?\d[\d\s.,]*(?:e[+-]?\d+)?)\s*(.*)$/i);
+  if (!match) return null;
+  let numStr = match[1].replace(/[\s\u00a0]/g, '');
+  const hasComma = numStr.includes(',');
+  const hasDot = numStr.includes('.');
+  if (hasComma && hasDot) {
+    if (numStr.lastIndexOf(',') > numStr.lastIndexOf('.')) {
+      // European format: 1.234,5
+      numStr = numStr.replace(/\./g, '').replace(',', '.');
+    } else {
+      // US/UK format: 5,120.0
+      numStr = numStr.replace(/,/g, '');
+    }
+  } else if (hasComma) {
+    const parts = numStr.split(',');
+    if (parts.length === 2 && parts[1].length <= 2) {
+      numStr = `${parts[0]}.${parts[1]}`;
+    } else {
+      numStr = numStr.replace(/,/g, '');
+    }
+  }
+  const parsed = Number(numStr);
+  if (!Number.isFinite(parsed)) return null;
+  return { value: parsed, unit: (match[2] ?? '').trim() };
+}
+
+function parseBridgeNodeReading(node: Record<string, unknown>): { value: number; unit: string } | null {
+  const rawField = node.RawValue;
+  const valueField = node.Value;
+  const parsedValue = typeof valueField === 'string' || typeof valueField === 'number'
+    ? parseBridgeNumericString(String(valueField))
+    : null;
+  const parsedRaw = typeof rawField === 'string' || typeof rawField === 'number'
+    ? parseBridgeNumericString(String(rawField))
+    : null;
+  if (parsedRaw && parsedValue) {
+    return {
+      value: parsedRaw.value,
+      unit: parsedRaw.unit || parsedValue.unit,
+    };
+  }
+  return parsedRaw ?? parsedValue;
 }
 
 export function extractDiscoveredBridgeSensors(payload: unknown): { definitions: SensorDefinition[]; values: Record<string, number> } {
@@ -810,12 +892,9 @@ export function extractDiscoveredBridgeSensors(payload: unknown): { definitions:
     const item = node as Record<string, unknown>;
     const text = typeof item.Text === 'string' ? item.Text.trim() : '';
     const path = text ? [...parents, text] : parents;
-    const sensorValue = item.RawValue ?? item.Value;
-    if (text && (typeof sensorValue === 'string' || typeof sensorValue === 'number')) {
-      const raw = String(sensorValue).trim();
-      const parsed = raw.match(/^(-?\d+(?:[.,]\d+)?(?:e[+-]?\d+)?)\s*(.*)$/i);
-      const value = parsed ? Number(parsed[1].replace(',', '.')) : Number.NaN;
-      if (Number.isFinite(value)) entries.push({ text, path: path.join(' / '), value, unit: (parsed?.[2] ?? '').trim() });
+    const parsedReading = parseBridgeNodeReading(item);
+    if (text && parsedReading) {
+      entries.push({ text, path: path.join(' / '), value: parsedReading.value, unit: parsedReading.unit });
     }
     if (Array.isArray(item.Children)) item.Children.forEach((child) => walk(child, path));
   };

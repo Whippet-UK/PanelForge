@@ -262,6 +262,7 @@ export default function App() {
           title: 'Sensor bridge offline / stale',
           detail: bridgeError ?? 'Waiting for fresh telemetry packet',
           source: 'Stream',
+          mirrorToDebugBar: false,
         });
         pushWorkspaceActivity({
           scope: 'sensors',
@@ -269,6 +270,7 @@ export default function App() {
           title: 'Live sensor stream offline',
           detail: bridgeError ?? 'Values marked unavailable until feed resumes',
           source: 'Feed',
+          mirrorToDebugBar: false,
         });
       }
     }
@@ -288,6 +290,7 @@ export default function App() {
           title: `${state.toUpperCase()} threshold triggered on ${sensorId}`,
           detail: `Current value: ${reading.value.toFixed(1)}`,
           source: 'Alert',
+          mirrorToDebugBar: false,
         });
       }
     }

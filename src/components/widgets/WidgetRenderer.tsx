@@ -48,8 +48,8 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
     : widget.temperatureDisplayUnit === '°C' && sourceUnit === '°f' ? -32 * 5 / 9 : 0;
   const clockFactor = widget.clockDisplayUnit === 'GHz' && sourceUnit === 'mhz' ? 1 / 1000
     : widget.clockDisplayUnit === 'MHz' && sourceUnit === 'ghz' ? 1000 : 1;
-  const vramFactor = widget.vramDisplayUnit === 'MB' && sourceUnit === 'gb' ? 1024
-    : widget.vramDisplayUnit === 'GB' && sourceUnit === 'mb' ? 1 / 1024 : 1;
+  const vramFactor = widget.vramDisplayUnit === 'MB' && (sourceUnit === 'gb' || sourceUnit === 'gib') ? 1024
+    : widget.vramDisplayUnit === 'GB' && (sourceUnit === 'mb' || sourceUnit === 'mib') ? 1 / 1024 : 1;
   const valueFactor = networkFactor * (widget.valueScale ?? 1) * tempFactor * clockFactor * vramFactor;
   const convertValue = (value: number) => value * valueFactor + tempOffset;
   const rawValue = convertValue(baseValue);

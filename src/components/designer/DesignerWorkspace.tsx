@@ -181,8 +181,10 @@ const SENSOR_QUICK_ADD_GROUPS: Array<{ name: string; presets: SensorQuickPreset[
     makePreset('GPU Clock (GHz)', 'gpu.core_clock', { clockDisplayUnit: 'GHz', decimals: 2 }),
     makePreset('VRAM Temperature (°C)', 'gpu.vram_temp', { temperatureDisplayUnit: '°C', decimals: 0 }),
     makePreset('VRAM Allocated (%)', 'gpu.vram_used_pct', { decimals: 0 }),
-    makePreset('VRAM Used (GB)', 'gpu.vram_used', { vramDisplayUnit: 'GB', decimals: 2 }),
-    makePreset('VRAM Free (GB)', 'gpu.vram_free', { vramDisplayUnit: 'GB', decimals: 2 }),
+    makePreset('GPU Memory Used (GB)', 'gpu.vram_used', { customLabel: 'GPU MEMORY USED', vramDisplayUnit: 'GB', decimals: 2 }),
+    makePreset('GPU Memory Used (MB)', 'gpu.vram_used', { customLabel: 'GPU MEMORY USED', vramDisplayUnit: 'MB', decimals: 0 }),
+    makePreset('GPU Memory Free (GB)', 'gpu.vram_free', { customLabel: 'GPU MEMORY FREE', vramDisplayUnit: 'GB', decimals: 2 }),
+    makePreset('GPU Memory Free (MB)', 'gpu.vram_free', { customLabel: 'GPU MEMORY FREE', vramDisplayUnit: 'MB', decimals: 0 }),
     makePreset('GPU Fan Speed (RPM)', 'gpu.fan_rpm', { decimals: 0 }),
   ] },
 ];
@@ -703,10 +705,10 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
     setSelectedWidgetId(id);
   };
 
-  const addTelemetryPod = (podId: 'cpu_cluster' | 'gpu_vram_cluster' | 'fps_cluster' | 'dual_net_cluster' | 'drive_rack') => {
+  const addTelemetryPod = (podId: 'cpu_cluster' | 'gpu_vram_cluster' | 'gpu_memory_cluster' | 'fps_cluster' | 'dual_net_cluster' | 'drive_rack') => {
     const baseZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
     const podW = podId === 'drive_rack' ? 544 : 520;
-    const podH = podId === 'drive_rack' ? 392 : podId === 'dual_net_cluster' ? 240 : 320;
+    const podH = podId === 'drive_rack' ? 392 : podId === 'dual_net_cluster' || podId === 'gpu_memory_cluster' ? 240 : 320;
     const ox = Math.max(16, Math.round((activeTemplate.width - podW) / 16) * 8);
     const oy = Math.max(16, Math.round((activeTemplate.height - podH) / 16) * 8);
     const cardBg = newWidgetsTransparent ? 'transparent' : 'rgba(13,18,28,0.88)';
@@ -752,9 +754,16 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
         mk({ name: 'GPU + VRAM Frame', type: 'panel_box', x: ox, y: oy, width: podW, height: podH, sensorId: 'gpu.core_temp', boxStyle: 'corner_brackets', showUnit: false, showLabel: false, backgroundColor: 'transparent', borderColor: '#06B6D4', borderWidth: 2, borderGlowColor: '#06B6D4', borderGlowSize: 8 }, 0),
         mk({ name: 'GPU Core Gauge', type: 'radial_gauge', x: ox + 16, y: oy + 24, width: 216, height: 216, sensorId: 'gpu.core_temp', customLabel: 'GPU TEMP', textAlign: 'center', fontSize: 38, accentColor: '#06B6D4' }, 1),
         mk({ name: 'GPU Load Bar', type: 'sensor_bar', x: ox + 248, y: oy + 24, width: 256, height: 88, sensorId: 'gpu.load', customLabel: 'GPU LOAD', accentColor: '#06B6D4' }, 2),
-        mk({ name: 'VRAM Used (GB)', type: 'sensor_value', x: ox + 248, y: oy + 124, width: 124, height: 84, sensorId: 'gpu.vram_used', customLabel: 'VRAM USED', vramDisplayUnit: 'GB', decimals: 2, fontSize: 24, accentColor: '#06B6D4' }, 3),
-        mk({ name: 'VRAM Free (GB)', type: 'sensor_value', x: ox + 380, y: oy + 124, width: 124, height: 84, sensorId: 'gpu.vram_free', customLabel: 'VRAM FREE', vramDisplayUnit: 'GB', decimals: 2, fontSize: 24, accentColor: '#06B6D4' }, 4),
+        mk({ name: 'GPU Memory Used (GB)', type: 'sensor_value', x: ox + 248, y: oy + 124, width: 124, height: 84, sensorId: 'gpu.vram_used', customLabel: 'GPU MEM USED', vramDisplayUnit: 'GB', decimals: 2, fontSize: 22, accentColor: '#06B6D4' }, 3),
+        mk({ name: 'GPU Memory Free (GB)', type: 'sensor_value', x: ox + 380, y: oy + 124, width: 124, height: 84, sensorId: 'gpu.vram_free', customLabel: 'GPU MEM FREE', vramDisplayUnit: 'GB', decimals: 2, fontSize: 22, accentColor: '#06B6D4' }, 4),
         mk({ name: 'GPU Board Power', type: 'sensor_value', x: ox + 248, y: oy + 220, width: 256, height: 84, sensorId: 'gpu.power', customLabel: 'BOARD POWER', accentColor: '#06B6D4' }, 5),
+      ];
+    } else if (podId === 'gpu_memory_cluster') {
+      widgetsToAdd = [
+        mk({ name: 'GPU Memory Frame', type: 'panel_box', x: ox, y: oy, width: podW, height: podH, sensorId: 'gpu.vram_used_pct', boxStyle: 'corner_brackets', showUnit: false, showLabel: false, backgroundColor: 'transparent', borderColor: '#06B6D4', borderWidth: 2, borderGlowColor: '#06B6D4', borderGlowSize: 8 }, 0),
+        mk({ name: 'GPU Memory Allocated (%)', type: 'sensor_bar', x: ox + 16, y: oy + 20, width: 488, height: 88, sensorId: 'gpu.vram_used_pct', customLabel: 'GPU MEMORY ALLOCATED', decimals: 0, accentColor: '#06B6D4' }, 1),
+        mk({ name: 'GPU Memory Used (GB)', type: 'sensor_value', x: ox + 16, y: oy + 120, width: 240, height: 96, sensorId: 'gpu.vram_used', customLabel: 'GPU MEMORY USED', vramDisplayUnit: 'GB', decimals: 2, fontSize: 26, accentColor: '#06B6D4' }, 2),
+        mk({ name: 'GPU Memory Free (GB)', type: 'sensor_value', x: ox + 264, y: oy + 120, width: 240, height: 96, sensorId: 'gpu.vram_free', customLabel: 'GPU MEMORY FREE', vramDisplayUnit: 'GB', decimals: 2, fontSize: 26, accentColor: '#06B6D4' }, 3),
       ];
     } else if (podId === 'fps_cluster') {
       widgetsToAdd = [
@@ -1300,13 +1309,14 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                 <details className="mt-2.5 rounded-lg border border-slate-800 bg-[#0D1016]">
                   <summary className="cursor-pointer list-none px-3 py-2.5 text-xs font-semibold text-slate-200 flex items-center justify-between">
                     <span>Telemetry Pods (Clusters)</span>
-                    <span className="text-[10px] font-mono text-slate-500">5</span>
+                    <span className="text-[10px] font-mono text-slate-500">6</span>
                   </summary>
                   <div className="grid grid-cols-2 gap-1.5 border-t border-slate-800 p-2">
                     {(
                       [
                         { id: 'cpu_cluster', label: 'CPU Cluster' },
                         { id: 'gpu_vram_cluster', label: 'GPU + VRAM Cluster' },
+                        { id: 'gpu_memory_cluster', label: 'GPU Memory Cluster' },
                         { id: 'fps_cluster', label: 'RTSS FPS Cluster' },
                         { id: 'dual_net_cluster', label: 'Dual Net Cluster' },
                         { id: 'drive_rack', label: '4-Drive Rack' },

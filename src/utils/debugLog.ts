@@ -55,6 +55,15 @@ export const DEBUG_SUBSYSTEMS: readonly DebugLogSubsystem[] = [
 export const DEBUG_LOG_UPDATED_EVENT = 'panelforge:debug-log-updated';
 export const DEBUG_LOG_LOCAL_BUFFER_EVENT = 'panelforge:debug-log-local-entry';
 
+/** LHM sensor warnings and errors remain in workspace feeds and are hidden from the Debug Log. */
+export function isHiddenDebugLogEntry(entry: Pick<DebugLogEntry, 'subsystem' | 'severity'>): boolean {
+  return entry.subsystem === 'LHM' && (entry.severity === 'warn' || entry.severity === 'error');
+}
+
+export function filterVisibleDebugLogEntries(entries: DebugLogEntry[]): DebugLogEntry[] {
+  return entries.filter((entry) => !isHiddenDebugLogEntry(entry));
+}
+
 export function redactClientSensitiveText(input: string): string {
   if (!input) return '';
   return input

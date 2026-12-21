@@ -3666,10 +3666,7 @@ Write-Output $changed
       });
       if (!upstream.ok) {
         const errMsg = `LibreHardwareMonitor responded HTTP ${upstream.status}.`;
-        if (lastLhmLogKey !== errMsg) {
-          lastLhmLogKey = errMsg;
-          appendDebugLog('LHM', 'warn', errMsg);
-        }
+        lastLhmLogKey = errMsg;
         res.status(502).json({ error: errMsg });
         return;
       }
@@ -3688,10 +3685,7 @@ Write-Output $changed
       const message = error instanceof Error && error.name === 'AbortError'
         ? 'LibreHardwareMonitor did not answer within 3 seconds.'
         : 'LibreHardwareMonitor is unavailable. Start its local Web Server on port 8085.';
-      if (lastLhmLogKey !== message) {
-        lastLhmLogKey = message;
-        appendDebugLog('LHM', 'warn', message);
-      }
+      lastLhmLogKey = message;
       res.status(502).json({ error: message });
     } finally {
       clearTimeout(timer);

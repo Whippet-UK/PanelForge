@@ -2303,8 +2303,13 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 
 
 ### v1.6.376 — Item 1 full parity sync (tool catalogue, executor registry, task planner, OpenAPI, Help & feature catalogue) (2026-12-21)
-- **Status:** Implemented & verified locally (pending user push confirmation). Previous full project updates `v1.6.1`–`v1.6.375` are ALL **Completed** and user-confirmed **pushed** to GitHub.
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous Completed & pushed updates `v1.6.1`–`v1.6.375`).
 - Files: `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `server/services/phase24-system-hub-services.ts`, `tests/jinky-capability-registry.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+### v1.6.377 — GPU Memory Used/Free Quick Adds & Cluster, LHM sensor linking & Debug Log warning removal (2026-12-21)
+- **Status:** Implemented & verified locally (pending user push confirmation). Previous full project updates `v1.6.1`–`v1.6.376` are ALL **Completed** and user-confirmed **pushed** to GitHub.
+- Files: `src/components/designer/DesignerWorkspace.tsx`, `src/engine/telemetryEngine.ts`, `src/utils/storage.ts`, `src/components/widgets/WidgetRenderer.tsx`, `src/utils/debugLog.ts`, `src/components/debug/DebugLogBar.tsx`, `src/utils/liveActivityLog.ts`, `src/App.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/components/sensors/TelemetryMatrix.tsx`, `server.ts`, `tests/telemetry-engine.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 
 
 

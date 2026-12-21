@@ -19,6 +19,7 @@ import {
   DebugLogSeverity,
   DebugLogSubsystem,
   DebugLogsResponse,
+  filterVisibleDebugLogEntries,
   redactClientSensitiveText,
 } from '../../utils/debugLog';
 
@@ -112,7 +113,7 @@ export const DebugLogBar: React.FC<DebugLogBarProps> = ({ activeView }) => {
   }, [expanded, fetchLogs]);
 
   const effectiveEntries = useMemo(() => {
-    return serverLogsBlocked ? localFallbackEntries : entries;
+    return filterVisibleDebugLogEntries(serverLogsBlocked ? localFallbackEntries : entries);
   }, [entries, localFallbackEntries, serverLogsBlocked]);
 
   const counts = useMemo(() => {
@@ -434,7 +435,7 @@ export const DebugLogBar: React.FC<DebugLogBarProps> = ({ activeView }) => {
                   <>
                     <p className="text-xs font-sans text-slate-300">No runtime debug events logged yet.</p>
                     <p className="text-[11px] font-sans text-slate-500 max-w-md">
-                      Warnings, errors, and state changes from LHM, RTSS/PresentMon FPS, SD WebUI Forge, Jinky, GIF Story / ComfyUI, FFmpeg Export, Slash Scraper, Workspace Patch, and the browser appear here with secrets redacted.
+                      Warnings, errors, and state changes from RTSS/PresentMon FPS, SD WebUI Forge, Jinky, GIF Story / ComfyUI, FFmpeg Export, Slash Scraper, Workspace Patch, and the browser appear here with secrets redacted.
                     </p>
                   </>
                 ) : (

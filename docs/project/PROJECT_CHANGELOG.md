@@ -476,7 +476,7 @@
 
 ## v1.6.376 — 2026-12-21 — Item 1 Full Parity Sync: Tool Catalogue, Executor Registry, Task Planner, OpenAPI, Help & Feature Catalogue
 
-- **Status:** Implemented & verified locally (pending user push confirmation).
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.375`).
 - **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.375` are Completed and user-confirmed pushed to GitHub.
 - **Live audit findings & fixes:**
   - Verified live `GET /api/jinky/tasks/catalogue`: **29** capabilities, **44** registered executors, **26** typed task-plan builders (`25` in `server/services/jinky-studio-task-plans.ts` + `1` in `server/services/jinky-image-studio-task-plan.ts`), and **36** DAG clause rules (`34/36` backed by registered executors; `github-research:repository-research` and `project-workspace:project-files` remain handled by their dedicated panels).
@@ -487,6 +487,26 @@
 - **Verification:** `npx tsx --test tests/phase24-system-hub.test.ts tests/jinky-creative-capabilities.test.ts tests/jinky-task-orchestrator.test.ts tests/jinky-studio-task-plans.test.ts tests/svg-vectorizer.test.ts tests/jinky-capability-registry.test.ts` (`64/64` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `server/services/phase24-system-hub-services.ts`, `tests/jinky-capability-registry.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.375`).
+
+
+## v1.6.377 — 2026-12-21 — GPU Memory Used/Free Quick Adds & Cluster, LHM Sensor Linking Fixes & Debug Log Warning Removal
+
+- **Status:** Implemented & verified locally (pending user push confirmation).
+- **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.376` (including all build items 1–9) are Completed and user-confirmed pushed to GitHub.
+- **Changes:**
+  - `src/components/designer/DesignerWorkspace.tsx`: updated `RIGHT · GPU` Named Sensor Quick Adds with **GPU Memory Used (GB)**, **GPU Memory Used (MB)**, **GPU Memory Free (GB)**, and **GPU Memory Free (MB)** bound to `gpu.vram_used` and `gpu.vram_free`; added dedicated **`gpu_memory_cluster` (`GPU Memory Cluster`)** pod (6 Telemetry Pods total) containing `gpu.vram_used_pct`, `gpu.vram_used`, and `gpu.vram_free`; aligned **GPU + VRAM Cluster** labels to `GPU MEM USED` / `GPU MEM FREE`.
+  - `src/engine/telemetryEngine.ts`: aligned `gpu.vram_used` / `gpu.vram_free` labels/descriptions with LibreHardwareMonitor (`GPU Memory Used`, `GPU Memory Free`), expanded fallback labels (`GPU Dedicated Memory Used/Free`, `D3D Dedicated Memory Used`), added locale-safe `parseBridgeNumericString()` and `parseBridgeNodeReading()` (fixing comma thousands separators like `"5,120.0 MB"` and preserving unit-bearing `Value` strings alongside unitless numeric `RawValue`), prioritized exact dedicated GPU matches over shared memory, and added real derived `Used`/`Free` calculation from live LHM `GPU Memory Total` when one of the pair is omitted.
+  - `src/utils/storage.ts`: added legacy `sensorMap` migration for `'VRAM Used'` / `'VRAM Free'` → `'GPU Memory Used'` / `'GPU Memory Free'`.
+  - `src/components/widgets/WidgetRenderer.tsx`: extended `vramFactor` to convert `GiB`/`MiB` source units in addition to `GB`/`MB`.
+  - `src/utils/debugLog.ts`, `src/components/debug/DebugLogBar.tsx`: added `isHiddenDebugLogEntry()` / `filterVisibleDebugLogEntries()` hiding `LHM` `warn`/`error` entries (including pre-existing persisted lines) from the Debug Log display and counts; updated empty-state description.
+  - `src/utils/liveActivityLog.ts`: respected explicit `mirrorToDebugBar: false` even for `warn`/`error` entries and routed `bridge` scope logs from `FPS`/`RTSS`/`PresentMon` to `'RTSS/PresentMon FPS'`.
+  - `src/App.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/components/sensors/TelemetryMatrix.tsx`: passed `mirrorToDebugBar: false` on sensor offline/stale, stream paused, lost matrix reading, and threshold-triggered events so they remain in workspace Live Action Feeds without entering the Debug Log.
+  - `server.ts`: removed `appendDebugLog('LHM', 'warn', ...)` calls from `/api/telemetry/librehardwaremonitor` while keeping HTTP 502 error responses intact.
+  - `tests/telemetry-engine.test.ts`: added 3 unit tests covering comma/MiB/unitless-RawValue GPU memory parsing & dedicated-over-shared matching, live `GPU Memory Total` derivation, and Debug Log LHM warn/error filtering.
+- **Verification:** `npx tsx --test tests/telemetry-engine.test.ts tests/telemetry-matrix.test.ts` (`18/18` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `src/components/designer/DesignerWorkspace.tsx`, `src/engine/telemetryEngine.ts`, `src/utils/storage.ts`, `src/components/widgets/WidgetRenderer.tsx`, `src/utils/debugLog.ts`, `src/components/debug/DebugLogBar.tsx`, `src/utils/liveActivityLog.ts`, `src/App.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/components/sensors/TelemetryMatrix.tsx`, `server.ts`, `tests/telemetry-engine.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Pending user push confirmation.
 
 

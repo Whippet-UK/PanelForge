@@ -69,10 +69,15 @@ function notifyScope(scope: WorkspaceLogScope): void {
   for (const cb of set) cb();
 }
 
-function subsystemForScope(scope: WorkspaceLogScope): DebugLogSubsystem {
+function subsystemForScope(scope: WorkspaceLogScope, source?: string): DebugLogSubsystem {
   switch (scope) {
-    case 'bridge':
+    case 'bridge': {
+      const normalized = (source ?? '').trim().toUpperCase();
+      if (normalized === 'FPS' || normalized === 'RTSS' || normalized === 'PRESENTMON') {
+        return 'RTSS/PresentMon FPS';
+      }
       return 'LHM';
+    }
     case 'sensors':
       return 'LHM';
     case 'vector':
@@ -120,10 +125,10 @@ export function pushWorkspaceActivity(params: {
   scopeEntries.set(params.scope, next);
   notifyScope(params.scope);
 
-  if (params.mirrorToDebugBar || entry.tone === 'error' || entry.tone === 'warn') {
+  if (params.mirrorToDebugBar !== false && (params.mirrorToDebugBar || entry.tone === 'error' || entry.tone === 'warn')) {
     const severity = entry.tone === 'error' ? 'error' : entry.tone === 'warn' ? 'warn' : 'info';
     void reportClientDebugLog({
-      subsystem: subsystemForScope(params.scope),
+      subsystem: subsystemForScope(params.scope, params.source),
       severity,
       message: `[${params.scope}] ${entry.title}`,
       detail: entry.detail,
