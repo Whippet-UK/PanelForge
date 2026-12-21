@@ -749,3 +749,10 @@ Additive record. Prior entries remain in git history.
 - **Fix on main:** align UI/server frame ceilings; default 24 GB 720p presets to TI2V 5B/Wan 2.2 VAE; cap I2V 14B at 832×480; add local ComfyUI start-frame upload; use TI2V for T2V/VACE continuation; preflight nodes and installed model/VAE/UMT5/FFmpeg; remove unsupported flags; explain startup-only memory profiles.
 - **Validation:** targeted regression tests added for all 15 frame ceilings, 24 GB TI2V pairing, I2V dimension cap, continuation routing/node preflight and start-frame signature validation. Hosted Windows CI pending; final local ComfyUI/GPU/render acceptance remains last.
 - **Safety:** no local ComfyUI process started, no packages/models installed or downloaded, and no `C:\Gina_AI` files or caches changed.
+
+
+### VIDEO-STUDIO-PRESET-SAFETY — affected-file cross-reference
+
+- **v1.6.345 application files:** `src/types/videoStudio.ts`, `src/utils/videoStudioPresets.ts`, `server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `tests/video-studio.test.ts`, `scripts/Start_ComfyUI_Wan_Reference.bat`.
+- **Version sync:** `package.json` and `package-lock.json` identify `panelforge@1.6.345`; `bun.lock` root workspace is `panelforge`; `AGENTS.md` no longer contradicts the explicit Phase 19 approval.
+- **Status:** implementation committed on main; hosted Windows CI pending; user-visible generation behaviour remains unconfirmed until final local ComfyUI/GPU acceptance.
