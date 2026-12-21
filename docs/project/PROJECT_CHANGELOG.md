@@ -4155,3 +4155,13 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Note:** Zero new npm dependencies, zero model downloads, zero `C:\Gina_AI` modifications.
 
 
+
+
+## v1.6.347 — 2026-12-21 — Voice Generator diagnostics transparency and Music Studio runtime correction
+
+- **Music Studio acceptance correction:** user confirmed ACE-Step startup works, one real music-generation test completed, and the resulting audio played. This supersedes the older open ACE-Step startup failure entry. Separate AudioCraft MusicGen/AudioGen, Demucs and broader asset-handoff checks remain distinct and are not inferred from this ACE-Step test.
+- **Voice Generator issue:** current user screen reports Python 3.12.10, FFmpeg/FFprobe and Voice DB ready, but Bark and XTTS v2 unavailable; Coqui terms are not acknowledged.
+- **Root cause of poor diagnostics confirmed in source:** the read-only Python script returned module booleans and cache-found flags; the API exposed module booleans but the UI did not show them or the cache search locations. The generic unavailable status therefore did not identify whether packages, model files or explicit Coqui consent were blocking each engine.
+- **Changed on PR #93:** `scripts/voice_generator_diagnostics.py` now returns per-engine blocker reasons, configured/default cache roots and detected cache paths; `voice-generator-services.ts` forwards those fields; `VoiceGeneratorWorkspace.tsx` displays expandable per-engine diagnostics and the configured interpreter path; `tests/voice-generator-services.test.ts` verifies missing package/cache/consent details.
+- **Safety preserved:** diagnostics remain read-only. No pip, setup/repair, model download, cache write, or Gina-AI modification. Do not execute Gina's `scripts/check_audio_env.py`, which modifies shared site-packages/XTTS files. XTTS consent is never auto-accepted.
+- **Validation:** hosted CI and the user's refreshed diagnostic output are pending; no real Bark/XTTS generation is claimed.
