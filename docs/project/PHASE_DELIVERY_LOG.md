@@ -2298,7 +2298,7 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 
 
 ### v1.6.375 — Image Studio & Jinky raster-to-SVG output vectorization (2026-12-21)
-- **Status:** Implemented & verified locally (pending user push confirmation). Previous full project updates `v1.6.1`–`v1.6.374` are ALL **Completed** and user-confirmed **pushed** to GitHub.
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous Completed & pushed updates `v1.6.1`–`v1.6.374`).
 - Files: `server/services/svg-vectorizer.ts`, `server/services/jinky-image-studio-vectorize-adapter.ts`, `server/services/image-studio-services.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-task-orchestrator.ts`, `server/services/phase24-system-hub-services.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `src/data/featureCatalog.ts`, `tests/svg-vectorizer.test.ts`, `tests/jinky-task-orchestrator.test.ts`, `package.json`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 
 

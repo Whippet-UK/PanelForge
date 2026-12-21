@@ -455,7 +455,7 @@
 
 ## v1.6.375 — 2026-12-21 — Image Studio & Jinky Raster-to-SVG Output Vectorization (`image-studio:vectorize`)
 
-- **Status:** Implemented & verified locally (pending user push confirmation).
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.374`).
 - **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.374` are Completed and user-confirmed pushed to GitHub.
 - **SVG vectorizer engine (`server/services/svg-vectorizer.ts`):**
   - Added zero-new-dependency pure TypeScript + `sharp` raster-to-SVG tracer featuring deterministic frequency/farthest-point k-means color quantization (`2–16` colors, exact preservation when image already uses `<= colors`), 4-connected component outer & inner hole edge tracing (`fill-rule="evenodd"`), collinear cleanup + closed-loop Ramer–Douglas–Peucker simplification, `smooth` (quadratic midpoint curves) & `crisp` (`shape-rendering="crispEdges"`) modes, 20 MB input cap, 2500-path cap, and safe static SVG output (zero `<script>`, `<foreignObject>`, handlers, or external URLs).
@@ -471,7 +471,7 @@
   - Verified `npx tsx --test tests/svg-vectorizer.test.ts tests/jinky-creative-capabilities.test.ts tests/jinky-task-orchestrator.test.ts tests/jinky-studio-task-plans.test.ts tests/phase24-system-hub.test.ts` (`61/61` pass), live HTTP probes (`400` invalid, `200` valid `smoke-test.svg`, `image-studio:vectorize` `executorRegistered: true`), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
 - **Dependencies:** no dependencies added, removed, or upgraded (uses existing `sharp ^0.35.6`).
 - **Affected files:** `server/services/svg-vectorizer.ts`, `server/services/jinky-image-studio-vectorize-adapter.ts`, `server/services/image-studio-services.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-task-orchestrator.ts`, `server/services/phase24-system-hub-services.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `src/data/featureCatalog.ts`, `tests/svg-vectorizer.test.ts`, `tests/jinky-task-orchestrator.test.ts`, `package.json`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
-- **GitHub push status:** Pending user push confirmation.
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.374`).
 
 
 
