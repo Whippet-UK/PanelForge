@@ -1994,3 +1994,10 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Consolidated PR #95:** now carries Image Studio 175-style parity + PR #92 style-first prompt preservation, corrected GIF Maker layout, Voice Generator detailed read-only diagnostics and StreamInject timed media. PR #90, #91 and #94 are superseded; no separate PR #96 is required.
 - **Status:** exact-head Windows CI pending. No local FFmpeg/render, Image/GIF visual, or Bark/XTTS runtime acceptance.
 - **Next:** monitor PR #95 exact-head Windows CI, fix any failures, merge only after required checks pass. Final local Windows/model/GPU/visual acceptance remains last.
+
+
+### PR #95 validation correction — 2026-12-21
+
+- Initial Windows CI run `50758384761` failed TypeScript at `src/components/imageStudio/ImageStudioWorkspace.tsx:496`: `negative` is not guaranteed on the combined `ImageVisualStyle | VisualStyle` union.
+- Added the narrowing guard `'negative' in st && st.negative`; style-first positive prompt composition and original user prompt preservation remain intact.
+- Current exact-head Windows CI must pass before merge. StreamInject, Voice Generator diagnostics and Image/GIF UI are all part of this consolidated PR.
