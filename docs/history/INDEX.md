@@ -704,3 +704,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **2026-12-21 — Mainline completion roadmap reconciliation (v1.6.352):** corrected the stale Phase 25 CI status and expanded the short roadmap to include the source-grounded Phase 23 dispatcher/orchestration/adapter/resume/Git/CUA backlog, final Phase 21/25 and connected-asset acceptance, UI discoverability audit, deferred licensing and Phase 19 Video Studio standby. No application code or local environment changed; docs-head CI run 50768652134 was in progress at update time.
+
+
+- **2026-12-21 — Jinky task output retention wording corrected (v1.6.353):** current job history retains bounded public per-node output summaries and exact asset ID/version/SHA-256 metadata, not raw output payloads or private paths. Resume-plan remains read-only; fresh-plan continuation, integrity-gated skip, retry and restore execution remain outstanding.
