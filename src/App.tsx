@@ -10,6 +10,7 @@ import { FullscreenDisplay } from './components/display/FullscreenDisplay';
 import { FontStudioWorkspace } from './components/fonts/FontStudioWorkspace';
 import { GaugeLibraryWorkspace } from './components/gauges/GaugeLibraryWorkspace';
 import { StreamInjectWorkspace, type StreamInjectIncomingAsset } from './components/streamInject/StreamInjectWorkspace';
+import { VideoStudioWorkspace } from './components/videoStudio/VideoStudioWorkspace';
 import { SystemHubWorkspace } from './components/systemHub/SystemHubWorkspace';
 import {
   DEFAULT_WORKSPACE_TABS,
@@ -1243,6 +1244,7 @@ export default function App() {
           </div>
         </div>
       )}
+      {activeView === 'video-studio' && <VideoStudioWorkspace />}
       {activeView === 'stream-inject' && (
         <StreamInjectWorkspace
           incomingAsset={streamInjectIncomingAsset}

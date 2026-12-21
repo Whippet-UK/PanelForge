@@ -140,6 +140,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     example: 'Choose visual styles in the 175-style selector, set a 6-second Loop or Ping-Pong export, and render via ComfyUI Wan I2V or local FFmpeg.',
   },
   {
+    id: 'ws-video-studio',
+    section: 'Workspaces',
+    name: 'Video Studio — ComfyUI Wan (Phase 19)',
+    whatItIs: 'Local AI video generation workspace with a 2-axis GPU VRAM (8–32 GB) × Quality/Length (Minimum/Medium/Maximum) preset matrix built strictly for Wan models.',
+    whatItDoes: 'Defaults safely to 8 GB VRAM + Maximum (832×480, 16 fps, 81–97 frames, aggressive sequential offload, CPU UMT5, tiled VAE decode, multi-segment FFmpeg continuation). Dynamically routes .safetensors (UNETLoader), .gguf (UnetLoaderGGUF), and VACE checkpoints (CheckpointLoaderSimple), locks umt5_xxl_fp8_e4m3fn_scaled.safetensors (blocking FLUX t5xxl), pairs wan_2.1_vae.safetensors vs wan2.2_vae.safetensors automatically, detects real GPU VRAM via nvidia-smi / ComfyUI without overriding the 8 GB default, warns if RAM < 32 GB on 8/12 GB tiers, marks manual edits Custom, and chains segments via FFmpeg last-frame extraction and concat.',
+    howToUseIt: 'Open Video Studio, optionally click Detect My GPU, pick a VRAM tier and preset level (or edit controls manually), enter a prompt, inspect the adapted ComfyUI workflow JSON, and start rendering when ComfyUI is online.',
+    example: 'Keep 8 GB + Maximum with 2 FFmpeg continuation segments to extend an 81-frame Wan 2.1 clip beyond a single pass without exhausting VRAM.',
+  },
+  {
     id: 'ws-debug-log',
     section: 'Workspaces',
     name: 'Unified Debug Log Bar',

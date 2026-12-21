@@ -2003,3 +2003,12 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** local edits awaiting push / hosted Windows CI. Verification run immediately after doc edits (`license-register`, `license-audit`, `local-model-audit`, `compile_applet`, `lint_applet`). External `C:\Gina_AI\models`, `llama-server.exe`, `RTSS`, `ffmpeg`, Voice Sidecar venv, and fonts remain unscanned.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.344 (2026-12-20) — Phase 19 Video Studio (2-Axis VRAM/Preset Matrix & ComfyUI Wan Routing)
+
+- **Created:** `src/types/videoStudio.ts`, `src/utils/videoStudioPresets.ts`, `server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `scripts/Start_ComfyUI_Wan_Reference.bat`, `scripts/workflows/wan-t2v-template.json`, `scripts/workflows/wan-i2v-gguf-template.json`, `tests/video-studio.test.ts`.
+- **Modified:** `server.ts`, `src/utils/globalShell.ts`, `src/utils/liveActivityLog.ts`, `src/App.tsx`, `src/data/featureCatalog.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** local edits awaiting verification, user push, hosted Windows CI, and live Windows ComfyUI/RTX 3070 Ti acceptance.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+

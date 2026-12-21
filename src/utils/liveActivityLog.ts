@@ -11,7 +11,8 @@ export type WorkspaceLogScope =
   | 'bridge'
   | 'sensors'
   | 'musicstudio'
-  | 'voicegen';
+  | 'voicegen'
+  | 'videostudio';
 
 export type WorkspaceLogTone = 'normal' | 'success' | 'warn' | 'error';
 
@@ -82,6 +83,8 @@ function subsystemForScope(scope: WorkspaceLogScope): DebugLogSubsystem {
       return 'Music Studio';
     case 'gifstory':
       return 'Browser';
+    case 'videostudio':
+      return 'GIF Story / ComfyUI';
     default:
       return 'Browser';
   }

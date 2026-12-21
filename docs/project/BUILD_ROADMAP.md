@@ -1633,11 +1633,11 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - [ ] Verify preview/resource lifecycle, asset registration and project integration.
 - [ ] Reserve actual Windows Blender smoke tests for the final acceptance stage.
 
-### Video Studio — intentionally deferred / standby
-- [ ] Keep full Video Studio implementation on standby; do not start it ahead of the core build.
-- [ ] When resumed, design around the actual RTX 3070 Ti 8 GB VRAM / 32 GB RAM limits, realistic clip lengths, model precision, offload, queueing, memory pressure and recovery.
-- [ ] Reuse compatible GIF, image, audio, music and voice assets through the shared asset contract.
-- [ ] Do not represent Video Studio as complete or available until its implementation and final acceptance are genuinely complete.
+### Video Studio — approved & implemented (`v1.6.344`, validation pending)
+- [x] **Implemented — validation pending (`v1.6.344`, 2026-12-20):** Built Phase 19 Video Studio (`src/types/videoStudio.ts`, `src/utils/videoStudioPresets.ts`, `server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `scripts/Start_ComfyUI_Wan_Reference.bat`, `scripts/workflows/wan-t2v-template.json`, `scripts/workflows/wan-i2v-gguf-template.json`, `tests/video-studio.test.ts`) with the full 2-axis **GPU VRAM (`8/12/16/24/32 GB`, default `8 GB`) × Preset (`Minimum/Medium/Maximum`, default `Maximum`)** matrix using exact Wan filenames only (zero LTX references), strict `umt5_xxl_fp8_e4m3fn_scaled.safetensors` & paired VAE routing (`wan_2.1_vae.safetensors` vs `wan2.2_vae.safetensors`), `adaptWorkflowForComfySession()`, `Detect My GPU` (`nvidia-smi`/ComfyUI fallback) + `< 32 GB` RAM guardrail on 8/12 GB tiers, `"Custom"` override badge, docked `LiveActivityLogPanel`, and FFmpeg last-frame multi-segment continuation chaining. Hosted Windows CI and live Windows ComfyUI/RTX 3070 Ti acceptance remain pending.
+- [ ] Verify live Windows ComfyUI Wan generation, GGUF loader availability, memory pressure, cancellation and recovery on RTX 3070 Ti 8 GB VRAM / 32 GB RAM.
+- [ ] Extend compatible GIF, image, audio, music and voice asset reuse directly through the shared Creative Asset Registry contract in a follow-up pass.
+- [ ] Do not represent Video Studio as runtime-accepted until live Windows ComfyUI generation and final acceptance are genuinely complete.
 
 ## C. Jinky assistant, orchestration and creative automation
 

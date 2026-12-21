@@ -34,6 +34,7 @@ import { consumeJinkyPatchApproval, prepareJinkyPatchApproval } from './server/s
 import { getJinkyResponseStyleDirective, sanitizeJinkyResponseStyle, type JinkyResponseStyle } from './src/utils/jinkyResponseStyle.ts';
 import { registerJinkyMcpAdapterServices } from './server/services/jinky-mcp-adapter.ts';
 import { registerJinkyRepairLoopServices } from './server/services/jinky-repair-loop.ts';
+import { registerVideoStudioServices } from './server/services/video-studio-services.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -4941,6 +4942,7 @@ Write-Output $changed
   });
   registerLicenseRegisterServices(app, { isLocalRequest });
   registerStreamInjectServices(app, { isLocalRequest });
+  registerVideoStudioServices(app, { isLocalRequest, appendDebugLog });
   registerJinkyProjectServices(app, { isLocalRequest });
   registerJinkyProjectToolServices(app, { isLocalRequest });
   registerJinkyGitRepositoryServices(app, { isLocalRequest });

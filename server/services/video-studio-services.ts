@@ -1,0 +1,947 @@
+import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import type { Express, Request, Response } from 'express';
+import type {
+  AdaptedComfyWorkflowResult,
+  ComfyWorkflowGraph,
+  GpuVramTier,
+  VideoComfyCapabilities,
+  VideoGenerationSettings,
+  VideoGpuDetection,
+  VideoPresetLevel,
+  VideoRenderJob,
+  VideoSegmentInfo,
+  WanLoaderNode,
+} from '../../src/types/videoStudio.ts';
+import {
+  DEFAULT_GPU_VRAM_TIER,
+  DEFAULT_VIDEO_PRESET_LEVEL,
+  FORBIDDEN_FLUX_TEXT_ENCODER,
+  GPU_VRAM_TIERS,
+  VIDEO_PRESET_LEVELS,
+  VIDEO_PRESET_MATRIX,
+  WAN_MODEL_INVENTORY,
+  WAN_TEXT_ENCODER,
+  buildSettingsFromPreset,
+  detectMatchingVramTier,
+  getVideoPresetCell,
+  isLowSystemRamForTier,
+  isValidWanFrameCount,
+  resolvePairedVae,
+  resolveWanModelSpec,
+  snapToResolutionMultiple,
+  snapToWanFrameCount,
+} from '../../src/utils/videoStudioPresets.ts';
+
+const execFileAsync = promisify(execFile);
+
+export interface VideoStudioServiceOptions {
+  isLocalRequest: (req: Request) => boolean;
+  appendDebugLog?: (
+    subsystem: 'GIF Story / ComfyUI' | 'FFmpeg Export' | 'Server',
+    severity: 'info' | 'warn' | 'error',
+    message: string,
+    detail?: string,
+  ) => void;
+}
+
+export interface AdaptWorkflowOptions {
+  settings: VideoGenerationSettings;
+  startImageFile?: string | null;
+  segmentIndex?: number;
+  seedOverride?: number;
+  availableNodes?: Partial<VideoComfyCapabilities['nodes']>;
+}
+
+const DEFAULT_OUTPUT_DIR = path.resolve(process.cwd(), 'storage', 'video-studio', 'outputs');
+
+function resolveOutputDir(): string {
+  const override = process.env.PANELFORGE_VIDEO_STUDIO_DIR?.trim();
+  return override ? path.resolve(override) : DEFAULT_OUTPUT_DIR;
+}
+
+function isRelativeOutside(baseDir: string, candidatePath: string): boolean {
+  const rel = path.relative(path.resolve(baseDir), path.resolve(candidatePath));
+  return rel.startsWith('..') || path.isAbsolute(rel);
+}
+
+function resolveComfyUrl(): string {
+  return (process.env.COMFYUI_URL || 'http://127.0.0.1:8188').replace(/\/$/, '');
+}
+
+function resolveFfmpegBin(): string {
+  return (process.env.FFMPEG_BIN || 'ffmpeg').trim() || 'ffmpeg';
+}
+
+function resolveFfprobeBin(): string {
+  return (process.env.FFPROBE_BIN || 'ffprobe').trim() || 'ffprobe';
+}
+
+function sanitizeFilename(input: string): string {
+  return input.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.+/g, '.').slice(0, 120);
+}
+
+function normalizeTier(value: unknown): GpuVramTier {
+  const n = Number(value);
+  return (GPU_VRAM_TIERS as readonly number[]).includes(n)
+    ? (n as GpuVramTier)
+    : DEFAULT_GPU_VRAM_TIER;
+}
+
+function normalizeLevel(value: unknown): VideoPresetLevel {
+  const s = String(value || '').toLowerCase();
+  return (VIDEO_PRESET_LEVELS as readonly string[]).includes(s)
+    ? (s as VideoPresetLevel)
+    : DEFAULT_VIDEO_PRESET_LEVEL;
+}
+
+export function sanitizeVideoSettings(raw: unknown): VideoGenerationSettings {
+  const input = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const tier = normalizeTier(input.vramTier);
+  const level = normalizeLevel(input.presetLevel);
+  const base = buildSettingsFromPreset(tier, level);
+  const cell = getVideoPresetCell(tier, level);
+
+  const requestedModel = typeof input.modelFile === 'string' && input.modelFile.trim()
+    ? input.modelFile.trim().replace(/\\/g, '/').split('/').pop() || base.modelFile
+    : base.modelFile;
+
+  // Reject retired LTX filenames outright inside Video Studio presets/jobs.
+  const modelFile = /ltx/i.test(requestedModel) ? base.modelFile : requestedModel;
+  const spec = resolveWanModelSpec(modelFile);
+  const pairedVae = resolvePairedVae(modelFile);
+
+  const width = snapToResolutionMultiple(Number(input.width ?? base.width), 32, 256, 1920);
+  const height = snapToResolutionMultiple(Number(input.height ?? base.height), 32, 256, 1088);
+  const fps = Math.max(8, Math.min(60, Math.round(Number(input.fps ?? base.fps) || base.fps)));
+  const maxFrames = Math.max(cell.framesSliderMax, tier >= 32 ? 601 : 481);
+  const frames = snapToWanFrameCount(Number(input.frames ?? base.frames), 5, maxFrames);
+  const segments = Math.max(1, Math.min(8, Math.floor(Number(input.segments ?? base.segments) || 1)));
+  const multiSegmentEnabled = typeof input.multiSegmentEnabled === 'boolean'
+    ? input.multiSegmentEnabled
+    : base.multiSegmentEnabled;
+
+  const allowedOffloads = new Set([
+    'aggressive-sequential',
+    'sequential-lowvram',
+    'partial-block-swap',
+    'whole-model-offload',
+    'text-encoder-only',
+    'none',
+  ]);
+  const offloadMode = typeof input.offloadMode === 'string' && allowedOffloads.has(input.offloadMode)
+    ? (input.offloadMode as VideoGenerationSettings['offloadMode'])
+    : base.offloadMode;
+
+  const textEncoderRaw = typeof input.textEncoder === 'string' ? input.textEncoder.trim() : WAN_TEXT_ENCODER;
+  const textEncoder = !textEncoderRaw || textEncoderRaw.toLowerCase() === FORBIDDEN_FLUX_TEXT_ENCODER.toLowerCase()
+    ? WAN_TEXT_ENCODER
+    : textEncoderRaw;
+
+  return {
+    vramTier: tier,
+    presetLevel: level,
+    width,
+    height,
+    fps,
+    frames,
+    modelFile,
+    vaeFile: pairedVae,
+    textEncoder,
+    offloadMode,
+    umt5OnCpu: typeof input.umt5OnCpu === 'boolean' ? input.umt5OnCpu : base.umt5OnCpu,
+    tiledVaeDecode: typeof input.tiledVaeDecode === 'boolean' ? input.tiledVaeDecode : base.tiledVaeDecode,
+    tileSize: Math.max(128, Math.min(1024, Math.round(Number(input.tileSize ?? base.tileSize) / 64) * 64 || base.tileSize)),
+    multiSegmentEnabled,
+    segments: multiSegmentEnabled ? segments : 1,
+    steps: Math.max(4, Math.min(60, Math.round(Number(input.steps ?? base.steps) || base.steps))),
+    cfg: Math.max(1, Math.min(15, Number((Number(input.cfg ?? base.cfg) || base.cfg).toFixed(1)))),
+    seed: Number.isInteger(Number(input.seed)) ? Number(input.seed) : -1,
+    mode: spec?.mode ?? (input.mode === 'i2v' || input.mode === 'ti2v' || input.mode === 'vace' ? input.mode : 't2v'),
+    prompt: typeof input.prompt === 'string' ? input.prompt.trim().slice(0, 4000) : '',
+    negativePrompt: typeof input.negativePrompt === 'string'
+      ? input.negativePrompt.trim().slice(0, 2000)
+      : base.negativePrompt,
+  };
+}
+
+/**
+ * Pure ComfyUI API workflow builder & adapter for Phase 19 Wan models.
+ * Dynamically routes .gguf -> UnetLoaderGGUF, .safetensors -> UNETLoader,
+ * VACE checkpoints -> CheckpointLoaderSimple, enforces UMT5 text encoder
+ * and matching Wan VAE, and wires VAEDecodeTiled + I2V last-frame chaining.
+ */
+export function adaptWorkflowForComfySession(options: AdaptWorkflowOptions): AdaptedComfyWorkflowResult {
+  const settings = sanitizeVideoSettings(options.settings);
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const cell = getVideoPresetCell(settings.vramTier, settings.presetLevel);
+  const spec = resolveWanModelSpec(settings.modelFile);
+
+  if (options.settings.textEncoder && options.settings.textEncoder.toLowerCase().includes(FORBIDDEN_FLUX_TEXT_ENCODER.toLowerCase())) {
+    warnings.push(`Blocked FLUX text encoder (${FORBIDDEN_FLUX_TEXT_ENCODER}) — enforced ${WAN_TEXT_ENCODER} for Wan compatibility.`);
+  }
+  if (/ltx/i.test(options.settings.modelFile || '')) {
+    warnings.push(`Retired LTX model reference ignored — routed to ${settings.modelFile}.`);
+  }
+
+  const isGguf = /\.gguf$/i.test(settings.modelFile);
+  const loaderNode: WanLoaderNode = spec
+    ? spec.loaderNode
+    : isGguf
+      ? 'UnetLoaderGGUF'
+      : 'UNETLoader';
+
+  const expectedVae = resolvePairedVae(settings.modelFile);
+  const vaeFile = settings.vaeFile === expectedVae ? settings.vaeFile : expectedVae;
+  if (options.settings.vaeFile && options.settings.vaeFile !== expectedVae) {
+    warnings.push(`Corrected VAE pairing from ${options.settings.vaeFile} to ${expectedVae} for ${settings.modelFile}.`);
+  }
+
+  if (isGguf && options.availableNodes && options.availableNodes.unetGguf === false) {
+    errors.push('ComfyUI-GGUF (UnetLoaderGGUF) is not reported by the connected ComfyUI server.');
+  }
+  if (!isValidWanFrameCount(settings.frames)) {
+    warnings.push(`Snapped frame count to valid 4n+1 value (${settings.frames}).`);
+  }
+  if (settings.width % 32 !== 0 || settings.height % 32 !== 0) {
+    warnings.push('Resolution snapped to a multiple of 32 for Wan latent compatibility.');
+  }
+  if (settings.vramTier <= 12 && settings.modelFile === 'wan2.1-i2v-14b-480p-Q4_K_M.gguf' && settings.width > 832) {
+    warnings.push('wan2.1-i2v-14b-480p-Q4_K_M.gguf is tuned for 832×480 on 8–12 GB GPUs; higher width increases OOM risk.');
+  }
+
+  const seed = typeof options.seedOverride === 'number' && options.seedOverride >= 0
+    ? Math.floor(options.seedOverride)
+    : settings.seed >= 0
+      ? Math.floor(settings.seed)
+      : Math.floor(Math.random() * 2_000_000_000);
+
+  const workflow: ComfyWorkflowGraph = {};
+
+  if (loaderNode === 'UnetLoaderGGUF') {
+    workflow['1'] = {
+      class_type: 'UnetLoaderGGUF',
+      inputs: { unet_name: settings.modelFile },
+      _meta: { title: 'Wan GGUF Diffusion Model Loader' },
+    };
+  } else if (loaderNode === 'CheckpointLoaderSimple') {
+    workflow['1'] = {
+      class_type: 'CheckpointLoaderSimple',
+      inputs: { ckpt_name: settings.modelFile },
+      _meta: { title: 'Wan VACE Checkpoint Loader' },
+    };
+  } else {
+    workflow['1'] = {
+      class_type: 'UNETLoader',
+      inputs: {
+        unet_name: settings.modelFile,
+        weight_dtype: spec?.weightDtype ?? 'default',
+      },
+      _meta: { title: 'Wan UNet / Diffusion Model Loader' },
+    };
+  }
+
+  workflow['2'] = {
+    class_type: 'CLIPLoader',
+    inputs: {
+      clip_name: WAN_TEXT_ENCODER,
+      type: 'wan',
+      ...(settings.umt5OnCpu ? { device: 'cpu' } : {}),
+    },
+    _meta: { title: 'UMT5 XXL FP8 Scaled Text Encoder (Wan)' },
+  };
+
+  workflow['3'] = {
+    class_type: 'VAELoader',
+    inputs: { vae_name: vaeFile },
+    _meta: { title: `Paired Wan VAE (${vaeFile})` },
+  };
+
+  workflow['4'] = {
+    class_type: 'CLIPTextEncode',
+    inputs: { text: settings.prompt || 'Cinematic wide shot, smooth natural camera motion, sharp detail', clip: ['2', 0] },
+    _meta: { title: 'Positive Prompt (Wan)' },
+  };
+
+  workflow['5'] = {
+    class_type: 'CLIPTextEncode',
+    inputs: { text: settings.negativePrompt, clip: ['2', 0] },
+    _meta: { title: 'Negative Prompt (Wan)' },
+  };
+
+  const hasStartImage = Boolean(options.startImageFile && options.startImageFile.trim());
+  const useI2v = hasStartImage || settings.mode === 'i2v';
+
+  if (useI2v) {
+    workflow['6'] = {
+      class_type: 'LoadImage',
+      inputs: { image: hasStartImage ? options.startImageFile!.trim() : 'start_frame.png' },
+      _meta: { title: hasStartImage && (options.segmentIndex ?? 0) > 0 ? 'Previous Segment Last Frame' : 'Start Frame Image (I2V / TI2V)' },
+    };
+    workflow['7'] = {
+      class_type: 'WanImageToVideo',
+      inputs: {
+        positive: ['4', 0],
+        negative: ['5', 0],
+        vae: ['3', 0],
+        start_image: ['6', 0],
+        width: settings.width,
+        height: settings.height,
+        length: settings.frames,
+        batch_size: 1,
+      },
+      _meta: { title: 'Wan Image-to-Video Latent' },
+    };
+  } else {
+    workflow['7'] = {
+      class_type: 'EmptyHunyuanLatentVideo',
+      inputs: {
+        width: settings.width,
+        height: settings.height,
+        length: settings.frames,
+        batch_size: 1,
+      },
+      _meta: { title: 'Wan Text-to-Video Latent (4n+1 frames)' },
+    };
+  }
+
+  workflow['8'] = {
+    class_type: 'KSampler',
+    inputs: {
+      model: ['1', 0],
+      positive: useI2v ? ['7', 0] : ['4', 0],
+      negative: useI2v ? ['7', 1] : ['5', 0],
+      latent_image: useI2v ? ['7', 2] : ['7', 0],
+      seed,
+      steps: settings.steps,
+      cfg: settings.cfg,
+      sampler_name: 'uni_pc',
+      scheduler: 'simple',
+      denoise: 1.0,
+    },
+    _meta: { title: `Wan KSampler (${settings.vramTier} GB · ${settings.presetLevel})` },
+  };
+
+  if (settings.tiledVaeDecode) {
+    workflow['9'] = {
+      class_type: 'VAEDecodeTiled',
+      inputs: {
+        samples: ['8', 0],
+        vae: ['3', 0],
+        tile_size: settings.tileSize,
+        overlap: 64,
+        temporal_size: Math.min(64, Math.max(8, settings.frames)),
+        temporal_overlap: 8,
+      },
+      _meta: { title: 'Tiled Wan VAE Decode (Low-VRAM Safe)' },
+    };
+  } else {
+    workflow['9'] = {
+      class_type: 'VAEDecode',
+      inputs: { samples: ['8', 0], vae: ['3', 0] },
+      _meta: { title: 'Standard Wan VAE Decode' },
+    };
+  }
+
+  const segTag = typeof options.segmentIndex === 'number' ? `_seg${String(options.segmentIndex + 1).padStart(2, '0')}` : '';
+  const outputPrefix = `panelforge_wan_${settings.vramTier}gb_${settings.presetLevel}${segTag}`;
+
+  if (options.availableNodes?.vhsVideoCombine === false) {
+    workflow['10'] = {
+      class_type: 'SaveAnimatedWEBP',
+      inputs: {
+        images: ['9', 0],
+        filename_prefix: outputPrefix,
+        fps: settings.fps,
+        lossless: false,
+        quality: 90,
+        method: 'default',
+      },
+      _meta: { title: 'Save Animated Output' },
+    };
+  } else {
+    workflow['10'] = {
+      class_type: 'VHS_VideoCombine',
+      inputs: {
+        images: ['9', 0],
+        frame_rate: settings.fps,
+        loop_count: 0,
+        filename_prefix: outputPrefix,
+        format: 'video/h264-mp4',
+        pix_fmt: 'yuv420p',
+        crf: 19,
+        save_output: true,
+        pingpong: false,
+      },
+      _meta: { title: 'Video Combine (H.264 MP4)' },
+    };
+  }
+
+  return {
+    ok: errors.length === 0,
+    workflow,
+    loaderNode,
+    modelFile: settings.modelFile,
+    vaeFile,
+    textEncoder: WAN_TEXT_ENCODER,
+    tiledVaeDecode: settings.tiledVaeDecode,
+    umt5OnCpu: settings.umt5OnCpu,
+    offloadMode: settings.offloadMode,
+    launchFlags: [...cell.comfyLaunchFlags],
+    warnings,
+    errors,
+  };
+}
+
+/** Extracts the last decoded frame of a video segment to PNG for I2V/TI2V continuation chaining. */
+export async function extractLastFramePng(inputVideoPath: string, outputPngPath: string): Promise<void> {
+  await fs.promises.mkdir(path.dirname(outputPngPath), { recursive: true });
+  await execFileAsync(resolveFfmpegBin(), [
+    '-y',
+    '-sseof', '-0.1',
+    '-i', inputVideoPath,
+    '-frames:v', '1',
+    '-update', '1',
+    '-q:v', '2',
+    outputPngPath,
+  ], { timeout: 60_000 });
+  const stat = await fs.promises.stat(outputPngPath);
+  if (!stat.isFile() || stat.size === 0) {
+    throw new Error('FFmpeg did not produce a non-empty last-frame PNG.');
+  }
+}
+
+/** Concatenates sequential video segments into a single MP4 via FFmpeg concat demuxer (re-encodes cleanly on copy mismatch). */
+export async function concatVideoSegments(segmentPaths: string[], outputMp4Path: string): Promise<void> {
+  if (segmentPaths.length === 0) {
+    throw new Error('No video segments provided for concatenation.');
+  }
+  await fs.promises.mkdir(path.dirname(outputMp4Path), { recursive: true });
+  if (segmentPaths.length === 1) {
+    await fs.promises.copyFile(segmentPaths[0], outputMp4Path);
+    return;
+  }
+
+  const listPath = path.join(os.tmpdir(), `pf-wan-concat-${crypto.randomUUID()}.txt`);
+  const listContent = segmentPaths
+    .map((p) => `file '${path.resolve(p).replace(/\\/g, '/').replace(/'/g, "'\\''")}'`)
+    .join('\n');
+  await fs.promises.writeFile(listPath, `${listContent}\n`, 'utf8');
+
+  try {
+    try {
+      await execFileAsync(resolveFfmpegBin(), [
+        '-y',
+        '-f', 'concat',
+        '-safe', '0',
+        '-i', listPath,
+        '-c', 'copy',
+        outputMp4Path,
+      ], { timeout: 120_000 });
+    } catch {
+      await execFileAsync(resolveFfmpegBin(), [
+        '-y',
+        '-f', 'concat',
+        '-safe', '0',
+        '-i', listPath,
+        '-c:v', 'libx264',
+        '-pix_fmt', 'yuv420p',
+        '-preset', 'medium',
+        '-crf', '20',
+        '-movflags', '+faststart',
+        outputMp4Path,
+      ], { timeout: 300_000 });
+    }
+  } finally {
+    await fs.promises.rm(listPath, { force: true }).catch(() => undefined);
+  }
+}
+
+/** Detects real GPU VRAM via nvidia-smi (or ComfyUI /system_stats fallback) and real system RAM. */
+export async function detectVideoHostHardware(
+  selectedTier: GpuVramTier = DEFAULT_GPU_VRAM_TIER,
+): Promise<VideoGpuDetection> {
+  const ramTotalBytes = os.totalmem();
+  const ramFreeBytes = os.freemem();
+  const ramTotalGb = Number((ramTotalBytes / (1024 ** 3)).toFixed(1));
+  const lowRamWarningFor8And12Gb = isLowSystemRamForTier(selectedTier, ramTotalBytes);
+
+  let gpuName: string | null = null;
+  let vramTotalMb: number | null = null;
+  let vramFreeMb: number | null = null;
+  let source: VideoGpuDetection['source'] = 'unavailable';
+
+  // 1) Preferred authoritative probe: nvidia-smi
+  try {
+    const { stdout } = await execFileAsync(
+      'nvidia-smi',
+      ['--query-gpu=name,memory.total,memory.free', '--format=csv,noheader,nounits'],
+      { timeout: 3500 },
+    );
+    const firstLine = stdout.split(/\r?\n/).map((l) => l.trim()).find(Boolean);
+    if (firstLine) {
+      const [namePart, totalPart, freePart] = firstLine.split(',').map((s) => s.trim());
+      const total = Number(totalPart);
+      const free = Number(freePart);
+      if (Number.isFinite(total) && total > 0) {
+        gpuName = namePart || null;
+        vramTotalMb = Math.round(total);
+        vramFreeMb = Number.isFinite(free) && free >= 0 ? Math.round(free) : null;
+        source = 'nvidia-smi';
+      }
+    }
+  } catch {
+    // nvidia-smi unavailable on this host; fall back to ComfyUI /system_stats.
+  }
+
+  // 2) Fallback authoritative probe: running ComfyUI /system_stats
+  if (source === 'unavailable') {
+    try {
+      const resp = await fetch(`${resolveComfyUrl()}/system_stats`, { signal: AbortSignal.timeout(1500) });
+      if (resp.ok) {
+        const stats = (await resp.json()) as {
+          devices?: Array<{ name?: string; vram_total?: number; vram_free?: number }>;
+        };
+        const dev = Array.isArray(stats?.devices) ? stats.devices[0] : null;
+        if (dev && typeof dev.vram_total === 'number' && dev.vram_total > 0) {
+          gpuName = typeof dev.name === 'string' ? dev.name : null;
+          vramTotalMb = Math.round(dev.vram_total / (1024 * 1024));
+          vramFreeMb = typeof dev.vram_free === 'number' ? Math.round(dev.vram_free / (1024 * 1024)) : null;
+          source = 'comfyui';
+        }
+      }
+    } catch {
+      // ComfyUI offline.
+    }
+  }
+
+  const recommendedTier = detectMatchingVramTier(vramTotalMb);
+  const note = source === 'nvidia-smi'
+    ? 'Measured live via nvidia-smi. Default 8 GB tier is never overridden automatically.'
+    : source === 'comfyui'
+      ? 'Measured live via ComfyUI /system_stats. Default 8 GB tier is never overridden automatically.'
+      : 'No live NVIDIA GPU telemetry available on this host (nvidia-smi and ComfyUI offline). Keeping safe 8 GB default.';
+
+  return {
+    measuredAt: new Date().toISOString(),
+    gpuName,
+    vramTotalMb,
+    vramFreeMb,
+    source,
+    recommendedTier,
+    ramTotalBytes,
+    ramFreeBytes,
+    ramTotalGb,
+    lowRamWarningFor8And12Gb,
+    note,
+  };
+}
+
+async function probeFfmpegCapabilities(): Promise<{
+  ffmpegAvailable: boolean;
+  ffmpegVersion: string | null;
+  ffprobeAvailable: boolean;
+}> {
+  let ffmpegAvailable = false;
+  let ffmpegVersion: string | null = null;
+  let ffprobeAvailable = false;
+  try {
+    const { stdout } = await execFileAsync(resolveFfmpegBin(), ['-version'], { timeout: 3000 });
+    ffmpegAvailable = true;
+    ffmpegVersion = stdout.split(/\r?\n/)[0]?.trim() || 'ffmpeg';
+  } catch {
+    ffmpegAvailable = false;
+  }
+  try {
+    await execFileAsync(resolveFfprobeBin(), ['-version'], { timeout: 3000 });
+    ffprobeAvailable = true;
+  } catch {
+    ffprobeAvailable = false;
+  }
+  return { ffmpegAvailable, ffmpegVersion, ffprobeAvailable };
+}
+
+async function inspectComfyCapabilities(): Promise<VideoComfyCapabilities> {
+  const comfyuiUrl = resolveComfyUrl();
+  const ff = await probeFfmpegCapabilities();
+  const emptyCaps: VideoComfyCapabilities = {
+    online: false,
+    comfyuiUrl,
+    nodes: {
+      unetLoader: false,
+      unetGguf: false,
+      checkpointLoader: false,
+      clipLoader: false,
+      vaeLoader: false,
+      vaeDecodeTiled: false,
+      wanImageToVideo: false,
+      emptyHunyuanLatentVideo: false,
+      loadImage: false,
+      vhsVideoCombine: false,
+      saveAnimatedWebp: false,
+    },
+    installedModels: { unets: [], ggufUnets: [], checkpoints: [], textEncoders: [], vaes: [] },
+    ...ff,
+  };
+
+  try {
+    const ping = await fetch(`${comfyuiUrl}/system_stats`, { signal: AbortSignal.timeout(1500) });
+    if (!ping.ok) {
+      return { ...emptyCaps, error: `ComfyUI returned HTTP ${ping.status}.` };
+    }
+  } catch {
+    return { ...emptyCaps, error: 'ComfyUI is offline at ' + comfyuiUrl };
+  }
+
+  const nodeNames = [
+    'UNETLoader',
+    'UnetLoaderGGUF',
+    'CheckpointLoaderSimple',
+    'CLIPLoader',
+    'VAELoader',
+    'VAEDecodeTiled',
+    'WanImageToVideo',
+    'EmptyHunyuanLatentVideo',
+    'LoadImage',
+    'VHS_VideoCombine',
+    'SaveAnimatedWEBP',
+  ];
+
+  const infos: Record<string, any> = {};
+  await Promise.all(
+    nodeNames.map(async (name) => {
+      try {
+        const resp = await fetch(`${comfyuiUrl}/object_info/${encodeURIComponent(name)}`, {
+          signal: AbortSignal.timeout(3000),
+        });
+        if (!resp.ok) return;
+        const json = (await resp.json()) as Record<string, unknown>;
+        infos[name] = json?.[name] ?? null;
+      } catch {
+        infos[name] = null;
+      }
+    }),
+  );
+
+  const choices = (node: string, field: string): string[] => {
+    const spec = infos[node]?.input?.required?.[field] ?? infos[node]?.input?.optional?.[field];
+    return Array.isArray(spec) && Array.isArray(spec[0]) ? spec[0].map(String) : [];
+  };
+
+  return {
+    online: true,
+    comfyuiUrl,
+    nodes: {
+      unetLoader: Boolean(infos.UNETLoader),
+      unetGguf: Boolean(infos.UnetLoaderGGUF),
+      checkpointLoader: Boolean(infos.CheckpointLoaderSimple),
+      clipLoader: Boolean(infos.CLIPLoader),
+      vaeLoader: Boolean(infos.VAELoader),
+      vaeDecodeTiled: Boolean(infos.VAEDecodeTiled),
+      wanImageToVideo: Boolean(infos.WanImageToVideo),
+      emptyHunyuanLatentVideo: Boolean(infos.EmptyHunyuanLatentVideo),
+      loadImage: Boolean(infos.LoadImage),
+      vhsVideoCombine: Boolean(infos.VHS_VideoCombine),
+      saveAnimatedWebp: Boolean(infos.SaveAnimatedWEBP),
+    },
+    installedModels: {
+      unets: choices('UNETLoader', 'unet_name').filter((n) => !/ltx/i.test(n)),
+      ggufUnets: choices('UnetLoaderGGUF', 'unet_name').filter((n) => !/ltx/i.test(n)),
+      checkpoints: choices('CheckpointLoaderSimple', 'ckpt_name').filter((n) => !/ltx/i.test(n)),
+      textEncoders: choices('CLIPLoader', 'clip_name'),
+      vaes: choices('VAELoader', 'vae_name'),
+    },
+    ...ff,
+  };
+}
+
+export function registerVideoStudioServices(app: Express, options: VideoStudioServiceOptions): void {
+  const jobs = new Map<string, VideoRenderJob>();
+  const cancelFlags = new Set<string>();
+
+  const guard = (req: Request, res: Response): boolean => {
+    if (!options.isLocalRequest(req)) {
+      res.status(403).json({ error: 'Video Studio endpoints are restricted to localhost.' });
+      return false;
+    }
+    return true;
+  };
+
+  const logEvent = (job: VideoRenderJob, level: 'info' | 'warn' | 'error' | 'success', message: string) => {
+    job.events.push({ time: new Date().toISOString(), level, message });
+    if (job.events.length > 100) job.events.shift();
+    options.appendDebugLog?.(
+      'GIF Story / ComfyUI',
+      level === 'error' ? 'error' : level === 'warn' ? 'warn' : 'info',
+      `[Video Studio] ${message}`,
+    );
+  };
+
+  app.get('/api/video-studio/presets', (req, res) => {
+    if (!guard(req, res)) return;
+    res.json({
+      defaultVramTier: DEFAULT_GPU_VRAM_TIER,
+      defaultPresetLevel: DEFAULT_VIDEO_PRESET_LEVEL,
+      tiers: GPU_VRAM_TIERS,
+      levels: VIDEO_PRESET_LEVELS,
+      models: WAN_MODEL_INVENTORY,
+      textEncoder: WAN_TEXT_ENCODER,
+      matrix: VIDEO_PRESET_MATRIX,
+    });
+  });
+
+  app.get('/api/video-studio/status', async (req, res) => {
+    if (!guard(req, res)) return;
+    const caps = await inspectComfyCapabilities();
+    res.json(caps);
+  });
+
+  app.post('/api/video-studio/detect-gpu', async (req, res) => {
+    if (!guard(req, res)) return;
+    const tier = normalizeTier(req.body?.selectedTier);
+    const detection = await detectVideoHostHardware(tier);
+    res.json(detection);
+  });
+
+  app.post('/api/video-studio/preview-workflow', (req, res) => {
+    if (!guard(req, res)) return;
+    const settings = sanitizeVideoSettings(req.body?.settings);
+    const startImageFile = typeof req.body?.startImageFile === 'string' ? req.body.startImageFile : null;
+    const segmentIndex = Number.isInteger(Number(req.body?.segmentIndex)) ? Number(req.body.segmentIndex) : 0;
+    const adapted = adaptWorkflowForComfySession({ settings, startImageFile, segmentIndex });
+    res.json(adapted);
+  });
+
+  app.get('/api/video-studio/jobs', (req, res) => {
+    if (!guard(req, res)) return;
+    const list = Array.from(jobs.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    res.json({ jobs: list.slice(0, 30) });
+  });
+
+  app.post('/api/video-studio/jobs/:jobId/cancel', async (req, res) => {
+    if (!guard(req, res)) return;
+    const job = jobs.get(req.params.jobId);
+    if (!job) return res.status(404).json({ error: 'Job not found.' });
+    cancelFlags.add(job.id);
+    if (job.status === 'running' || job.status === 'queued') {
+      job.status = 'cancelled';
+      job.finishedAt = new Date().toISOString();
+      logEvent(job, 'warn', 'Cancellation requested — sending /interrupt to ComfyUI.');
+      await fetch(`${resolveComfyUrl()}/interrupt`, { method: 'POST', signal: AbortSignal.timeout(2000) }).catch(() => undefined);
+    }
+    return res.json({ ok: true, job });
+  });
+
+  app.get('/api/video-studio/outputs/:fileName', async (req, res) => {
+    if (!guard(req, res)) return;
+    const outDir = resolveOutputDir();
+    const safeName = sanitizeFilename(req.params.fileName);
+    const target = path.resolve(outDir, safeName);
+    if (isRelativeOutside(outDir, target)) {
+      return res.status(400).json({ error: 'Invalid output filename.' });
+    }
+    try {
+      await fs.promises.access(target);
+      return res.sendFile(target);
+    } catch {
+      return res.status(404).json({ error: 'Output file not found.' });
+    }
+  });
+
+  app.post('/api/video-studio/jobs', async (req, res) => {
+    if (!guard(req, res)) return;
+    const settings = sanitizeVideoSettings(req.body?.settings);
+    if (!settings.prompt) {
+      return res.status(400).json({ error: 'Enter a video prompt before starting generation.' });
+    }
+
+    const caps = await inspectComfyCapabilities();
+    if (!caps.online) {
+      return res.status(503).json({
+        error: `ComfyUI is offline (${caps.comfyuiUrl}). Start ComfyUI with the matching VRAM launcher flags before generating.`,
+        capabilities: caps,
+      });
+    }
+
+    const adaptedCheck = adaptWorkflowForComfySession({ settings, availableNodes: caps.nodes });
+    if (!adaptedCheck.ok) {
+      return res.status(400).json({ error: adaptedCheck.errors.join(' '), warnings: adaptedCheck.warnings });
+    }
+
+    const jobId = `vid-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const totalSegments = settings.multiSegmentEnabled ? settings.segments : 1;
+    const segments: VideoSegmentInfo[] = Array.from({ length: totalSegments }, (_, i) => ({
+      index: i,
+      status: 'pending',
+    }));
+
+    const job: VideoRenderJob = {
+      id: jobId,
+      createdAt: new Date().toISOString(),
+      status: 'queued',
+      settings,
+      segments,
+      events: [],
+    };
+    jobs.set(jobId, job);
+    logEvent(job, 'info', `Queued ${settings.vramTier} GB / ${settings.presetLevel} (${settings.width}×${settings.height}, ${settings.fps} fps, ${settings.frames}f × ${totalSegments} segment${totalSegments > 1 ? 's' : ''}).`);
+
+    // Execute sequentially in background so the UI polls truthful progress & supports cancel.
+    void (async () => {
+      const outDir = resolveOutputDir();
+      await fs.promises.mkdir(outDir, { recursive: true });
+      const comfyUrl = resolveComfyUrl();
+      const segmentPaths: string[] = [];
+      let currentStartImage: string | null = typeof req.body?.startImageName === 'string'
+        ? sanitizeFilename(req.body.startImageName)
+        : null;
+
+      job.status = 'running';
+      job.startedAt = new Date().toISOString();
+
+      try {
+        for (let i = 0; i < segments.length; i += 1) {
+          if (cancelFlags.has(job.id)) {
+            segments[i].status = 'cancelled';
+            break;
+          }
+          const seg = segments[i];
+          seg.status = 'running';
+          const segSeed = settings.seed >= 0 ? settings.seed + i : Math.floor(Math.random() * 2_000_000_000);
+          const adapted = adaptWorkflowForComfySession({
+            settings: i > 0 ? { ...settings, mode: 'i2v' } : settings,
+            startImageFile: currentStartImage,
+            segmentIndex: i,
+            seedOverride: segSeed,
+            availableNodes: caps.nodes,
+          });
+          logEvent(job, 'info', `Segment ${i + 1}/${segments.length}: dispatching ${adapted.loaderNode} (${adapted.modelFile} + ${adapted.vaeFile}).`);
+
+          const submit = await fetch(`${comfyUrl}/prompt`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt: adapted.workflow }),
+            signal: AbortSignal.timeout(15_000),
+          });
+          if (!submit.ok) {
+            throw new Error(`ComfyUI /prompt returned HTTP ${submit.status}`);
+          }
+          const submitJson = (await submit.json()) as { prompt_id?: string };
+          const promptId = submitJson.prompt_id;
+          if (!promptId) throw new Error('ComfyUI did not return a prompt_id.');
+          seg.promptId = promptId;
+
+          // Poll /history/{promptId} until complete or cancelled
+          let outputFile: { filename: string; subfolder?: string; type?: string } | null = null;
+          const deadline = Date.now() + 20 * 60 * 1000;
+          while (Date.now() < deadline) {
+            if (cancelFlags.has(job.id)) {
+              seg.status = 'cancelled';
+              throw new Error('Job cancelled by user.');
+            }
+            await new Promise((r) => setTimeout(r, 1500));
+            const histResp = await fetch(`${comfyUrl}/history/${encodeURIComponent(promptId)}`, {
+              signal: AbortSignal.timeout(5000),
+            });
+            if (!histResp.ok) continue;
+            const histJson = (await histResp.json()) as Record<string, any>;
+            const entry = histJson?.[promptId];
+            if (!entry) continue;
+            if (entry.status?.status_str === 'error') {
+              throw new Error('ComfyUI reported an execution error.');
+            }
+            const outputs = entry.outputs || {};
+            for (const nodeOut of Object.values(outputs) as any[]) {
+              const items = nodeOut?.gifs || nodeOut?.videos || nodeOut?.images;
+              if (Array.isArray(items) && items.length > 0 && items[0]?.filename) {
+                outputFile = items[0];
+                break;
+              }
+            }
+            if (outputFile) break;
+          }
+
+          if (!outputFile) throw new Error(`Timed out waiting for ComfyUI output on segment ${i + 1}.`);
+
+          const qs = new URLSearchParams({
+            filename: outputFile.filename,
+            subfolder: outputFile.subfolder || '',
+            type: outputFile.type || 'output',
+          });
+          const dlResp = await fetch(`${comfyUrl}/view?${qs.toString()}`, { signal: AbortSignal.timeout(30_000) });
+          if (!dlResp.ok) throw new Error(`Failed downloading segment output (${dlResp.status}).`);
+          const buf = Buffer.from(await dlResp.arrayBuffer());
+          const ext = path.extname(outputFile.filename) || '.mp4';
+          const localSegName = `${jobId}_seg${String(i + 1).padStart(2, '0')}${ext}`;
+          const localSegPath = path.join(outDir, localSegName);
+          await fs.promises.writeFile(localSegPath, buf);
+          seg.outputFile = localSegName;
+          seg.status = 'completed';
+          segmentPaths.push(localSegPath);
+          logEvent(job, 'success', `Segment ${i + 1}/${segments.length} saved (${localSegName}).`);
+
+          // If another segment follows, extract the last frame via FFmpeg and upload it to ComfyUI /upload/image.
+          if (i < segments.length - 1) {
+            if (!caps.ffmpegAvailable) {
+              throw new Error('FFmpeg is required for multi-segment last-frame continuation chaining.');
+            }
+            const frameName = `${jobId}_last_${i + 1}.png`;
+            const framePath = path.join(outDir, frameName);
+            await extractLastFramePng(localSegPath, framePath);
+            seg.lastFrameFile = frameName;
+            const frameBytes = await fs.promises.readFile(framePath);
+            const form = new FormData();
+            form.append('image', new Blob([frameBytes], { type: 'image/png' }), frameName);
+            form.append('overwrite', 'true');
+            const upResp = await fetch(`${comfyUrl}/upload/image`, {
+              method: 'POST',
+              body: form,
+              signal: AbortSignal.timeout(15_000),
+            });
+            if (!upResp.ok) throw new Error(`Failed uploading continuation frame (${upResp.status}).`);
+            const upJson = (await upResp.json()) as { name?: string };
+            currentStartImage = upJson.name || frameName;
+            logEvent(job, 'info', `Extracted last frame (${frameName}) and handed off for I2V continuation.`);
+          }
+        }
+
+        if (!cancelFlags.has(job.id) && segmentPaths.length > 0) {
+          const finalName = `${jobId}_final.mp4`;
+          const finalPath = path.join(outDir, finalName);
+          if (segmentPaths.length > 1 && caps.ffmpegAvailable) {
+            await concatVideoSegments(segmentPaths, finalPath);
+            job.finalOutputFile = finalName;
+            job.finalOutputUrl = `/api/video-studio/outputs/${encodeURIComponent(finalName)}`;
+            logEvent(job, 'success', `Concatenated ${segmentPaths.length} segments via FFmpeg → ${finalName}.`);
+          } else {
+            const firstSeg = path.basename(segmentPaths[0]);
+            job.finalOutputFile = firstSeg;
+            job.finalOutputUrl = `/api/video-studio/outputs/${encodeURIComponent(firstSeg)}`;
+          }
+          job.durationSec = Number((((settings.frames - 1) / settings.fps) * segmentPaths.length).toFixed(1));
+          job.status = 'completed';
+          job.finishedAt = new Date().toISOString();
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Video generation failed.';
+        if (cancelFlags.has(job.id)) {
+          job.status = 'cancelled';
+        } else {
+          job.status = 'failed';
+          job.error = message;
+          logEvent(job, 'error', message);
+        }
+        job.finishedAt = new Date().toISOString();
+      } finally {
+        cancelFlags.delete(job.id);
+      }
+    })();
+
+    return res.status(202).json({ ok: true, job });
+  });
+}

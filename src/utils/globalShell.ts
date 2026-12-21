@@ -6,6 +6,7 @@ export type WorkspaceViewId =
   | 'audio-deck'
   | 'jinky'
   | 'gifstory'
+  | 'video-studio'
   | 'stream-inject'
   | 'assets'
   | 'system-hub';
@@ -26,6 +27,7 @@ export const DEFAULT_WORKSPACE_TABS: readonly WorkspaceTabMeta[] = [
   { id: 'audio-deck', label: 'AudioDeck', description: 'Multi-speaker narration, dialogue script studio, and audio timeline.' },
   { id: 'jinky', label: 'Jinky', description: 'On-device GGUF assistant, project workspaces, Git preflight, and Creative Route Planner.' },
   { id: 'gifstory', label: 'GIF Maker', description: 'AI storyboard and frame animation studio backed by ComfyUI and FFmpeg.' },
+  { id: 'video-studio', label: 'Video Studio', description: 'Phase 19 local ComfyUI Wan video studio with 2-axis VRAM (8–32 GB) & Quality/Length presets, GPU detection, and FFmpeg multi-segment chaining.' },
   { id: 'stream-inject', label: 'StreamInject', description: 'Visual 16:9 / 9:16 broadcast compositor with physics motion, Dual PiP, chroma key, captions, auto-ducked BGM, and headless FFmpeg MP4 export.' },
   { id: 'assets', label: 'Assets', description: 'Unified Creative Asset Library: browse, preview, tag, verify SHA-256, check dependencies, and send assets across studios.' },
   { id: 'system-hub', label: 'System Hub', description: 'Host metrics, VRAMGuard 5s cooldown, Prometheus /api/metrics, OpenAPI explorer, and shell settings.' },

@@ -215,5 +215,7 @@ jobs:
         run: npm run test:telemetry-engine
       - name: Jinky pre-inference direct job routing tests
         run: npm run test:jinky-direct-job-routing
+      - name: Phase 19 Video Studio preset matrix & workflow routing tests
+        run: npm run test:video-studio
       - name: Production build
         run: npm run build

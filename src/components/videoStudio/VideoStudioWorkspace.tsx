@@ -1,0 +1,964 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Cpu,
+  Film,
+  HardDrive,
+  Layers,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Square,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { InfoTooltip } from '../help/InfoTooltip';
+import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
+import {
+  DEFAULT_GPU_VRAM_TIER,
+  DEFAULT_VIDEO_PRESET_LEVEL,
+  GPU_VRAM_TIERS,
+  OFFLOAD_MODE_LABELS,
+  VIDEO_PRESET_LEVELS,
+  VIDEO_PRESET_MATRIX,
+  WAN_MODEL_INVENTORY,
+  WAN_TEXT_ENCODER,
+  WAN_VAE_21,
+  WAN_VAE_22,
+  buildSettingsFromPreset,
+  detectIsCustomPreset,
+  estimateClipDurationSec,
+  getVideoPresetCell,
+  resolvePairedVae,
+  resolveWanModelSpec,
+  snapToResolutionMultiple,
+  snapToWanFrameCount,
+} from '../../utils/videoStudioPresets';
+import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
+import { emitJobProgress } from '../../utils/globalShell';
+import type {
+  AdaptedComfyWorkflowResult,
+  GpuVramTier,
+  VideoComfyCapabilities,
+  VideoGenerationSettings,
+  VideoGpuDetection,
+  VideoOffloadMode,
+  VideoPresetLevel,
+  VideoRenderJob,
+} from '../../types/videoStudio';
+
+const STORAGE_KEY = 'panelforge.videoStudio.settings.v1';
+
+function loadInitialSettings(): VideoGenerationSettings {
+  const defaults = buildSettingsFromPreset(DEFAULT_GPU_VRAM_TIER, DEFAULT_VIDEO_PRESET_LEVEL);
+  if (typeof window === 'undefined') return defaults;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<VideoGenerationSettings>;
+    const tier = (GPU_VRAM_TIERS as readonly number[]).includes(Number(parsed.vramTier))
+      ? (Number(parsed.vramTier) as GpuVramTier)
+      : DEFAULT_GPU_VRAM_TIER;
+    const level = (VIDEO_PRESET_LEVELS as readonly string[]).includes(String(parsed.presetLevel))
+      ? (parsed.presetLevel as VideoPresetLevel)
+      : DEFAULT_VIDEO_PRESET_LEVEL;
+    const base = buildSettingsFromPreset(tier, level);
+    const modelFile = typeof parsed.modelFile === 'string' && !/ltx/i.test(parsed.modelFile)
+      ? parsed.modelFile
+      : base.modelFile;
+    return {
+      ...base,
+      ...parsed,
+      vramTier: tier,
+      presetLevel: level,
+      modelFile,
+      vaeFile: resolvePairedVae(modelFile),
+      textEncoder: WAN_TEXT_ENCODER,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export const VideoStudioWorkspace: React.FC = () => {
+  const [settings, setSettings] = useState<VideoGenerationSettings>(loadInitialSettings);
+  const [capabilities, setCapabilities] = useState<VideoComfyCapabilities | null>(null);
+  const [capsLoading, setCapsLoading] = useState(false);
+  const [gpuDetection, setGpuDetection] = useState<VideoGpuDetection | null>(null);
+  const [detectingGpu, setDetectingGpu] = useState(false);
+  const [workflowPreview, setWorkflowPreview] = useState<AdaptedComfyWorkflowResult | null>(null);
+  const [workflowCopied, setWorkflowCopied] = useState(false);
+  const [jobs, setJobs] = useState<VideoRenderJob[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [showWorkflowJson, setShowWorkflowJson] = useState(false);
+  const [showMatrix, setShowMatrix] = useState(true);
+  const lastActiveJobRef = useRef<string | null>(null);
+
+  const activeCell = useMemo(
+    () => getVideoPresetCell(settings.vramTier, settings.presetLevel),
+    [settings.vramTier, settings.presetLevel],
+  );
+  const isCustom = useMemo(() => detectIsCustomPreset(settings), [settings]);
+  const singlePassDuration = useMemo(
+    () => estimateClipDurationSec(settings.frames, settings.fps, 1),
+    [settings.frames, settings.fps],
+  );
+  const totalDuration = useMemo(
+    () => estimateClipDurationSec(settings.frames, settings.fps, settings.multiSegmentEnabled ? settings.segments : 1),
+    [settings.frames, settings.fps, settings.multiSegmentEnabled, settings.segments],
+  );
+  const activeModelSpec = useMemo(() => resolveWanModelSpec(settings.modelFile), [settings.modelFile]);
+
+  const activeJob = useMemo(
+    () => jobs.find((j) => j.status === 'running' || j.status === 'queued') ?? null,
+    [jobs],
+  );
+  const latestCompletedJob = useMemo(
+    () => jobs.find((j) => j.status === 'completed' && j.finalOutputUrl) ?? null,
+    [jobs],
+  );
+
+  // Persist user preset/settings locally without overriding the 8 GB / Maximum first-run default.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+      // Ignore storage quota issues.
+    }
+  }, [settings]);
+
+  const refreshStatus = useCallback(async () => {
+    setCapsLoading(true);
+    try {
+      const resp = await fetch('/api/video-studio/status');
+      if (resp.ok) {
+        const data = (await resp.json()) as VideoComfyCapabilities;
+        setCapabilities(data);
+        pushWorkspaceActivity({
+          scope: 'videostudio',
+          title: data.online ? 'ComfyUI capabilities synced' : 'ComfyUI offline',
+          detail: data.online
+            ? `${data.comfyuiUrl} · GGUF node: ${data.nodes.unetGguf ? 'yes' : 'missing'} · Tiled VAE: ${data.nodes.vaeDecodeTiled ? 'yes' : 'missing'} · FFmpeg: ${data.ffmpegAvailable ? 'ready' : 'unavailable'}`
+            : data.error || 'Start ComfyUI with the matching VRAM launcher flags to run renders.',
+          tone: data.online ? 'success' : 'warn',
+        });
+      }
+    } catch {
+      // Keep previous status honestly.
+    } finally {
+      setCapsLoading(false);
+    }
+  }, []);
+
+  const refreshJobs = useCallback(async () => {
+    try {
+      const resp = await fetch('/api/video-studio/jobs');
+      if (resp.ok) {
+        const data = (await resp.json()) as { jobs: VideoRenderJob[] };
+        setJobs(Array.isArray(data.jobs) ? data.jobs : []);
+      }
+    } catch {
+      // Ignore transient poll errors.
+    }
+  }, []);
+
+  const refreshWorkflowPreview = useCallback(async (next: VideoGenerationSettings) => {
+    try {
+      const resp = await fetch('/api/video-studio/preview-workflow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: next, segmentIndex: 0 }),
+      });
+      if (resp.ok) {
+        setWorkflowPreview((await resp.json()) as AdaptedComfyWorkflowResult);
+      }
+    } catch {
+      // Ignore offline preview fetch failures.
+    }
+  }, []);
+
+  const handleDetectGpu = useCallback(async (tierOverride?: GpuVramTier) => {
+    setDetectingGpu(true);
+    try {
+      const resp = await fetch('/api/video-studio/detect-gpu', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selectedTier: tierOverride ?? settings.vramTier }),
+      });
+      if (resp.ok) {
+        const data = (await resp.json()) as VideoGpuDetection;
+        setGpuDetection(data);
+        pushWorkspaceActivity({
+          scope: 'videostudio',
+          title: data.gpuName ? `Detected ${data.gpuName}` : 'GPU telemetry unavailable',
+          detail: data.vramTotalMb
+            ? `${(data.vramTotalMb / 1024).toFixed(1)} GB VRAM (${data.source}) · RAM ${data.ramTotalGb} GB${data.recommendedTier ? ` · Suggested tier: ${data.recommendedTier} GB` : ''}`
+            : `RAM ${data.ramTotalGb} GB · ${data.note}`,
+          tone: data.lowRamWarningFor8And12Gb ? 'warn' : data.source === 'unavailable' ? 'warn' : 'success',
+        });
+      }
+    } finally {
+      setDetectingGpu(false);
+    }
+  }, [settings.vramTier]);
+
+  useEffect(() => {
+    void refreshStatus();
+    void refreshJobs();
+    void handleDetectGpu(settings.vramTier);
+    // Initial mount load only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void refreshWorkflowPreview(settings);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [settings, refreshWorkflowPreview]);
+
+  useEffect(() => {
+    if (!activeJob) {
+      if (lastActiveJobRef.current) {
+        setWorkspaceActiveRun('videostudio', { active: false, stepLabel: 'Idle', startedAt: null });
+        emitJobProgress({ workspace: 'video-studio', active: false });
+        lastActiveJobRef.current = null;
+      }
+      return;
+    }
+    lastActiveJobRef.current = activeJob.id;
+    const doneCount = activeJob.segments.filter((s) => s.status === 'completed').length;
+    const total = Math.max(1, activeJob.segments.length);
+    setWorkspaceActiveRun('videostudio', {
+      active: true,
+      stepLabel: `Segment ${Math.min(doneCount + 1, total)}/${total}`,
+      startedAt: activeJob.startedAt ? Date.parse(activeJob.startedAt) : Date.now(),
+    });
+    emitJobProgress({
+      workspace: 'video-studio',
+      active: true,
+      step: Math.min(doneCount + 1, total),
+      totalSteps: total,
+      percent: Math.round((doneCount / total) * 100),
+    });
+    const interval = window.setInterval(() => {
+      void refreshJobs();
+    }, 2000);
+    return () => window.clearInterval(interval);
+  }, [activeJob, refreshJobs]);
+
+  const applyPreset = useCallback((tier: GpuVramTier, level: VideoPresetLevel) => {
+    const next = buildSettingsFromPreset(tier, level, {
+      prompt: settings.prompt,
+      negativePrompt: settings.negativePrompt,
+      seed: settings.seed,
+    });
+    setSettings(next);
+    setSubmitError(null);
+    pushWorkspaceActivity({
+      scope: 'videostudio',
+      title: `Applied ${tier} GB · ${level.toUpperCase()} preset`,
+      detail: `${next.width}×${next.height} @ ${next.fps} fps · ${next.frames} frames (~${estimateClipDurationSec(next.frames, next.fps)}s) · ${next.modelFile} + ${next.vaeFile}`,
+      tone: 'normal',
+    });
+  }, [settings.prompt, settings.negativePrompt, settings.seed]);
+
+  const handleModelChange = useCallback((modelFile: string) => {
+    const spec = resolveWanModelSpec(modelFile);
+    const pairedVae = resolvePairedVae(modelFile);
+    setSettings((prev) => ({
+      ...prev,
+      modelFile,
+      vaeFile: pairedVae,
+      mode: spec?.mode ?? prev.mode,
+    }));
+  }, []);
+
+  const handleStartJob = useCallback(async () => {
+    setSubmitError(null);
+    if (!settings.prompt.trim()) {
+      setSubmitError('Enter a video prompt before generating.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const resp = await fetch('/api/video-studio/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings }),
+      });
+      const data = (await resp.json()) as { ok?: boolean; error?: string; job?: VideoRenderJob };
+      if (!resp.ok) {
+        setSubmitError(data.error || `Request failed (${resp.status}).`);
+        pushWorkspaceActivity({
+          scope: 'videostudio',
+          title: 'Generation not started',
+          detail: data.error || `HTTP ${resp.status}`,
+          tone: 'error',
+        });
+        return;
+      }
+      if (data.job) {
+        setJobs((prev) => [data.job!, ...prev]);
+        pushWorkspaceActivity({
+          scope: 'videostudio',
+          title: `Queued ${data.job.id}`,
+          detail: `${settings.vramTier} GB / ${settings.presetLevel} · ${settings.width}×${settings.height} · ${settings.frames}f × ${settings.multiSegmentEnabled ? settings.segments : 1} segment(s)`,
+          tone: 'success',
+        });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to reach Video Studio backend.';
+      setSubmitError(msg);
+      pushWorkspaceActivity({ scope: 'videostudio', title: 'Request error', detail: msg, tone: 'error' });
+    } finally {
+      setSubmitting(false);
+    }
+  }, [settings]);
+
+  const handleCancelJob = useCallback(async (jobId: string) => {
+    await fetch(`/api/video-studio/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
+    pushWorkspaceActivity({ scope: 'videostudio', title: `Cancelled ${jobId}`, detail: 'Sent /interrupt to ComfyUI.', tone: 'warn' });
+    await refreshJobs();
+  }, [refreshJobs]);
+
+  const handleCopyWorkflow = useCallback(async () => {
+    if (!workflowPreview) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(workflowPreview.workflow, null, 2));
+      setWorkflowCopied(true);
+      window.setTimeout(() => setWorkflowCopied(false), 1800);
+    } catch {
+      // Clipboard blocked inside sandboxed iframe.
+    }
+  }, [workflowPreview]);
+
+  const showLowRamWarning = Boolean(
+    gpuDetection &&
+      (settings.vramTier === 8 || settings.vramTier === 12) &&
+      gpuDetection.ramTotalGb < 30,
+  );
+
+  const modelChoices = useMemo(() => {
+    const allowed = new Set<string>([activeCell.defaultModel]);
+    for (const alt of activeCell.alternativeModels) allowed.add(alt.modelFile);
+    for (const name of Object.keys(WAN_MODEL_INVENTORY)) allowed.add(name);
+    return Array.from(allowed);
+  }, [activeCell]);
+
+  const sliderMax = Math.max(activeCell.framesSliderMax, settings.vramTier >= 32 ? 601 : activeCell.framesSliderMax);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#0A0C10] text-slate-100">
+      {/* Header & 2-Axis Preset Matrix Bar */}
+      <header className="shrink-0 border-b border-slate-800 bg-[#11151C] px-4 py-3 lg:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Film className="h-4 w-4 text-red-500" />
+              <h1 className="text-sm font-bold tracking-tight lg:text-base" style={{ fontFamily: 'var(--font-display)' }}>
+                Video Studio — ComfyUI Wan (Phase 19)
+              </h1>
+              <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+                {settings.vramTier} GB · {settings.presetLevel}
+              </span>
+              {isCustom && (
+                <span
+                  data-testid="video-custom-badge"
+                  className="rounded border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200"
+                >
+                  Custom
+                </span>
+              )}
+              <InfoTooltip
+                label="2-Axis VRAM & Preset Matrix"
+                description="Choose your GPU VRAM tier (default 8 GB) and Quality/Length preset (default Maximum) to load pre-tuned safe Wan model, VAE, resolution, FPS, frame count (4n+1), offload mode, and FFmpeg chaining settings. Editing any control manually marks the profile as Custom."
+              />
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              Defaults safely to 8 GB VRAM + Maximum (81–97 frames, ~5.0–6.0s single-pass, tiled VAE decode, multi-segment FFmpeg continuation). Active Wan models only.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleDetectGpu()}
+              disabled={detectingGpu}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0A0C10] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+              title="Probe GPU VRAM via nvidia-smi (or ComfyUI /system_stats fallback) and system RAM without auto-changing your 8 GB default."
+            >
+              <Cpu className="h-3.5 w-3.5 text-sky-400" />
+              <span>{detectingGpu ? 'Detecting…' : 'Detect My GPU'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void refreshStatus()}
+              disabled={capsLoading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0A0C10] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${capsLoading ? 'animate-spin' : ''}`} />
+              <span>{capabilities?.online ? 'ComfyUI Online' : 'Check ComfyUI'}</span>
+            </button>
+            {isCustom && (
+              <button
+                type="button"
+                onClick={() => applyPreset(settings.vramTier, settings.presetLevel)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-950/40 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-900/40 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reset to Preset</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Linked 2-Axis Selectors */}
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">GPU VRAM Tier</span>
+            <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0A0C10] p-1" role="group" aria-label="GPU VRAM Tier Selector">
+              {GPU_VRAM_TIERS.map((tier) => (
+                <button
+                  key={tier}
+                  type="button"
+                  onClick={() => applyPreset(tier, settings.presetLevel)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                    settings.vramTier === tier
+                      ? 'bg-red-600 text-white'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {tier} GB
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Preset Level</span>
+            <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0A0C10] p-1" role="group" aria-label="Preset Level Selector">
+              {VIDEO_PRESET_LEVELS.map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  onClick={() => applyPreset(settings.vramTier, level)}
+                  className={`rounded-md px-3 py-1 text-xs font-semibold capitalize transition-colors cursor-pointer ${
+                    settings.presetLevel === level
+                      ? 'bg-red-600 text-white'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {level}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* GPU Detection & RAM Guardrail Strip */}
+        {(gpuDetection || showLowRamWarning) && (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            {gpuDetection && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-[#0A0C10] px-3 py-1.5 text-[11px] text-slate-300">
+                <HardDrive className="h-3.5 w-3.5 text-slate-400" />
+                {gpuDetection.gpuName && gpuDetection.vramTotalMb ? (
+                  <>
+                    <span className="font-semibold text-slate-100">{gpuDetection.gpuName}</span>
+                    <span>
+                      {(gpuDetection.vramTotalMb / 1024).toFixed(1)} GB VRAM
+                      {gpuDetection.vramFreeMb !== null ? ` (${(gpuDetection.vramFreeMb / 1024).toFixed(1)} GB free)` : ''}
+                    </span>
+                    <span className="text-slate-500">via {gpuDetection.source}</span>
+                  </>
+                ) : (
+                  <span className="text-slate-400">GPU probe unavailable on this host</span>
+                )}
+                <span className="text-slate-500">·</span>
+                <span>System RAM: {gpuDetection.ramTotalGb} GB</span>
+                {gpuDetection.recommendedTier && gpuDetection.recommendedTier !== settings.vramTier && (
+                  <button
+                    type="button"
+                    onClick={() => applyPreset(gpuDetection.recommendedTier!, settings.presetLevel)}
+                    className="ml-1 rounded border border-sky-500/40 bg-sky-950/60 px-2 py-0.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-900/60 cursor-pointer"
+                  >
+                    Switch to {gpuDetection.recommendedTier} GB tier
+                  </button>
+                )}
+              </div>
+            )}
+
+            {showLowRamWarning && gpuDetection && (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-950/50 px-3 py-1.5 text-[11px] text-amber-200"
+              >
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span>
+                  Low system RAM warning: detected <strong>{gpuDetection.ramTotalGb} GB</strong> (&lt; 32 GB recommended for {settings.vramTier} GB CPU offload / UMT5). Expect heavy paging or lower the frame count.
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </header>
+
+      {/* Main Split Workspace */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 xl:grid-cols-12 lg:p-6">
+        {/* Left Controls Column */}
+        <section className="space-y-4 xl:col-span-5">
+          {/* Prompt & Generate Card */}
+          <div className="space-y-3 rounded-xl border border-slate-800 bg-[#11151C] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-300">Prompt & Generation</h2>
+              <span className="text-[11px] text-slate-400">
+                Single pass: <strong className="text-slate-100">{settings.frames}f</strong> (~{singlePassDuration}s)
+                {settings.multiSegmentEnabled && settings.segments > 1 && (
+                  <> · Total: <strong className="text-emerald-300">{totalDuration}s</strong> ({settings.segments}×)</>
+                )}
+              </span>
+            </div>
+
+            <textarea
+              value={settings.prompt}
+              onChange={(e) => setSettings((prev) => ({ ...prev, prompt: e.target.value }))}
+              rows={3}
+              placeholder="Describe the scene, subject motion, camera movement, and lighting..."
+              className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-500 focus:outline-none"
+            />
+            <input
+              type="text"
+              value={settings.negativePrompt}
+              onChange={(e) => setSettings((prev) => ({ ...prev, negativePrompt: e.target.value }))}
+              placeholder="Negative prompt"
+              className="w-full rounded-lg border border-slate-800 bg-[#0A0C10] px-3 py-1.5 text-[11px] text-slate-300 placeholder:text-slate-500 focus:border-red-500 focus:outline-none"
+            />
+
+            {submitError && (
+              <p role="alert" className="rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+                {submitError}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleStartJob()}
+                disabled={submitting || Boolean(activeJob)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50 cursor-pointer"
+              >
+                <Play className="h-3.5 w-3.5" />
+                <span>{submitting ? 'Submitting…' : activeJob ? 'Render Running…' : 'Generate Video via ComfyUI'}</span>
+              </button>
+              {activeJob && (
+                <button
+                  type="button"
+                  onClick={() => void handleCancelJob(activeJob.id)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+                >
+                  <Square className="h-3.5 w-3.5 text-red-400" />
+                  <span>Cancel</span>
+                </button>
+              )}
+              <span className="text-[11px] text-slate-500">
+                {capabilities?.online ? 'ComfyUI connected' : 'ComfyUI offline — preview workflow & presets ready'}
+              </span>
+            </div>
+          </div>
+
+          {/* Model, VAE & Text Encoder Pairing */}
+          <div className="space-y-3 rounded-xl border border-slate-800 bg-[#11151C] p-4">
+            <div className="flex items-center gap-1.5">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-300">Model, Paired VAE & Memory</h2>
+              <InfoTooltip
+                label="Strict Wan Pairing"
+                description="Wan 2.2 TI2V 5B requires wan2.2_vae.safetensors; all Wan 2.1 models require wan_2.1_vae.safetensors. All Wan models strictly require umt5_xxl_fp8_e4m3fn_scaled.safetensors (FLUX t5xxl is blocked)."
+              />
+            </div>
+
+            <label className="block space-y-1 text-[11px]">
+              <span className="text-slate-400">Active Wan Model ({activeModelSpec ? activeModelSpec.loaderNode : 'auto'})</span>
+              <select
+                value={settings.modelFile}
+                onChange={(e) => handleModelChange(e.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2.5 py-1.5 text-xs text-slate-100"
+              >
+                {modelChoices.map((file) => {
+                  const spec = resolveWanModelSpec(file);
+                  return (
+                    <option key={file} value={file}>
+                      {spec ? `${spec.label} — ${file}` : file}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-slate-800 bg-[#0A0C10] px-2.5 py-1.5 text-[11px]">
+                <span className="block text-[10px] uppercase tracking-wide text-slate-500">Paired VAE (Auto-locked)</span>
+                <span className="font-mono text-slate-200">{settings.vaeFile}</span>
+                {settings.vaeFile === WAN_VAE_22 && (
+                  <span className="ml-1.5 text-[10px] text-emerald-300">Wan 2.2</span>
+                )}
+                {settings.vaeFile === WAN_VAE_21 && (
+                  <span className="ml-1.5 text-[10px] text-sky-300">Wan 2.1</span>
+                )}
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-[#0A0C10] px-2.5 py-1.5 text-[11px]">
+                <span className="block text-[10px] uppercase tracking-wide text-slate-500">Text Encoder (Required)</span>
+                <span className="font-mono text-slate-200 break-all">{WAN_TEXT_ENCODER}</span>
+              </div>
+            </div>
+
+            <ModelLicenseNotice
+              models={[
+                { name: settings.modelFile, role: `Wan video model (${activeModelSpec?.folder ?? 'unet'})` },
+                { name: settings.vaeFile, role: 'Paired Wan VAE' },
+                { name: WAN_TEXT_ENCODER, role: 'Wan UMT5 text encoder' },
+              ]}
+              compact
+            />
+
+            {/* Resolution, FPS, 4n+1 Frames */}
+            <div className="grid grid-cols-3 gap-2">
+              <label className="space-y-1 text-[11px]">
+                <span className="text-slate-400">Width</span>
+                <input
+                  type="number"
+                  step={32}
+                  min={256}
+                  max={1920}
+                  value={settings.width}
+                  onChange={(e) => setSettings((prev) => ({
+                    ...prev,
+                    width: snapToResolutionMultiple(Number(e.target.value), 32, 256, 1920),
+                  }))}
+                  className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs text-slate-100 tabular-nums"
+                />
+              </label>
+              <label className="space-y-1 text-[11px]">
+                <span className="text-slate-400">Height</span>
+                <input
+                  type="number"
+                  step={32}
+                  min={256}
+                  max={1088}
+                  value={settings.height}
+                  onChange={(e) => setSettings((prev) => ({
+                    ...prev,
+                    height: snapToResolutionMultiple(Number(e.target.value), 32, 256, 1088),
+                  }))}
+                  className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs text-slate-100 tabular-nums"
+                />
+              </label>
+              <label className="space-y-1 text-[11px]">
+                <span className="text-slate-400">FPS</span>
+                <input
+                  type="number"
+                  min={8}
+                  max={60}
+                  value={settings.fps}
+                  onChange={(e) => setSettings((prev) => ({
+                    ...prev,
+                    fps: Math.max(8, Math.min(60, Math.round(Number(e.target.value) || 16))),
+                  }))}
+                  className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs text-slate-100 tabular-nums"
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1 text-[11px]">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400">Frames (Wan 4n+1 rule · preset max {activeCell.framesSliderMax}f)</span>
+                <span className="font-mono text-slate-100 tabular-nums">{settings.frames}f (~{singlePassDuration}s)</span>
+              </div>
+              <input
+                type="range"
+                min={5}
+                max={sliderMax}
+                step={4}
+                value={settings.frames}
+                onChange={(e) => setSettings((prev) => ({
+                  ...prev,
+                  frames: snapToWanFrameCount(Number(e.target.value), 5, sliderMax),
+                }))}
+                className="w-full accent-red-500"
+              />
+            </label>
+
+            {/* Offload, Tiled VAE & Multi-Segment Continuation */}
+            <label className="block space-y-1 text-[11px]">
+              <span className="text-slate-400">Memory Offload Strategy</span>
+              <select
+                value={settings.offloadMode}
+                onChange={(e) => setSettings((prev) => ({ ...prev, offloadMode: e.target.value as VideoOffloadMode }))}
+                className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2.5 py-1.5 text-xs text-slate-100"
+              >
+                {(Object.keys(OFFLOAD_MODE_LABELS) as VideoOffloadMode[]).map((mode) => (
+                  <option key={mode} value={mode}>{OFFLOAD_MODE_LABELS[mode]}</option>
+                ))}
+              </select>
+            </label>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-[11px]">
+              <label className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0A0C10] px-2.5 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.umt5OnCpu}
+                  onChange={(e) => setSettings((prev) => ({ ...prev, umt5OnCpu: e.target.checked }))}
+                  className="accent-red-500"
+                />
+                <span>Keep UMT5 on CPU</span>
+              </label>
+              <label className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0A0C10] px-2.5 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.tiledVaeDecode}
+                  onChange={(e) => setSettings((prev) => ({ ...prev, tiledVaeDecode: e.target.checked }))}
+                  className="accent-red-500"
+                />
+                <span>Tiled VAE Decode ({settings.tileSize}px)</span>
+              </label>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-slate-800 bg-[#0A0C10] p-3 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 font-medium text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.multiSegmentEnabled}
+                    onChange={(e) => setSettings((prev) => ({
+                      ...prev,
+                      multiSegmentEnabled: e.target.checked,
+                      segments: e.target.checked ? Math.max(2, prev.segments) : 1,
+                    }))}
+                    className="accent-red-500"
+                  />
+                  <span>Multi-segment FFmpeg continuation</span>
+                </label>
+                <span className="text-[10px] text-slate-400">
+                  Total ~{totalDuration}s
+                </span>
+              </div>
+              {settings.multiSegmentEnabled && (
+                <div className="flex items-center gap-3">
+                  <span className="text-slate-400">Segments</span>
+                  <input
+                    type="range"
+                    min={2}
+                    max={6}
+                    step={1}
+                    value={Math.max(2, settings.segments)}
+                    onChange={(e) => setSettings((prev) => ({ ...prev, segments: Number(e.target.value) }))}
+                    className="flex-1 accent-red-500"
+                  />
+                  <span className="font-mono text-slate-100 tabular-nums">{Math.max(2, settings.segments)}</span>
+                </div>
+              )}
+              <p className="text-[10px] text-slate-500">
+                Extracts the last frame of each segment via FFmpeg, feeds it back as an I2V/TI2V start frame, and concatenates clips into one MP4.
+              </p>
+            </div>
+
+            {/* Steps, CFG, Seed */}
+            <div className="grid grid-cols-3 gap-2 text-[11px]">
+              <label className="space-y-1">
+                <span className="text-slate-400">Steps</span>
+                <input
+                  type="number"
+                  min={4}
+                  max={60}
+                  value={settings.steps}
+                  onChange={(e) => setSettings((prev) => ({ ...prev, steps: Math.max(4, Math.min(60, Number(e.target.value) || 24)) }))}
+                  className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs text-slate-100 tabular-nums"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">CFG</span>
+                <input
+                  type="number"
+                  step={0.5}
+                  min={1}
+                  max={15}
+                  value={settings.cfg}
+                  onChange={(e) => setSettings((prev) => ({ ...prev, cfg: Math.max(1, Math.min(15, Number(e.target.value) || 6)) }))}
+                  className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs text-slate-100 tabular-nums"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">Seed (-1 random)</span>
+                <input
+                  type="number"
+                  min={-1}
+                  value={settings.seed}
+                  onChange={(e) => setSettings((prev) => ({ ...prev, seed: Number(e.target.value) }))}
+                  className="w-full rounded-lg border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs text-slate-100 tabular-nums"
+                />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        {/* Right Preview Window (with docked Live Action Feed) + Matrix + Workflow Inspector */}
+        <section className="space-y-4 xl:col-span-7">
+          {/* Preview Window Container with docked Live Action Feed */}
+          <div className="flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-[#11151C]">
+            <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-200">Output Preview</span>
+                <span className="text-[11px] text-slate-500">
+                  {settings.width}×{settings.height} · {settings.fps} fps · {activeCell.label}
+                </span>
+              </div>
+              <span className="font-mono text-[10px] text-slate-400">
+                Flags: {activeCell.comfyLaunchFlags.join(' ')}
+              </span>
+            </div>
+
+            <div className="flex min-h-[260px] flex-col items-center justify-center bg-[#080A0E] p-4">
+              {latestCompletedJob?.finalOutputUrl ? (
+                <video
+                  src={latestCompletedJob.finalOutputUrl}
+                  controls
+                  loop
+                  className="max-h-[380px] w-full rounded-lg border border-slate-800 bg-black object-contain"
+                />
+              ) : (
+                <div className="max-w-md space-y-2 text-center">
+                  <Film className="mx-auto h-8 w-8 text-slate-600" />
+                  <p className="text-xs font-medium text-slate-300">
+                    {activeJob ? 'ComfyUI render in progress…' : 'No rendered clip yet'}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {activeCell.description}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Docked Live Action Feed inside the preview window container (AGENTS.md rule) */}
+            <div className="border-t border-slate-800 p-2">
+              <LiveActivityLogPanel
+                scope="videostudio"
+                variant="preview-dock"
+                title="Live Action Feed — Video Studio"
+                emptyText="Real GPU detection, ComfyUI capability probes, preset changes, and FFmpeg chaining logs appear here."
+              />
+            </div>
+          </div>
+
+          {/* Interactive 5x3 Preset Matrix Overview */}
+          <div className="rounded-xl border border-slate-800 bg-[#11151C] p-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Layers className="h-3.5 w-3.5 text-slate-400" />
+                <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-300">5 × 3 VRAM / Preset Matrix</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMatrix((v) => !v)}
+                className="text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer"
+              >
+                {showMatrix ? 'Hide matrix' : 'Show matrix'}
+              </button>
+            </div>
+            {showMatrix && (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[600px] border-collapse text-left text-[11px]">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wide text-slate-500">
+                      <th className="py-1.5 pr-3">VRAM</th>
+                      <th className="py-1.5 pr-3">Minimum</th>
+                      <th className="py-1.5 pr-3">Medium</th>
+                      <th className="py-1.5">Maximum</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {GPU_VRAM_TIERS.map((tier) => (
+                      <tr key={tier} className="border-b border-slate-800/60">
+                        <td className="py-2 pr-3 font-semibold text-slate-200 whitespace-nowrap">
+                          {tier} GB {tier === DEFAULT_GPU_VRAM_TIER && <span className="text-[9px] text-red-400">(Default)</span>}
+                        </td>
+                        {VIDEO_PRESET_LEVELS.map((level) => {
+                          const cell = VIDEO_PRESET_MATRIX[tier][level];
+                          const selected = settings.vramTier === tier && settings.presetLevel === level;
+                          return (
+                            <td key={level} className="py-1.5 pr-2">
+                              <button
+                                type="button"
+                                onClick={() => applyPreset(tier, level)}
+                                className={`w-full rounded-lg border px-2 py-1.5 text-left transition-colors cursor-pointer ${
+                                  selected
+                                    ? 'border-red-500/70 bg-red-950/40 text-slate-100'
+                                    : 'border-slate-800 bg-[#0A0C10] text-slate-300 hover:border-slate-600'
+                                }`}
+                              >
+                                <div className="font-mono text-[10px] font-semibold">
+                                  {cell.width}×{cell.height} · {cell.fps}fps · {cell.framesRangeMin === cell.framesSliderMax ? `${cell.frames}f` : `${cell.framesRangeMin}–${cell.framesSliderMax}f`}
+                                </div>
+                                <div className="mt-0.5 truncate text-[10px] text-slate-400">
+                                  {cell.defaultModel.replace(/\.(safetensors|gguf)$/i, '')}
+                                </div>
+                              </button>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Live ComfyUI Workflow Adapter Inspector */}
+          <div className="rounded-xl border border-slate-800 bg-[#11151C] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-300">Adapted ComfyUI Workflow JSON</h2>
+                {workflowPreview && (
+                  <span className="rounded border border-slate-700 bg-[#0A0C10] px-2 py-0.5 font-mono text-[10px] text-sky-300">
+                    {workflowPreview.loaderNode} → {workflowPreview.tiledVaeDecode ? 'VAEDecodeTiled' : 'VAEDecode'}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyWorkflow()}
+                  disabled={!workflowPreview}
+                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-[10px] text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                >
+                  {workflowCopied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                  <span>{workflowCopied ? 'Copied' : 'Copy JSON'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowWorkflowJson((v) => !v)}
+                  className="text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer"
+                >
+                  {showWorkflowJson ? 'Collapse' : 'Expand JSON'}
+                </button>
+              </div>
+            </div>
+            {workflowPreview?.warnings && workflowPreview.warnings.length > 0 && (
+              <ul className="mt-2 space-y-1 rounded-lg border border-amber-500/40 bg-amber-950/30 p-2 text-[11px] text-amber-200">
+                {workflowPreview.warnings.map((w, idx) => <li key={idx}>{w}</li>)}
+              </ul>
+            )}
+            {showWorkflowJson && workflowPreview && (
+              <pre className="mt-2 max-h-72 overflow-auto rounded-lg border border-slate-800 bg-[#080A0E] p-3 font-mono text-[10px] text-slate-300">
+                {JSON.stringify(workflowPreview.workflow, null, 2)}
+              </pre>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
