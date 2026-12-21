@@ -8,10 +8,8 @@ import express, { type Express, type Request } from 'express';
 import type {
   StreamInjectCapabilities,
   StreamInjectEvent,
-  StreamInjectMediaMetadata,
   StreamInjectProject,
   StreamInjectRenderJob,
-  StreamInjectUploadLayerDefaults,
 } from '../../src/types/streamInject.ts';
 import {
   registerCreativeAssetFile,
@@ -53,239 +51,6 @@ function projectsDir(): string {
 
 function rendersDir(): string {
   return path.join(storageRoot(), 'renders');
-}
-
-function uploadsDir(): string {
-  return path.join(storageRoot(), 'uploads');
-}
-
-interface AllowedMediaRule {
-  family: 'image' | 'video' | 'audio';
-  mimeType: string;
-  maxBytes: number;
-}
-
-const ALLOWED_MEDIA_RULES: Record<string, AllowedMediaRule> = {
-  '.png': { family: 'image', mimeType: 'image/png', maxBytes: 25 * 1024 * 1024 },
-  '.jpg': { family: 'image', mimeType: 'image/jpeg', maxBytes: 25 * 1024 * 1024 },
-  '.jpeg': { family: 'image', mimeType: 'image/jpeg', maxBytes: 25 * 1024 * 1024 },
-  '.webp': { family: 'image', mimeType: 'image/webp', maxBytes: 25 * 1024 * 1024 },
-  '.gif': { family: 'image', mimeType: 'image/gif', maxBytes: 25 * 1024 * 1024 },
-  '.bmp': { family: 'image', mimeType: 'image/bmp', maxBytes: 25 * 1024 * 1024 },
-  '.mp4': { family: 'video', mimeType: 'video/mp4', maxBytes: 150 * 1024 * 1024 },
-  '.mov': { family: 'video', mimeType: 'video/quicktime', maxBytes: 150 * 1024 * 1024 },
-  '.webm': { family: 'video', mimeType: 'video/webm', maxBytes: 150 * 1024 * 1024 },
-  '.mkv': { family: 'video', mimeType: 'video/x-matroska', maxBytes: 150 * 1024 * 1024 },
-  '.m4v': { family: 'video', mimeType: 'video/mp4', maxBytes: 150 * 1024 * 1024 },
-  '.wav': { family: 'audio', mimeType: 'audio/wav', maxBytes: 50 * 1024 * 1024 },
-  '.mp3': { family: 'audio', mimeType: 'audio/mpeg', maxBytes: 50 * 1024 * 1024 },
-  '.ogg': { family: 'audio', mimeType: 'audio/ogg', maxBytes: 50 * 1024 * 1024 },
-  '.m4a': { family: 'audio', mimeType: 'audio/mp4', maxBytes: 50 * 1024 * 1024 },
-  '.flac': { family: 'audio', mimeType: 'audio/flac', maxBytes: 50 * 1024 * 1024 },
-  '.aac': { family: 'audio', mimeType: 'audio/aac', maxBytes: 50 * 1024 * 1024 },
-  '.opus': { family: 'audio', mimeType: 'audio/opus', maxBytes: 50 * 1024 * 1024 },
-};
-
-function safeUploadBaseName(raw: string): string {
-  const cleaned = raw.replace(/\\/g, '/').split('/').pop()?.trim() ?? 'media';
-  const safe = cleaned.replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_').slice(0, 120);
-  return safe || 'media';
-}
-
-function hasValidMagicBytes(ext: string, buf: Buffer): boolean {
-  if (buf.length < 4) return false;
-  switch (ext) {
-    case '.png':
-      return (
-        buf.length >= 8 &&
-        buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
-        buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
-      );
-    case '.jpg':
-    case '.jpeg':
-      return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
-    case '.gif':
-      return buf.length >= 6 && (buf.subarray(0, 6).toString('ascii') === 'GIF87a' || buf.subarray(0, 6).toString('ascii') === 'GIF89a');
-    case '.webp':
-      return buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP';
-    case '.bmp':
-      return buf[0] === 0x42 && buf[1] === 0x4d;
-    case '.mp4':
-    case '.m4v':
-    case '.m4a':
-      return buf.length >= 8 && buf.subarray(4, 8).toString('ascii') === 'ftyp';
-    case '.mov': {
-      if (buf.length < 8) return false;
-      const box = buf.subarray(4, 8).toString('ascii');
-      return box === 'ftyp' || box === 'moov' || box === 'mdat' || box === 'wide' || box === 'free' || box === 'skip';
-    }
-    case '.webm':
-    case '.mkv':
-      return buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
-    case '.wav':
-      return buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WAVE';
-    case '.ogg':
-    case '.opus':
-      return buf.subarray(0, 4).toString('ascii') === 'OggS';
-    case '.flac':
-      return buf.subarray(0, 4).toString('ascii') === 'fLaC';
-    case '.mp3':
-      return (
-        buf.subarray(0, 3).toString('ascii') === 'ID3' ||
-        (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0)
-      );
-    case '.aac':
-      return (
-        (buf[0] === 0xff && (buf[1] & 0xf0) === 0xf0) ||
-        (buf.length >= 8 && buf.subarray(4, 8).toString('ascii') === 'ftyp')
-      );
-    default:
-      return false;
-  }
-}
-
-export interface ParsedStreamInjectMultipart {
-  fields: Record<string, string>;
-  file?: { filename: string; contentType: string; data: Buffer };
-}
-
-export function parseStreamInjectMultipart(rawBody: Buffer, contentType: string): ParsedStreamInjectMultipart {
-  const match = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType);
-  if (!match) {
-    throw new Error('Missing multipart boundary.');
-  }
-  const boundary = match[1] || match[2];
-  const boundaryBuf = Buffer.from(`--${boundary}`);
-  const headerSep = Buffer.from('\r\n\r\n');
-  const fields: Record<string, string> = {};
-  let uploadedFile: ParsedStreamInjectMultipart['file'];
-
-  let pos = rawBody.indexOf(boundaryBuf);
-  while (pos !== -1) {
-    const partStart = pos + boundaryBuf.length;
-    if (rawBody.subarray(partStart, partStart + 2).toString() === '--') break;
-    const bodyStartIdx = rawBody.indexOf(headerSep, partStart);
-    if (bodyStartIdx === -1) break;
-    const headerText = rawBody.subarray(partStart, bodyStartIdx).toString('utf8');
-    const dataStart = bodyStartIdx + 4;
-    const nextBoundaryIdx = rawBody.indexOf(boundaryBuf, dataStart);
-    if (nextBoundaryIdx === -1) break;
-    const dataEnd =
-      nextBoundaryIdx >= 2 && rawBody[nextBoundaryIdx - 2] === 13 && rawBody[nextBoundaryIdx - 1] === 10
-        ? nextBoundaryIdx - 2
-        : nextBoundaryIdx;
-    const partData = rawBody.subarray(dataStart, dataEnd);
-
-    const nameMatch = /name="([^"]+)"/i.exec(headerText);
-    const fileMatch = /filename="([^"]*)"/i.exec(headerText);
-    const partTypeMatch = /content-type:\s*([^\r\n;]+)/i.exec(headerText);
-    if (nameMatch) {
-      const fieldName = nameMatch[1];
-      if (fileMatch && fileMatch[1]) {
-        if (uploadedFile) {
-          throw new Error('Only one file may be uploaded per request.');
-        }
-        uploadedFile = {
-          filename: fileMatch[1],
-          contentType: partTypeMatch ? partTypeMatch[1].trim().toLowerCase() : '',
-          data: partData,
-        };
-      } else if (Object.keys(fields).length < 16 && partData.length <= 4096) {
-        fields[fieldName] = partData.toString('utf8');
-      }
-    }
-    pos = nextBoundaryIdx;
-  }
-
-  return { fields, file: uploadedFile };
-}
-
-export function validateUploadedMediaFile(
-  filename: string,
-  claimedMime: string,
-  data: Buffer,
-): { safeBaseName: string; ext: string; rule: AllowedMediaRule } {
-  const safeBaseName = safeUploadBaseName(filename);
-  const ext = path.extname(safeBaseName).toLowerCase();
-  const rule = ALLOWED_MEDIA_RULES[ext];
-  if (!rule) {
-    throw new Error(`Unsupported file type "${ext || '(none)'}". Upload an image, video, or audio file.`);
-  }
-  if (!data || data.length === 0) {
-    throw new Error('Uploaded file is empty.');
-  }
-  if (data.length > rule.maxBytes) {
-    throw new Error(`File exceeds the ${Math.round(rule.maxBytes / (1024 * 1024))} MB limit for ${rule.family} uploads.`);
-  }
-  const normalizedMime = claimedMime.trim().toLowerCase();
-  if (
-    normalizedMime &&
-    normalizedMime !== 'application/octet-stream' &&
-    !normalizedMime.startsWith(`${rule.family}/`)
-  ) {
-    throw new Error(`MIME type "${normalizedMime}" does not match expected ${rule.family} upload.`);
-  }
-  if (!hasValidMagicBytes(ext, data)) {
-    throw new Error(`File contents do not match the declared "${ext}" media format.`);
-  }
-  return { safeBaseName, ext, rule };
-}
-
-export async function probeMediaMetadata(filePath: string): Promise<{
-  durationSec: number | null;
-  width: number | null;
-  height: number | null;
-  hasAudio: boolean;
-  hasVideo: boolean;
-}> {
-  try {
-    const { stdout } = await execFileAsync(
-      ffprobeBinary(),
-      [
-        '-v', 'error',
-        '-show_entries', 'format=duration:stream=codec_type,width,height,duration',
-        '-of', 'json',
-        filePath,
-      ],
-      { timeout: 10_000, maxBuffer: 512 * 1024 },
-    );
-    const parsed = JSON.parse(stdout || '{}') as {
-      format?: { duration?: string | number };
-      streams?: Array<{ codec_type?: string; width?: number; height?: number; duration?: string | number }>;
-    };
-    const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
-    const videoStream = streams.find((s) => s.codec_type === 'video');
-    const audioStream = streams.find((s) => s.codec_type === 'audio');
-    const rawFormatDur = Number(parsed.format?.duration);
-    const rawStreamDur = Number(videoStream?.duration ?? audioStream?.duration);
-    const duration =
-      Number.isFinite(rawFormatDur) && rawFormatDur > 0
-        ? Math.round(rawFormatDur * 1000) / 1000
-        : Number.isFinite(rawStreamDur) && rawStreamDur > 0
-        ? Math.round(rawStreamDur * 1000) / 1000
-        : null;
-    const width = videoStream && typeof videoStream.width === 'number' && Number.isFinite(videoStream.width) && videoStream.width > 0
-      ? Math.round(videoStream.width)
-      : null;
-    const height = videoStream && typeof videoStream.height === 'number' && Number.isFinite(videoStream.height) && videoStream.height > 0
-      ? Math.round(videoStream.height)
-      : null;
-    return {
-      durationSec: duration,
-      width,
-      height,
-      hasAudio: Boolean(audioStream),
-      hasVideo: Boolean(videoStream),
-    };
-  } catch {
-    return {
-      durationSec: null,
-      width: null,
-      height: null,
-      hasAudio: false,
-      hasVideo: false,
-    };
-  }
 }
 
 function safeProjectId(raw: string): string | null {
@@ -451,22 +216,11 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
     : undefined;
 
   const layerFiles: Record<string, string> = {};
-  const layerHasAudio: Record<string, boolean> = {};
   const sourceRecords: Array<{ assetId: string; version: number; name: string; role: string; licensingStatus: 'unverified' | 'non-commercial-only' | 'reviewed' }> = [];
   for (const layer of project.layers) {
     if (!layer.visible || !layer.assetRef) continue;
     const resolved = await resolveCreativeAssetFile(layer.assetRef.assetId, layer.assetRef.version);
     layerFiles[layer.id] = resolved.filePath;
-    if (layer.kind === 'video' || layer.kind === 'audio') {
-      if (typeof layer.hasAudio === 'boolean') {
-        layerHasAudio[layer.id] = layer.hasAudio;
-      } else if (caps.ffprobeAvailable) {
-        const probed = await probeMediaMetadata(resolved.filePath);
-        layerHasAudio[layer.id] = probed.hasAudio || layer.kind === 'audio';
-      } else {
-        layerHasAudio[layer.id] = layer.kind === 'audio';
-      }
-    }
     sourceRecords.push({
       assetId: resolved.record.assetId,
       version: resolved.record.version,
@@ -509,7 +263,6 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
   const videoEncoder: 'libx264' | 'mpeg4' = caps.encoders.libx264 ? 'libx264' : 'mpeg4';
   const { args, filterComplex } = buildStreamInjectFfmpegArgs(project, {
     layerFiles,
-    layerHasAudio,
     primaryAudioFile,
     bgmAudioFile,
     srtFilePath,
@@ -653,14 +406,44 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
 export function cancelStreamInjectJob(jobId: string): boolean {
   const job = jobs.find((j) => j.id === jobId);
   if (!job || job.status !== 'running') return false;
-  const child = activeProcesses.get(jobId);
-  if (!child) return false;
   job.status = 'cancelled';
-  child.kill('SIGTERM');
-  return true;
+  const child = activeProcesses.get(jobId);
+  if (child) {
+    child.kill('SIGTERM');
+    return true;
+  }
+  return false;
 }
 
 export function registerStreamInjectServices(app: Express, deps: StreamInjectServicesDeps): void {
+  app.post('/api/stream-inject/media-upload', express.raw({ type: 'application/octet-stream', limit: '250mb' }), async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'StreamInject uploads are available only on this PC.' });
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'Choose a non-empty media file.' });
+    const originalName = typeof req.query.filename === 'string' ? path.basename(req.query.filename).slice(0, 180) : 'streaminject-media';
+    const ext = path.extname(originalName).toLowerCase();
+    const family = /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(ext) ? 'image'
+      : /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(ext) ? 'video'
+      : /\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(ext) ? 'audio' : null;
+    if (!family) return res.status(415).json({ error: 'Supported uploads: common image, video and audio formats.' });
+    const uploadRoot = path.join(storageRoot(), 'media');
+    await fs.promises.mkdir(uploadRoot, { recursive: true });
+    const target = path.join(uploadRoot, `${crypto.randomUUID()}${ext}`);
+    try {
+      await fs.promises.writeFile(target, req.body, { flag: 'wx' });
+      const asset = await registerCreativeAssetFile(target, uploadRoot, {
+        name: path.basename(originalName, ext).slice(0, 120),
+        mediaFamily: family,
+        source: { studio: 'stream-inject' },
+        origin: 'imported',
+        originalFileName: originalName,
+      });
+      recordStreamInjectEvent({ severity: 'success', stage: 'Media Import', message: `Imported ${asset.name} (${family}) into the media library.` });
+      return res.status(201).json({ asset });
+    } catch (error) {
+      await fs.promises.rm(target, { force: true }).catch(() => undefined);
+      return res.status(500).json({ error: error instanceof Error ? error.message : 'Media upload failed.' });
+    }
+  });
   app.get('/api/stream-inject/capabilities', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'StreamInject is available only on this PC.' });
     res.setHeader('Cache-Control', 'no-store');
@@ -714,145 +497,18 @@ export function registerStreamInjectServices(app: Express, deps: StreamInjectSer
     return res.json({ deleted: true });
   });
 
-  app.post(
-    '/api/stream-inject/upload',
-    express.raw({ type: 'multipart/form-data', limit: '160mb' }),
-    async (req, res) => {
-      if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'StreamInject is available only on this PC.' });
-      res.setHeader('Cache-Control', 'no-store');
-      const contentType = String(req.headers['content-type'] || '');
-      if (!Buffer.isBuffer(req.body) || !contentType.toLowerCase().includes('multipart/form-data')) {
-        return res.status(400).json({ error: 'Expected multipart/form-data media upload.' });
-      }
-      let parsed: ParsedStreamInjectMultipart;
-      try {
-        parsed = parseStreamInjectMultipart(req.body, contentType);
-      } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid multipart upload.' });
-      }
-      if (!parsed.file) {
-        return res.status(400).json({ error: 'No media file provided.' });
-      }
-
-      let validated: ReturnType<typeof validateUploadedMediaFile>;
-      try {
-        validated = validateUploadedMediaFile(parsed.file.filename, parsed.file.contentType, parsed.file.data);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Media validation failed.';
-        const status = /limit/i.test(msg) ? 413 : 400;
-        recordStreamInjectEvent({ severity: 'warn', stage: 'Upload', message: `Rejected upload: ${msg}` });
-        return res.status(status).json({ error: msg });
-      }
-
-      const rawProjDur = Number(parsed.fields.projectDurationSec);
-      const projectDurationSec = Number.isFinite(rawProjDur) && rawProjDur >= 1 ? Math.min(300, rawProjDur) : 6;
-      const uploadFolder = uploadsDir();
-      await fs.promises.mkdir(uploadFolder, { recursive: true });
-      const storedName = `${crypto.randomUUID()}${validated.ext}`;
-      const targetPath = path.join(uploadFolder, storedName);
-      let written = false;
-
-      try {
-        await fs.promises.writeFile(targetPath, parsed.file.data, { flag: 'wx' });
-        written = true;
-        const realDir = await fs.promises.realpath(uploadFolder);
-        const realTarget = await fs.promises.realpath(targetPath);
-        const relUpload = path.relative(realDir, realTarget);
-        if (relUpload === '' || relUpload === '..' || relUpload.startsWith('..' + path.sep) || path.isAbsolute(relUpload)) {
-          throw new Error('Upload confinement check failed.');
-        }
-
-        const caps = await probeStreamInjectCapabilities();
-        const probed = caps.ffprobeAvailable
-          ? await probeMediaMetadata(realTarget)
-          : { durationSec: null, width: null, height: null, hasAudio: false, hasVideo: false };
-
-        const metadata: StreamInjectMediaMetadata = {
-          mediaFamily: validated.rule.family,
-          mimeType: validated.rule.mimeType,
-          extension: validated.ext,
-          sizeBytes: parsed.file.data.length,
-          durationSec: probed.durationSec,
-          width: probed.width,
-          height: probed.height,
-          hasAudio: validated.rule.family === 'audio' ? true : probed.hasAudio,
-          hasVideo: validated.rule.family === 'video' ? true : probed.hasVideo,
-        };
-
-        const displayName = path.basename(validated.safeBaseName, validated.ext).slice(0, 80) || validated.safeBaseName;
-        const asset = await registerCreativeAssetFile(realTarget, realDir, {
-          name: displayName,
-          mediaFamily: validated.rule.family,
-          origin: 'imported',
-          source: { studio: 'stream-inject', operation: 'upload' },
-          technical: {
-            ...(metadata.width !== null ? { width: metadata.width } : {}),
-            ...(metadata.height !== null ? { height: metadata.height } : {}),
-            ...(metadata.durationSec !== null ? { durationMs: Math.round(metadata.durationSec * 1000) } : {}),
-            hasAudio: metadata.hasAudio,
-          },
-          licensing: {
-            status: 'unverified',
-            warning: 'Imported local media file. Confirm usage rights before publishing or commercial distribution.',
-          },
-          originalFileName: validated.safeBaseName,
-        });
-
-        const defaultEndSec =
-          metadata.durationSec !== null
-            ? Math.round(Math.max(0.1, Math.min(projectDurationSec, metadata.durationSec)) * 1000) / 1000
-            : projectDurationSec;
-
-        const layerDefaults: StreamInjectUploadLayerDefaults = {
-          kind: validated.rule.family,
-          track: validated.rule.family === 'audio' ? 'audio' : 'media',
-          startSec: 0,
-          endSec: defaultEndSec,
-          inPointSec: 0,
-          ...(metadata.durationSec !== null ? { sourceDurationSec: metadata.durationSec } : {}),
-          audioGain: 1,
-          hasAudio: metadata.hasAudio,
-          mediaMimeType: metadata.mimeType,
-          originalFileName: validated.safeBaseName,
-        };
-
-        recordStreamInjectEvent({
-          severity: 'success',
-          stage: 'Upload',
-          message: `Uploaded ${validated.safeBaseName} (${metadata.mediaFamily}, ${Math.round(metadata.sizeBytes / 1024)} KB${metadata.durationSec !== null ? `, ${metadata.durationSec.toFixed(2)}s` : ''})`,
-        });
-
-        return res.status(201).json({ asset, metadata, layerDefaults });
-      } catch (err) {
-        if (written) {
-          await fs.promises.rm(targetPath, { force: true }).catch(() => undefined);
-        }
-        const msg = err instanceof Error ? err.message : 'Failed to store uploaded media.';
-        recordStreamInjectEvent({ severity: 'error', stage: 'Upload', message: `Upload failed: ${msg}` });
-        return res.status(500).json({ error: msg });
-      }
-    },
-  );
-
   app.post('/api/stream-inject/preview-filtergraph', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'StreamInject is available only on this PC.' });
     const caps = await probeStreamInjectCapabilities();
     const project = sanitizeStreamInjectProject(req.body);
     const layerFiles: Record<string, string> = {};
-    const layerHasAudio: Record<string, boolean> = {};
     for (const layer of project.layers) {
       if (layer.visible && layer.assetRef) {
         layerFiles[layer.id] = `<asset:${layer.assetRef.assetId}@v${layer.assetRef.version}>`;
-        if (layer.kind === 'audio') {
-          layerHasAudio[layer.id] = true;
-        } else if (layer.kind === 'video' && typeof layer.hasAudio === 'boolean') {
-          layerHasAudio[layer.id] = layer.hasAudio;
-        }
       }
     }
     const graph = buildStreamInjectFiltergraph(project, {
       layerFiles,
-      layerHasAudio,
       primaryAudioFile: project.audio.primaryTrack ? `<asset:${project.audio.primaryTrack.assetId}@v${project.audio.primaryTrack.version}>` : undefined,
       bgmAudioFile: project.audio.bgmTrack ? `<asset:${project.audio.bgmTrack.assetId}@v${project.audio.bgmTrack.version}>` : undefined,
       srtFilePath: project.captions.length > 0 ? '<captions.srt>' : undefined,
@@ -876,7 +532,7 @@ export function registerStreamInjectServices(app: Express, deps: StreamInjectSer
       const project = sanitizeStreamInjectProject(req.body);
       const job = await runStreamInjectRender(project);
       res.setHeader('Cache-Control', 'no-store');
-      return res.status(job.status === 'completed' ? 200 : job.status === 'cancelled' ? 409 : 500).json({ job });
+      return res.status(job.status === 'completed' ? 200 : 500).json({ job });
     } catch (err) {
       return res.status(503).json({ error: err instanceof Error ? err.message : 'Unable to start render.' });
     }
@@ -919,8 +575,7 @@ export function registerStreamInjectServices(app: Express, deps: StreamInjectSer
     if (!resolvedDir) return res.status(404).json({ error: 'Renders directory missing.' });
     const target = path.join(resolvedDir, path.basename(job.outputFileName));
     const realTarget = await fs.promises.realpath(target).catch(() => null);
-    const relRender = realTarget ? path.relative(resolvedDir, realTarget) : '..';
-    if (!realTarget || relRender === '' || relRender === '..' || relRender.startsWith('..' + path.sep) || path.isAbsolute(relRender)) {
+    if (!realTarget || !realTarget.startsWith(resolvedDir + path.sep)) {
       return res.status(403).json({ error: 'Invalid render output path.' });
     }
     res.setHeader('Cache-Control', 'no-store');
