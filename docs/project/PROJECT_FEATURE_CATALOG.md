@@ -703,3 +703,8 @@ The Job / Tool selector now reads the local-only `GET /api/jinky/tasks/catalogue
 - T2V/VACE follow-on segments switch to image-conditioned TI2V. GGUF/I2V nodes, continuation model, VAE, UMT5 and FFmpeg are checked before queueing.
 - ComfyUI startup flags are startup-only. The reference launcher no longer passes unsupported `--cpu-text-encoder` or `--normalvram`; UMT5 CPU placement is set by the workflow CLIPLoader.
 - Final local ComfyUI/RTX 3070 Ti render and visual acceptance remains pending.
+
+
+### Phase 19 acceptance limitation — explicit block swapping
+
+The 12 GB Medium/Maximum profiles expose a **best-effort low-VRAM fallback**, not a true transformer block-swap implementation. The current generic ComfyUI UNET/GGUF workflow has no block-swap count input. The UI label, workflow warning and launcher note make this distinction explicit. A dedicated WanVideoWrapper/block-swap workflow would be a separate optional adapter and must only be enabled after confirming compatible installed nodes and local model/text-encoder compatibility. Phase 19 is not fully complete until this requirement is implemented or explicitly re-scoped.
