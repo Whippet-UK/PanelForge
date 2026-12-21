@@ -64,6 +64,14 @@ function resolveOutputDir(): string {
   return override ? path.resolve(override) : DEFAULT_OUTPUT_DIR;
 }
 
+export async function verifyVideoOutputFile(filePath: string): Promise<{ sizeBytes: number }> {
+  const stat = await fs.promises.stat(filePath);
+  if (!stat.isFile() || stat.size <= 0) {
+    throw new Error(`Video output is missing or empty: ${path.basename(filePath)}`);
+  }
+  return { sizeBytes: stat.size };
+}
+
 function isRelativeOutside(baseDir: string, candidatePath: string): boolean {
   const rel = path.relative(path.resolve(baseDir), path.resolve(candidatePath));
   return rel.startsWith('..') || path.isAbsolute(rel);
@@ -923,6 +931,9 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
             job.finalOutputFile = firstSeg;
             job.finalOutputUrl = `/api/video-studio/outputs/${encodeURIComponent(firstSeg)}`;
           }
+          const outputPath = path.join(outDir, job.finalOutputFile || '');
+          const verifiedOutput = await verifyVideoOutputFile(outputPath);
+          logEvent(job, 'success', `Verified saved video output (${verifiedOutput.sizeBytes.toLocaleString()} bytes).`);
           job.durationSec = Number((((settings.frames - 1) / settings.fps) * segmentPaths.length).toFixed(1));
           job.status = 'completed';
           job.finishedAt = new Date().toISOString();
