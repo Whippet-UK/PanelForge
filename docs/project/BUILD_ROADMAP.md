@@ -24,3 +24,13 @@
 - The remaining six branch-only commits are documentation-only records. They describe the code as a current-main port and refer to replacement PR #96, but the actual branch merge base is 945b997e, it is 15 commits behind current main, and the five code commits materially delete newer mainline functionality. The description 'ported onto current main' is therefore not supported by the actual ancestry/diff.
 - A repository-scoped GitHub PR search for 96 returned no result, and the direct PR #96 API lookup returned 404 at review time. Do not treat PR #96 as an existing review/CI/merge gate without a real PR record.
 - These six docs commits do not contain an additional application feature. Their status/version/PR claims are stale branch-local notes and are not authoritative over current main's source and records.
+
+
+## Phase 25 — Voice Generator diagnostics progress (2026-12-21)
+
+- [x] Port per-engine read-only diagnostics to current main: Bark text/coarse/fine/codec inventory and partial-cache explanation; XTTS v2 model cache detection; cache search roots; interpreter path; per-engine dependency and consent blockers.
+- [x] Expose diagnostic fields through the Voice Generator API and show expandable Bark/XTTS blocker panels in the workspace.
+- [x] Add regression coverage for a partial Bark cache (text/coarse/fine present, codec missing) and XTTS cache/Coqui-consent blockers.
+- [ ] Confirm hosted Windows CI for exact main test head 5754514c; current run 50765749059 is pending.
+- [ ] Final local Bark/XTTS runtime and visual acceptance remains in the final project-wide test stage. Do not install/download/repair anything in Gina's existing environment or auto-accept Coqui terms.
+- PR #93 remains an older, diverged source branch (27 ahead / 28 behind main); do not merge wholesale. The diagnostics changes have been ported directly to main. Close the stale PR only after exact-main CI is green; retain its branch as reference until then.
