@@ -721,3 +721,11 @@ Additive record. Prior entries remain in git history.
 - **Regression:** test fixture models text/coarse/fine present with codec missing and asserts the explicit missing-checkpoint message, plus XTTS cache and explicit-consent blockers.
 - **Validation:** exact-main hosted Windows run 50765972503 pending. Prior PR #93 green run is for an older SHA and is not evidence for this change. Real Bark/XTTS startup remains final local acceptance.
 - **Safety:** no package/model downloads, installs, cache writes, Gina environment changes or automatic Coqui consent.
+
+
+### Final branch/CI recheck — 2026-12-21 09:05 UTC
+
+- Current main head at this recheck: 4377ba90845db7649208913f326b23a66775cbe6.
+- StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
+- Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
+- Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
