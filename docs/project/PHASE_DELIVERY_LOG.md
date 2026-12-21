@@ -2198,3 +2198,10 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 - Additional documentation/help commits after that application snapshot updated the Definition of Done and recorded the block-swap limitation. These were documentation-only.
 - **Open:** exact transformer block swap for 12 GB profiles; final local ComfyUI/RTX 3070 Ti render, I2V upload, segment continuity, FFmpeg and VRAM/RAM acceptance.
 - **Version:** package metadata is synchronized to `panelforge@1.6.345`.
+
+
+### v1.6.345 — Gina ComfyUI launcher reconciliation
+
+- Corrected server startup-flag mapping and test expectations to preserve the user's actual `--lowvram --fp8_e4m3fn-text-enc --disable-xformers` baseline.
+- Corrected repository reference launcher to use `C:\\Gina_AI\\g_env\\Scripts\\python.exe` and the existing ComfyUI portable `main.py`, rather than assuming the embedded portable Python.
+- The user's real `Start_ComfyUI.bat` remains untouched. Runtime acceptance remains final-stage only.
