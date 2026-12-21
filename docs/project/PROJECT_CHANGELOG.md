@@ -72,3 +72,12 @@
 - Corrected documentation that said task history retained no outputs: bounded public output summaries are persisted for completed nodes, including exact asset ID/version/SHA-256 metadata and limited status/job text. Raw output payloads, base64/data URLs, private storage paths, prompts and arbitrary nested results are intentionally excluded.
 - Clarified that the resume-plan endpoint remains read-only; actual fresh-plan continuation, integrity-gated skipping, retry and restoration execution remain outstanding.
 - Updated the roadmap, handover, Phase 23 specification, feature catalogue, delivery log and history index. No application code/dependency/local environment/Gina_AI change and no local runtime test.
+
+
+## v1.6.354 — 2026-12-21 — Separate Jinky executor registration from live engine health
+
+- Extended the local-only Jinky task catalogue with a read-only live health state for each capability, separate from exact operation-level executor registration.
+- Updated the Job / Tool selector to show both facts; unprobed capabilities remain Unknown rather than being assumed healthy.
+- Added regression coverage for probed Image Studio health and unprobed Website Builder health.
+- Updated the Phase 23 specification, in-app Help catalogue and project feature catalogue. Hosted Windows CI run `50770191353` was in progress at the time of this changelog entry; final local GUI/engine acceptance remains last.
+- No dependencies, models, downloads, Python environments or Gina_AI files changed.
