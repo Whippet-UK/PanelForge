@@ -84,3 +84,13 @@
 - What remains unimplemented is the actual continuation/dispatch workflow: the current resume endpoint is read-only, does not create a new task plan or skip/re-run nodes, and has no retry/restore execution control. Keep fresh approvals for consequential work.
 - Updated the roadmap, Phase 23 specification and feature catalogue wording to distinguish retained public metadata from full execution-output persistence and actual resume execution.
 - No application code, dependencies, models, local environments or Gina_AI files changed. No local tests/runtime checks were run.
+
+
+## 105. Job / Tool live capability health slice — 2026-12-21
+
+- **Implementation:** `server/services/jinky-task-services.ts` now includes per-capability `health` in `GET /api/jinky/tasks/catalogue`, computed through the existing read-only `inspectCapabilityHealth` registry probes. The exact operation `executorRegistered` flag remains separate.
+- **UI:** `src/components/jinky/JinkyServiceWorkspace.tsx` shows both executor registration and engine health under the selected specialist job mode. `unknown` means no authoritative health probe exists; it is not treated as healthy.
+- **Regression:** `tests/jinky-task-services.test.ts` asserts that Image Studio has an authoritative health state (available or unavailable depending on environment), while Website Builder remains unknown because no probe is registered. Existing exact executor assertions remain.
+- **Safety:** probes are read-only; no model loads, generation, installs, downloads, model/cache writes, Gina_AI changes or local runtime tests.
+- **Hosted validation:** run `50770191353` was started for implementation head `7ddd383292d794b3f6e906cb4ffe13b6815d2b75`; check final outcome and any later run after the Help/docs follow-up.
+- **Next:** continue Phase 23 with the pre-response dispatcher and multi-stage planning contract; do not broaden a route until exact executor, health, resource and output contracts exist. Keep Video Studio last/on standby and local testing last.
