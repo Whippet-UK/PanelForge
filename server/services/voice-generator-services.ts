@@ -112,6 +112,7 @@ function engineReady(diagnostics: PythonDiagnostics, engine: 'bark' | 'xtts_v2')
   const model = engine === 'bark' ? diagnostics.models?.bark : diagnostics.models?.xtts_v2;
   const moduleReady = engine === 'bark' ? Boolean(modules.bark) : Boolean(modules.TTS);
   return moduleReady && Boolean(modules.pydub && modules.torch && modules.transformers && modules.numpy && modules.scipy)
+    && (engine !== 'bark' || Boolean(modules.encodec))
     && Boolean(model?.cache_detected) && Boolean(diagnostics.ffmpeg && diagnostics.ffprobe)
     && (engine !== 'xtts_v2' || Boolean(diagnostics.coqui_terms_accepted));
 }
