@@ -1935,3 +1935,16 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** push `v1.6.344` for hosted Windows CI (now including `test:video-studio`), optionally copy/adapt `scripts/Start_ComfyUI_Wan_Reference.bat` for launching ComfyUI with tier flags, and proceed to final local Windows acceptance from `Start-PanelForge.bat`.
 
 
+
+
+## 95. Correct Music Studio status; diagnose Voice Generator readiness — v1.6.347 (2026-12-21)
+
+- **User correction:** Music Studio is working. User reports ACE-Step starts successfully; one real generation produced audio and it was playable. Remove ACE-Step startup/generation as a current blocker. Do not overstate this as proof that AudioCraft MusicGen/AudioGen, Demucs or all cross-studio asset hand-offs have been tested.
+- **Voice Generator current user evidence:** Python 3.12.10 detected; FFmpeg ready; FFprobe ready; Voice DB ready; Bark unavailable; XTTS v2 unavailable; Coqui terms not acknowledged. Voice Generator remains a genuine outstanding issue.
+- **Source records reviewed:** `docs/project/BUILD_ROADMAP.md`, `PROJECT_CHANGELOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `docs/PHASE_25_VOICE_GENERATOR_SPEC.md`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `scripts/voice_generator_diagnostics.py`, `server/services/voice-generator-services.ts`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `tests/voice-generator-services.test.ts`, and read-only Gina-AI reference source `scripts/unified_audio_backend.py` / `scripts/check_audio_env.py`.
+- **Audit finding:** diagnostics only used `importlib.util.find_spec()` module-presence checks plus cache-file checks. API returned module booleans, but UI displayed only engine ready/unavailable and not the missing requirements or searched cache roots. Python 3.12.10 confirms the interpreter, not package/model availability.
+- **Implemented on PR #93:** return per-engine blocker reasons, cache search roots, detected cache paths and configured Python executable; expose expandable Bark/XTTS diagnostics in the UI; add API regression assertions. No package install, model download, setup/repair, cache writes or Gina-AI modifications.
+- **Coqui terms:** XTTS requires explicit user acknowledgement of CPML terms. Never copy Gina's `COQUI_TOS_AGREED=1` default into PanelForge and never accept on the user's behalf. The user must decide whether the non-commercial limitation is acceptable.
+- **Critical safety:** never run Gina's `scripts/check_audio_env.py`; it patches XTTS package files, creates/removes site-packages shims and can affect the shared ComfyUI interpreter.
+- **Validation:** PR #93 hosted Windows CI and post-merge user refresh remain pending. Once merged, ask the user to expand both engine diagnostics and share the exact blocker output. Then correct only confirmed existing environment/cache path configuration; do not install/download anything.
+- **Other queue:** PR #90/#91/#92 remain the current delivery queue; PR #93 adds the diagnostics improvement. Keep comprehensive local Windows/model/GPU/visual acceptance as the final project stage.
