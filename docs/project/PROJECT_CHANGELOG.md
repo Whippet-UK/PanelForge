@@ -4214,3 +4214,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Initial PR #95 Windows CI run `50758384761` caught TS2339 because the combined Image Studio/shared GIF style union does not guarantee a `negative` property on every style.
 - Added a safe `'negative' in st` narrowing guard before appending optional negative style metadata. No change to positive style-first prompt order or user prompt preservation.
 - Fresh exact-head Windows CI pending.
+
+
+### v1.6.350 — 2026-12-21 — Correct Bark checkpoint cache detection
+
+- User confirmed the existing cache at %USERPROFILE%\\.cache\\suno\\bark_v0 contains text.pt, coarse.pt and fine.pt, with the Bark package and speaker presets already present in C:\\Gina_AI\\g_env.
+- Fixed scripts/voice_generator_diagnostics.py: the detector no longer incorrectly requires codec*.pt inside bark_v0; it requires the three Bark checkpoints and reports each separately. EnCodec is handled through its separate package/cache path.
+- Read-only/offline behavior is preserved. No dependencies/models/downloads, cache changes, Coqui consent or Gina_AI files were touched.
+- Hosted Windows CI for consolidated PR #95 is pending; local engine warm-up/runtime remains unverified.
