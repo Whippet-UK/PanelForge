@@ -1959,3 +1959,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **PR #92 status:** Open, head branch `fix/image-style-priority-video-preview`; style-priority/video-preview changes are in place. Current Windows CI run `50752985883` is in progress (run was started for head `534b649`; a later docs-only commit moved the branch to `98578a4`, so ensure validation covers the latest head before merge).
 - **No merges:** PR #90, #91 and #92 are not merged. The earlier CI failures are retained as history; the branch fixes are attempts until fresh checks pass.
 - **Next actions:** obtain fresh CI for PR #90 and #91; finish PR #92 CI and ensure it covers current head; fix any new failures; then merge each PR in dependency order and verify main head. Continue with the 148 open roadmap checklist items; final local Windows/model/GPU/visual acceptance remains last.
+
+
+## 95. Correct Music Studio status, merge PR #92 and diagnose Voice Generator — v1.6.347 (2026-12-21)
+
+- **Music Studio correction:** user confirms ACE-Step starts successfully; one real generation produced playable audio. Remove ACE-Step startup/generation as a current blocker. Do not infer AudioCraft MusicGen/AudioGen, Demucs or all cross-studio hand-offs from this one ACE-Step test.
+- **PR #92:** merged to `main` as `945b997e7ea32ba028c88dd61fc2a3f45ab5fe8f`; exact-head Windows CI run `50753334103` passed. Style-priority and Video output/preview diagnostics are in main. Local style and Maximum preview retests remain final-stage.
+- **Voice Generator evidence:** Python 3.12.10 detected; FFmpeg ready; FFprobe ready; Voice DB ready; Bark unavailable; XTTS v2 unavailable; Coqui terms not acknowledged.
+- **Audit:** diagnostics previously returned module-presence booleans and cache-found flags, but the UI omitted missing modules and searched cache roots. Python version alone does not prove the engine packages or model weights exist in the selected environment/cache.
+- **PR #94:** current-main branch carries read-only per-engine blocker reasons, detected model cache paths and searched cache roots to the API/UI, with regression assertions. CI pending.
+- **Coqui terms:** XTTS CPML acknowledgement remains a user decision. Never set `COQUI_TOS_AGREED=1` automatically. Never run Gina's `scripts/check_audio_env.py`; it mutates shared XTTS files/site-packages and can affect ComfyUI.
+- **Roadmap correction:** AudioDeck Phase 21.1–21.7, Phase 23 RAG/MCP/Shortcodes/Safe Direct/Repair Loop/Canvas, Music Studio router, Website/Game foundations and telemetry matrix/canvas are implemented in source; they should not be described as missing features. Their remaining work is integration/acceptance where stated. Final local Windows/model/GPU/visual acceptance stays last.
+- **Open delivery:** PR #90 and #91 fixes are authored but still need fresh Windows CI against a reconciled current-main base; their earlier failures predate the fixes. PR #94 needs exact-head Windows CI. PR #92 is merged.
