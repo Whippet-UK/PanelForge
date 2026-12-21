@@ -68,13 +68,13 @@ def find_xtts_cache() -> str | None:
 
 
 def inspect_bark_cache() -> dict:
-    # Bark's preload_models() loads four distinct checkpoints. Report partial
-    # caches rather than collapsing three present files into a generic failure.
+    # Bark stores three GPT checkpoints in bark_v0. Audio codec decoding is
+    # provided by EncodecModel, not by a fourth codec*.pt file in this folder.
+    # Report the Encodec Python dependency separately below.
     required = {
         "text": "text*.pt",
         "coarse": "coarse*.pt",
         "fine": "fine*.pt",
-        "codec": "codec*.pt",
     }
     best = {"cache": None, "files_found": [], "files_missing": list(required)}
     best_count = -1
@@ -101,6 +101,8 @@ def engine_blockers(engine: str, modules: dict[str, bool], bark_cache: dict, xtt
     if engine == "bark":
         if not modules.get("bark", False):
             blockers.append("Python module 'bark' is missing from the configured interpreter.")
+        if not modules.get("encodec", False):
+            blockers.append("Python module 'encodec' is missing; Bark uses EncodecModel for audio codec decoding.")
         if not bark_cache.get("cache"):
             blockers.append("Bark model files were not found in the configured/default cache locations.")
         elif bark_cache.get("files_missing"):
@@ -118,7 +120,7 @@ def engine_blockers(engine: str, modules: dict[str, bool], bark_cache: dict, xtt
         blockers.append("FFprobe was not found on the configured interpreter's PATH.")
     return blockers
 
-modules = {name: module_available(name) for name in ("bark", "TTS", "pydub", "torch", "transformers", "numpy", "scipy")}
+modules = {name: module_available(name) for name in ("bark", "TTS", "pydub", "torch", "transformers", "numpy", "scipy", "encodec")}
 xtts_cache = find_xtts_cache()
 bark_cache = inspect_bark_cache()
 ffmpeg = shutil.which("ffmpeg")
