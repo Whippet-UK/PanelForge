@@ -43,6 +43,7 @@ import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
 import { ImageInpaintCanvas } from './ImageInpaintCanvas';
 import { ImageInputDeck } from './ImageInputDeck';
 import { ImageSettingsTabs } from './ImageSettingsTabs';
+import { GIF_VISUAL_STYLES } from '../../../gif-story-maker/frontend/src/components/GifMakerStyleSelector';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { composeVisualPrompt } from '../../data/visualStyles';
 
@@ -482,7 +483,7 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
 
     // Compose positive & negative prompts with active Intent Profile and selected styles
     const intent = IMAGE_INTENT_PROFILES.find((p) => p.id === config.intentProfile) ?? IMAGE_INTENT_PROFILES[0];
-    const selectedStyles = IMAGE_STUDIO_STYLES.filter((s) => config.selectedStyleIds.includes(s.id));
+    const selectedStyles = [...IMAGE_STUDIO_STYLES, ...GIF_VISUAL_STYLES].filter((s) => config.selectedStyleIds.includes(s.id));
 
     const styleInstruction = buildVisualStylePrompt(config.selectedStyleIds);
     // Put an explicitly selected visual treatment first so long scene descriptions
