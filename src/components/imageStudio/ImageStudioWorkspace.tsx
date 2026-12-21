@@ -44,6 +44,7 @@ import { ImageInpaintCanvas } from './ImageInpaintCanvas';
 import { ImageInputDeck } from './ImageInputDeck';
 import { ImageSettingsTabs } from './ImageSettingsTabs';
 import { InfoTooltip } from '../help/InfoTooltip';
+import { composeVisualPrompt } from '../../data/visualStyles';
 
 interface ImageStudioWorkspaceProps {
   onAddLayerToDesigner?: (dataUrl: string, name: string) => void;
@@ -483,11 +484,10 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     const intent = IMAGE_INTENT_PROFILES.find((p) => p.id === config.intentProfile) ?? IMAGE_INTENT_PROFILES[0];
     const selectedStyles = IMAGE_STUDIO_STYLES.filter((s) => config.selectedStyleIds.includes(s.id));
 
-    const positiveParts = [trimmedPrompt];
     const styleInstruction = buildVisualStylePrompt(config.selectedStyleIds);
-    if (styleInstruction) positiveParts.push(styleInstruction);
-    if (intent.promptSuffix) positiveParts.push(intent.promptSuffix);
-    const composedPrompt = positiveParts.join(', ');
+    // Put an explicitly selected visual treatment first so long scene descriptions
+    // are less likely to bury the user's chosen rendering style.
+    const composedPrompt = composeVisualPrompt(trimmedPrompt, styleInstruction, intent.promptSuffix);
 
     const negativeParts: string[] = [];
     if (config.negativePrompt.trim()) negativeParts.push(config.negativePrompt.trim());
