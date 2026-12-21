@@ -2293,7 +2293,7 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 
 
 ### v1.6.374 — Jinky Computer-Use Agent (CUA) live session gateway & high-impact confirmation queue (2026-12-21)
-- **Status:** **Completed** — local pending batch (not yet pushed to GitHub).
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous Completed & pushed updates `v1.6.1`–`v1.6.373`).
 - Files: `server/services/cua/cua-orchestrator.ts`, `server/services/jinky-task-services.ts`, `server/services/phase24-system-hub-services.ts`, `server/services/jinky-creative-capabilities.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `src/data/featureCatalog.ts`, `tests/cua/cua-core.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 
 

@@ -412,7 +412,7 @@
 ## 129. Jinky Computer-Use Agent (CUA) Live Session Gateway & High-Impact Confirmation Queue — 2026-12-21
 
 - **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.373` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` & `v1.6.373` Phase 23 core & interpolation adapter, `v1.6.364` & `v1.6.372` Phase 21 AudioDeck core & cross-studio handoffs, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, `v1.6.368` Video Studio core, `v1.6.369` Shared Creative Asset System & Phase 24 Asset Library core, `v1.6.370` Help/descriptions/catalogue core, and `v1.6.371` Licensing and third-party notices core).
-- **GitHub push status (`v1.6.374`):** **Completed** — local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.374`):** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous full project updates `v1.6.1`–`v1.6.373`, all Completed & pushed).
 - **Completed in this update (`v1.6.374`):**
   - `server/services/cua/cua-orchestrator.ts`: added `CuaPendingConfirmation` registry (`listPendingCuaConfirmations`, `resolvePendingCuaConfirmation`, `requestCuaHighImpactConfirmation` with `redactSensitiveText` preview sanitization, 60s referenced auto-decline timer, and Emergency Stop cleanup), included `pendingConfirmations` on `CuaRuntimeStatus`, and added `runLiveCuaSession()` (requires `confirmLiveControl: true`, rejects concurrent runs, fails closed with `status: 'unavailable'` headless or without `CUA_VISION_PROVIDER`).
   - `server/services/jinky-task-services.ts`: added localhost-only `POST /api/jinky/cua/run` (400/409/503 fail-closed), `GET /api/jinky/cua/confirmations`, and `POST /api/jinky/cua/confirmations/:id`.
@@ -421,7 +421,7 @@
   - `tests/cua/cua-core.test.ts`: added consent, headless fail-closed, secret redaction, approve/decline, timeout, and Emergency Stop confirmation tests (removed `timer.unref()` bug caught by the timeout test).
 - **Verified checks:** `npx tsx --test tests/cua/cua-core.test.ts tests/jinky-creative-capabilities.test.ts tests/phase24-system-hub.test.ts` (`47/47` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), and `restart_dev_server`.
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
-- **Next action:** once user confirms `v1.6.374` pushed, only **SVG output vectorization** (if wanted beyond SVG input rasterization), the standing per-slice catalogue sync checkbox, and **Item 10: Final testing and verification stage** remain before full project completion.
+- **Next action:** `v1.6.374` is confirmed pushed (ALL previous full project updates `v1.6.1`–`v1.6.374` are Completed & pushed). Remaining unmarked items: **GIF Maker & Image Studio** SVG output vectorization (optional, if wanted beyond SVG input rasterization), standing per-slice catalogue/Help sync after any further code slice, and **Item 10: Final testing and verification stage**.
 
 
 
