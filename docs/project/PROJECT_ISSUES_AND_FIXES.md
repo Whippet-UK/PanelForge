@@ -738,3 +738,14 @@ Additive record. Prior entries remain in git history.
 - **Regression:** fixture models the user's three present GPT files and asserts no fourth codec file is requested. Ready fixture includes Encodec.
 - **Validation:** exact-main Windows CI run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`.
 - **Remaining:** real Bark import/preload/warm-up and XTTS runtime checks are local final-stage acceptance only. No Gina environment repair or Coqui consent was performed.
+
+
+## VIDEO-STUDIO-PRESET-SAFETY — Frame ceilings, I2V pairing and startup flags (2026-12-21)
+
+- **Found:** initial Phase 19 advertised 8 GB Maximum at 81–97 frames but allowed both the UI slider and backend sanitizer to reach 481 frames in a single pass on GPUs below 32 GB.
+- **Found:** 24 GB Medium/Maximum selected the Wan 2.1 I2V 14B 480p model at 1280×704. The I2V model also lacked a UI start-image upload path.
+- **Found:** T2V-only first segments were switched to I2V mode for continuation while retaining the T2V model; continuation prerequisites were not fully checked before queueing.
+- **Found:** reference launcher included `--cpu-text-encoder` and `--normalvram`, absent from current upstream ComfyUI CLI args. UMT5 CPU placement is already configured on the Wan CLIPLoader node.
+- **Fix on main:** align UI/server frame ceilings; default 24 GB 720p presets to TI2V 5B/Wan 2.2 VAE; cap I2V 14B at 832×480; add local ComfyUI start-frame upload; use TI2V for T2V/VACE continuation; preflight nodes and installed model/VAE/UMT5/FFmpeg; remove unsupported flags; explain startup-only memory profiles.
+- **Validation:** targeted regression tests added for all 15 frame ceilings, 24 GB TI2V pairing, I2V dimension cap, continuation routing/node preflight and start-frame signature validation. Hosted Windows CI pending; final local ComfyUI/GPU/render acceptance remains last.
+- **Safety:** no local ComfyUI process started, no packages/models installed or downloaded, and no `C:\Gina_AI` files or caches changed.
