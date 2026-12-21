@@ -4242,7 +4242,8 @@ Write-Output $changed
 
     if (isImg2Img && fallbackInitImg) {
       payload.init_images = [stripDataUrlPrefix(fallbackInitImg)];
-      payload.denoising_strength = maskDataUrl
+      const hasExplicitDenoise = req.body?.denoisingStrength !== undefined && Number.isFinite(Number(req.body.denoisingStrength));
+      payload.denoising_strength = maskDataUrl || hasExplicitDenoise
         ? denoisingStrength
         : Math.max(0.15, Math.min(0.95, 1 - Number(imagePrompts[0]?.weight ?? 0.45) * 0.5));
       if (maskDataUrl) {

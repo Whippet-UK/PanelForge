@@ -235,7 +235,7 @@
 ## 117. Phase 23 Blender multi-object scene composition executor — 2026-12-21
 
 - **Previous checkpoint:** `v1.6.361` user-confirmed **pushed** to GitHub.
-- **GitHub push status (`v1.6.362`):** Local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.362`):** User confirmed **pushed** to GitHub.
 - **Completed in this update (`v1.6.362`):**
   - Added `server/services/scripts/jinky_blender_scene_preset.py` (non-interactive 1–8 object scene composition with transforms, modifiers, Principled BSDF materials, lighting presets, optional ground plane, PNG/GLB outputs).
   - Extended `server/services/jinky-blender-presets.ts` with `createBlenderScenePreset()` and temp `scene_spec.json` cleanup.
@@ -243,5 +243,21 @@
   - Added `createJinkyBlenderSceneTaskPlan()` (`server/services/jinky-studio-task-plans.ts`, 21/21 parity), updated `blender` capability/DAG routing, and synced `src/data/featureCatalog.ts`.
   - Added `tests/jinky-blender-scene-adapter.test.ts`.
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
-- **Next action:** audit remaining Phase 23 Git lifecycle workflow (`jinky-git-repository-services.ts`), then begin Section 2 (Unified AudioDeck, Phase 21).
+- **Next action:** see §118.
+
+
+## 118. Phase 23 Render Studio `set-model` & `inpaint` executors, img2img fix & Git audit — 2026-12-21
+
+- **Previous checkpoint:** `v1.6.362` user-confirmed **pushed** to GitHub.
+- **GitHub push status (`v1.6.363`):** Local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.363`):**
+  - Fixed `/api/local-sd/generate` in `server.ts` so explicit `denoisingStrength` is honored on direct `initImageDataUrl` img2img requests without a mask.
+  - Created and registered approval-gated `render-studio:set-model` (`server/services/jinky-render-studio-model-adapter.ts`) and dual-pinned `render-studio:inpaint` (`server/services/jinky-render-studio-inpaint-adapter.ts`) in `server/services/jinky-task-services.ts`.
+  - Added `createJinkyRenderStudioSetModelTaskPlan()` and `createJinkyRenderStudioInpaintTaskPlan()` (`server/services/jinky-studio-task-plans.ts`, 23/23 parity).
+  - Synced `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-orchestrator.ts`, and `src/data/featureCatalog.ts` (21 → 23 builders).
+  - Audited `server/services/jinky-git-repository-services.ts`: confirmed all 23 G1–G4 Git lifecycle endpoints are present.
+  - Added `tests/jinky-render-model-inpaint-adapters.test.ts` and disambiguated shared `inpaint` keyword routing in `server/services/jinky-creative-capabilities.ts` so generic masked-edit prompts still route exclusively to `image-studio` unless Render Studio / Forge is explicitly named.
+- **Verified checks:** `npx tsx --test` on the 12 Jinky test suites (`94/94` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), `restart_dev_server`, and live HTTP probes (`GET /api/jinky/tasks/catalogue` → `registeredExecutorCount: 42`, `render-studio` `inpaint: true` / `set-model: true`; `POST /api/jinky/tasks/propose-dag` → `executionOrder: ['render-set-model', 'render-inpaint']`, `allExecutorsRegistered: true`, `autoExecutes: false`).
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
+- **Next action:** begin **Section 2 — Unified AudioDeck (Phase 21)** (script/scene/speaker/pronunciation UX, timeline edit/undo-redo/fades/mute/solo, export, portable bundle, Music Studio handoff).
 

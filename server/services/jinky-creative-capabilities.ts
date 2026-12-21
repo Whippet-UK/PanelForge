@@ -19,7 +19,7 @@ export const CREATIVE_CAPABILITIES: readonly CreativeCapability[] = [
   capability('audio-deck', 'Narration, voice production and multitrack audio editing', ['narration', 'voiceover', 'mix', 'audio', 'create-project', 'add-scene', 'add-script-row', 'add-speaker', 'mark-script-row-ready', 'generate-script-row'], ['wav', 'audio', 'project', 'scene', 'script-row', 'speaker', 'job-status'], ['audio', 'music', 'text'], 'moderate', 'partial', 'user-review', 'local-service', ['Kokoro', 'FFmpeg'], 'Local speech engine and FFmpeg availability must be checked for generation; scene, draft script-row, metadata-only speaker creation and script-row readiness are separately approved operations.', { estimatedRamMb: 2048, canRunSequentially: true }),
   capability('audio-deck-control', 'AudioDeck generation job control', ['cancel-generation'], ['job-status'], ['audio'], 'low', 'partial', 'user-review', 'local-service', [], 'Cancels queued or running local AudioDeck speech jobs without requiring the synthesis engine; finalizing jobs return a safe conflict and terminal jobs are unchanged.', { estimatedRamMb: 128, canRunSequentially: true }),
   capability('render-studio-read', 'Read-only Jinkymark Render Studio (SD WebUI Forge) health and model inventory', ['inspect-status', 'render-studio-status', 'forge-status'], ['status', 'model-inventory'], [], 'low', 'partial', 'read', 'local-service', ['SD WebUI Forge'], 'Reports bounded local Forge health, active checkpoint, checkpoints, samplers and LoRAs only; does not switch models, start jobs, expose local paths/URLs or establish licence rights.', { estimatedRamMb: 128, canRunSequentially: true }),
-  { ...capability('render-studio', 'Local SD WebUI Forge prompt-to-image generation and editing', ['image', 'image-edit', 'render-image'], ['png', 'webp', 'asset-reference'], ['image'], 'high', 'partial', 'user-review', 'local-service', ['SD WebUI Forge'], 'Jinky supports bounded txt2img (`render-image`) and img2img / Hires.fix editing (`image-edit` with optional pinned exact-version source asset lineage) and publishes a PNG shared asset. Inpainting, reference prompts, face swap and model switching remain native Render Studio workflows. The task adapter retains the exclusive GPU lease until Forge responds; mid-run cancellation is observed after response because the route has no safe per-job cancellation endpoint.', { estimatedRamMb: 2048, estimatedVramMb: 6000, exclusiveGpu: true, canRunSequentially: true }), healthCheck: async () => {
+  { ...capability('render-studio', 'Local SD WebUI Forge generation, editing, inpainting and checkpoint switching', ['image', 'image-edit', 'render-image', 'inpaint', 'set-model'], ['png', 'webp', 'asset-reference', 'status'], ['image'], 'high', 'partial', 'user-review', 'local-service', ['SD WebUI Forge'], 'Jinky supports bounded txt2img (`render-image`), img2img / Hires.fix editing (`image-edit` with optional pinned source asset lineage), dual-pinned masked inpainting (`inpaint` with source image + PNG mask), and checkpoint switching (`set-model`). Reference IP-Adapter prompts and face swap remain native Render Studio workflows. The task adapter retains the exclusive GPU lease until Forge responds; mid-run cancellation is observed after response because the route has no safe per-job cancellation endpoint.', { estimatedRamMb: 2048, estimatedVramMb: 6000, exclusiveGpu: true, canRunSequentially: true }), healthCheck: async () => {
     const parsedPort = Number(process.env.PORT || 3000);
     const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
     try {
@@ -77,6 +77,8 @@ const GENERIC_OPERATION_SUPERSEDED_BY: Readonly<Record<string, readonly string[]
 /** Keyword suggestions only; this does not execute tools or grant permission. */
 export function planCreativeRequest(request: string): CreativeCapability[] {
   const rules: Array<[RegExp, string]> = [
+    [/\b(render studio|sd webui forge|forge)\b.*\b(switch|change|set|load)\b.*\b(model|checkpoint)\b|\b(switch|change|set|load)\b.*\b(model|checkpoint)\b.*\b(render studio|sd webui forge|forge)\b/i, 'set-model'],
+    [/\b(render studio|sd webui forge|forge)\b.*\b(inpaint|masked edit)\b|\b(inpaint|masked edit)\b.*\b(render studio|sd webui forge|forge)\b/i, 'inpaint'],
     [/\b(render studio|sd webui forge)\b.*\b(generate|create|make|render)\b.*\b(image|picture|illustration|artwork)\b|\b(?:with|using|in|via|through|on)\s+forge\b.*\b(generate|create|make|render)\b.*\b(image|picture|illustration|artwork)\b|\b(generate|create|make|render)\b.*\b(image|picture|illustration|artwork)\b.*\b(with|using|in|via|through|on)\b.*\b(render studio|sd webui forge|forge)\b/i, 'render-image'],
     [/\b(render studio|sd webui forge|forge)\b.*\b(status|health|models?|checkpoints?|samplers?|loras?|inventory|available)\b|\b(check|inspect|show)\b.*\b(render studio|sd webui forge|forge)\b.*\b(status|health|models?|checkpoints?|samplers?|loras?|inventory)\b/i, 'render-studio-status'],
     [/\b(image studio|comfyui)\b.*\b(status|health|models?|checkpoints?|vram|gpu|inventory|available)\b|\b(check|inspect|show)\b.*\b(image studio|comfyui)\b.*\b(status|health|models?|checkpoints?|vram|gpu|inventory)\b/i, 'image-studio-status'],
@@ -157,6 +159,17 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
   const result: CreativeCapability[] = [];
   for (const item of resolveCreativeCapabilities(specificOperations, true)) {
     if (!ids.has(item.id)) { ids.add(item.id); result.push(item); }
+  }
+  const hasExplicitRenderStudio = /\b(render studio|sd webui forge|forge)\b/i.test(request);
+  const hasExplicitImageStudio = /\b(image studio|comfyui)\b/i.test(request);
+  const hasOtherRenderStudioOp = specificOperations.some(op => op === 'set-model' || op === 'render-image');
+  const hasOtherImageStudioOp = specificOperations.some(op => op === 'upscale' || op === 'generate');
+  if (specificOperations.includes('inpaint')) {
+    return result.filter(item => {
+      if (hasExplicitRenderStudio && !hasExplicitImageStudio && !hasOtherImageStudioOp && item.id === 'image-studio') return false;
+      if (!hasExplicitRenderStudio && !hasOtherRenderStudioOp && item.id === 'render-studio') return false;
+      return true;
+    });
   }
   return result;
 }

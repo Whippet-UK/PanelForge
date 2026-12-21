@@ -736,5 +736,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - **v1.6.361 (2026-12-21, pushed):** Registered approval-gated `gif-story:animation` (cancellable multi-format FFmpeg export worker with sanitized `/storage/exports/` URLs) and `gif-story-control:cancel-export`, expanded task-plan builders to 20/20 parity, added `gif-story-control` capability & routing, synced Help/catalogue, and added `tests/jinky-gif-export-adapters.test.ts`.
 
-- **v1.6.362 (2026-12-21, local pending):** Added fixed non-interactive Blender multi-object scene preset (`jinky_blender_scene_preset.py`, `createBlenderScenePreset()`, `blender:create-scene-preset` executor for 1–8 objects with transforms/lighting/ground plane), expanded task-plan builders to 21/21 parity, synced Help/capabilities/DAG rules, and added `tests/jinky-blender-scene-adapter.test.ts`.
+- **v1.6.362 (2026-12-21, pushed):** Added fixed non-interactive Blender multi-object scene preset (`jinky_blender_scene_preset.py`, `createBlenderScenePreset()`, `blender:create-scene-preset` executor for 1–8 objects with transforms/lighting/ground plane), expanded task-plan builders to 21/21 parity, synced Help/capabilities/DAG rules, and added `tests/jinky-blender-scene-adapter.test.ts`.
+
+- **v1.6.363 (2026-12-21, local pending):** Fixed `/api/local-sd/generate` to honor explicit `denoisingStrength` on img2img without a mask, registered approval-gated `render-studio:set-model` and dual-pinned `render-studio:inpaint` (23/23 plan-builder parity), verified 23 Git lifecycle routes in `jinky-git-repository-services.ts`, synced Help/capabilities/DAG rules, and added `tests/jinky-render-model-inpaint-adapters.test.ts`.
 

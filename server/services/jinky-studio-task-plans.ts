@@ -1034,5 +1034,82 @@ export function createJinkyBlenderSceneTaskPlan(params: {
   };
 }
 
+/**
+ * Inert plan builder for approval-gated SD WebUI Forge checkpoint switching
+ * (render-studio:set-model).
+ */
+export function createJinkyRenderStudioSetModelTaskPlan(params: { model: string }) {
+  const model = typeof params.model === 'string' ? params.model.trim() : '';
+  if (!model || model.length > 260 || /[\u0000-\u001f\u007f]/.test(model)) {
+    throw new Error('Render Studio set-model requires a safe checkpoint title of 1–260 characters.');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: `Switch Render Studio (SD WebUI Forge) checkpoint to "${model}".`,
+    nodes: [{
+      id: 'render-studio-set-model',
+      capabilityId: 'render-studio' as const,
+      operation: 'set-model' as const,
+      purpose: 'Switch the active checkpoint in local SD WebUI Forge after explicit review.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['status' as const],
+      inputs: { model },
+    }],
+  };
+}
+
+/**
+ * Inert plan builder for approval-gated SD WebUI Forge masked inpainting
+ * (render-studio:inpaint). Pins both exact source image and PNG mask asset versions.
+ */
+export function createJinkyRenderStudioInpaintTaskPlan(params: {
+  prompt: string;
+  sourceAsset: ExactAssetVersionInput;
+  maskAsset: ExactAssetVersionInput;
+  negativePrompt?: string;
+  width?: number;
+  height?: number;
+  steps?: number;
+  cfg?: number;
+  denoisingStrength?: number;
+  maskBlur?: number;
+  inpaintingFill?: 0 | 1 | 2 | 3;
+  inpaintFullRes?: boolean;
+}) {
+  const prompt = typeof params.prompt === 'string' ? params.prompt.trim() : '';
+  if (!prompt || prompt.length > 6000) {
+    throw new Error('Render Studio inpaint requires a prompt of 1–6000 characters.');
+  }
+  const sourceAsset = validateAssetRef(params.sourceAsset, 'Source image asset');
+  const maskAsset = validateAssetRef(params.maskAsset, 'PNG mask asset');
+  return {
+    schemaVersion: 1 as const,
+    summary: `Inpaint ${sourceAsset.assetId} v${sourceAsset.version} with mask ${maskAsset.assetId} v${maskAsset.version} via Render Studio.`,
+    nodes: [{
+      id: 'render-studio-inpaint',
+      capabilityId: 'render-studio' as const,
+      operation: 'inpaint' as const,
+      purpose: 'Run masked inpainting in local SD WebUI Forge and register a derived PNG asset.',
+      dependsOn: [] as string[],
+      inputAssets: [sourceAsset, maskAsset],
+      outputFormats: ['png' as const, 'asset-reference' as const],
+      inputs: {
+        prompt,
+        ...(params.negativePrompt ? { negativePrompt: params.negativePrompt.trim() } : {}),
+        width: params.width ?? 768,
+        height: params.height ?? 768,
+        steps: params.steps ?? 16,
+        cfg: params.cfg ?? 5.5,
+        denoisingStrength: params.denoisingStrength ?? 0.65,
+        maskBlur: params.maskBlur ?? 6,
+        inpaintingFill: params.inpaintingFill ?? 1,
+        inpaintFullRes: params.inpaintFullRes ?? true,
+      },
+    }],
+  };
+}
+
+
 
 

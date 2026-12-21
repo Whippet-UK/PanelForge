@@ -218,5 +218,21 @@
 - **Regression tests:** created `tests/jinky-blender-scene-adapter.test.ts`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `server/services/scripts/jinky_blender_scene_preset.py`, `server/services/jinky-blender-presets.ts`, `server/services/jinky-blender-scene-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`, `tests/jinky-blender-scene-adapter.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** User confirmed **pushed**.
+
+
+## v1.6.363 — 2026-12-21 — Phase 23 Render Studio `set-model` & `inpaint` Executors, img2img Denoise Fix & Git Audit
+
+- **Bug fix:** `server.ts` (`/api/local-sd/generate`) now honors an explicit `denoisingStrength` on direct `initImageDataUrl` img2img edits without a mask instead of overriding it with the `imagePrompts[0]?.weight` fallback.
+- **Specialist executors registered (approval-gated, zero auto-execution):**
+  - `server/services/jinky-render-studio-model-adapter.ts` (`render-studio:set-model`): wraps `POST /api/local-sd/set-model` on loopback with strict checkpoint title validation.
+  - `server/services/jinky-render-studio-inpaint-adapter.ts` (`render-studio:inpaint`): pins two exact-version image assets (source image + PNG mask, verified by PNG magic bytes), forwards mask parameters to `POST /api/local-sd/generate`, and registers derived PNG output with `parent` lineage and `unverified` licensing.
+  - Registered both executors in `server/services/jinky-task-services.ts`.
+- **Task-plan builder parity (23/23):** added `createJinkyRenderStudioSetModelTaskPlan()` and `createJinkyRenderStudioInpaintTaskPlan()` in `server/services/jinky-studio-task-plans.ts`.
+- **Routing, catalogue & Help sync:** updated `render-studio` capability and routing in `server/services/jinky-creative-capabilities.ts` (including disambiguating generic `inpaint` requests so they still route exclusively to `image-studio` unless Render Studio / Forge is named), added `render-set-model` and `render-inpaint` DAG rules in `server/services/jinky-task-orchestrator.ts`, and synced `jinky-studio-task-builders` in `src/data/featureCatalog.ts` (21 → 23 builders).
+- **Git lifecycle audit:** confirmed `server/services/jinky-git-repository-services.ts` already provides 23 approval-gated G1–G4 routes covering bind/unbind, status, preflight, diff preview, stage, recovery, fast-forward/delivery, PR preflight/merge/cleanup, and remote auth.
+- **Regression tests & verification:** created `tests/jinky-render-model-inpaint-adapters.test.ts`; verified `94/94` Jinky tests pass, production build succeeds, `tsc --noEmit` passes, and live API probes report `registeredExecutorCount: 42` with `render-studio:inpaint` and `render-studio:set-model` active and `POST /api/jinky/tasks/propose-dag` returning `['render-set-model', 'render-inpaint']`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `server.ts`, `server/services/jinky-render-studio-model-adapter.ts`, `server/services/jinky-render-studio-inpaint-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`, `tests/jinky-render-model-inpaint-adapters.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).
 

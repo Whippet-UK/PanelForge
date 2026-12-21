@@ -52,6 +52,8 @@ import { registerJinkyImageStudioInpaintExecutor } from './jinky-image-studio-in
 import { registerJinkyWebsiteBuilderExecutor } from './jinky-website-builder-adapter.ts';
 import { registerJinkyGameBuilderExecutor } from './jinky-game-starter-adapter.ts';
 import { registerJinkyRenderStudioEditExecutor } from './jinky-render-studio-edit-adapter.ts';
+import { registerJinkyRenderStudioSetModelExecutor } from './jinky-render-studio-model-adapter.ts';
+import { registerJinkyRenderStudioInpaintExecutor } from './jinky-render-studio-inpaint-adapter.ts';
 import { registerJinkyGifStoryStoryboardExecutor } from './jinky-gif-story-storyboard-adapter.ts';
 import { registerJinkyGifStoryExportExecutor } from './jinky-gif-story-export-adapter.ts';
 import { registerJinkyGifStoryCancelExportExecutor } from './jinky-gif-story-cancel-adapter.ts';
@@ -96,6 +98,8 @@ let imageStudioInpaintExecutorUnregister: (() => void) | null = null;
 let websiteBuilderExecutorUnregister: (() => void) | null = null;
 let gameBuilderExecutorUnregister: (() => void) | null = null;
 let renderStudioEditExecutorUnregister: (() => void) | null = null;
+let renderStudioSetModelExecutorUnregister: (() => void) | null = null;
+let renderStudioInpaintExecutorUnregister: (() => void) | null = null;
 let gifStoryStoryboardExecutorUnregister: (() => void) | null = null;
 let gifStoryExportExecutorUnregister: (() => void) | null = null;
 let gifStoryCancelExportExecutorUnregister: (() => void) | null = null;
@@ -144,6 +148,8 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!websiteBuilderExecutorUnregister) websiteBuilderExecutorUnregister = registerJinkyWebsiteBuilderExecutor();
   if (!gameBuilderExecutorUnregister) gameBuilderExecutorUnregister = registerJinkyGameBuilderExecutor();
   if (!renderStudioEditExecutorUnregister) renderStudioEditExecutorUnregister = registerJinkyRenderStudioEditExecutor();
+  if (!renderStudioSetModelExecutorUnregister) renderStudioSetModelExecutorUnregister = registerJinkyRenderStudioSetModelExecutor();
+  if (!renderStudioInpaintExecutorUnregister) renderStudioInpaintExecutorUnregister = registerJinkyRenderStudioInpaintExecutor();
   if (!gifStoryStoryboardExecutorUnregister) gifStoryStoryboardExecutorUnregister = registerJinkyGifStoryStoryboardExecutor();
   if (!gifStoryExportExecutorUnregister) gifStoryExportExecutorUnregister = registerJinkyGifStoryExportExecutor();
   if (!gifStoryCancelExportExecutorUnregister) gifStoryCancelExportExecutorUnregister = registerJinkyGifStoryCancelExportExecutor();
