@@ -2049,3 +2049,11 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - Confirmed the branch's central media upload and timed-layer requirements have evolved equivalents on main, with additional upload validation, asset lineage, source-duration/in-point controls, audio gain, synchronized preview, FFmpeg composition, expanded tests and cancellation hardening.
 - No merge was attempted because the branch's core file snapshots are older than current main.
 - Remaining action: review the 11 branch-only commits for unique work; retire the branch only after that review. Local media/FFmpeg acceptance remains for final testing.
+
+
+## 2026-12-21 — StreamInject media-timeline v2 branch review completed
+
+- Reviewed the five branch-only application-code commits and their diffs against current main.
+- Confirmed the branch is not an additive patch: it deletes newer upload/validation/asset-registration, metadata, source-duration/in-point/audio, synchronized preview/service safeguards and broader regression coverage. Its additional timed-media test is a subset of main's coverage.
+- No unique requirement/fix needs porting. Branch disposition: superseded; no merge/cherry-pick, deletion or force-update. Keep as reference history.
+- Current divergence: 11 commits ahead of merge base / 15 behind current main; merge base 945b997e. Local Windows/FFmpeg acceptance remains for the final testing stage.
