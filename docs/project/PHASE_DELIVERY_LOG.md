@@ -2182,3 +2182,11 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 - Targeted tests are included in hosted Windows validation; exact CI result pending.
 - No local Windows/ComfyUI/GPU render test, package install, model download or `C:\Gina_AI` modification was performed.
 - User's actual `Start_ComfyUI.bat` is outside the GitHub repository and remains untouched; the repository reference launcher is `scripts/Start_ComfyUI_Wan_Reference.bat`.
+
+
+### v1.6.345 — Complete affected-file list and version sync
+
+- Application: `src/types/videoStudio.ts`; `src/utils/videoStudioPresets.ts`; `server/services/video-studio-services.ts`; `src/components/videoStudio/VideoStudioWorkspace.tsx`; `tests/video-studio.test.ts`; `scripts/Start_ComfyUI_Wan_Reference.bat`.
+- Package identity: `package.json`, `package-lock.json`, `bun.lock` synchronized to `panelforge@1.6.345`.
+- Rules/records/help: `AGENTS.md`; `docs/project/BUILD_ROADMAP.md`; `docs/project/PROJECT_CHANGELOG.md`; `docs/project/PROJECT_ISSUES_AND_FIXES.md`; `docs/project/PHASE_DELIVERY_LOG.md`; `docs/project/PROJECT_FEATURE_CATALOG.md`; `docs/WORK_SESSION_HANDOVER.md`; `docs/history/INDEX.md`; `src/data/featureCatalog.ts`.
+- No dependency change. Hosted CI pending; final local ComfyUI/GPU/render validation deferred.
