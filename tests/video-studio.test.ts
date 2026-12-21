@@ -31,6 +31,7 @@ import {
   concatVideoSegments,
   extractLastFramePng,
   registerVideoStudioServices,
+  verifyVideoOutputFile,
   sanitizeVideoSettings,
 } from '../server/services/video-studio-services.ts';
 
@@ -249,6 +250,22 @@ test('FFmpeg last-frame extraction and multi-segment concatenation produce valid
     await concatVideoSegments([seg1, seg2], merged);
     const mergedStat = await fs.promises.stat(merged);
     assert.ok(mergedStat.size > 500);
+  } finally {
+    await fs.promises.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+
+test('Video Studio output verification rejects missing/empty files and accepts a saved non-empty file', async () => {
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-video-output-'));
+  try {
+    const outputPath = path.join(tmpDir, 'render.mp4');
+    await assert.rejects(() => verifyVideoOutputFile(outputPath), /ENOENT/);
+    await fs.promises.writeFile(outputPath, Buffer.alloc(0));
+    await assert.rejects(() => verifyVideoOutputFile(outputPath), /missing or empty/);
+    await fs.promises.writeFile(outputPath, Buffer.from('video-output'));
+    const verified = await verifyVideoOutputFile(outputPath);
+    assert.equal(verified.sizeBytes, 12);
   } finally {
     await fs.promises.rm(tmpDir, { recursive: true, force: true });
   }
