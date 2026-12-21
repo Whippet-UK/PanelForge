@@ -650,3 +650,33 @@ Additive record. Prior entries remain in git history.
 - **GIF Maker visual style catalogue — delivery/validation update (2026-12-20, v1.6.307):** PR #89 was merged into `main` at `a1009eed097e0d9f914552834d61a4a3be4312ba`. Replacement Windows CI run [50647843025](https://github.com/Whippet-UK/PanelForge/actions/runs/50647843025) passed all 84 steps, including TypeScript, configured regression suites and production build. The earlier tuple typing failure and correction remain part of the historical record. Live ComfyUI prompt behaviour and local visual acceptance are still unverified and remain final-stage tests.
 
 - **Jinky `panelforge_tools` SSE framing corruption (2026-12-20, v1.6.331):** Symptom: whenever Jinky automatically read project files before answering (`projectToolEvents.length > 0`), the `panelforge_tools` SSE chunk ended with literal `\\n\\n` instead of real newlines (`server.ts:3325`), causing the client SSE parser (`processEventLine` in `JinkyServiceWorkspace.tsx`) to pass invalid trailing characters into `JSON.parse()` and abort the streamed response. **Root cause confirmed:** double-escaped `\\n\\n` inside the template literal at `server.ts:3325`. Audited all other `res.write(...)` calls across `server.ts` and `server/services/` plus all `\\n` occurrences in `server.ts`, `server/services/`, and `src/` — no other runtime double-escaping bugs found (only intentional C#/Python code-generation strings in `server.ts:482` and `src/utils/vectorBezelEngine.ts:730-752`). **Attempted fix v1.6.331:** replaced `})}\\n\\n` with `})}\n\n` at `server.ts:3325`. **Status:** source fix applied and container build/type-check verified; live local Jinky project-read streaming acceptance remains pending final Windows testing.
+
+
+## IMAGE-STUDIO-STYLE-001 — Selected visual style loses influence in long prompts (2026-12-21)
+
+- **Symptom:** User reports that short prompts retain selected styles more reliably than long descriptions; long descriptions sometimes produce photorealistic-looking output despite a selected stylized CGI treatment.
+- **Evidence:** Before v1.6.345, `ImageStudioWorkspace.tsx` appended the selected style instruction after the entire user prompt. The user's test prompt also included detailed photographic/rendering phrases. Prompt ordering is a plausible contributing factor; checkpoint/model bias and phrase interactions remain unisolated hypotheses.
+- **Attempted fix (v1.6.345):** Added style-first `composeVisualPrompt()`, preserving the complete user prompt and optional intent suffix; added regression coverage for order and preservation.
+- **Status:** **Implemented — validation pending.** Requires controlled same-model/same-seed user retest; not yet confirmed to solve style adherence.
+
+## VIDEO-STUDIO-PREVIEW-001 — Maximum render output generated but preview did not load (2026-12-21)
+
+- **Symptom:** User reports Video Studio Minimum (2 seconds) and Medium (4 seconds) passed; Maximum generated a video but it did not load in the preview.
+- **Evidence:** Before v1.6.345, backend marked a job completed after assigning a URL without checking that the final output file existed and had non-zero size; the UI rendered a video element without playback/error handlers. Exact maximum failure cause is unknown.
+- **Attempted fix (v1.6.345):** Verify the saved output file before marking the job complete; report browser can-play success or the actual media error code in the preview.
+- **Status:** **Implemented — validation pending.** Need the next maximum run's browser error and, where available, FFprobe/container/codec metadata to isolate the underlying cause.
+
+
+## GIF-MAKER-PR90-CI — GIF Maker workspace JSX compile failure (2026-12-21)
+
+- **Symptom:** PR #90 Windows CI TypeScript validation failed with TS17008 at `GifStoryStudio.tsx:1063` and TS1381/TS1005 at the file end.
+- **Evidence/root cause:** The main workspace wrapper opened at line 1394 was not closed before the Advanced Render Drawer and modal siblings. This left the root JSX tree unbalanced.
+- **Attempted fix:** Added the missing wrapper close on PR #90 branch commit `d66efe016ec2ecf9c9f562605e9723d7afc365a8`.
+- **Status:** **Fix authored; rerun CI pending.** The previous failed run applies to the prior branch head; do not call this resolved until the updated branch is validated.
+
+## STREAM-INJECT-PR91-CI — Filtergraph test expected the wrong audio label (2026-12-21)
+
+- **Symptom:** PR #91 Windows CI failed one assertion in `tests/stream-inject.test.ts`: expected `[aout]`, actual `[abase]`.
+- **Evidence/root cause:** The tested project mixes primary audio and BGM with no timed audio layers. `buildStreamInjectFiltergraph()` returns the named base mix `[abase]`; `[aout]` is not emitted by this implementation.
+- **Attempted fix:** Corrected the test expectation to `[abase]` on PR #91 branch commit `c7c5731a4576a42d0e46202fccb16f736b0b4c9b`.
+- **Status:** **Test correction authored; rerun CI pending.** Do not treat the PR as passed until the updated branch is validated.

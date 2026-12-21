@@ -2012,3 +2012,28 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
 
+
+
+## Current change batch — v1.6.345 (2026-12-21) Image style priority & Video Studio preview diagnostics
+
+### Intent
+Address the user's long-prompt style-adherence concern and the Video Studio maximum render that saved output but failed to display in the browser preview.
+
+### Files in this batch
+- `src/data/visualStyles.ts` — style-first positive-prompt composer.
+- `src/components/imageStudio/ImageStudioWorkspace.tsx` — use style-first composition without dropping user prompt text.
+- `src/components/videoStudio/VideoStudioWorkspace.tsx` — distinguish saved output from browser playback readiness and expose media errors.
+- `server/services/video-studio-services.ts` — verify final output exists and is non-empty before job completion.
+- `tests/visual-styles.test.ts` — prompt order/preservation regression test.
+- `tests/video-studio.test.ts` — output-file verification tests.
+- Project records: roadmap, changelog, issue register, delivery log, handover and history index.
+
+### Status
+Changes authored on branch `fix/image-style-priority-video-preview`; test execution/build/hosted CI and user runtime confirmation pending. No dependencies, models, downloads, Python environments or Gina_AI files changed.
+
+
+## CI triage batch — v1.6.346 (2026-12-21) Existing PR #90 / #91 failures
+
+- **PR #90:** Windows CI at prior head `579c2b2` failed TypeScript validation due to one missing closing wrapper in `GifStoryStudio.tsx`. Fix authored on the PR branch at `d66efe0`; updated CI pending.
+- **PR #91:** Windows CI at prior head `0b60a8d` failed one test because it expected `[aout]` although the tested graph returns `[abase]`. Test expectation corrected on the PR branch at `c7c5731`; updated CI pending.
+- No PR was merged on the basis of a failed or stale run.
