@@ -221,7 +221,7 @@
 ## 116. Phase 23 GIF Story cancellable export & control executors — 2026-12-21
 
 - **Previous checkpoint:** `v1.6.360` user-confirmed **pushed** to GitHub.
-- **GitHub push status (`v1.6.361`):** Local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.361`):** User confirmed **pushed** to GitHub.
 - **Completed in this update (`v1.6.361`):**
   - Created and registered approval-gated `gif-story:animation` (`server/services/jinky-gif-story-export-adapter.ts`) wrapping `POST /api/gif-story/projects/:projectId/export`, polling `GET /api/gif-story/export/jobs/:jobId`, cancelling on abort, and stripping local paths.
   - Created and registered low-resource `gif-story-control:cancel-export` (`server/services/jinky-gif-story-cancel-adapter.ts`) wrapping `POST /api/gif-story/export/jobs/:jobId/cancel`.
@@ -229,5 +229,19 @@
   - Added `gif-story-control` capability & `cancel-export` routing (`server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-orchestrator.ts`) and synced `src/data/featureCatalog.ts` (18 → 20 builders).
   - Added `tests/jinky-gif-export-adapters.test.ts` and updated `tests/jinky-task-services.test.ts`.
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
-- **Next action:** finish remaining Phase 23 items (Blender scene/multi-object preset extension, Git lifecycle workflow audit/sync) and then move to Unified AudioDeck (Phase 21).
+- **Next action:** see §117.
+
+
+## 117. Phase 23 Blender multi-object scene composition executor — 2026-12-21
+
+- **Previous checkpoint:** `v1.6.361` user-confirmed **pushed** to GitHub.
+- **GitHub push status (`v1.6.362`):** Local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.362`):**
+  - Added `server/services/scripts/jinky_blender_scene_preset.py` (non-interactive 1–8 object scene composition with transforms, modifiers, Principled BSDF materials, lighting presets, optional ground plane, PNG/GLB outputs).
+  - Extended `server/services/jinky-blender-presets.ts` with `createBlenderScenePreset()` and temp `scene_spec.json` cleanup.
+  - Created and registered approval-gated `blender:create-scene-preset` (`server/services/jinky-blender-scene-adapter.ts`, `server/services/jinky-task-services.ts`).
+  - Added `createJinkyBlenderSceneTaskPlan()` (`server/services/jinky-studio-task-plans.ts`, 21/21 parity), updated `blender` capability/DAG routing, and synced `src/data/featureCatalog.ts`.
+  - Added `tests/jinky-blender-scene-adapter.test.ts`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
+- **Next action:** audit remaining Phase 23 Git lifecycle workflow (`jinky-git-repository-services.ts`), then begin Section 2 (Unified AudioDeck, Phase 21).
 

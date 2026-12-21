@@ -10,6 +10,7 @@ import { registerCreativeAssetFile } from './creative-asset-services.ts';
 const run = promisify(execFile);
 const script = fileURLToPath(new URL('./scripts/jinky_blender_primitive.py', import.meta.url));
 const styledScript = fileURLToPath(new URL('./scripts/jinky_blender_styled_asset.py', import.meta.url));
+const sceneScript = fileURLToPath(new URL('./scripts/jinky_blender_scene_preset.py', import.meta.url));
 let busy = false;
 
 export const BLENDER_BASIC_PRIMITIVES = ['sphere', 'cube', 'cylinder', 'cone', 'torus'] as const;
@@ -17,6 +18,7 @@ export const BLENDER_STYLED_PRIMITIVES = ['sphere', 'cube', 'cylinder', 'cone', 
 export const BLENDER_STYLED_MODIFIERS = ['none', 'bevel', 'subdivide', 'wireframe'] as const;
 export const BLENDER_STYLED_MATERIALS = ['cobalt_satin', 'crimson_carbon', 'brushed_steel', 'amber_gold', 'matte_slate', 'emerald_glass'] as const;
 export const BLENDER_STYLED_CAMERA_ANGLES = ['iso', 'front', 'top', 'side'] as const;
+export const BLENDER_LIGHTING_PRESETS = ['studio', 'dramatic', 'soft'] as const;
 export const BLENDER_STYLED_RESOLUTIONS = [256, 512, 1024] as const;
 export const BLENDER_OUTPUT_MODES = ['2d_sprite', '3d_glb', 'both'] as const;
 
@@ -24,6 +26,7 @@ export type BlenderStyledPrimitive = (typeof BLENDER_STYLED_PRIMITIVES)[number];
 export type BlenderStyledModifier = (typeof BLENDER_STYLED_MODIFIERS)[number];
 export type BlenderStyledMaterial = (typeof BLENDER_STYLED_MATERIALS)[number];
 export type BlenderStyledCameraAngle = (typeof BLENDER_STYLED_CAMERA_ANGLES)[number];
+export type BlenderLightingPreset = (typeof BLENDER_LIGHTING_PRESETS)[number];
 export type BlenderStyledResolution = (typeof BLENDER_STYLED_RESOLUTIONS)[number];
 export type BlenderOutputMode = (typeof BLENDER_OUTPUT_MODES)[number];
 
@@ -34,6 +37,24 @@ export interface BlenderStyledAssetOptions {
   material: BlenderStyledMaterial;
   cameraAngle: BlenderStyledCameraAngle;
   resolution: BlenderStyledResolution;
+}
+
+export interface BlenderSceneObjectSpec {
+  primitive: BlenderStyledPrimitive;
+  modifier: BlenderStyledModifier;
+  material: BlenderStyledMaterial;
+  location: [number, number, number];
+  rotationDeg: [number, number, number];
+  scale: [number, number, number];
+}
+
+export interface BlenderSceneOptions {
+  mode: BlenderOutputMode;
+  cameraAngle: BlenderStyledCameraAngle;
+  lightingPreset: BlenderLightingPreset;
+  resolution: BlenderStyledResolution;
+  groundPlane: boolean;
+  objects: BlenderSceneObjectSpec[];
 }
 
 export async function blenderPresetStatus() {
@@ -54,9 +75,11 @@ async function runBlenderJob(
   outputs: string[],
   operation: string,
   signal?: AbortSignal,
+  specJson?: { filename: string; content: string },
 ) {
   if (busy) throw new Error('Another Blender preset is running.');
   busy = true;
+  let specPath: string | null = null;
   try {
     if (signal?.aborted) throw new Error('Blender preset was cancelled before dispatch.');
     const status = await blenderPresetStatus();
@@ -67,6 +90,10 @@ async function runBlenderJob(
     const jobId = randomUUID();
     const directory = path.join(root, 'blender-' + jobId);
     await fs.mkdir(directory);
+    if (specJson) {
+      specPath = path.join(directory, specJson.filename);
+      await fs.writeFile(specPath, specJson.content, 'utf8');
+    }
     await run(process.env.BLENDER_PATH!, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', scriptPath, '--', directory, ...scriptArgs], {
       timeout: 180000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, ...(signal ? { signal } : {}),
     });
@@ -87,7 +114,10 @@ async function runBlenderJob(
     if (latest.assets.length + records.length > 500) throw new Error('Project asset limit reached; generated assets remain in the registry.');
     await writeJinkyProjectRecord(projectId, { ...latest, dirty: true, assets: [...latest.assets, ...records.map(r => ({ assetId: r.assetId, version: r.version }))] });
     return { jobId, assets: records };
-  } finally { busy = false; }
+  } finally {
+    if (specPath) await fs.unlink(specPath).catch(() => undefined);
+    busy = false;
+  }
 }
 
 export async function createBlenderPreset(projectId: string, mode: unknown, signal?: AbortSignal, primitive: unknown = 'sphere') {
@@ -116,5 +146,28 @@ export async function createBlenderStyledAsset(projectId: string, options: Blend
     outputs,
     `styled-${stem}-${options.mode}`,
     signal,
+  );
+}
+
+export async function createBlenderScenePreset(projectId: string, options: BlenderSceneOptions, signal?: AbortSignal) {
+  if (!BLENDER_OUTPUT_MODES.includes(options.mode)) throw new Error('Invalid preset mode.');
+  if (!BLENDER_STYLED_CAMERA_ANGLES.includes(options.cameraAngle)) throw new Error('Invalid Blender camera angle.');
+  if (!BLENDER_LIGHTING_PRESETS.includes(options.lightingPreset)) throw new Error('Invalid Blender lighting preset.');
+  if (!BLENDER_STYLED_RESOLUTIONS.includes(options.resolution)) throw new Error('Invalid Blender render resolution.');
+  if (!Array.isArray(options.objects) || options.objects.length < 1 || options.objects.length > 8) {
+    throw new Error('Blender scene preset requires 1 to 8 objects.');
+  }
+  const expectedOutputs = options.mode === 'both' ? 2 : 1;
+  const outputs = options.mode === 'both' ? ['scene.png', 'scene.glb'] : options.mode === '2d_sprite' ? ['scene.png'] : ['scene.glb'];
+  const filename = 'scene_spec.json';
+  return runBlenderJob(
+    projectId,
+    expectedOutputs,
+    sceneScript,
+    [filename],
+    outputs,
+    `scene-${options.objects.length}obj-${options.mode}`,
+    signal,
+    { filename, content: JSON.stringify(options) },
   );
 }

@@ -2228,6 +2228,11 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 
 
 ### v1.6.361 — Phase 23 GIF Story cancellable export & control executors (2026-12-21)
-- **Status:** Local pending batch (not yet pushed to GitHub).
+- **Status:** User confirmed **pushed** to GitHub.
 - Files: `server/services/jinky-gif-story-export-adapter.ts`, `server/services/jinky-gif-story-cancel-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`, `tests/jinky-gif-export-adapters.test.ts`, `tests/jinky-task-services.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+### v1.6.362 — Phase 23 Blender multi-object scene composition executor (2026-12-21)
+- **Status:** Local pending batch (not yet pushed to GitHub).
+- Files: `server/services/scripts/jinky_blender_scene_preset.py`, `server/services/jinky-blender-presets.ts`, `server/services/jinky-blender-scene-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`, `tests/jinky-blender-scene-adapter.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 

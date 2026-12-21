@@ -734,5 +734,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - **v1.6.360 (2026-12-21, pushed):** Registered approval-gated `render-studio:image-edit` (img2img pinned-asset lineage & Hires.fix) and `gif-story:storyboard` (spec-split default or bounded frames, `source_path` stripped) executors, expanded task-plan builders to 18/18 parity, added `render-edit`/`gif-storyboard` DAG rules (with `gif-animate` precedence), synced Help/capabilities, and added `tests/jinky-render-gif-adapters.test.ts`.
 
-- **v1.6.361 (2026-12-21, local pending):** Registered approval-gated `gif-story:animation` (cancellable multi-format FFmpeg export worker with sanitized `/storage/exports/` URLs) and `gif-story-control:cancel-export`, expanded task-plan builders to 20/20 parity, added `gif-story-control` capability & routing, synced Help/catalogue, and added `tests/jinky-gif-export-adapters.test.ts`.
+- **v1.6.361 (2026-12-21, pushed):** Registered approval-gated `gif-story:animation` (cancellable multi-format FFmpeg export worker with sanitized `/storage/exports/` URLs) and `gif-story-control:cancel-export`, expanded task-plan builders to 20/20 parity, added `gif-story-control` capability & routing, synced Help/catalogue, and added `tests/jinky-gif-export-adapters.test.ts`.
+
+- **v1.6.362 (2026-12-21, local pending):** Added fixed non-interactive Blender multi-object scene preset (`jinky_blender_scene_preset.py`, `createBlenderScenePreset()`, `blender:create-scene-preset` executor for 1–8 objects with transforms/lighting/ground plane), expanded task-plan builders to 21/21 parity, synced Help/capabilities/DAG rules, and added `tests/jinky-blender-scene-adapter.test.ts`.
 

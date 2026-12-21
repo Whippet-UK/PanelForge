@@ -973,4 +973,66 @@ export function createJinkyGifStoryCancelExportTaskPlan(params: { jobId: string 
   };
 }
 
+/**
+ * Inert plan builder for bounded multi-object Blender scene composition
+ * (blender:create-scene-preset). Supports 1–8 primitive objects with transforms,
+ * modifiers, materials, lighting preset, ground plane, camera angle and resolution.
+ */
+export function createJinkyBlenderSceneTaskPlan(params: {
+  projectId: string;
+  mode?: '2d_sprite' | '3d_glb' | 'both';
+  cameraAngle?: 'iso' | 'front' | 'top' | 'side';
+  lightingPreset?: 'studio' | 'dramatic' | 'soft';
+  resolution?: 256 | 512 | 1024;
+  groundPlane?: boolean;
+  objects: Array<{
+    primitive: 'sphere' | 'cube' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'icosphere';
+    modifier?: 'none' | 'bevel' | 'subdivide' | 'wireframe';
+    material?: 'cobalt_satin' | 'crimson_carbon' | 'brushed_steel' | 'amber_gold' | 'matte_slate' | 'emerald_glass';
+    location?: [number, number, number];
+    rotationDeg?: [number, number, number];
+    scale?: [number, number, number];
+  }>;
+}) {
+  const projectId = typeof params.projectId === 'string' ? params.projectId.trim() : '';
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectId)) {
+    throw new Error('A valid Jinky project ID is required.');
+  }
+  if (!Array.isArray(params.objects) || params.objects.length < 1 || params.objects.length > 8) {
+    throw new Error('Blender scene preset requires 1 to 8 objects.');
+  }
+  const mode = params.mode ?? 'both';
+  const outputFormats = mode === 'both' ? (['glb', 'png'] as const) : mode === '2d_sprite' ? (['png'] as const) : (['glb'] as const);
+  return {
+    schemaVersion: 1 as const,
+    summary: `Compose a ${params.objects.length}-object Blender scene (${params.lightingPreset ?? 'studio'} lighting).`,
+    nodes: [{
+      id: 'blender-scene',
+      capabilityId: 'blender' as const,
+      operation: 'create-scene-preset' as const,
+      purpose: 'Render and/or export a bounded multi-object Blender scene with no arbitrary scripts.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: [...outputFormats],
+      inputs: {
+        projectId,
+        mode,
+        cameraAngle: params.cameraAngle ?? 'iso',
+        lightingPreset: params.lightingPreset ?? 'studio',
+        resolution: params.resolution ?? 512,
+        groundPlane: params.groundPlane ?? true,
+        objects: params.objects.map(obj => ({
+          primitive: obj.primitive,
+          modifier: obj.modifier ?? 'none',
+          material: obj.material ?? 'matte_slate',
+          location: obj.location ?? [0, 0, 0],
+          rotationDeg: obj.rotationDeg ?? [0, 0, 0],
+          scale: obj.scale ?? [1, 1, 1],
+        })),
+      },
+    }],
+  };
+}
+
+
 

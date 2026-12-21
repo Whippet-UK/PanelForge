@@ -206,5 +206,17 @@
 - **Regression tests:** created `tests/jinky-gif-export-adapters.test.ts` and updated `tests/jinky-task-services.test.ts` catalogue assertions.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `server/services/jinky-gif-story-export-adapter.ts`, `server/services/jinky-gif-story-cancel-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`, `tests/jinky-gif-export-adapters.test.ts`, `tests/jinky-task-services.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** User confirmed **pushed**.
+
+
+## v1.6.362 — 2026-12-21 — Phase 23 Blender Multi-Object Scene Composition Executor
+
+- **Fixed non-interactive scene composition script:** `server/services/scripts/jinky_blender_scene_preset.py` builds 1–8 validated primitive objects with location/rotation/scale transforms, modifiers, Principled BSDF material presets, optional ground plane, `studio`/`dramatic`/`soft` lighting preset, camera angle, and PNG/GLB outputs. Zero arbitrary Python, add-ons, or external paths are accepted.
+- **Preset engine & executor registered:** extended `server/services/jinky-blender-presets.ts` with `createBlenderScenePreset()` (cleaning up `scene_spec.json` in `finally`), created `server/services/jinky-blender-scene-adapter.ts` (`blender:create-scene-preset`), and registered it in `server/services/jinky-task-services.ts`.
+- **Task-plan builder parity (21/21):** added `createJinkyBlenderSceneTaskPlan()` in `server/services/jinky-studio-task-plans.ts`.
+- **Routing, catalogue & Help sync:** updated `blender` capability & routing in `server/services/jinky-creative-capabilities.ts`, added `blender-scene` DAG rule in `server/services/jinky-task-orchestrator.ts`, and synced `jinky-studio-task-builders` in `src/data/featureCatalog.ts` (20 → 21 builders).
+- **Regression tests:** created `tests/jinky-blender-scene-adapter.test.ts`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `server/services/scripts/jinky_blender_scene_preset.py`, `server/services/jinky-blender-presets.ts`, `server/services/jinky-blender-scene-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-orchestrator.ts`, `src/data/featureCatalog.ts`, `tests/jinky-blender-scene-adapter.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).
 
