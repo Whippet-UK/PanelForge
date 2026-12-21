@@ -4207,3 +4207,10 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Changed:** consolidated PR #95 now also carries `stream-inject-engine.ts`, `stream-inject-services.ts`, `StreamInjectWorkspace.tsx`, `streamInject.ts` and `tests/stream-inject.test.ts`. The no-timed-layer audio-mix assertion expects the actual `[abase]` graph label. This preserves image/video/audio media upload with source duration, in-point, timeline start/end and audio gain.
 - **Affected source files:** `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `src/types/streamInject.ts`, `tests/stream-inject.test.ts`.
 - **Validation:** consolidated PR #95 hosted Windows CI pending; no local FFmpeg/render acceptance. No new dependencies, downloads, models, Python environment changes or Gina_AI modifications.
+
+
+### v1.6.348 validation follow-up — Image Studio style metadata union (2026-12-21)
+
+- Initial PR #95 Windows CI run `50758384761` caught TS2339 because the combined Image Studio/shared GIF style union does not guarantee a `negative` property on every style.
+- Added a safe `'negative' in st` narrowing guard before appending optional negative style metadata. No change to positive style-first prompt order or user prompt preservation.
+- Fresh exact-head Windows CI pending.
