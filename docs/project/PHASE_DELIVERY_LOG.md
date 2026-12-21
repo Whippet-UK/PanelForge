@@ -1951,3 +1951,11 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (`11/11` RAG + Shortcodes tests passed, `compile_applet` + `tsc --noEmit` passed). Prior `v1.6.335` reported pushed by user; `v1.6.336` ready for push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+
+## Local pending batch — v1.6.337 (2026-12-20) — Section C: Game Builder pinned-asset binding
+
+- **Updated source:** `server/services/jinky-game-starter.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyProjectManager.tsx`, `src/components/jinky/JinkyGameStarter.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-game-starter.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`15/15` Game/Website Builder tests passed, `compile_applet` + `tsc --noEmit` passed, dev server restarted). Prior `v1.6.336` reported pushed by user; `v1.6.337` ready for push / hosted Windows CI (no `.git` directory in container).
+- No dependency/model/download/Python/`C:\Gina_AI` changes.

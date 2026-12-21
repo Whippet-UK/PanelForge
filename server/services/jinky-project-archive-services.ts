@@ -1,6 +1,6 @@
 import { runProjectTool } from './jinky-tool-runner.ts';
 import { blenderPresetStatus, createBlenderPreset } from './jinky-blender-presets.ts';
-import { buildGameStarter, sanitizeGameStarterConfig } from './jinky-game-starter.ts';
+import { buildGameStarter, sanitizeGameAssetPlan, sanitizeGameStarterConfig, type GameAssetRole } from './jinky-game-starter.ts';
 import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText, workspaceRelativePath, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
 import { buildWebsite, type WebsiteDraft } from './jinky-website-builder.ts';
 import { readWebsiteAssetPlan, acceptsWebsiteAsset } from './jinky-website-assets.ts';
@@ -834,18 +834,39 @@ export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyPro
   });
   app.post('/api/jinky/projects/:projectId/game-starter/export', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project ID.' });
     if (typeof req.body?.title !== 'string' || !req.body.title.trim() || req.body.title.length > 100) return res.status(400).json({ error: 'Enter a title up to 100 characters.' });
     try {
-      await getJinkyProjectRecord(req.params.projectId);
+      const project = await getJinkyProjectRecord(req.params.projectId);
       const config = sanitizeGameStarterConfig(req.body);
-      const entries: ZipEntry[] = Object.entries(buildGameStarter(config)).map(([name, text]) => {
+      const assetPlan = sanitizeGameAssetPlan(req.body?.assetPlan);
+      const assetFiles: Partial<Record<GameAssetRole, string>> = {};
+      const mediaEntries: ZipEntry[] = [];
+      for (const [role, ref] of Object.entries(assetPlan) as Array<[GameAssetRole, { assetId: string; version: number }]>) {
+        if (!project.assets.some((a) => a.assetId === ref.assetId && a.version === ref.version)) {
+          throw new Error(`Asset is not linked to this project: ${role}`);
+        }
+        const { record, filePath } = await resolveCreativeAssetFile(ref.assetId, ref.version);
+        const expectedAudio = role === 'audio';
+        const familyOk = expectedAudio
+          ? record.mediaFamily === 'audio' || record.mediaFamily === 'music'
+          : record.mediaFamily === 'image';
+        if (!familyOk || !/^[a-z0-9]{2,5}$/i.test(record.extension)) {
+          throw new Error(`Unsupported asset for ${role}`);
+        }
+        const zipName = `assets/${role}.${record.extension.toLowerCase()}`;
+        assetFiles[role] = zipName;
+        const stat = await fs.promises.stat(filePath);
+        mediaEntries.push({ name: zipName, filePath, size: stat.size, crc: await crc32File(filePath), offset: 0 });
+      }
+      const textEntries: ZipEntry[] = Object.entries(buildGameStarter(config, { assetFiles })).map(([name, text]) => {
         const buffer = Buffer.from(text, 'utf8');
         return { name, buffer, size: buffer.length, crc: crc32Buffer(buffer), offset: 0 };
       });
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', `attachment; filename="${config.template}.zip"`);
       res.setHeader('Cache-Control', 'no-store');
-      await writeStoredZip(res, entries);
+      await writeStoredZip(res, [...textEntries, ...mediaEntries]);
     } catch (error) {
       if (res.headersSent) { res.destroy(); return; }
       return res.status(400).json({ error: error instanceof Error ? error.message : 'Export failed.' });

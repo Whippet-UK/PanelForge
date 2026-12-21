@@ -7,6 +7,7 @@ import {
   GAME_STARTER_DIFFICULTIES,
   GAME_STARTER_PALETTES,
   GAME_STARTER_TEMPLATES,
+  sanitizeGameAssetPlan,
   sanitizeGameStarterConfig,
 } from '../server/services/jinky-game-starter.ts';
 
@@ -64,3 +65,69 @@ test('title is escaped and bounded across templates', () => {
     assert.doesNotMatch(html, /<script>alert/);
   }
 });
+
+test('sanitizeGameAssetPlan keeps valid UUID pinned references and rejects invalid entries', () => {
+  const playerId = '11111111-2222-3333-4444-555555555555';
+  const audioId = 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE';
+  const plan = sanitizeGameAssetPlan({
+    player: { assetId: playerId, version: 2 },
+    collectible: { assetId: 'not-a-uuid', version: 1 },
+    background: { assetId: playerId, version: 0 },
+    audio: { assetId: audioId, version: 1 },
+    unknownRole: { assetId: playerId, version: 1 },
+  });
+  assert.deepEqual(plan, {
+    player: { assetId: playerId, version: 2 },
+    audio: { assetId: audioId.toLowerCase(), version: 1 },
+  });
+  assert.deepEqual(sanitizeGameAssetPlan(null), {});
+  assert.deepEqual(sanitizeGameAssetPlan([]), {});
+});
+
+test('buildGameStarter binds safe asset paths and data URLs across templates and omits audio markup when unbound', () => {
+  const sampleImg = 'data:image/png;base64,iVBORw0KGgo=';
+  const sampleAudio = 'assets/audio.mp3';
+  for (const template of GAME_STARTER_TEMPLATES) {
+    const unbound = buildGameStarter({ template, title: 'Unbound' });
+    assert.doesNotMatch(unbound['index.html'], /id="musicToggle"/);
+    assert.doesNotMatch(unbound['index.html'], /id="bgm"/);
+    assert.match(unbound['game.js'], /const ASSETS=\{\};/);
+
+    const bound = buildGameStarter(
+      { template, title: 'Bound' },
+      {
+        assetFiles: {
+          player: 'assets/player.png',
+          collectible: sampleImg,
+          background: 'assets/background.webp',
+          audio: sampleAudio,
+        },
+      },
+    );
+    assert.doesNotThrow(() => new Script(bound['game.js']), `Bound JS failed for ${template}`);
+    assert.match(bound['index.html'], /id="musicToggle"/);
+    assert.match(bound['index.html'], /id="bgm"[^>]*src="assets\/audio\.mp3"/);
+    assert.match(bound['game.js'], /assets\/player\.png/);
+    assert.match(bound['game.js'], /assets\/background\.webp/);
+    assert.match(bound['game.js'], /data:image\/png;base64,iVBORw0KGgo=/);
+  }
+});
+
+test('buildGameStarter rejects unsafe external and script asset URIs', () => {
+  const files = buildGameStarter(
+    { template: 'platformer', title: 'Safety check' },
+    {
+      assetFiles: {
+        player: 'https://evil.example/sprite.png',
+        collectible: 'javascript:alert(1)',
+        background: 'data:text/html;base64,PHNjcmlwdD4=',
+        audio: 'https://evil.example/track.mp3',
+      },
+    },
+  );
+  assert.doesNotThrow(() => new Script(files['game.js']));
+  assert.match(files['game.js'], /const ASSETS=\{\};/);
+  assert.doesNotMatch(files['index.html'], /id="musicToggle"/);
+  assert.doesNotMatch(files['game.js'], /evil\.example|javascript:/);
+});
+

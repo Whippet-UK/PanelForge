@@ -554,9 +554,9 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     section: 'Scripts & Tools',
     name: '2D Game Builder Starter (3 Offline Templates)',
     whatItIs: 'A customizable offline HTML5 Canvas game starter inside Jinky Project Manager supporting 2D Platformer, Arena Dodger, and Brick Breaker templates.',
-    whatItDoes: 'Lets you tune title, color palette (Sky, Crimson Carbon, Forest, Sunset, Midnight), difficulty physics, speed multiplier (0.6x–1.6x), and goal count (1–20), save/restore configs per project session, preview live in a sandboxed desktop or compact iframe, and export a standalone zero-dependency ZIP (<template>.zip).',
-    howToUseIt: 'Open a Jinky project, expand 2D Game Builder starter, pick a template and settings, click Open preview to playtest, click Save config to persist to session history, or Export ZIP.',
-    example: 'Switch to Brick Breaker, select Crimson Carbon and Hard difficulty, preview live, and export brick-breaker.zip.',
+    whatItDoes: 'Lets you tune title, color palette (Sky, Crimson Carbon, Forest, Sunset, Midnight), difficulty physics, speed multiplier (0.6x–1.6x), and goal count (1–20), optionally bind version-pinned linked image (player/paddle sprite, collectible/brick sprite, background) and audio/music assets (16 MB preview cap, bundled under assets/ in exported ZIPs, with built-in shape fallbacks), save/restore configs per project session, preview live in a sandboxed desktop or compact iframe, and export a standalone zero-dependency ZIP (<template>.zip).',
+    howToUseIt: 'Open a Jinky project, expand 2D Game Builder starter, pick a template and settings, optionally choose pinned project sprites/background/music, click Open preview to playtest, click Save config to persist to session history, or Export ZIP.',
+    example: 'Switch to Brick Breaker, select Crimson Carbon, bind a pinned paddle sprite and looping music track, preview live, and export brick-breaker.zip.',
   }
 ];
 
@@ -565,6 +565,6 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
 
 // v1.6.153: Project workspace files supports bounded text inspection and create-only files; existing files are never overwritten.
 
-// v1.6.154 / v1.6.323: Game Builder starter expanded to 3 customizable offline HTML5 Canvas templates (platformer, arena-dodger, brick-breaker) with isolated preview, session save/restore, and ZIP export.
+// v1.6.154 / v1.6.323 / v1.6.337: Game Builder starter supports 3 customizable offline HTML5 Canvas templates (platformer, arena-dodger, brick-breaker) with optional version-pinned sprite, background, and music asset binding, isolated preview, session save/restore, and ZIP export.
 
 // v1.6.156–v1.6.157: Project action feed shows persisted events; workspace list/read/create-only tools use a registered local API and strict allowlist. No shell or arbitrary code execution.
