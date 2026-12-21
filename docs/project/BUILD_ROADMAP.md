@@ -34,3 +34,11 @@
 - [ ] Confirm hosted Windows CI for exact main test head 5754514c; current run 50765972503 is pending.
 - [ ] Final local Bark/XTTS runtime and visual acceptance remains in the final project-wide test stage. Do not install/download/repair anything in Gina's existing environment or auto-accept Coqui terms.
 - PR #93 remains an older, diverged source branch (27 ahead / 28 behind main); do not merge wholesale. The diagnostics changes have been ported directly to main. Close the stale PR only after exact-main CI is green; retain its branch as reference until then.
+
+
+### Final branch/CI recheck — 2026-12-21 09:05 UTC
+
+- Current main head at this recheck: 4377ba90845db7649208913f326b23a66775cbe6.
+- StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
+- Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
+- Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
