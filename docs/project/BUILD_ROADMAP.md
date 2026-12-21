@@ -55,7 +55,7 @@
 
 ## Current mainline completion audit — 2026-12-21 (supersedes stale phase-status notes above)
 
-**Repository snapshot:** `main` at `d369896449a6712d15aa40c31131e5ad03e36376`. Google AI Studio direct pushes are part of the mainline history; source, tests, catalogue and changelog take precedence over old PR status. The exact application-code validation remains run `50767382240` on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. Documentation-only head `d369896` has a separate Windows workflow run `50768652134` in progress; do not report that head green until it completes.
+**Repository snapshot at the initial audit:** `d369896449a6712d15aa40c31131e5ad03e36376`; subsequent documentation reconciliation advanced main, and the latest implementation slice is recorded below. Google AI Studio direct pushes are part of the mainline history; source, tests, catalogue and changelog take precedence over old PR status. The exact application-code validation remains run `50767382240` on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. Documentation-only head `d369896` has a separate Windows workflow run `50768652134` in progress; do not report that head green until it completes.
 
 ### Approved implementation still to complete
 
@@ -82,3 +82,13 @@
 - PR #95's GIF storyboard timeline strip is a separate candidate, not approved for porting; do not merge PR #95 wholesale.
 - Superseded StreamInject v1/v2 and closed historical branches remain reference history. Branch cleanup is a separate housekeeping action; no remote branch has been deleted.
 - The general Phase 24 Asset Library/global shell remains undecided and must not be implemented without a new decision.
+
+
+### v1.6.354 — Job / Tool live-health contract (2026-12-21)
+
+- [x] Extend the local-only task route catalogue to report live capability health separately from exact operation executor registration.
+- [x] Keep capabilities without authoritative health probes at `unknown`; do not infer readiness from descriptor presence or executor registration.
+- [x] Show both states beneath specialist Job / Tool selections.
+- [x] Add API regression assertions for a probed Image Studio health state and an unprobed Website Builder state.
+- [ ] Confirm hosted Windows CI for exact implementation head `7ddd383292d794b3f6e906cb4ffe13b6815d2b75` (run `50770191353` was in progress when recorded; later Help/docs commits may create a newer run).
+- [ ] Final local GUI/ComfyUI/Forge health display acceptance remains in the consolidated final testing stage.
