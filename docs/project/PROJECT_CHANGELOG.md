@@ -96,3 +96,13 @@
 - Confirms TypeScript, AudioDeck API/bundle, Voice Generator, Jinky task/adapter/API, StreamInject, GIF/Blender and other listed regression suites, plus production build.
 - The Jinky route catalogue now exposes live capability health separately from executor registration; the targeted API regression passed.
 - Final local Windows/GPU/model/FFmpeg/GUI acceptance remains outstanding and deliberately last. No local environment or Gina_AI changes.
+
+
+## v1.6.345 — 2026-12-21 — Phase 19 Wan safety and I2V continuation corrections
+
+- Enforced each preset's 4n+1 single-pass frame ceiling in both UI and server (8 GB Maximum: 97f maximum, not 481f).
+- Corrected 24 GB Medium/Maximum defaults to Wan 2.2 TI2V 5B with `wan2.2_vae.safetensors`; Wan 2.1 I2V 14B is capped at 832×480.
+- Added actual PNG/JPEG/WebP start-frame upload to local ComfyUI and require a start image when the I2V-only model is selected.
+- Added image-conditioned continuation model routing for T2V/VACE segment follow-ons and preflight checks for GGUF, WanImageToVideo, LoadImage, required models/VAE/UMT5 and FFmpeg before queueing.
+- Removed unsupported `--cpu-text-encoder` and `--normalvram` flags from the reference launcher; UMT5 CPU placement is set on CLIPLoader, and the UI explains that ComfyUI startup flags require a restart.
+- Hosted CI and local GPU/ComfyUI acceptance pending. No changes to `Start-PanelForge.bat`, `C:\Gina_AI`, Python environments, model files or caches.
