@@ -1749,3 +1749,32 @@ These items remain visible in the master backlog so no AI loses sight of them. T
 - Video Studio remains intentionally on standby; licensing remains deferred until implementation is complete.
 - Every material change must update this roadmap, changelog, issue/fix register when relevant, feature catalogue when user-facing capability changes, phase delivery log, history index and work-session handover.
 - Status vocabulary: **Not started**, **In progress**, **Implemented — validation pending**, **Hosted CI passed — local acceptance pending**, **User/runtime confirmed**, **Deferred**, **Decision required**, or **Excluded**. Never mark a task complete from code presence alone.
+
+
+## I. User-reported Image Studio / Video Studio follow-up — 2026-12-21
+
+### Image Studio selected-style priority
+- [ ] Validate the style-first positive-prompt composition against the user's long whippet prompt and short prompt using identical model/checkpoint, seed, sampler, steps and dimensions. Code now places an explicitly selected style instruction before the full user prompt and intent suffix; it does not remove or rewrite user text.
+- [ ] Add a visible composed-prompt inspection/preview and retain exact positive/negative prompt submission in generation diagnostics so style/model behaviour can be reproduced.
+- [ ] Evaluate style adherence across long prompts, short prompts, photography styles and non-photographic styles. Treat photorealistic wording and checkpoint bias as hypotheses until controlled tests isolate them.
+- [ ] Add model-aware prompt handling only where model/tokenizer behaviour is evidenced; do not globally add negative terms such as "photorealistic" because that would damage legitimate photography styles.
+
+### Video Studio output and preview acceptance
+- [ ] Validate maximum-preset output on Windows. User reports Minimum (2 seconds) and Medium (4 seconds) passed; Maximum generated output but did not load in preview.
+- [ ] Backend now rejects a missing/empty final output before setting job status to completed; browser preview now reports "Checking playback", "Preview ready" or a browser media error. This is **implemented — validation pending**, not user-confirmed.
+- [ ] Determine whether the maximum-preview failure is caused by file/container/codec, output URL/HTTP response, stale UI selection, or browser decoder. Capture the actual browser media error and verify with FFprobe where available.
+- [ ] Add an explicit preview retry/open-saved-output path only after failure evidence identifies a useful recovery action.
+- [ ] Keep generation completion and browser playback readiness as separate statuses.
+
+### Shared generation telemetry — all high-resource studios
+- [ ] Design and implement a reusable, truthful generation telemetry contract for Image Studio, Video Studio, Music Studio, Audio Studio/Unified AudioDeck, GIF Maker and AI-backed Voice Generator.
+- [ ] Show real stage, elapsed time, stage/step progress, completed/total iterations when exposed, iterations per second or seconds per iteration when derivable from real timestamps, and ETA only when enough real progress data exists.
+- [ ] Show live GPU utilisation, VRAM used/free, CPU utilisation and RAM used/free from supported local telemetry sources; unavailable metrics must remain explicitly unavailable.
+- [ ] Include model loading, text encoding, sampling/generation, decode, segment chaining, FFmpeg encode and file-save stages where each engine exposes those events.
+- [ ] Add cancellation/recovery and real chronological logs consistently; do not synthesize progress bars, counters, electrical usage or background activity.
+- [ ] Keep electrical energy distinct from compute telemetry: show measured power only from a real sensor/source, and label CPU/GPU or whole-PC energy estimates separately.
+
+### Test evidence and acceptance
+- [ ] Add automated regression coverage for prompt composition and saved-output verification (tests added in this change; execution pending).
+- [ ] Run hosted CI after this change; comprehensive local Windows/model/GPU/visual testing remains last, after all implementation is complete.
+- [ ] User to repeat Image Studio long-prompt style tests and Video Studio Maximum preview test after the code is available on main.
