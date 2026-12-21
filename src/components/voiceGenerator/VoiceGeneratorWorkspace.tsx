@@ -55,7 +55,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   const [audioDiagnostics, setAudioDiagnostics] = useState<{
     ok:boolean; pythonVersion?:string|null; pythonExecutable?:string|null; modules?:Record<string,boolean>;
     engines?:{
-      bark?:{ready:boolean;package?:boolean;cache?:boolean;cachePath?:string|null;cacheSearch?:string[];blockers?:string[]};
+      bark?:{ready:boolean;package?:boolean;cache?:boolean;cachePath?:string|null;modelFilesFound?:string[];modelFilesMissing?:string[];cacheSearch?:string[];blockers?:string[]};
       xtts_v2?:{ready:boolean;package?:boolean;cache?:boolean;cachePath?:string|null;cacheSearch?:string[];blockers?:string[]};
     };
     ffmpeg?:boolean; ffprobe?:boolean; databaseReady?:boolean; coquiTermsAccepted?:boolean; error?:string|null;
@@ -543,6 +543,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
                 {blockers.length ? blockers.map((item, index) => <li key={index}>• {item}</li>) : <li className="text-emerald-300">All read-only requirements detected.</li>}
               </ul>
               <p className="mt-2 break-all text-[8px] text-slate-500">Detected model cache: {engineStatus?.cachePath || 'not found'}</p>
+              {engineKey === 'bark' && (engineStatus?.modelFilesFound?.length || engineStatus?.modelFilesMissing?.length) ? <p className="mt-1 text-[8px] text-slate-500">Bark checkpoints found: {(engineStatus.modelFilesFound || []).join(', ') || 'none'}{engineStatus.modelFilesMissing?.length ? ` · Missing: ${engineStatus.modelFilesMissing.join(', ')}` : ''}</p> : null}
               {engineStatus?.cacheSearch?.length ? <p className="mt-1 break-all text-[8px] text-slate-600">Searched: {engineStatus.cacheSearch.join(' · ')}</p> : null}
             </details>
           );
