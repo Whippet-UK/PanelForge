@@ -176,7 +176,7 @@ PanelForge is planned to connect compatible creative outputs across its studios.
 
 The full design, implementation work packages, phase dependencies and acceptance criteria are in [CONNECTED_CREATIVE_ECOSYSTEM.md](../CONNECTED_CREATIVE_ECOSYSTEM.md).
 
-**Phase relationship:** The shared asset contract is a design prerequisite for Phase 21 UnifiedAudioDeck. The full Asset Library/Creative Project experience remains associated with proposed Phase 24, which is still undecided. Phase 19 Video Studio remains the final implementation stage on standby. **Implementation checkpoint (2026-12-17):** Phase 21 is approved and Stage 21.1 backend foundations are committed: local asset registry APIs, exact asset-version metadata and hash verification, Music Studio publishing for generated/imported audio, and initial AudioDeck project CRUD/storage APIs. There is not yet a user-facing AudioDeck workspace, timeline, voice generation, or general asset browser; do not describe those as available until later stages are implemented and validated.
+**Phase relationship:** The shared asset contract is a design prerequisite for Phase 21 UnifiedAudioDeck. The full Asset Library/Creative Project experience remains associated with proposed Phase 24, which is still undecided. Phase 19 Video Studio's initial implementation is delivered; hosted CI and final local ComfyUI/GPU acceptance remain. **Implementation checkpoint (2026-12-17):** Phase 21 is approved and Stage 21.1 backend foundations are committed: local asset registry APIs, exact asset-version metadata and hash verification, Music Studio publishing for generated/imported audio, and initial AudioDeck project CRUD/storage APIs. There is not yet a user-facing AudioDeck workspace, timeline, voice generation, or general asset browser; do not describe those as available until later stages are implemented and validated.
 
 
 ## UI explanations and discoverability standard
@@ -693,3 +693,13 @@ The Job / Tool selector now reads the local-only `GET /api/jinky/tasks/catalogue
 - **Executor registration:** whether the exact capability/operation pair has a registered task handler.
 - **Live health:** `available`, `unavailable`, or `unknown` when no authoritative probe exists.
 - **Separation:** a registered executor does not imply the local engine is running or healthy; an unprobed capability is never assumed healthy. The catalogue performs read-only probes and does not start models, engines or jobs.
+
+
+### Phase 19 Video Studio — v1.6.345 safety correction
+
+- UI and backend now share the exact selected preset's 4n+1 single-pass ceiling; 8 GB Maximum cannot exceed 97 frames in one pass.
+- Wan 2.1 I2V 14B Q4 is capped at 832×480. 24 GB 720p presets default to Wan 2.2 TI2V 5B + `wan2.2_vae.safetensors`.
+- I2V has a local ComfyUI start-frame upload control (PNG/JPEG/WebP, 12 MB cap); I2V-only jobs require a start image.
+- T2V/VACE follow-on segments switch to image-conditioned TI2V. GGUF/I2V nodes, continuation model, VAE, UMT5 and FFmpeg are checked before queueing.
+- ComfyUI startup flags are startup-only. The reference launcher no longer passes unsupported `--cpu-text-encoder` or `--normalvram`; UMT5 CPU placement is set by the workflow CLIPLoader.
+- Final local ComfyUI/RTX 3070 Ti render and visual acceptance remains pending.
