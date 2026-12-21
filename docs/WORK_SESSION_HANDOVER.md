@@ -190,7 +190,7 @@
 ## 114. Phase 23 Website & Game Builder executors, read-route alignment & DAG starter inputs — 2026-12-21
 
 - **Previous checkpoint:** `v1.6.358` user-confirmed **pushed** to GitHub.
-- **GitHub push status (`v1.6.359`):** Local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.359`):** User confirmed **pushed** to GitHub.
 - **Completed in this update (`v1.6.359`):**
   - Added pure-Node `server/services/jinky-stored-zip.ts` (classic stored ZIP builder with CRC32 and safe archive-path checks).
   - Created and registered approval-gated `website-builder:web-app` (`server/services/jinky-website-builder-adapter.ts`) and `game-builder:game` (`server/services/jinky-game-starter-adapter.ts`) executors in `server/services/jinky-task-services.ts`, registering generated ZIP bundles with `registerCreativeAssetFile()` (isolated cleaned-up temp dir) and pinning exact-version input assets.
@@ -200,5 +200,20 @@
   - Synced `server/services/jinky-creative-capabilities.ts` and `src/data/featureCatalog.ts`.
   - Added `tests/jinky-website-game-adapters.test.ts` and extended `tests/jinky-direct-job-routing.test.ts`.
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
-- **Next action:** finish remaining Phase 23 specialist adapters (GIF Maker animation/storyboard/interpolation/export, Render Studio beyond prompt-to-image, Blender beyond fixed presets) and Git lifecycle workflow, then proceed to Unified AudioDeck (Phase 21).
+- **Next action:** see §115.
+
+
+## 115. Phase 23 Render Studio `image-edit` & GIF Story `storyboard` executors — 2026-12-21
+
+- **Previous checkpoint:** `v1.6.359` user-confirmed **pushed** to GitHub.
+- **GitHub push status (`v1.6.360`):** Local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.360`):**
+  - Created and registered approval-gated `render-studio:image-edit` (`server/services/jinky-render-studio-edit-adapter.ts`) wrapping `POST /api/local-sd/generate` for `img2img` (exact-version source asset + `parent` lineage) and Hires.fix (`enableHr`/`hrScale` 1.1–2.0).
+  - Created and registered approval-gated `gif-story:storyboard` (`server/services/jinky-gif-story-storyboard-adapter.ts`) wrapping `POST /api/gif-story/ai/batch-storyboard` (defaults to `generateFrames: false`, strips `source_path`, supports bounded 256–768px panel rendering).
+  - Added `createJinkyRenderStudioEditTaskPlan()` and `createJinkyGifStoryStoryboardTaskPlan()` to `server/services/jinky-studio-task-plans.ts` (18/18 parity).
+  - Added `render-edit` and `gif-storyboard` DAG proposal rules in `server/services/jinky-task-orchestrator.ts`, ordering `gif-animate` ahead of `gif-storyboard` so explicit animation briefs still route to `gif-story:animation`.
+  - Synced `server/services/jinky-creative-capabilities.ts` and `src/data/featureCatalog.ts` (`jinky-studio-task-builders`: 16 → 18 builders).
+  - Added `tests/jinky-render-gif-adapters.test.ts`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
+- **Next action:** finish remaining Phase 23 specialist adapters (GIF Maker export/animation job control, Blender beyond fixed presets), audit Git lifecycle workflow, and then proceed to Unified AudioDeck (Phase 21).
 

@@ -50,6 +50,8 @@ import { registerJinkyMusicStudioCancelExecutor } from './jinky-music-studio-can
 import { registerJinkyImageStudioInpaintExecutor } from './jinky-image-studio-inpaint-adapter.ts';
 import { registerJinkyWebsiteBuilderExecutor } from './jinky-website-builder-adapter.ts';
 import { registerJinkyGameBuilderExecutor } from './jinky-game-starter-adapter.ts';
+import { registerJinkyRenderStudioEditExecutor } from './jinky-render-studio-edit-adapter.ts';
+import { registerJinkyGifStoryStoryboardExecutor } from './jinky-gif-story-storyboard-adapter.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError, listRegisteredJinkyTaskExecutors } from './jinky-task-execution.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
 import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs, recordJinkyTaskNodeOutput, sanitizeJinkyNodeOutputSummary } from './jinky-task-job-store.ts';
@@ -89,6 +91,8 @@ let musicStudioCancelExecutorUnregister: (() => void) | null = null;
 let imageStudioInpaintExecutorUnregister: (() => void) | null = null;
 let websiteBuilderExecutorUnregister: (() => void) | null = null;
 let gameBuilderExecutorUnregister: (() => void) | null = null;
+let renderStudioEditExecutorUnregister: (() => void) | null = null;
+let gifStoryStoryboardExecutorUnregister: (() => void) | null = null;
 
 export interface JinkyTaskServicesDeps {
   isLocalRequest: (req: Request) => boolean;
@@ -132,6 +136,8 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!imageStudioInpaintExecutorUnregister) imageStudioInpaintExecutorUnregister = registerJinkyImageStudioInpaintExecutor();
   if (!websiteBuilderExecutorUnregister) websiteBuilderExecutorUnregister = registerJinkyWebsiteBuilderExecutor();
   if (!gameBuilderExecutorUnregister) gameBuilderExecutorUnregister = registerJinkyGameBuilderExecutor();
+  if (!renderStudioEditExecutorUnregister) renderStudioEditExecutorUnregister = registerJinkyRenderStudioEditExecutor();
+  if (!gifStoryStoryboardExecutorUnregister) gifStoryStoryboardExecutorUnregister = registerJinkyGifStoryStoryboardExecutor();
   app.get('/api/jinky/tasks/catalogue', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task route catalogue is available only on this PC.' });
     const registeredExecutors = listRegisteredJinkyTaskExecutors();

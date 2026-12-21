@@ -813,3 +813,99 @@ export function createJinkyGameBuilderTaskPlan(params: {
     }],
   };
 }
+
+/**
+ * Inert plan builder for approval-gated SD WebUI Forge img2img / Hires.fix editing
+ * (render-studio:image-edit). Pins exact source asset version when editing.
+ */
+export function createJinkyRenderStudioEditTaskPlan(params: {
+  prompt: string;
+  sourceAsset?: ExactAssetVersionInput;
+  negativePrompt?: string;
+  width?: number;
+  height?: number;
+  steps?: number;
+  cfg?: number;
+  denoisingStrength?: number;
+  enableHr?: boolean;
+  hrScale?: number;
+}) {
+  const prompt = typeof params.prompt === 'string' ? params.prompt.trim() : '';
+  if (!prompt || prompt.length > 6000) {
+    throw new Error('Render Studio edit requires a prompt of 1–6000 characters.');
+  }
+  const sourceAsset = params.sourceAsset ? validateAssetRef(params.sourceAsset, 'Source image asset') : undefined;
+  const enableHr = params.enableHr ?? false;
+  if (!sourceAsset && !enableHr) {
+    throw new Error('Render Studio image-edit requires a pinned source image asset or enableHr: true.');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: sourceAsset
+      ? `Edit ${sourceAsset.assetId} v${sourceAsset.version} via Render Studio img2img.`
+      : 'Generate a Hires.fix image via Render Studio.',
+    nodes: [{
+      id: 'render-studio-edit',
+      capabilityId: 'render-studio' as const,
+      operation: 'image-edit' as const,
+      purpose: sourceAsset
+        ? 'Run bounded img2img editing in local SD WebUI Forge and register a derived PNG asset.'
+        : 'Run bounded Hires.fix generation in local SD WebUI Forge and register a PNG asset.',
+      dependsOn: [] as string[],
+      inputAssets: sourceAsset ? [sourceAsset] : ([] as ExactAssetVersionInput[]),
+      outputFormats: ['png' as const, 'asset-reference' as const],
+      inputs: {
+        prompt,
+        ...(params.negativePrompt ? { negativePrompt: params.negativePrompt.trim() } : {}),
+        width: params.width ?? 768,
+        height: params.height ?? 768,
+        steps: params.steps ?? 12,
+        cfg: params.cfg ?? 5,
+        denoisingStrength: params.denoisingStrength ?? 0.55,
+        enableHr,
+        hrScale: params.hrScale ?? 1.5,
+      },
+    }],
+  };
+}
+
+/**
+ * Inert plan builder for approval-gated GIF Story storyboard script splitting or bounded panel generation
+ * (gif-story:storyboard). Defaults to generateFrames: false (script specs only).
+ */
+export function createJinkyGifStoryStoryboardTaskPlan(params: {
+  script: string;
+  generateFrames?: boolean;
+  width?: number;
+  height?: number;
+  seed?: number;
+}) {
+  const script = typeof params.script === 'string' ? params.script.trim() : '';
+  if (!script || script.length > 6000) {
+    throw new Error('GIF Story storyboard requires a script of 1–6000 characters.');
+  }
+  const generateFrames = params.generateFrames ?? false;
+  return {
+    schemaVersion: 1 as const,
+    summary: generateFrames
+      ? 'Generate a bounded multi-panel GIF Story storyboard.'
+      : 'Split a script into structured GIF Story storyboard panel specs (no GPU rendering).',
+    nodes: [{
+      id: 'gif-storyboard',
+      capabilityId: 'gif-story' as const,
+      operation: 'storyboard' as const,
+      purpose: 'Convert a creative script into ordered storyboard panel specs via local GIF Story bridge.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['png' as const, 'asset-reference' as const],
+      inputs: {
+        script,
+        generateFrames,
+        width: params.width ?? 512,
+        height: params.height ?? 512,
+        seed: params.seed ?? 424242,
+      },
+    }],
+  };
+}
+

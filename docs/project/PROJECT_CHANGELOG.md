@@ -177,5 +177,20 @@
 - **Regression tests:** created `tests/jinky-website-game-adapters.test.ts`; extended `tests/jinky-direct-job-routing.test.ts`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `server/services/jinky-stored-zip.ts`, `server/services/jinky-website-builder-adapter.ts`, `server/services/jinky-game-starter-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-task-orchestrator.ts`, `server/services/jinky-creative-capabilities.ts`, `src/utils/jinky-direct-job-routing.ts`, `src/data/featureCatalog.ts`, `tests/jinky-website-game-adapters.test.ts`, `tests/jinky-direct-job-routing.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** User confirmed **pushed**.
+
+
+## v1.6.360 — 2026-12-21 — Phase 23 Render Studio `image-edit` & GIF Story `storyboard` Executors
+
+- **Specialist executors registered (approval-gated, zero auto-execution):**
+  - `server/services/jinky-render-studio-edit-adapter.ts` (`render-studio:image-edit`): wraps local `POST /api/local-sd/generate` for `img2img` (pinning an exact-version source image via `resolveCreativeAssetFile()` and recording `parent` lineage) and Hires.fix (`enableHr`/`hrScale` 1.1–2.0), registering the PNG output via `registerCreativeAssetBuffer()` with `unverified` licensing.
+  - `server/services/jinky-gif-story-storyboard-adapter.ts` (`gif-story:storyboard`): wraps local `POST /api/gif-story/ai/batch-storyboard`, defaulting to `generateFrames: false` (script-splitting specs only with no GPU rendering) and supporting bounded 256–768px `generateFrames: true`; strips local `source_path` from sanitized panel outputs.
+  - Registered both executors in `server/services/jinky-task-services.ts`.
+- **Task-plan builder parity (18/18):** added `createJinkyRenderStudioEditTaskPlan()` and `createJinkyGifStoryStoryboardTaskPlan()` in `server/services/jinky-studio-task-plans.ts`.
+- **DAG proposal rules:** added `render-edit` (`render-studio:image-edit`) and `gif-storyboard` (`gif-story:storyboard`) rules in `server/services/jinky-task-orchestrator.ts`, ordering `gif-animate` ahead of `gif-storyboard` so explicit animation briefs route to `gif-story:animation`.
+- **Catalogue & Help sync:** updated `render-studio` and `gif-story` capability notes in `server/services/jinky-creative-capabilities.ts` and synced `jinky-studio-task-builders` in `src/data/featureCatalog.ts` (16 → 18 builders).
+- **Regression tests:** created `tests/jinky-render-gif-adapters.test.ts`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `server/services/jinky-render-studio-edit-adapter.ts`, `server/services/jinky-gif-story-storyboard-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-task-orchestrator.ts`, `server/services/jinky-creative-capabilities.ts`, `src/data/featureCatalog.ts`, `tests/jinky-render-gif-adapters.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).
 

@@ -730,5 +730,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - **v1.6.358 (2026-12-21, pushed):** Wired `resolveJinkyAutonomousRoute()` into `JinkyServiceWorkspace.tsx` pre-response dispatch and added `proposeJinkyAllInOneDag()`, `POST /api/jinky/tasks/propose-dag`, and the All-in-One DAG Planner UI with live health/executor flags and one-use approval prep.
 
-- **v1.6.359 (2026-12-21, local pending):** Added pure-Node `jinky-stored-zip.ts`, registered approval-gated `website-builder:web-app` and `game-builder:game` executors (16/16 plan-builder parity), aligned `resolveJinkyAutonomousRoute()` Music Studio / Blender status queries to `inspect-status`, added executable starter `buildInputs` to DAG proposal rules, synced Help/capability entries, and added adapter/routing regression tests.
+- **v1.6.359 (2026-12-21, pushed):** Added pure-Node `jinky-stored-zip.ts`, registered approval-gated `website-builder:web-app` and `game-builder:game` executors (16/16 plan-builder parity), aligned `resolveJinkyAutonomousRoute()` Music Studio / Blender status queries to `inspect-status`, added executable starter `buildInputs` to DAG proposal rules, synced Help/capability entries, and added adapter/routing regression tests.
+
+- **v1.6.360 (2026-12-21, local pending):** Registered approval-gated `render-studio:image-edit` (img2img pinned-asset lineage & Hires.fix) and `gif-story:storyboard` (spec-split default or bounded frames, `source_path` stripped) executors, expanded task-plan builders to 18/18 parity, added `render-edit`/`gif-storyboard` DAG rules (with `gif-animate` precedence), synced Help/capabilities, and added `tests/jinky-render-gif-adapters.test.ts`.
 
