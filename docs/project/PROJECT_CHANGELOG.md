@@ -114,3 +114,12 @@
 - **Package/release identity:** `package.json`, `package-lock.json`, and the root workspace name in `bun.lock` are synchronized to package `panelforge`, version `1.6.345`.
 - **Project rules and records:** `AGENTS.md`; `docs/project/BUILD_ROADMAP.md`; `docs/project/PROJECT_CHANGELOG.md`; `docs/project/PROJECT_ISSUES_AND_FIXES.md`; `docs/project/PHASE_DELIVERY_LOG.md`; `docs/project/PROJECT_FEATURE_CATALOG.md`; `docs/WORK_SESSION_HANDOVER.md`; `docs/history/INDEX.md`; `src/data/featureCatalog.ts`.
 - No dependency versions were added, removed or upgraded. No model download, package installation, Python environment or Gina_AI file was touched.
+
+
+### v1.6.345 hosted validation and offload-mode clarification
+
+- Latest application snapshot `8fcf7c15d31f9f4c0ed9772205197dc2854064d6` passed hosted Windows workflow `50861247588`: 97 successful steps, zero failures, including Phase 19 Video Studio tests and production build.
+- Manual offload mode now derives the actual ComfyUI startup flags; text-encoder-only forces UMT5 to CPU and no-offload forces it to the main device.
+- The 12 GB Partial Block Swap selection is explicitly labelled as a best-effort low-VRAM fallback. The current generic UNET/GGUF workflow cannot set an explicit transformer block-swap count; this remains an open DoD item.
+- The reference launcher accepts an optional third `offload-mode` argument. No unsupported CLI flags remain.
+- Phase 19 remains implemented but not fully done: final local ComfyUI/RTX 3070 Ti acceptance and true block-swap integration/re-scope are outstanding.
