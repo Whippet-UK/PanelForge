@@ -31,9 +31,12 @@ const MAX_REFERENCE_BYTES = 30 * 1024 * 1024;
 
 type PythonDiagnostics = {
   ok?: boolean;
+  python?: string;
   python_version?: string;
   modules?: Record<string, boolean>;
-  models?: { bark?: { cache_detected?: boolean }; xtts_v2?: { cache_detected?: boolean } };
+  models?: { bark?: { cache_detected?: boolean; cache?: string | null; files_found?: string[]; files_missing?: string[] }; xtts_v2?: { cache_detected?: boolean; cache?: string | null } };
+  cache_search?: { bark?: string[]; xtts_v2?: string[] };
+  engine_blockers?: { bark?: string[]; xtts_v2?: string[] };
   ffmpeg?: boolean;
   ffprobe?: boolean;
   coqui_terms_accepted?: boolean;
@@ -299,14 +302,32 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
       const diagnostics = await getDiagnostics();
       const modules = diagnostics.modules || {};
       const engines = {
-        bark: { ready: engineReady(diagnostics, 'bark'), package: Boolean(modules.bark), cache: Boolean(diagnostics.models?.bark?.cache_detected) },
-        xtts_v2: { ready: engineReady(diagnostics, 'xtts_v2'), package: Boolean(modules.TTS), cache: Boolean(diagnostics.models?.xtts_v2?.cache_detected) },
+        bark: {
+          ready: engineReady(diagnostics, 'bark'),
+          package: Boolean(modules.bark),
+          cache: Boolean(diagnostics.models?.bark?.cache_detected),
+          cachePath: diagnostics.models?.bark?.cache || null,
+          modelFilesFound: diagnostics.models?.bark?.files_found || [],
+          modelFilesMissing: diagnostics.models?.bark?.files_missing || [],
+          cacheSearch: diagnostics.cache_search?.bark || [],
+          blockers: diagnostics.engine_blockers?.bark || [],
+        },
+        xtts_v2: {
+          ready: engineReady(diagnostics, 'xtts_v2'),
+          package: Boolean(modules.TTS),
+          cache: Boolean(diagnostics.models?.xtts_v2?.cache_detected),
+          cachePath: diagnostics.models?.xtts_v2?.cache || null,
+          cacheSearch: diagnostics.cache_search?.xtts_v2 || [],
+          blockers: diagnostics.engine_blockers?.xtts_v2 || [],
+        },
       };
       res.setHeader('Cache-Control', 'no-store');
       return res.json({
         ok: engines.bark.ready || engines.xtts_v2.ready,
         pythonVersion: diagnostics.python_version || null,
+        pythonExecutable: diagnostics.python || null,
         modules: diagnostics.modules || {},
+        cacheSearch: diagnostics.cache_search || {},
         engines,
         ffmpeg: Boolean(diagnostics.ffmpeg), ffprobe: Boolean(diagnostics.ffprobe),
         coquiTermsAccepted: Boolean(diagnostics.coqui_terms_accepted),
