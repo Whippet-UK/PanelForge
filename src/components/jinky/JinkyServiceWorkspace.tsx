@@ -135,7 +135,7 @@ type JinkyProfile = 'auto' | 'analyst' | 'planner' | 'repository-explorer' | 'fr
 type JinkyResponseLength = 'auto' | 'concise' | 'detailed';
 type HistoryLimit = '4' | '6' | '12' | 'all';
 type JinkyJobMode = 'auto-orchestrate' | 'general-chat' | 'image-generation' | 'image-editing' | 'audio-generation' | 'music-generation' | 'gif-animation' | '3d-assets' | 'website-builder' | 'game-builder' | 'project-builder' | 'research';
-type JinkyRouteCatalogue = { registeredExecutorCount: number; capabilities: Array<{ id: string; operations: Array<{ id: string; executorRegistered: boolean }> }> };
+type JinkyRouteCatalogue = { registeredExecutorCount: number; capabilities: Array<{ id: string; health: 'available' | 'unavailable' | 'unknown'; operations: Array<{ id: string; executorRegistered: boolean }> }> };
 
 interface JinkyUiPreferences {
   jobMode: JinkyJobMode;
@@ -3679,9 +3679,16 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   if (!target) return null;
                   const capability = routeCatalogue.capabilities.find(item => item.id === target[0]);
                   const operation = capability?.operations.find(item => item.id === target[1]);
-                  return operation?.executorRegistered
-                    ? <span className="text-[10px] text-emerald-300">Task executor connected for this operation.</span>
-                    : <span className="text-[10px] text-amber-300">No connected task executor for this operation yet; do not expect automatic execution.</span>;
+                  const healthLabel = capability?.health === 'available'
+                    ? 'Engine health: available.'
+                    : capability?.health === 'unavailable'
+                      ? 'Engine health: unavailable.'
+                      : 'Engine health: not probed.';
+                  return (
+                    <span className={`text-[10px] ${operation?.executorRegistered && capability?.health === 'available' ? 'text-emerald-300' : 'text-amber-300'}`}>
+                      {operation?.executorRegistered ? 'Task executor connected.' : 'No connected task executor for this operation yet; do not expect automatic execution.'} {healthLabel}
+                    </span>
+                  );
                 })()}
                 <label htmlFor="jinky-intent" className="inline-flex items-center gap-1 text-[10px] text-slate-500">
                   <span>Task mode</span>
