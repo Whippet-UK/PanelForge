@@ -67,15 +67,31 @@ def find_xtts_cache() -> str | None:
     return None
 
 
-def find_bark_cache() -> str | None:
-    required = ("text*.pt", "coarse*.pt", "fine*.pt", "codec*.pt")
+def inspect_bark_cache() -> dict:
+    # Bark's preload_models() loads four distinct checkpoints. Report partial
+    # caches rather than collapsing three present files into a generic failure.
+    required = {
+        "text": "text*.pt",
+        "coarse": "coarse*.pt",
+        "fine": "fine*.pt",
+        "codec": "codec*.pt",
+    }
+    best = {"cache": None, "files_found": [], "files_missing": list(required)}
+    best_count = -1
     for root in bark_cache_roots():
-        if root.is_dir() and all(any(root.rglob(pattern)) for pattern in required):
-            return str(root)
-    return None
+        if not root.is_dir():
+            continue
+        found = [name for name, pattern in required.items() if any(root.rglob(pattern))]
+        missing = [name for name in required if name not in found]
+        if len(found) > best_count:
+            best = {"cache": str(root), "files_found": found, "files_missing": missing}
+            best_count = len(found)
+        if not missing:
+            return best
+    return best
 
 
-def engine_blockers(engine: str, modules: dict[str, bool], bark_cache: str | None, xtts_cache: str | None,
+def engine_blockers(engine: str, modules: dict[str, bool], bark_cache: dict, xtts_cache: str | None,
                     ffmpeg: bool, ffprobe: bool, coqui_terms_accepted: bool) -> list[str]:
     blockers: list[str] = []
     required = ("pydub", "torch", "transformers", "numpy", "scipy")
@@ -85,8 +101,10 @@ def engine_blockers(engine: str, modules: dict[str, bool], bark_cache: str | Non
     if engine == "bark":
         if not modules.get("bark", False):
             blockers.append("Python module 'bark' is missing from the configured interpreter.")
-        if not bark_cache:
+        if not bark_cache.get("cache"):
             blockers.append("Bark model files were not found in the configured/default cache locations.")
+        elif bark_cache.get("files_missing"):
+            blockers.append("Bark cache is incomplete; missing checkpoint(s): " + ", ".join(bark_cache["files_missing"]) + ". Bark preload_models() requires text, coarse, fine and codec checkpoints.")
     else:
         if not modules.get("TTS", False):
             blockers.append("Python module 'TTS' (Coqui TTS) is missing from the configured interpreter.")
@@ -102,7 +120,7 @@ def engine_blockers(engine: str, modules: dict[str, bool], bark_cache: str | Non
 
 modules = {name: module_available(name) for name in ("bark", "TTS", "pydub", "torch", "transformers", "numpy", "scipy")}
 xtts_cache = find_xtts_cache()
-bark_cache = find_bark_cache()
+bark_cache = inspect_bark_cache()
 ffmpeg = shutil.which("ffmpeg")
 ffprobe = shutil.which("ffprobe")
 coqui_terms_accepted = os.environ.get("COQUI_TOS_AGREED") == "1"
@@ -112,7 +130,7 @@ result = {
     "python_version": sys.version.split()[0],
     "modules": modules,
     "models": {
-        "bark": {"cache_detected": bool(bark_cache), "cache": bark_cache},
+        "bark": {"cache_detected": bool(bark_cache["cache"]) and not bark_cache["files_missing"], "cache": bark_cache["cache"], "files_found": bark_cache["files_found"], "files_missing": bark_cache["files_missing"]},
         "xtts_v2": {"cache_detected": bool(xtts_cache), "cache": xtts_cache},
     },
     "cache_search": {
