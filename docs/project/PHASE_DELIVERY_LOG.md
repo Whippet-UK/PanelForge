@@ -2012,3 +2012,13 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
 
+
+
+## Current change batch — v1.6.347 (2026-12-21) Voice Generator diagnostics transparency
+
+- **User correction:** Music Studio/ACE-Step startup works; one real music-generation test produced playable audio. The former ACE-Step launcher blocker is resolved by user runtime evidence. AudioCraft MusicGen/AudioGen and Demucs remain separate unconfirmed checks.
+- **Voice Generator evidence:** user screen reports Python 3.12.10, FFmpeg ready, FFprobe ready, Voice DB ready, Bark unavailable, XTTS v2 unavailable, Coqui terms not acknowledged.
+- **Source audit:** diagnostics found Python interpreter but only returned module booleans and cache flags; API forwarded booleans while the UI omitted them and cache search paths, leaving generic "unavailable" statuses.
+- **Changed:** detailed read-only blocker/cache diagnostics in `scripts/voice_generator_diagnostics.py`; API response fields in `server/services/voice-generator-services.ts`; expandable per-engine diagnostics in `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`; assertions in `tests/voice-generator-services.test.ts`.
+- **Safety:** no installs, downloads, repairs, model/cache writes or Gina-AI modifications. XTTS CPML terms are never auto-accepted. Gina's mutating `scripts/check_audio_env.py` must not be run.
+- **Status:** PR #93 authored; hosted CI and user refresh of the expanded diagnostics remain pending.
