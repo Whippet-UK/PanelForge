@@ -128,3 +128,12 @@
 - [ ] Verify the other advertised VRAM tiers against suitable hardware or a reliable representative test environment.
 
 **Gate:** hosted CI is green, but Phase 19 remains *implemented — local acceptance and explicit block-swap integration outstanding*. Do not mark the phase fully done until all mandatory items above are resolved.
+
+
+### Phase 19 — Gina launcher reconciliation (2026-12-21)
+
+- [x] Inspected the actual user-provided Gina launcher. It uses `C:\\Gina_AI\\g_env\\Scripts\\activate.bat`, the existing `ComfyUI_windows_portable\\ComfyUI\\main.py`, and the proven flags `--lowvram --fp8_e4m3fn-text-enc --disable-xformers`.
+- [x] Updated the repository reference launcher to use the same existing Gina Python interpreter and ComfyUI path, and preserve the two additional working flags for every tier.
+- [x] Updated backend launch-flag reporting and tests so 8 GB Maximum uses `--lowvram` rather than the reference launcher's previous `--novram` choice.
+- [x] Kept the user's local `Start_ComfyUI.bat` untouched. The repository reference is not automatically copied over it.
+- [ ] Final local ComfyUI startup and GPU generation acceptance remains the last stage. Do not run either launcher during implementation validation.
