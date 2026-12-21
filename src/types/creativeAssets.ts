@@ -72,6 +72,7 @@ export type CreativeAssetPublicRecord = Omit<CreativeAssetRecord, 'storagePath'>
 
 export interface CreativeStudioCapabilities {
   studioId: string;
+  label?: string;
   accepts: Array<{
     mediaFamily: CreativeAssetMediaFamily;
     formats: string[];
@@ -82,3 +83,44 @@ export interface CreativeStudioCapabilities {
     export: boolean;
   }>;
 }
+
+export interface CreativeAssetLineageNode {
+  assetId: string;
+  version: number;
+  name: string;
+  mediaFamily: CreativeAssetMediaFamily;
+  studio: string;
+  origin: CreativeAssetOrigin;
+  availability: CreativeAssetAvailability;
+  depth: number;
+  parent?: CreativeAssetReference;
+}
+
+export interface CreativeAssetLineageGraph {
+  root: CreativeAssetLineageNode;
+  ancestors: CreativeAssetLineageNode[];
+  descendants: CreativeAssetLineageNode[];
+  totalNodes: number;
+}
+
+export interface CreativeAssetBatchVerifySummary {
+  checkedAt: string;
+  total: number;
+  available: number;
+  missing: number;
+  integrityError: number;
+  results: Array<{
+    assetId: string;
+    version: number;
+    name: string;
+    availability: CreativeAssetAvailability;
+    error?: string;
+  }>;
+}
+
+export interface CreativeAssetRecoveryResult {
+  mode: 'restored-exact' | 'new-version';
+  asset: CreativeAssetPublicRecord;
+  message: string;
+}
+

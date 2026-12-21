@@ -4,12 +4,17 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type {
+  CreativeAssetAvailability,
+  CreativeAssetBatchVerifySummary,
+  CreativeAssetLineageGraph,
+  CreativeAssetLineageNode,
   CreativeAssetMediaFamily,
   CreativeAssetOrigin,
   CreativeAssetPublicRecord,
   CreativeAssetRecord,
   CreativeAssetReference,
   CreativeAssetSource,
+  CreativeStudioCapabilities,
 } from '../../src/types/creativeAssets.ts';
 
 export interface CreativeAssetServicesDeps {
@@ -53,7 +58,235 @@ const MIME_TYPES: Record<string, string> = {
   '.avif': 'image/avif',
   '.bmp': 'image/bmp',
   '.zip': 'application/zip',
+  '.mov': 'video/quicktime',
+  '.svg': 'image/svg+xml',
+  '.jxl': 'image/jxl',
 };
+
+export const STUDIO_CAPABILITY_MATRIX: CreativeStudioCapabilities[] = [
+  {
+    studioId: 'image-studio',
+    label: 'Image Studio',
+    accepts: [
+      { mediaFamily: 'image', formats: ['png', 'jpg', 'webp'], import: true, reference: true, preview: true, edit: true, export: true },
+    ],
+  },
+  {
+    studioId: 'render-studio',
+    label: 'Jinkymark Render Studio',
+    accepts: [
+      { mediaFamily: 'image', formats: ['png', 'jpg', 'webp'], import: true, reference: true, preview: true, edit: true, export: true },
+    ],
+  },
+  {
+    studioId: 'gif-story',
+    label: 'GIF Maker & Story Studio',
+    accepts: [
+      { mediaFamily: 'image', formats: ['png', 'jpg', 'webp', 'svg'], import: true, reference: true, preview: true, edit: true, export: true },
+      { mediaFamily: 'animation', formats: ['gif', 'webp', 'apng'], import: true, reference: true, preview: true, edit: true, export: true },
+      { mediaFamily: 'video', formats: ['mp4', 'webm', 'mov'], import: true, reference: true, preview: true, edit: false, export: true },
+    ],
+  },
+  {
+    studioId: 'video-studio',
+    label: 'Video Studio (ComfyUI Wan)',
+    accepts: [
+      { mediaFamily: 'image', formats: ['png', 'jpg', 'webp'], import: true, reference: true, preview: true, edit: false, export: false },
+      { mediaFamily: 'video', formats: ['mp4', 'webp'], import: false, reference: true, preview: true, edit: false, export: true },
+    ],
+  },
+  {
+    studioId: 'music-studio',
+    label: 'Music Studio',
+    accepts: [
+      { mediaFamily: 'music', formats: ['wav', 'mp3', 'flac', 'ogg'], import: true, reference: true, preview: true, edit: true, export: true },
+      { mediaFamily: 'audio', formats: ['wav', 'mp3', 'flac'], import: true, reference: true, preview: true, edit: true, export: true },
+    ],
+  },
+  {
+    studioId: 'voice-generator',
+    label: 'Voice Generator',
+    accepts: [
+      { mediaFamily: 'audio', formats: ['wav', 'mp3', 'flac'], import: true, reference: true, preview: true, edit: true, export: true },
+    ],
+  },
+  {
+    studioId: 'unified-audio-deck',
+    label: 'Unified AudioDeck',
+    accepts: [
+      { mediaFamily: 'audio', formats: ['wav', 'mp3', 'flac'], import: true, reference: true, preview: true, edit: true, export: true },
+      { mediaFamily: 'music', formats: ['wav', 'mp3', 'flac'], import: true, reference: true, preview: true, edit: true, export: true },
+      { mediaFamily: 'document', formats: ['zip'], import: false, reference: true, preview: false, edit: false, export: true },
+    ],
+  },
+  {
+    studioId: 'stream-inject',
+    label: 'StreamInject',
+    accepts: [
+      { mediaFamily: 'image', formats: ['png', 'jpg', 'webp'], import: true, reference: true, preview: true, edit: true, export: false },
+      { mediaFamily: 'animation', formats: ['gif', 'webp'], import: true, reference: true, preview: true, edit: true, export: false },
+      { mediaFamily: 'video', formats: ['mp4', 'webm', 'mov'], import: true, reference: true, preview: true, edit: true, export: true },
+      { mediaFamily: 'audio', formats: ['wav', 'mp3', 'flac', 'ogg'], import: true, reference: true, preview: true, edit: true, export: false },
+      { mediaFamily: 'music', formats: ['wav', 'mp3', 'flac', 'ogg'], import: true, reference: true, preview: true, edit: true, export: false },
+    ],
+  },
+  {
+    studioId: 'designer',
+    label: 'Panel Designer',
+    accepts: [
+      { mediaFamily: 'image', formats: ['png', 'jpg', 'webp', 'svg'], import: true, reference: true, preview: true, edit: true, export: true },
+      { mediaFamily: 'animation', formats: ['gif', 'webp'], import: true, reference: true, preview: true, edit: false, export: false },
+    ],
+  },
+  {
+    studioId: 'jinky',
+    label: 'Jinky Creative Studio',
+    accepts: [
+      { mediaFamily: 'text', formats: ['txt', 'md'], import: true, reference: true, preview: true, edit: true, export: true },
+      { mediaFamily: 'image', formats: ['png', 'jpg', 'webp'], import: true, reference: true, preview: true, edit: true, export: true },
+      { mediaFamily: 'audio', formats: ['wav', 'mp3', 'flac'], import: true, reference: true, preview: true, edit: false, export: true },
+      { mediaFamily: 'video', formats: ['mp4', 'webm'], import: true, reference: true, preview: true, edit: false, export: true },
+      { mediaFamily: 'document', formats: ['zip', 'pdf'], import: false, reference: true, preview: false, edit: false, export: true },
+    ],
+  },
+];
+
+function decodeRecoveryDataUrl(dataUrl: unknown): { buffer: Buffer; mimeType: string; extension: string } {
+  if (typeof dataUrl !== 'string') throw new Error('Replacement file must be supplied as a data URL.');
+  const match = /^data:([a-zA-Z0-9.+/-]+);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+  if (!match) throw new Error('Invalid base64 data URL for recovery file.');
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length === 0 || buffer.length > 25 * 1024 * 1024) {
+    throw new Error('Recovery file must be non-empty and no larger than 25 MB.');
+  }
+  const mimeType = match[1].toLowerCase();
+  const extFromMime = Object.entries(MIME_TYPES).find(([, m]) => m === mimeType)?.[0] || '.bin';
+  return { buffer, mimeType, extension: extFromMime };
+}
+
+function toLineageNode(record: CreativeAssetRecord, depth: number): CreativeAssetLineageNode {
+  return {
+    assetId: record.assetId,
+    version: record.version,
+    name: record.name,
+    mediaFamily: record.mediaFamily,
+    studio: record.source.studio,
+    origin: record.origin,
+    availability: record.availability,
+    depth,
+    ...(record.parent ? { parent: { ...record.parent } } : {}),
+  };
+}
+
+export async function verifyAllCreativeAssets(): Promise<CreativeAssetBatchVerifySummary> {
+  const checkedAt = new Date().toISOString();
+  return updateRegistry(async (document) => {
+    let available = 0;
+    let missing = 0;
+    let integrityError = 0;
+    const results: CreativeAssetBatchVerifySummary['results'] = [];
+    for (const asset of document.assets) {
+      let status: CreativeAssetAvailability = 'available';
+      let errorMsg: string | undefined;
+      try {
+        const realFile = await fs.promises.realpath(asset.storagePath);
+        const stat = await fs.promises.stat(realFile);
+        if (realFile !== asset.storagePath || !stat.isFile() || stat.size !== asset.sizeBytes || stat.mtime.toISOString() !== asset.modifiedAt) {
+          status = 'integrity-error';
+          errorMsg = 'File metadata or size changed since registration.';
+        } else {
+          const actualHash = await hashFile(realFile);
+          if (actualHash !== asset.sha256) {
+            status = 'integrity-error';
+            errorMsg = 'SHA-256 digest does not match recorded hash.';
+          }
+        }
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+          status = 'missing';
+          errorMsg = 'File is missing from local storage.';
+        } else {
+          status = 'integrity-error';
+          errorMsg = err instanceof Error ? err.message : 'Unable to verify file.';
+        }
+      }
+      asset.availability = status;
+      if (status === 'available') available += 1;
+      else if (status === 'missing') missing += 1;
+      else integrityError += 1;
+      results.push({
+        assetId: asset.assetId,
+        version: asset.version,
+        name: asset.name,
+        availability: status,
+        ...(errorMsg ? { error: errorMsg } : {}),
+      });
+    }
+    return {
+      checkedAt,
+      total: document.assets.length,
+      available,
+      missing,
+      integrityError,
+      results,
+    };
+  });
+}
+
+export async function buildCreativeAssetLineage(assetId: string, version: number): Promise<CreativeAssetLineageGraph | null> {
+  const document = await readRegistry();
+  const byKey = new Map<string, CreativeAssetRecord>();
+  const childrenByKey = new Map<string, CreativeAssetRecord[]>();
+  for (const asset of document.assets) {
+    byKey.set(`${asset.assetId}@${asset.version}`, asset);
+    if (asset.parent) {
+      const pKey = `${asset.parent.assetId}@${asset.parent.version}`;
+      const list = childrenByKey.get(pKey) ?? [];
+      list.push(asset);
+      childrenByKey.set(pKey, list);
+    }
+  }
+  const rootRecord = byKey.get(`${assetId}@${version}`);
+  if (!rootRecord) return null;
+
+  const ancestors: CreativeAssetLineageNode[] = [];
+  const seenUp = new Set<string>([`${rootRecord.assetId}@${rootRecord.version}`]);
+  let cursor = rootRecord;
+  let depthUp = -1;
+  while (cursor.parent && depthUp >= -20) {
+    const pKey = `${cursor.parent.assetId}@${cursor.parent.version}`;
+    if (seenUp.has(pKey)) break;
+    seenUp.add(pKey);
+    const parentRecord = byKey.get(pKey);
+    if (!parentRecord) break;
+    ancestors.unshift(toLineageNode(parentRecord, depthUp));
+    cursor = parentRecord;
+    depthUp -= 1;
+  }
+
+  const descendants: CreativeAssetLineageNode[] = [];
+  const seenDown = new Set<string>([`${rootRecord.assetId}@${rootRecord.version}`]);
+  const queue: Array<{ rec: CreativeAssetRecord; depth: number }> = [{ rec: rootRecord, depth: 0 }];
+  while (queue.length > 0 && descendants.length < 100) {
+    const current = queue.shift()!;
+    if (current.depth >= 10) continue;
+    const kids = childrenByKey.get(`${current.rec.assetId}@${current.rec.version}`) ?? [];
+    for (const kid of kids) {
+      const kKey = `${kid.assetId}@${kid.version}`;
+      if (seenDown.has(kKey)) continue;
+      seenDown.add(kKey);
+      descendants.push(toLineageNode(kid, current.depth + 1));
+      queue.push({ rec: kid, depth: current.depth + 1 });
+    }
+  }
+
+  return {
+    root: toLineageNode(rootRecord, 0),
+    ancestors,
+    descendants,
+    totalNodes: 1 + ancestors.length + descendants.length,
+  };
+}
 
 function registryRoot(): string {
   return path.resolve(process.env.PANELFORGE_CREATIVE_ASSETS_DIR || path.join(__dirname, 'storage', 'creative-assets'));
@@ -529,6 +762,22 @@ async function findAssetDependencies(assetId: string, version: number): Promise<
 }
 
 export function registerCreativeAssetServices(app: Express, deps: CreativeAssetServicesDeps): void {
+  app.get('/api/creative-assets/capabilities', (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ schemaVersion: 1, studios: STUDIO_CAPABILITY_MATRIX });
+  });
+
+  app.post('/api/creative-assets/verify-all', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset verification is available only on this PC.' });
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json(await verifyAllCreativeAssets());
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Batch verification failed.' });
+    }
+  });
+
   app.get('/api/creative-assets/stats', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
     try {
@@ -583,6 +832,97 @@ export function registerCreativeAssetServices(app: Express, deps: CreativeAssetS
       return res.json({ key, annotation: saved });
     } catch (error) {
       return res.status(503).json({ error: error instanceof Error ? error.message : 'Failed to save asset annotation.' });
+    }
+  });
+
+  app.get('/api/creative-assets/:assetId/:version/lineage', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
+    const version = Number(req.params.version);
+    if (!Number.isSafeInteger(version) || version < 1) return res.status(400).json({ error: 'Invalid creative asset version.' });
+    try {
+      const lineage = await buildCreativeAssetLineage(req.params.assetId, version);
+      if (!lineage) return res.status(404).json({ error: 'Creative asset version was not found.' });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json(lineage);
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Failed to build lineage graph.' });
+    }
+  });
+
+  app.post('/api/creative-assets/:assetId/:version/recover', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset recovery is available only on this PC.' });
+    const version = Number(req.params.version);
+    if (!Number.isSafeInteger(version) || version < 1) return res.status(400).json({ error: 'Invalid creative asset version.' });
+    try {
+      const decoded = decodeRecoveryDataUrl(req.body?.dataUrl);
+      const originalFileName = typeof req.body?.originalFileName === 'string'
+        ? path.basename(req.body.originalFileName).slice(0, 120)
+        : undefined;
+      const requestedMode = req.body?.mode === 'new-version' ? 'new-version' : 'auto';
+      const uploadedSha256 = crypto.createHash('sha256').update(decoded.buffer).digest('hex');
+
+      const result = await updateRegistry(async (document) => {
+        const existing = document.assets.find((item) => item.assetId === req.params.assetId && item.version === version);
+        if (!existing) return null;
+
+        const root = registryRoot();
+        const recoveryDir = path.join(root, 'recovered');
+        await fs.promises.mkdir(recoveryDir, { recursive: true });
+        const realRecoveryDir = await fs.promises.realpath(recoveryDir);
+        const safeExt = path.extname(originalFileName || '') || existing.extension || decoded.extension;
+        const targetPath = path.join(realRecoveryDir, `${crypto.randomUUID()}${safeExt}`);
+        await fs.promises.writeFile(targetPath, decoded.buffer, { flag: 'wx' });
+        const stat = await fs.promises.stat(targetPath);
+
+        if (requestedMode !== 'new-version' && uploadedSha256 === existing.sha256) {
+          existing.storagePath = targetPath;
+          existing.modifiedAt = stat.mtime.toISOString();
+          existing.sizeBytes = stat.size;
+          existing.availability = 'available';
+          return {
+            mode: 'restored-exact' as const,
+            asset: toPublicRecord(existing),
+            message: 'SHA-256 matched the recorded digest. Exact immutable asset version restored.',
+          };
+        }
+
+        const versionsForAsset = document.assets.filter((item) => item.assetId === existing.assetId);
+        const nextVersion = versionsForAsset.reduce((max, item) => Math.max(max, item.version), existing.version) + 1;
+        const now = new Date().toISOString();
+        const derived: CreativeAssetRecord = {
+          assetId: existing.assetId,
+          version: nextVersion,
+          schemaVersion: 1,
+          name: existing.name,
+          originalFileName: originalFileName || existing.originalFileName,
+          mediaFamily: existing.mediaFamily,
+          mimeType: MIME_TYPES[safeExt.toLowerCase()] || decoded.mimeType || existing.mimeType,
+          extension: safeExt.toLowerCase(),
+          sizeBytes: stat.size,
+          sha256: uploadedSha256,
+          createdAt: now,
+          registeredAt: now,
+          modifiedAt: stat.mtime.toISOString(),
+          source: { ...existing.source, operation: 'recovery-new-version' },
+          origin: 'user-file',
+          parent: { assetId: existing.assetId, version: existing.version },
+          availability: 'available',
+          ...(existing.licensing ? { licensing: { ...existing.licensing } } : {}),
+          storagePath: targetPath,
+        };
+        document.assets.push(derived);
+        return {
+          mode: 'new-version' as const,
+          asset: toPublicRecord(derived),
+          message: `Replacement bytes differ from v${existing.version}. Preserved v${existing.version} untouched and registered v${nextVersion}.`,
+        };
+      });
+
+      if (!result) return res.status(404).json({ error: 'Creative asset version was not found.' });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json(result);
+    } catch (error) {
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Asset recovery failed.' });
     }
   });
 

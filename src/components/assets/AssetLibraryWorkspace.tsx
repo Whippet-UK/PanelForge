@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   Download,
   FileText,
   Film,
@@ -22,8 +23,17 @@ import {
   Star,
   Tag,
   Trash2,
+  Upload,
+  X,
 } from 'lucide-react';
-import type { CreativeAssetMediaFamily, CreativeAssetPublicRecord } from '../../types/creativeAssets';
+import type {
+  CreativeAssetBatchVerifySummary,
+  CreativeAssetLineageGraph,
+  CreativeAssetMediaFamily,
+  CreativeAssetPublicRecord,
+  CreativeAssetRecoveryResult,
+  CreativeStudioCapabilities,
+} from '../../types/creativeAssets';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { formatBytes } from '../../utils/globalShell';
 
@@ -67,6 +77,7 @@ export interface AssetLibraryWorkspaceProps {
   onSetPanelBackground: (imageUrl: string) => void;
   onSendAudioToAudioDeck: (assetName: string) => void;
   onSendToStreamInject?: (asset: CreativeAssetPublicRecord, role: 'media' | 'primary-audio' | 'bgm-audio') => void;
+  onSendToVideoStudio?: (asset: CreativeAssetPublicRecord) => void;
 }
 
 const MEDIA_FAMILIES: Array<{ id: 'all' | CreativeAssetMediaFamily; label: string }> = [
@@ -112,6 +123,7 @@ export function AssetLibraryWorkspace({
   onSetPanelBackground,
   onSendAudioToAudioDeck,
   onSendToStreamInject,
+  onSendToVideoStudio,
 }: AssetLibraryWorkspaceProps) {
   const [assets, setAssets] = useState<CreativeAssetPublicRecord[]>([]);
   const [annotations, setAnnotations] = useState<Record<string, AssetAnnotation>>({});
@@ -120,6 +132,7 @@ export function AssetLibraryWorkspace({
 
   const [familyFilter, setFamilyFilter] = useState<'all' | CreativeAssetMediaFamily>('all');
   const [studioFilter, setStudioFilter] = useState<string>('all');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available' | 'issues'>('all');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'newest' | 'name' | 'size'>('newest');
@@ -128,8 +141,18 @@ export function AssetLibraryWorkspace({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [verifyMap, setVerifyMap] = useState<Record<string, VerifyResult>>({});
   const [verifyBusy, setVerifyBusy] = useState(false);
+  const [scanAllBusy, setScanAllBusy] = useState(false);
+  const [scanSummary, setScanSummary] = useState<CreativeAssetBatchVerifySummary | null>(null);
   const [depMap, setDepMap] = useState<Record<string, DependencyResult>>({});
   const [depBusy, setDepBusy] = useState(false);
+  const [lineageMap, setLineageMap] = useState<Record<string, CreativeAssetLineageGraph>>({});
+  const [lineageBusy, setLineageBusy] = useState(false);
+  const [capabilitiesOpen, setCapabilitiesOpen] = useState(false);
+  const [capabilities, setCapabilities] = useState<CreativeStudioCapabilities[] | null>(null);
+  const [capabilitiesBusy, setCapabilitiesBusy] = useState(false);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState<{ tone: 'success' | 'info' | 'error'; text: string } | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
 
   const [draftTags, setDraftTags] = useState('');
   const [draftNotes, setDraftNotes] = useState('');
@@ -216,12 +239,29 @@ export function AssetLibraryWorkspace({
           noteText.includes(q)
         );
       })
+      .filter((asset) => {
+        if (availabilityFilter === 'available') return asset.availability === 'available';
+        if (availabilityFilter === 'issues') return asset.availability !== 'available';
+        return true;
+      })
       .sort((a, b) => {
         if (sortBy === 'name') return a.name.localeCompare(b.name);
         if (sortBy === 'size') return b.sizeBytes - a.sizeBytes;
         return b.registeredAt.localeCompare(a.registeredAt);
       });
-  }, [annotations, assets, familyFilter, favoritesOnly, search, sortBy, studioFilter]);
+  }, [annotations, assets, availabilityFilter, familyFilter, favoritesOnly, search, sortBy, studioFilter]);
+
+  const healthCounts = useMemo(() => {
+    let available = 0;
+    let missing = 0;
+    let integrityError = 0;
+    for (const item of assets) {
+      if (item.availability === 'available') available += 1;
+      else if (item.availability === 'missing') missing += 1;
+      else integrityError += 1;
+    }
+    return { available, missing, integrityError };
+  }, [assets]);
 
   const selectedAsset = useMemo(
     () => filteredAssets.find((item) => annotationKey(item.assetId, item.version) === selectedKey)
@@ -244,6 +284,8 @@ export function AssetLibraryWorkspace({
   useEffect(() => {
     setDraftTags(selectedAnnotation.tags.join(', '));
     setDraftNotes(selectedAnnotation.notes);
+    setRecoveryMessage(null);
+    setCopiedRef(false);
   }, [selectedAnnotation.notes, selectedAnnotation.tags, selectedKey]);
 
   const totalBytes = useMemo(
@@ -328,8 +370,115 @@ export function AssetLibraryWorkspace({
     [pushLog],
   );
 
+  const scanAllAssets = useCallback(async () => {
+    setScanAllBusy(true);
+    try {
+      const res = await fetch('/api/creative-assets/verify-all', { method: 'POST', cache: 'no-store' });
+      const body = (await res.json().catch(() => ({}))) as CreativeAssetBatchVerifySummary & { error?: string };
+      if (!res.ok || typeof body.total !== 'number') throw new Error(body.error || `HTTP ${res.status}`);
+      setScanSummary(body);
+      const nextVerify: Record<string, VerifyResult> = {};
+      for (const r of body.results) {
+        nextVerify[annotationKey(r.assetId, r.version)] = {
+          valid: r.availability === 'available',
+          ...(r.error ? { error: r.error } : {}),
+        };
+      }
+      setVerifyMap((prev) => ({ ...prev, ...nextVerify }));
+      await refreshLibrary();
+      pushLog(
+        body.missing > 0 || body.integrityError > 0 ? 'warn' : 'success',
+        'Scan All',
+        `SHA-256 scan complete: ${body.available} available, ${body.missing} missing, ${body.integrityError} integrity error(s).`,
+      );
+    } catch (err) {
+      pushLog('error', 'Scan All', 'Batch SHA-256 verification failed', err instanceof Error ? err.message : undefined);
+    } finally {
+      setScanAllBusy(false);
+    }
+  }, [pushLog, refreshLibrary]);
+
+  const openCapabilitiesModal = useCallback(async () => {
+    setCapabilitiesOpen(true);
+    if (capabilities) return;
+    setCapabilitiesBusy(true);
+    try {
+      const res = await fetch('/api/creative-assets/capabilities', { cache: 'no-store' });
+      const body = (await res.json().catch(() => ({}))) as { studios?: CreativeStudioCapabilities[]; error?: string };
+      if (!res.ok || !Array.isArray(body.studios)) throw new Error(body.error || `HTTP ${res.status}`);
+      setCapabilities(body.studios);
+    } catch (err) {
+      pushLog('error', 'Capabilities', 'Could not load studio capability matrix', err instanceof Error ? err.message : undefined);
+    } finally {
+      setCapabilitiesBusy(false);
+    }
+  }, [capabilities, pushLog]);
+
+  const inspectLineage = useCallback(
+    async (asset: CreativeAssetPublicRecord) => {
+      const key = annotationKey(asset.assetId, asset.version);
+      setLineageBusy(true);
+      try {
+        const res = await fetch(`/api/creative-assets/${encodeURIComponent(asset.assetId)}/${asset.version}/lineage`, {
+          cache: 'no-store',
+        });
+        const body = (await res.json().catch(() => ({}))) as CreativeAssetLineageGraph & { error?: string };
+        if (!res.ok || !body.root) throw new Error(body.error || `HTTP ${res.status}`);
+        setLineageMap((prev) => ({ ...prev, [key]: body }));
+        pushLog('info', 'Lineage', `Loaded ${body.totalNodes} lineage node(s) for ${asset.name} v${asset.version}`);
+      } catch (err) {
+        pushLog('error', 'Lineage', `Lineage load failed for ${asset.name}`, err instanceof Error ? err.message : undefined);
+      } finally {
+        setLineageBusy(false);
+      }
+    },
+    [pushLog],
+  );
+
+  const handleRecoverAsset = useCallback(
+    async (asset: CreativeAssetPublicRecord, file: File | null) => {
+      if (!file) return;
+      setRecoveryBusy(true);
+      setRecoveryMessage(null);
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Unable to read the selected recovery file.'));
+          reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Invalid recovery file data.')));
+          reader.readAsDataURL(file);
+        });
+        const res = await fetch(`/api/creative-assets/${encodeURIComponent(asset.assetId)}/${asset.version}/recover`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dataUrl, originalFileName: file.name, mode: 'auto' }),
+        });
+        const body = (await res.json().catch(() => ({}))) as CreativeAssetRecoveryResult & { error?: string };
+        if (!res.ok || !body.asset) throw new Error(body.error || `HTTP ${res.status}`);
+        setRecoveryMessage({ tone: body.mode === 'restored-exact' ? 'success' : 'info', text: body.message });
+        pushLog(body.mode === 'restored-exact' ? 'success' : 'info', 'Recovery', body.message);
+        await refreshLibrary();
+        setSelectedKey(annotationKey(body.asset.assetId, body.asset.version));
+        setVerifyMap((prev) => ({
+          ...prev,
+          [annotationKey(body.asset.assetId, body.asset.version)]: { valid: true, actualSha256: body.asset.sha256 },
+        }));
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Asset recovery failed.';
+        setRecoveryMessage({ tone: 'error', text: msg });
+        pushLog('error', 'Recovery', `Recovery failed for ${asset.name} v${asset.version}`, msg);
+      } finally {
+        setRecoveryBusy(false);
+      }
+    },
+    [pushLog, refreshLibrary],
+  );
+
   const selectedVerify = selectedAsset ? verifyMap[annotationKey(selectedAsset.assetId, selectedAsset.version)] : undefined;
   const selectedDeps = selectedAsset ? depMap[annotationKey(selectedAsset.assetId, selectedAsset.version)] : undefined;
+  const selectedLineage = selectedAsset ? lineageMap[annotationKey(selectedAsset.assetId, selectedAsset.version)] : undefined;
+  const selectedNeedsRecovery = Boolean(
+    selectedAsset && (selectedAsset.availability !== 'available' || (selectedVerify && !selectedVerify.valid)),
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#0A0C10] text-slate-100">
@@ -347,10 +496,33 @@ export function AssetLibraryWorkspace({
               />
             </div>
             <p className="mt-0.5 text-xs text-slate-400">
-              {filteredAssets.length} of {assets.length} exact asset version(s) · {formatBytes(totalBytes)} shown · Originals preserved read-only
+              {filteredAssets.length} of {assets.length} exact asset version(s) · {formatBytes(totalBytes)} shown ·{' '}
+              <span className="text-emerald-300">{healthCounts.available} available</span>
+              {healthCounts.missing > 0 && <span className="text-amber-300"> · {healthCounts.missing} missing</span>}
+              {healthCounts.integrityError > 0 && <span className="text-rose-300"> · {healthCounts.integrityError} integrity issue(s)</span>}
+              {scanSummary && <span className="text-slate-500"> · last scan {new Date(scanSummary.checkedAt).toLocaleTimeString()}</span>}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void scanAllAssets()}
+              disabled={scanAllBusy || assets.length === 0}
+              title="Re-verify SHA-256 integrity across every registered asset on disk without modifying files"
+              className="flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#141A24] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+            >
+              <ShieldCheck className={`h-3.5 w-3.5 text-emerald-400 ${scanAllBusy ? 'animate-pulse' : ''}`} />
+              {scanAllBusy ? 'Scanning…' : 'Scan All'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void openCapabilitiesModal()}
+              title="Inspect declared formats and import/reference/preview/edit/export support for all PanelForge studios"
+              className="flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#141A24] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 cursor-pointer"
+            >
+              <Layers className="h-3.5 w-3.5 text-sky-400" />
+              Capabilities
+            </button>
             <button
               type="button"
               onClick={() => setViewMode('grid')}
@@ -430,6 +602,17 @@ export function AssetLibraryWorkspace({
             {studios.map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
+          </select>
+
+          <select
+            value={availabilityFilter}
+            onChange={(e) => setAvailabilityFilter(e.target.value as 'all' | 'available' | 'issues')}
+            aria-label="Filter by file availability"
+            className="rounded-md border border-slate-700 bg-[#0A0C10] px-2.5 py-1.5 text-xs text-slate-200"
+          >
+            <option value="all">Health: All</option>
+            <option value="available">Available only</option>
+            <option value="issues">Missing / Integrity issues</option>
           </select>
 
           <select
@@ -670,6 +853,19 @@ export function AssetLibraryWorkspace({
                       </button>
                     </>
                   )}
+                  {onSendToVideoStudio && (selectedAsset.mediaFamily === 'image' || selectedAsset.mediaFamily === 'animation') && (
+                    <button
+                      type="button"
+                      title="Pins this exact immutable image version and sends it to Video Studio as the Wan I2V/TI2V start frame."
+                      onClick={() => {
+                        onSendToVideoStudio(selectedAsset);
+                        pushLog('info', 'Hand-off', `Sent ${selectedAsset.name} v${selectedAsset.version} to Video Studio (I2V start frame)`);
+                      }}
+                      className="w-full rounded-md border border-slate-700 bg-[#0A0C10] px-3 py-1.5 text-left text-xs font-medium text-slate-100 hover:bg-slate-800 cursor-pointer"
+                    >
+                      Send to Video Studio (I2V start frame)
+                    </button>
+                  )}
                   {onSendToStreamInject && ['image', 'animation', 'video'].includes(selectedAsset.mediaFamily) && (
                     <button
                       type="button"
@@ -723,6 +919,21 @@ export function AssetLibraryWorkspace({
                       )}
                     </>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ref = `${selectedAsset.assetId}@v${selectedAsset.version}`;
+                      void navigator.clipboard?.writeText(ref).then(() => {
+                        setCopiedRef(true);
+                        pushLog('info', 'Reference', `Copied immutable ref ${ref}`);
+                        window.setTimeout(() => setCopiedRef(false), 1800);
+                      });
+                    }}
+                    className="flex w-full items-center justify-between rounded-md border border-slate-700 bg-[#0A0C10] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 cursor-pointer"
+                  >
+                    <span>{copiedRef ? 'Copied asset ref!' : `Copy ref (${selectedAsset.assetId.slice(0, 8)}…@v${selectedAsset.version})`}</span>
+                    <Copy className="h-3.5 w-3.5 text-slate-400" />
+                  </button>
                   <a
                     href={contentUrl(selectedAsset)}
                     download={selectedAsset.originalFileName || selectedAsset.name}
@@ -757,6 +968,15 @@ export function AssetLibraryWorkspace({
                   >
                     <GitBranch className="h-3.5 w-3.5 text-sky-400" />
                     {depBusy ? 'Scanning…' : 'Check dependencies'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={lineageBusy}
+                    onClick={() => void inspectLineage(selectedAsset)}
+                    className="flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0A0C10] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Layers className="h-3.5 w-3.5 text-indigo-400" />
+                    {lineageBusy ? 'Loading…' : 'Lineage tree'}
                   </button>
                 </div>
 
@@ -815,6 +1035,86 @@ export function AssetLibraryWorkspace({
                     {selectedDeps.totalReferences > 0 && (
                       <p className="mt-1.5 text-[10px] text-amber-300">
                         Pinned references exist — replacing or deleting this version will not silently update downstream projects or task history.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {selectedLineage && (
+                  <div className="rounded border border-slate-800 bg-[#0A0C10] p-2 text-[11px] text-slate-300 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-indigo-300">Lineage Tree ({selectedLineage.totalNodes} node(s))</span>
+                      <InfoTooltip
+                        label="Lineage Tree"
+                        description="Click any ancestor or derived descendant node to jump straight to that exact immutable asset version."
+                      />
+                    </div>
+                    {selectedLineage.ancestors.length > 0 && (
+                      <div className="space-y-0.5">
+                        <p className="text-[10px] uppercase tracking-wide text-slate-500">Ancestors</p>
+                        {selectedLineage.ancestors.map((node) => (
+                          <button
+                            key={`${node.assetId}@${node.version}`}
+                            type="button"
+                            onClick={() => setSelectedKey(annotationKey(node.assetId, node.version))}
+                            className="block w-full truncate rounded border border-slate-800 bg-[#121721] px-2 py-1 text-left text-[10px] text-slate-300 hover:border-indigo-500/50 cursor-pointer"
+                          >
+                            ↑ {node.name} v{node.version} · {node.studio}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="rounded border border-indigo-500/50 bg-indigo-950/30 px-2 py-1 text-[10px] font-medium text-indigo-100">
+                      ● {selectedLineage.root.name} v{selectedLineage.root.version} ({selectedLineage.root.origin})
+                    </div>
+                    {selectedLineage.descendants.length > 0 ? (
+                      <div className="space-y-0.5">
+                        <p className="text-[10px] uppercase tracking-wide text-slate-500">Derived Descendants</p>
+                        {selectedLineage.descendants.map((node) => (
+                          <button
+                            key={`${node.assetId}@${node.version}`}
+                            type="button"
+                            onClick={() => setSelectedKey(annotationKey(node.assetId, node.version))}
+                            className="block w-full truncate rounded border border-slate-800 bg-[#121721] px-2 py-1 text-left text-[10px] text-slate-300 hover:border-indigo-500/50 cursor-pointer"
+                          >
+                            ↓ {node.name} v{node.version} · {node.studio}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[10px] text-slate-500">No derived descendants registered yet.</p>
+                    )}
+                  </div>
+                )}
+
+                {selectedNeedsRecovery && (
+                  <div className="rounded border border-amber-500/40 bg-amber-950/20 p-2.5 text-[11px] space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 font-semibold text-amber-200">
+                        <Upload className="h-3.5 w-3.5" />
+                        Missing-Asset Recovery
+                      </span>
+                      <InfoTooltip
+                        label="Missing-Asset Recovery"
+                        description="Upload a replacement copy of this file. If its SHA-256 matches, the exact immutable version is restored. If bytes differ, vN is kept untouched and a new v+1 record is registered."
+                      />
+                    </div>
+                    <p className="text-[10px] text-amber-100/80">
+                      Exact SHA-256 match restores v{selectedAsset.version}. Different bytes keep v{selectedAsset.version} untouched and register a new version.
+                    </p>
+                    <input
+                      type="file"
+                      disabled={recoveryBusy}
+                      onChange={(e) => {
+                        void handleRecoverAsset(selectedAsset, e.target.files?.[0] ?? null);
+                        e.target.value = '';
+                      }}
+                      className="block w-full text-[10px] text-slate-300 file:mr-2 file:rounded file:border-0 file:bg-amber-600 file:px-2 file:py-1 file:text-white hover:file:bg-amber-500 cursor-pointer"
+                    />
+                    {recoveryBusy && <p className="text-[10px] text-sky-300">Checking SHA-256 and recovering…</p>}
+                    {recoveryMessage && (
+                      <p className={`text-[10px] ${recoveryMessage.tone === 'error' ? 'text-rose-300' : recoveryMessage.tone === 'success' ? 'text-emerald-300' : 'text-sky-300'}`}>
+                        {recoveryMessage.text}
                       </p>
                     )}
                   </div>
@@ -935,6 +1235,62 @@ export function AssetLibraryWorkspace({
           </div>
         )}
       </div>
+
+      {/* Studio Capability Matrix Modal */}
+      {capabilitiesOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-[#0F131A] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-100">PanelForge Studio Capability Matrix</h3>
+                <p className="text-[11px] text-slate-400">
+                  Declared media types, formats, and import/reference/preview/edit/export support across all studios.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCapabilitiesOpen(false)}
+                aria-label="Close capabilities modal"
+                className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto p-5">
+              {capabilitiesBusy && <p className="text-xs text-slate-400">Loading studio capability declarations…</p>}
+              {!capabilitiesBusy && capabilities && (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {capabilities.map((studio) => (
+                    <div key={studio.studioId} className="rounded-lg border border-slate-800 bg-[#0A0C10] p-3">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-semibold text-slate-100">{studio.label || studio.studioId}</h4>
+                        <span className="font-mono text-[10px] text-slate-500">{studio.studioId}</span>
+                      </div>
+                      <ul className="mt-2 space-y-1.5">
+                        {studio.accepts.map((entry) => (
+                          <li key={`${studio.studioId}-${entry.mediaFamily}`} className="rounded border border-slate-800/80 bg-[#121721] p-2 text-[10px]">
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className="font-semibold uppercase tracking-wide text-slate-200">{entry.mediaFamily}</span>
+                              <span className="font-mono text-slate-400">{entry.formats.join(', ')}</span>
+                            </div>
+                            <div className="mt-1 flex flex-wrap gap-1.5 text-[9px]">
+                              {entry.import && <span className="rounded bg-slate-800 px-1.5 py-0.5 text-emerald-300">import</span>}
+                              {entry.reference && <span className="rounded bg-slate-800 px-1.5 py-0.5 text-sky-300">ref</span>}
+                              {entry.preview && <span className="rounded bg-slate-800 px-1.5 py-0.5 text-indigo-300">preview</span>}
+                              {entry.edit && <span className="rounded bg-slate-800 px-1.5 py-0.5 text-amber-300">edit</span>}
+                              {entry.export && <span className="rounded bg-slate-800 px-1.5 py-0.5 text-rose-300">export</span>}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

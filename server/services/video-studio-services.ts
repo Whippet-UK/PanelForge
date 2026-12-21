@@ -37,6 +37,7 @@ import {
   snapToResolutionMultiple,
   snapToWanFrameCount,
 } from '../../src/utils/videoStudioPresets.ts';
+import { registerCreativeAssetFile } from './creative-asset-services.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -1324,6 +1325,35 @@ export function registerVideoStudioServices(app: Express, options: VideoStudioSe
             job.finalOutputDurationSource = 'estimated';
           }
           logEvent(job, 'success', `Verified saved video output (${verifiedOutput.sizeBytes.toLocaleString()} bytes, ${job.durationSec}s ${job.finalOutputDurationSource}).`);
+          try {
+            const registered = await registerCreativeAssetFile(outputPath, outDir, {
+              name: `${settings.prompt.trim().slice(0, 60) || 'Wan Video Render'} (${job.id.slice(0, 8)})`,
+              mediaFamily: 'video',
+              origin: 'generated',
+              source: {
+                studio: 'video-studio',
+                jobId: job.id,
+                operation: settings.mode,
+              },
+              technical: {
+                width: settings.width,
+                height: settings.height,
+                frameRate: settings.fps,
+                durationMs: Math.round((job.durationSec ?? 0) * 1000),
+              },
+              licensing: {
+                status: 'unverified',
+                engineId: 'wan-comfyui',
+                warning: 'Review Wan model and source frame licences before commercial use.',
+              },
+              originalFileName: job.finalOutputFile || path.basename(outputPath),
+            });
+            job.outputAssetRef = { assetId: registered.assetId, version: registered.version };
+            logEvent(job, 'success', `Registered output in Creative Asset Library (${registered.assetId.slice(0, 8)}…@v${registered.version}).`);
+          } catch (regErr) {
+            const regMsg = regErr instanceof Error ? regErr.message : 'Unable to register output in Creative Asset Library.';
+            logEvent(job, 'warn', `Asset registration skipped: ${regMsg}`);
+          }
           job.status = 'completed';
           job.finishedAt = new Date().toISOString();
         }

@@ -327,7 +327,7 @@
 ## 123. Video Studio (Phase 19) Launch Flags, Genuine 12 GB Block Swap, Wan Templates & Multi-Segment Export — 2026-12-21
 
 - **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.367` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, and `v1.6.367` StreamInject core).
-- **GitHub push status (`v1.6.368`):** **Completed** — local pending batch (not yet pushed).
+- **GitHub push status (`v1.6.368`):** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous full project updates `v1.6.1`–`v1.6.367`, all Completed & pushed).
 - **Completed in this update (`v1.6.368`):**
   - `src/types/videoStudio.ts`: added `VideoSeedMode`, `VideoWorkflowEngine`, `blocksToSwap`, `segmentPrompts`, `seedMode`, `blockSwapApplied`, `blockSwapCount`, 8 `WanVideoWrapper` capability flags, per-segment `outputUrl`/`lastFrameUrl`/`promptUsed`/`seedUsed`, and `finalOutputBytes`/`finalOutputDurationSource`.
   - `src/utils/videoStudioPresets.ts`: reconciled all 15 `VIDEO_PRESET_MATRIX` cells' `comfyLaunchFlags` with `Start_ComfyUI_Wan_Reference.bat` / `resolveVideoComfyLaunchFlags()`, updated `partial-block-swap` label, added defaults and custom-preset tracking for `blocksToSwap`.
@@ -337,4 +337,19 @@
   - `tests/video-studio.test.ts`: added tests for all 15 cells' launch flags, `WanVideoBlockSwap` wiring vs fallback, VACE warning, `segmentPrompts`/`seedMode`, and both new templates.
 - **Verified checks:** `npx tsx --test tests/video-studio.test.ts` (`8/8` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), `restart_dev_server`, and live HTTP probes (`presets`, `status`, `detect-gpu`, `preview-workflow` native + wrapper).
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
-- **Next action:** once user confirms `v1.6.368` pushed, proceed to **Shared Creative Asset System & Phase 24 Asset Library** (cross-studio handoffs, version/lineage preservation, missing-asset recovery, and connections across all studios).
+- **Next action:** see §124.
+
+
+## 124. Shared Creative Asset System & Phase 24 Asset Library — 2026-12-21
+
+- **Previous Completed checkpoints (ALL user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.368` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, and `v1.6.368` Video Studio core).
+- **GitHub push status (`v1.6.369`):** **Completed** — local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.369`):**
+  - `src/types/creativeAssets.ts` & `server/services/creative-asset-services.ts`: added `STUDIO_CAPABILITY_MATRIX` (all 10 studios), `.mov`/`.svg`/`.jxl` MIME types, `GET /api/creative-assets/capabilities`, `POST /api/creative-assets/verify-all`, `GET /api/creative-assets/:assetId/:version/lineage`, and non-destructive `POST /api/creative-assets/:assetId/:version/recover` (exact SHA-256 restores `vN`; differing bytes preserve `vN` untouched and register derived `vN+1`).
+  - `src/types/videoStudio.ts` & `server/services/video-studio-services.ts`: added `outputAssetRef` on `VideoRenderJob` and non-fatal auto-registration of completed MP4/WebP renders in the Shared Creative Asset registry via `registerCreativeAssetFile()`.
+  - `src/components/videoStudio/VideoStudioWorkspace.tsx` & `src/App.tsx`: wired `videoStudioIncomingAsset` handoff from Asset Library images/animations into Video Studio I2V start frame (preserving pinned `assetId@vN` badge even when ComfyUI is offline) and showed `outputAssetRef` on completed Video Studio renders.
+  - `src/components/assets/AssetLibraryWorkspace.tsx`: added **Scan All** SHA-256 batch verification, health counts & filter, 10-studio **Capabilities** modal, **Send to Video Studio (I2V start frame)**, **Copy ref** (`assetId@vN`), clickable **Lineage Tree**, and **Missing-Asset Recovery** upload panel with `InfoTooltip` guidance.
+  - `tests/creative-asset-buffer.test.ts`: added tests for 10-studio capabilities (+ 403 remote guard), batch `verify-all`, 3-node lineage traversal, and `recover` exact-match vs non-destructive `v2` creation.
+- **Verified checks:** `npx tsx --test tests/creative-asset-buffer.test.ts tests/video-studio.test.ts tests/jinky-creative-asset-inspect-adapter.test.ts tests/jinky-creative-asset-verify-adapter.test.ts` (`20/20` pass), `compile_applet` (succeeded), `lint_applet` (`tsc --noEmit`, clean), `restart_dev_server`, and live HTTP probes (`capabilities` 10 studios, `verify-all`).
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications.
+- **Next action:** once user confirms `v1.6.369` pushed, continue remaining build items (**Help, descriptions and interface consistency** and **Licensing and third-party notices**).

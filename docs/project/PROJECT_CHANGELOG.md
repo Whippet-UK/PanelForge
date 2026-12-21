@@ -327,7 +327,7 @@
 
 ## v1.6.368 — 2026-12-21 — Video Studio (Phase 19) Reconciled Launch Flags, Genuine 12 GB Block Swap, Wan Templates & Multi-Segment Export
 
-- **Status:** **Completed — local pending (not yet pushed).**
+- **Status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.367`).
 - **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.367` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, and `v1.6.367` StreamInject core).
 - **Presets & launch flag reconciliation (`src/types/videoStudio.ts`, `src/utils/videoStudioPresets.ts`):**
   - Updated all 15 `VIDEO_PRESET_MATRIX` cells so `comfyLaunchFlags` match `scripts/Start_ComfyUI_Wan_Reference.bat` and `resolveVideoComfyLaunchFlags()` (`--fp8_e4m3fn-text-enc --disable-xformers` plus `--lowvram` / none / `--highvram` / `--gpu-only`).
@@ -343,4 +343,25 @@
 - **Tests & verification:** expanded `tests/video-studio.test.ts` (all 15 cells' launch flags, explicit `WanVideoBlockSwap` graph vs fallback, VACE warning, `segmentPrompts`/`seedMode`, and both new templates); verified `8/8` tests pass, `compile_applet`, `lint_applet` (`tsc --noEmit`), `restart_dev_server`, and live HTTP probes (`presets`, `status`, `detect-gpu`, `preview-workflow` native + wrapper).
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `src/types/videoStudio.ts`, `src/utils/videoStudioPresets.ts`, `server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `scripts/workflows/wan-vace-template.json`, `scripts/workflows/wan-12gb-blockswap-template.json`, `tests/video-studio.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** **Completed** and user-confirmed **pushed** to GitHub (joining ALL previous completed & pushed updates `v1.6.1`–`v1.6.367`).
+
+
+## v1.6.369 — 2026-12-21 — Shared Creative Asset System & Phase 24 Asset Library (Capabilities, Batch Verify, Lineage, Recovery & Video Studio Handoffs)
+
+- **Status:** **Completed — local pending (not yet pushed).**
+- **Previous Completed updates (user-confirmed pushed):** ALL previous full project updates `v1.6.1`–`v1.6.368` are Completed and user-confirmed pushed to GitHub (including `v1.6.357`–`v1.6.363` Phase 23 core, `v1.6.364` Phase 21 AudioDeck core, `v1.6.365` Phase 25 Voice Generator core, `v1.6.366` GIF Maker & Image Studio core, `v1.6.367` StreamInject core, and `v1.6.368` Video Studio core).
+- **Shared asset contract & backend (`src/types/creativeAssets.ts`, `server/services/creative-asset-services.ts`):**
+  - Added `CreativeAssetLineageNode`, `CreativeAssetLineageGraph`, `CreativeAssetBatchVerifySummary`, `CreativeAssetRecoveryResult`, and optional `label` on `CreativeStudioCapabilities`.
+  - Added `.mov`, `.svg`, and `.jxl` MIME mappings plus the exported 10-studio `STUDIO_CAPABILITY_MATRIX` (`image-studio`, `render-studio`, `gif-story`, `video-studio`, `music-studio`, `voice-generator`, `unified-audio-deck`, `stream-inject`, `designer`, `jinky`).
+  - Added localhost-only routes `GET /api/creative-assets/capabilities`, `POST /api/creative-assets/verify-all`, `GET /api/creative-assets/:assetId/:version/lineage`, and `POST /api/creative-assets/:assetId/:version/recover` (exact SHA-256 match restores `vN` in place; different bytes keep `vN` untouched and create derived `vN+1` with `parent` link and `origin: 'user-file'`).
+- **Video Studio registration & cross-studio handoff (`src/types/videoStudio.ts`, `server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `src/App.tsx`):**
+  - Added optional `outputAssetRef?: { assetId: string; version: number }` on `VideoRenderJob`; auto-registered completed Video Studio MP4/WebP renders in the Shared Creative Asset registry via non-fatal `registerCreativeAssetFile()`.
+  - Added `VideoStudioIncomingAsset` prop handling so Asset Library images/animations pin and upload straight to ComfyUI as I2V/TI2V start frames (keeping the pinned `assetId@vN` badge visible even if ComfyUI is offline), wired via `videoStudioIncomingAsset` in `src/App.tsx`.
+- **Phase 24 Asset Library UI (`src/components/assets/AssetLibraryWorkspace.tsx`):**
+  - Added batch **Scan All** SHA-256 verification button, availability health counts (`available` / `missing` / `integrity issue(s)`), and availability filter (`all` / `available` / `issues`).
+  - Added **Capabilities** modal displaying declared media families, formats, and import/ref/preview/edit/export flags across all 10 studios.
+  - Added **Send to Video Studio (I2V start frame)** action for `image`/`animation`, **Copy ref** (`assetId@vN`) button, clickable **Lineage Tree** (`Ancestors` → current → `Derived Descendants`), and **Missing-Asset Recovery** upload panel with `InfoTooltip` explanations.
+- **Tests & verification:** expanded `tests/creative-asset-buffer.test.ts` covering 10-studio capabilities (+ 403 remote block), batch `verify-all` (available/missing/tampered), 3-node lineage graph, and `recover` (exact SHA-256 restore + non-destructive `v2` creation); verified `20/20` tests pass across `creative-asset-buffer`, `jinky-creative-asset-inspect-adapter`, `jinky-creative-asset-verify-adapter`, and `video-studio`, plus `compile_applet`, `lint_applet` (`tsc --noEmit`), `restart_dev_server`, and live HTTP probes (`capabilities`, `verify-all`).
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `src/types/creativeAssets.ts`, `server/services/creative-asset-services.ts`, `src/types/videoStudio.ts`, `server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `src/components/assets/AssetLibraryWorkspace.tsx`, `src/App.tsx`, `tests/creative-asset-buffer.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
 - **GitHub push status:** Local pending batch (not yet pushed).

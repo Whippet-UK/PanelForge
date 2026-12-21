@@ -135,6 +135,7 @@ export default function App() {
   const [sensorPanelTab, setSensorPanelTab] = useState<SensorPanelTab>('designer');
   const [audioDeckLaunchAssetName, setAudioDeckLaunchAssetName] = useState<string | null>(null);
   const [streamInjectIncomingAsset, setStreamInjectIncomingAsset] = useState<StreamInjectIncomingAsset | null>(null);
+  const [videoStudioIncomingAsset, setVideoStudioIncomingAsset] = useState<{ asset: import('./types/creativeAssets').CreativeAssetPublicRecord; nonce: number } | null>(null);
   useEffect(() => {
     const openAudioDeck = (event: Event) => {
       const detail = (event as CustomEvent<{ assetName?: string }>).detail;
@@ -1244,7 +1245,12 @@ export default function App() {
           </div>
         </div>
       )}
-      {activeView === 'video-studio' && <VideoStudioWorkspace />}
+      {activeView === 'video-studio' && (
+        <VideoStudioWorkspace
+          incomingStartAsset={videoStudioIncomingAsset}
+          onConsumeIncomingAsset={() => setVideoStudioIncomingAsset(null)}
+        />
+      )}
       {activeView === 'stream-inject' && (
         <StreamInjectWorkspace
           incomingAsset={streamInjectIncomingAsset}
@@ -1309,6 +1315,10 @@ export default function App() {
           onSendToStreamInject={(asset, role) => {
             setStreamInjectIncomingAsset({ asset, role, nonce: Date.now() });
             setActiveView('stream-inject');
+          }}
+          onSendToVideoStudio={(asset) => {
+            setVideoStudioIncomingAsset({ asset, nonce: Date.now() });
+            setActiveView('video-studio');
           }}
         />
       )}

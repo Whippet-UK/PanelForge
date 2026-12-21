@@ -213,6 +213,7 @@ export interface VideoRenderJob {
   finalOutputBytes?: number;
   durationSec?: number;
   finalOutputDurationSource?: 'ffprobe' | 'estimated';
+  outputAssetRef?: { assetId: string; version: number };
   error?: string;
   events: Array<{ time: string; level: 'info' | 'warn' | 'error' | 'success'; message: string }>;
 }

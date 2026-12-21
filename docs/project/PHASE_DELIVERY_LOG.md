@@ -2263,5 +2263,10 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 
 
 ### v1.6.368 — Video Studio (Phase 19) launch flags, 12 GB block swap, Wan templates & multi-segment export (2026-12-21)
-- **Status:** **Completed** — local pending batch (not yet pushed to GitHub).
+- **Status:** **Completed** and user confirmed **pushed** to GitHub (joining ALL previous Completed & pushed updates `v1.6.1`–`v1.6.367`).
 - Files: `src/types/videoStudio.ts`, `src/utils/videoStudioPresets.ts`, `server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `scripts/workflows/wan-vace-template.json`, `scripts/workflows/wan-12gb-blockswap-template.json`, `tests/video-studio.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+### v1.6.369 — Shared Creative Asset System & Phase 24 Asset Library (2026-12-21)
+- **Status:** **Completed** — local pending batch (not yet pushed to GitHub).
+- Files: `src/types/creativeAssets.ts`, `server/services/creative-asset-services.ts`, `src/types/videoStudio.ts`, `server/services/video-studio-services.ts`, `src/components/videoStudio/VideoStudioWorkspace.tsx`, `src/components/assets/AssetLibraryWorkspace.tsx`, `src/App.tsx`, `tests/creative-asset-buffer.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.

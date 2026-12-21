@@ -50,6 +50,17 @@ import type {
   VideoRenderJob,
   VideoSeedMode,
 } from '../../types/videoStudio';
+import type { CreativeAssetPublicRecord } from '../../types/creativeAssets';
+
+export interface VideoStudioIncomingAsset {
+  asset: CreativeAssetPublicRecord;
+  nonce: number;
+}
+
+export interface VideoStudioWorkspaceProps {
+  incomingStartAsset?: VideoStudioIncomingAsset | null;
+  onConsumeIncomingAsset?: () => void;
+}
 
 const STORAGE_KEY = 'panelforge.videoStudio.settings.v1';
 
@@ -89,7 +100,10 @@ function loadInitialSettings(): VideoGenerationSettings {
   }
 }
 
-export const VideoStudioWorkspace: React.FC = () => {
+export const VideoStudioWorkspace: React.FC<VideoStudioWorkspaceProps> = ({
+  incomingStartAsset = null,
+  onConsumeIncomingAsset,
+}) => {
   const [settings, setSettings] = useState<VideoGenerationSettings>(loadInitialSettings);
   const [capabilities, setCapabilities] = useState<VideoComfyCapabilities | null>(null);
   const [capsLoading, setCapsLoading] = useState(false);
@@ -101,6 +115,7 @@ export const VideoStudioWorkspace: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [startImageName, setStartImageName] = useState<string | null>(null);
+  const [pinnedStartAssetRef, setPinnedStartAssetRef] = useState<{ assetId: string; version: number; name: string } | null>(null);
   const [uploadingStartFrame, setUploadingStartFrame] = useState(false);
   const [showWorkflowJson, setShowWorkflowJson] = useState(false);
   const [previewEngine, setPreviewEngine] = useState<'auto' | 'wan-video-wrapper'>('auto');
@@ -320,6 +335,7 @@ export const VideoStudioWorkspace: React.FC = () => {
       const result = await response.json() as { ok?: boolean; name?: string; error?: string };
       if (!response.ok || !result.name) throw new Error(result.error || `Start-frame upload failed (${response.status}).`);
       setStartImageName(result.name);
+      setPinnedStartAssetRef(null);
       setSettings((prev) => {
         const spec = resolveWanModelSpec(prev.modelFile);
         if (spec?.mode === 't2v' || spec?.mode === 'vace') return { ...prev, modelFile: 'Wan2.2-TI2V-5B-Q4_K_M.gguf', vaeFile: WAN_VAE_22, mode: 'ti2v' };
@@ -330,6 +346,73 @@ export const VideoStudioWorkspace: React.FC = () => {
       setSubmitError(err instanceof Error ? err.message : 'Unable to upload start frame.');
     } finally { setUploadingStartFrame(false); }
   }, []);
+
+  useEffect(() => {
+    if (!incomingStartAsset) return;
+    const { asset } = incomingStartAsset;
+    let cancelled = false;
+    setPinnedStartAssetRef({ assetId: asset.assetId, version: asset.version, name: asset.name });
+    setUploadingStartFrame(true);
+    setSubmitError(null);
+    setSettings((prev) => {
+      const spec = resolveWanModelSpec(prev.modelFile);
+      if (spec?.mode === 't2v' || spec?.mode === 'vace') {
+        return { ...prev, modelFile: 'Wan2.2-TI2V-5B-Q4_K_M.gguf', vaeFile: WAN_VAE_22, mode: 'ti2v' };
+      }
+      return prev;
+    });
+    void (async () => {
+      try {
+        const contentRes = await fetch(
+          `/api/creative-assets/${encodeURIComponent(asset.assetId)}/${asset.version}/content`,
+          { cache: 'no-store' },
+        );
+        if (!contentRes.ok) throw new Error(`Could not read asset ${asset.name} v${asset.version} (HTTP ${contentRes.status}).`);
+        const blob = await contentRes.blob();
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Unable to read incoming asset bytes.'));
+          reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Invalid asset image data.')));
+          reader.readAsDataURL(blob);
+        });
+        const uploadRes = await fetch('/api/video-studio/start-frame', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dataUrl }),
+        });
+        const uploadBody = (await uploadRes.json().catch(() => ({}))) as { ok?: boolean; name?: string; error?: string };
+        if (cancelled) return;
+        if (!uploadRes.ok || !uploadBody.name) {
+          throw new Error(uploadBody.error || `Start-frame upload to ComfyUI failed (${uploadRes.status}).`);
+        }
+        setStartImageName(uploadBody.name);
+        pushWorkspaceActivity({
+          scope: 'videostudio',
+          title: 'Pinned Asset Library start frame',
+          detail: `${asset.name} (${asset.assetId.slice(0, 8)}…@v${asset.version}) → ComfyUI input ${uploadBody.name}`,
+          tone: 'success',
+        });
+      } catch (err) {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : 'Unable to send asset to ComfyUI start-frame input.';
+        setSubmitError(`Asset ${asset.name} v${asset.version} is pinned, but ComfyUI upload is unavailable: ${msg}`);
+        pushWorkspaceActivity({
+          scope: 'videostudio',
+          title: 'Asset pinned (ComfyUI upload unavailable)',
+          detail: `${asset.assetId.slice(0, 8)}…@v${asset.version} — ${msg}`,
+          tone: 'warn',
+        });
+      } finally {
+        if (!cancelled) {
+          setUploadingStartFrame(false);
+          onConsumeIncomingAsset?.();
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [incomingStartAsset, onConsumeIncomingAsset]);
 
   const handleStartJob = useCallback(async () => {
     setSubmitError(null);
@@ -676,7 +759,17 @@ export const VideoStudioWorkspace: React.FC = () => {
               </label>
               <p className="mt-1 text-[10px] text-slate-500">PNG, JPEG or WebP · max 12 MB. Upload sends the image to the connected local ComfyUI input folder. Selecting a start frame with a T2V-only model switches to Wan 2.2 TI2V.</p>
               {uploadingStartFrame && <p className="mt-1 text-sky-300">Uploading start frame to ComfyUI…</p>}
-              {startImageName && <div className="mt-1 flex items-center justify-between gap-2 text-emerald-300"><span className="truncate">Ready: {startImageName}</span><button type="button" onClick={() => setStartImageName(null)} className="text-slate-400 underline hover:text-white">Clear</button></div>}
+              {pinnedStartAssetRef && (
+                <div className="mt-1 flex items-center justify-between gap-2 rounded border border-sky-500/30 bg-sky-950/25 px-2 py-1 text-[10px] text-sky-200">
+                  <span className="truncate font-mono">
+                    Pinned asset: {pinnedStartAssetRef.name} ({pinnedStartAssetRef.assetId.slice(0, 8)}…@v{pinnedStartAssetRef.version})
+                  </span>
+                  <button type="button" onClick={() => setPinnedStartAssetRef(null)} className="text-slate-400 underline hover:text-white cursor-pointer">
+                    Dismiss
+                  </button>
+                </div>
+              )}
+              {startImageName && <div className="mt-1 flex items-center justify-between gap-2 text-emerald-300"><span className="truncate">Ready: {startImageName}</span><button type="button" onClick={() => { setStartImageName(null); setPinnedStartAssetRef(null); }} className="text-slate-400 underline hover:text-white cursor-pointer">Clear</button></div>}
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1011,6 +1104,11 @@ export const VideoStudioWorkspace: React.FC = () => {
                       {typeof latestCompletedJob.durationSec === 'number' && (
                         <span className="font-mono text-slate-300">
                           · {latestCompletedJob.durationSec}s{latestCompletedJob.finalOutputDurationSource ? ` (${latestCompletedJob.finalOutputDurationSource})` : ''}
+                        </span>
+                      )}
+                      {latestCompletedJob.outputAssetRef && (
+                        <span className="rounded border border-emerald-500/30 bg-emerald-950/40 px-1.5 py-0.5 font-mono text-[10px] text-emerald-200">
+                          Asset {latestCompletedJob.outputAssetRef.assetId.slice(0, 8)}…@v{latestCompletedJob.outputAssetRef.version}
                         </span>
                       )}
                     </div>
