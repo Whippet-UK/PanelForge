@@ -1982,3 +1982,10 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated records:** `docs/reference/THIRD_PARTY_NOTICES.md`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (`6/6` licensing tests passed, `compile_applet` + `tsc --noEmit` passed). No `.git` directory in container; awaits user push / hosted Windows CI alongside `v1.6.339`. Windows-host inspection of Python wheels, native Windows binaries, and exact model weights/hashes remains open.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+## Local pending batch — v1.6.341 (2026-12-20) — Deferred Licensing Review Pass 2 & CI Test Parity
+
+- **Updated/created source:** `scripts/audit-local-models.mjs` (new), `tests/local-model-audit.test.ts` (new), `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `package.json` (scripts only), `.github/workflows/panelforge-validation.yml`, `src/data/featureCatalog.ts`.
+- **Updated records:** `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`23/23` tests passed, `CI_COVERAGE: 85/85 MISSING: []`, `node scripts/audit-local-models.mjs` passed, `compile_applet` + `tsc --noEmit` passed). No `.git` directory in container; prior `v1.6.339`–`v1.6.340` reported pushed; `v1.6.341` awaits user push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.

@@ -183,6 +183,32 @@ jobs:
         run: npm run test:jinky-stream-inject
       - name: Test local Licensing Register service
         run: npm run test:license-register
+      - name: Test npm license audit script
+        run: npm run test:license-audit
+      - name: Test read-only local model audit script
+        run: npm run test:local-model-audit
+      - name: Run npm license audit summary
+        run: npm run audit:licenses
+      - name: Test GIF Maker format export helpers
+        run: npm run test:gif-maker-formats
+      - name: Test Blender render preset adapter
+        run: npm run test:jinky-blender-render-preset
+      - name: Test Game Builder custom code safety validator
+        run: npm run test:jinky-game-code-edit
+      - name: Test Jinky Local RAG and hybrid vector embeddings
+        run: npm run test:jinky-local-rag
+      - name: Test Jinky loopback MCP server adapter
+        run: npm run test:jinky-mcp-adapter
+      - name: Test Jinky Profile Shortcodes
+        run: npm run test:jinky-profile-shortcodes
+      - name: Test Jinky bounded Autonomous Repair Loop
+        run: npm run test:jinky-repair-loop
+      - name: Test Jinky Safe Direct response style profile
+        run: npm run test:jinky-response-style
+      - name: Test Music Studio engine router
+        run: npm run test:music-studio-engine-router
+      - name: Test Visual Styles preset metadata
+        run: npm run test:visual-styles
       - name: Test Jinky vision projector matching
         run: npm run test:jinky-mmproj
       - name: Test Image Studio vision description parsing
