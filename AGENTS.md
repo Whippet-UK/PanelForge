@@ -5,10 +5,10 @@
 ## Git delivery ownership (mandatory project-wide rule)
 
 - The AI agent carrying out the work owns routine Git delivery end to end. The user must not be asked to create commits, push branches, open or merge pull requests, or perform branch housekeeping.
-- The agent must inspect the current branch and working-tree/repository state, preserve concurrent work, create and use a suitable working branch when appropriate, commit changes, push them, open/update the pull request, monitor required checks, and merge a completed change into `main`.
-- Merge only after all required checks pass and the change is verified against the approved scope. Use the repository's configured merge requirements and a safe merge method; verify the resulting `main` head and record the merge commit.
+- The user's approved PanelForge delivery preference is direct commits/pushes to `main` when repository permissions allow. Inspect the current repository state and preserve concurrent work; use a branch/PR only when branch protection requires it or the user explicitly asks. Do not create routine PRs or ask the user to perform ordinary Git delivery.
+- Verify required checks on the exact resulting `main` head before declaring a change validated. If a branch/PR is required by repository protection, merge only after all required checks pass and the change is verified against approved scope; record the resulting `main` head.
 - If checks fail, investigate and fix within scope, push the correction, and rerun/monitor checks. If blocked by permissions, conflicts, unavailable tooling, or a genuine product/scope decision, explain the exact blocker and the smallest user action needed. Do not transfer routine Git work to the user.
-- A pull request is a delivery mechanism, not a request for the user to perform the merge. Do not ask the user to approve routine merges. Ask only for decisions that change product intent, scope, risk, or other matters the agent cannot responsibly decide.
+- A pull request is used only when branch protection or an explicit user request requires it; it is not a request for the user to perform routine Git work. Ask only for decisions that change product intent, scope, risk, or other matters the agent cannot responsibly decide.
 - Before stopping, update the handover with branch, commit, PR, check results, merge status, resulting `main` SHA, and exact next action. Never claim a push or merge without repository evidence.
 
 ## Mandatory change records
