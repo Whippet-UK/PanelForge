@@ -317,3 +317,18 @@ export function buildVisualStylePrompt(styleIds: ReadonlyArray<string> = []): st
     '. Blend compatible characteristics naturally; where techniques differ, use the first selected art/rendering style as the primary treatment and later selections as supporting material, lighting or colour influences. Do not create a collage of unrelated styles unless collage itself is selected.'
   );
 }
+
+
+/** Compose the positive prompt with an explicitly selected visual style first.
+ * The user's complete prompt remains intact; no unselected style is injected.
+ */
+export function composeVisualPrompt(
+  userPrompt: string,
+  styleInstruction = '',
+  intentSuffix = '',
+): string {
+  return [styleInstruction, userPrompt, intentSuffix]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(', ');
+}
