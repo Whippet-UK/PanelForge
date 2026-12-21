@@ -1935,3 +1935,18 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** push `v1.6.344` for hosted Windows CI (now including `test:video-studio`), optionally copy/adapt `scripts/Start_ComfyUI_Wan_Reference.bat` for launching ComfyUI with tier flags, and proceed to final local Windows acceptance from `Start-PanelForge.bat`.
 
 
+
+
+## 93. Image Style Priority & Video Preview Diagnostics — v1.6.345 (2026-12-21)
+
+- **User instruction:** After reviewing Image Studio style-adherence tests and Video Studio Minimum/Medium/Maximum results, user said: "ok, continue, then report back everything that needs to be done in the project."
+- **Reported runtime evidence:** Video Studio Minimum generated 2 seconds (passed); Medium generated 4 seconds (passed); Maximum generated output but did not load in preview. Image Studio long whippet descriptions often weakened the selected style; a short prompt worked better. User wondered whether photographic language contributed.
+- **Inspected current main source:** `ImageStudioWorkspace.tsx` appended selected style text after the full user prompt. Video backend assigned a final output URL and marked the job complete without file-size verification; preview had no can-play/error handler. Exact runtime root cause remains unknown.
+- **Implemented on branch `fix/image-style-priority-video-preview`:**
+  - Style-first prompt composer preserving all user text and intent suffix.
+  - Final video output file existence/non-zero-size check before completion.
+  - Preview playback state and browser media error reporting.
+  - Regression tests for prompt composition and file verification.
+- **Not done / not claimed:** No tests, lint, typecheck, build, Windows runtime test or hosted CI have been run for this batch. The new behaviour is not user-confirmed.
+- **No dependency/model/download/Python/Gina_AI changes.**
+- **Exact next action:** run the focused tests and full project CI/build checks after implementation batch is complete; fix failures; then merge through the repository PR process. After merge, user retests the same long Image Studio prompt and Video Studio Maximum preview. Keep comprehensive local Windows/model/GPU/visual acceptance last.
