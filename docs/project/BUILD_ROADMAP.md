@@ -1554,21 +1554,22 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 ## A. Current delivery queue — do these first
 - [x] **PR #92 — Image style priority & Video Studio preview diagnostics** ([PR #92](https://github.com/Whippet-UK/PanelForge/pull/92)) — merged 2026-12-21 as `945b997e7ea32ba028c88dd61fc2a3f45ab5fe8f`; Windows CI run `50753334103` passed on exact head `55dba60`. Local Image Studio style retest and Video Studio Maximum preview acceptance remain final-stage.
 
-- [ ] **PR #90 — Image Studio styles and GIF Maker workspace correction** ([PR #90](https://github.com/Whippet-UK/PanelForge/pull/90), branch `fix/gif-maker-workspace-and-image-styles`): implementation and missing JSX wrapper fix are authored; previous Windows CI failed before that fix. No fresh post-fix run; branch needs reconciliation with current `main` before merge. Previous Windows CI failed TypeScript validation because `GifStoryStudio.tsx` missed a wrapper closing tag; corrected on branch commit `d66efe0`, rerun pending.
+- [x] **PR #90 — Image Studio styles and GIF Maker workspace correction:** original branch superseded because it diverged from current `main`; previous Windows CI failed before the JSX wrapper fix. Current-main replacement is PR #95.
   - Shared all **175** visual styles from `src/data/visualStyles.ts` into both Image Studio's Style tab (`src/data/imageStudioStyles.ts`, `src/components/imageStudio/ImageSettingsTabs.tsx`) and GIF Maker (`gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx`) with coloured category badges, `Default (Gina V2)`, `Clear (N)`, search, and compact checkbox cards; original prompt stays untouched.
   - Removed obsolete **Wan 2.1 Video Engine** panel, duplicate model selector, and duplicated I2V/RIFE controls from `GifMakerQuickLayout.tsx` / `GifStoryStudio.tsx`; wired canonical `ComfyModelsModal`, generic **Generate** action, compact inspector, and storyboard/program monitor `<details open>` by default.
   - Remaining gate: push from Git-enabled environment, pass hosted Windows CI/regression checks, and merge PR #90.
+- [ ] **PR #95 — Image Studio 175-style parity, GIF Maker layout and Voice Generator diagnostics** (current-main replacement for PR #90 plus PR #94 Voice diagnostics): preserve merged PR #92 style-first prompt composition; include read-only per-engine Bark/XTTS blockers, cache paths and Coqui consent explanation.
 - [ ] **PR #91 — StreamInject timed media layers** ([PR #91](https://github.com/Whippet-UK/PanelForge/pull/91), branch `feature/streaminject-media-timeline`): implementation and incorrect `[aout]` test expectation fix are authored; previous Windows CI failed before that fix. No fresh post-fix run; branch needs reconciliation with current `main` before merge. Previous Windows CI failed one filtergraph assertion: the engine correctly returned `[abase]` but the test expected `[aout]`; corrected expectation on branch commit `c7c5731`, rerun pending.
   - Added pure-Node multipart upload route `POST /api/stream-inject/upload` (`express.raw`, zero new npm deps) with `isLocalRequest` guard, extension/MIME/size/magic-byte validation, safe UUID filename, realpath confinement, FFprobe metadata probing, and Creative Asset Library registration (`origin: 'imported'`).
   - Added optional `audio` track/kind and timing/audio fields (`startSec`, `endSec`, `inPointSec`, `sourceDurationSec`, `audioGain`, `hasAudio`), clamped bounds sanitization, timed FFmpeg overlays (`setpts`, `enable='between(t,...)'`, `eof_action=pass` — no `shortest=1`), safe silent-video handling, delayed/gain-adjusted layer audio mixing preserving primary audio, BGM `sidechaincompress` auto-ducking, PiP, profile ring, text, watermark, and SRT captions.
   - Updated `StreamInjectWorkspace.tsx` with Upload Media/Audio buttons, active-window preview filtering, synced `<video>`/`<audio>` preview playback, visual timeline bars, and Timing & Audio inspector controls; added unit + HTTP + real FFmpeg/FFprobe E2E tests.
   - Remaining gate: push from Git-enabled environment, pass hosted Windows CI/regression checks, and merge PR #91.
-- [ ] **PR delivery hygiene:** reconcile PR #90 and #91 with current `main` (their old CI failures have fixes authored but no fresh post-fix Windows run; branch mergeability must be refreshed), validate PR #94 against its exact head, and merge only after required checks pass. Keep the already-merged PR #92 recorded at `945b997e`. Update all project records with actual merge commits.
+- [ ] **PR delivery hygiene:** reconcile PR #91 with current `main`, validate PR #95 against its exact head, and merge only after required checks pass. Keep PR #92 recorded as merged at `945b997e`. Update all project records with actual merge commits.
 
 ## B. Studio completion and acceptance backlog
 
 ### Image Studio
-- [ ] Complete PR #90 and ensure the 175-style library is available in Image Studio as well as GIF Maker; retain category colours, descriptions, selection state and prompt integration.
+- [ ] Complete PR #95 and ensure the 175-style library is available in Image Studio as well as GIF Maker; retain category colours, descriptions, selection state and prompt integration.
 - [ ] Verify selected style instructions reach the intended generation workflow without silently modifying the user's original prompt; confirm style selection is optional and reusable.
 - [ ] Verify image generation and editing end-to-end with the configured ComfyUI/SD WebUI Forge backends.
 - [ ] Verify model discovery, checkpoint selection, CLIP/mmproj detection and loading, including clear unsupported/missing-model errors.
@@ -1577,7 +1578,7 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - [ ] Verify generated/imported outputs are registered in the shared Creative Asset Library with provenance and exact versions.
 
 ### GIF Maker
-- [ ] Complete PR #90 layout and remove duplicate/obsolete controls without deleting useful Advanced workflows.
+- [ ] Complete PR #95 layout and remove duplicate/obsolete controls without deleting useful Advanced workflows.
 - [ ] Verify one authoritative model selector, compact inspector, visible storyboard/program monitor and viewport fit.
 - [ ] Verify Single Clip and Sequential Story semantics, selected-scene export and ordered multi-scene output.
 - [ ] Verify Wan/I2V and supported still/video generation, scene prompt editing, per-scene duration/transitions, seed modes and previous-frame continuity.
