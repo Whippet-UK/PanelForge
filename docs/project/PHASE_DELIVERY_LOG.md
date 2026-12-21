@@ -2151,3 +2151,10 @@ Expose live capability health separately from exact task executor registration s
 
 ### Validation and status
 Regression assertions added. Hosted Windows CI run `50770191353` was in progress at the time of this record. No local Windows/runtime/GUI test, install, download or Gina_AI modification.
+
+
+## v1.6.355 — 2026-12-21 — Resume metadata wording and CI status correction
+
+- Corrected remaining stale statements in the Phase 23 specification and feature catalogue: sanitised public node-output summaries and exact asset-version/hash metadata are retained; raw handler results and private data are not. The resume API is still read-only.
+- Recorded cancellation of run `50770191353` and rerun `50770393762` for source/Help head `63a816f3c7197e90b4b9bf99dcdb86ed783cae11`, in progress at update time.
+- No application source changes or local runtime validation.
