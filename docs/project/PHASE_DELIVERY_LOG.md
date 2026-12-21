@@ -2059,3 +2059,9 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - **Source files:** `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `src/types/streamInject.ts`, `tests/stream-inject.test.ts`.
 - **Change:** consolidated PR #95 now includes image/video/audio uploads, FFprobe source duration metadata, source in-point, timeline start/end, duration, gain, active-window preview and timed FFmpeg layer composition; corrected the test's expected audio graph label to `[abase]`.
 - **Status:** PR #95 exact-head hosted Windows CI pending. No local FFmpeg/render acceptance; final local test stage remains last. No dependencies/models/downloads/Gina-AI changes.
+
+
+## PR #95 validation correction — 2026-12-21
+
+- Initial exact-head Windows CI `50758384761` failed TypeScript at `ImageStudioWorkspace.tsx:496` because the shared style union does not guarantee a `negative` property.
+- Added an `'negative' in st` guard before appending optional negative prompts. Fresh exact-head CI pending.
