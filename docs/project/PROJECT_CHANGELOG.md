@@ -4179,3 +4179,15 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Evidence:** PR #90 prior run failed `npm run lint` with TS17008/TS1381/TS1005; PR #91 prior run failed one StreamInject test assertion. Both branch fixes are authored, but no post-fix CI run has been observed yet.
 - **Validation:** Pending updated Windows CI for PR #90 and #91. PR #92 Windows CI is running separately.
 - **Affected files:** PR #90 `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`; PR #91 `tests/stream-inject.test.ts`; project roadmap, issue register and changelog.
+
+
+## v1.6.347 — 2026-12-21 — Voice Generator diagnostics transparency and acceptance-record reconciliation
+
+- **Music Studio acceptance correction:** user confirmed ACE-Step startup works, one real music-generation test completed, and the resulting audio played. The old ACE-Step startup failure is no longer a current blocker. Separate AudioCraft MusicGen/AudioGen, Demucs and wider asset hand-off checks remain distinct.
+- **Voice Generator issue:** current user screen reports Python 3.12.10, FFmpeg/FFprobe and Voice DB ready, but Bark and XTTS v2 unavailable; Coqui terms are not acknowledged.
+- **Root cause of poor diagnostics confirmed in source:** read-only Python diagnostics returned module booleans and cache-found flags; API exposed module booleans but UI did not show them or cache search locations.
+- **Changed on PR #94:** `scripts/voice_generator_diagnostics.py` returns per-engine blocker reasons, configured/default cache roots and detected cache paths; `voice-generator-services.ts` forwards those fields; `VoiceGeneratorWorkspace.tsx` displays expandable per-engine diagnostics and configured interpreter path; service tests verify missing package/cache/consent details.
+- **Safety:** diagnostics remain read-only. No pip, setup/repair, model download, cache write, or Gina-AI modification. Do not execute Gina's mutating `scripts/check_audio_env.py`. XTTS CPML consent is never auto-accepted.
+- **PR #92 delivery:** merged into `main` as `945b997e7ea32ba028c88dd61fc2a3f45ab5fe8f`; exact-head Windows CI run `50753334103` passed. Image style priority and Video output/preview diagnostics are now in main; local style and Maximum playback acceptance remain final-stage.
+- **Roadmap reconciliation:** AudioDeck Phase 21.1–21.7 source implementation, Phase 23 RAG/MCP/Shortcodes/Safe Direct/Repair Loop/Canvas, Music Studio engine router, and website/game foundations were reclassified as implemented rather than missing features. Remaining work is accurately separated into integrations, unresolved local engine readiness, open PRs, final acceptance and deferred licensing.
+- **Validation:** PR #94 hosted Windows CI and user refresh of expanded Voice Generator diagnostics pending.
