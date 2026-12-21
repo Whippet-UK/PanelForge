@@ -75,3 +75,12 @@
 - Local Windows/GPU/FFmpeg/model/GUI testing remains the final project-wide stage. No local machine access, Gina_AI changes, installs, downloads, model/cache writes or Coqui consent occurred.
 - PR #95 remains open for selective review only; storyboard timeline not approved. No branch deletion, merge or force-update performed.
 - **Next action:** continue the Phase 23 implementation audit against exact current source/registries, beginning with the pre-response dispatcher and task executor/health contract; implement only a bounded next slice with regression coverage, update the crosswalk, then monitor hosted Windows CI. Recheck run `50768652134` first.
+
+
+## 104. Resume-output retention audit correction — 2026-12-21
+
+- Inspected current `server/services/jinky-task-job-store.ts`, `jinky-task-resume.ts`, `jinky-task-execution.ts`, `jinky-task-services.ts` and `tests/jinky-task-services.test.ts`.
+- Corrected an over-broad statement in the previous roadmap crosswalk: the job store **does retain bounded public node-output summaries** for completed nodes, including capability/operation, optional bounded job/message metadata and exact asset ID/version/name/media family/SHA-256/size. It deliberately excludes raw result blobs, base64/data URLs, private storage paths, prompts and arbitrary nested data. The resume plan exposes these summaries and lists nodes with retained metadata as skippable candidates, subject to asset integrity verification.
+- What remains unimplemented is the actual continuation/dispatch workflow: the current resume endpoint is read-only, does not create a new task plan or skip/re-run nodes, and has no retry/restore execution control. Keep fresh approvals for consequential work.
+- Updated the roadmap, Phase 23 specification and feature catalogue wording to distinguish retained public metadata from full execution-output persistence and actual resume execution.
+- No application code, dependencies, models, local environments or Gina_AI files changed. No local tests/runtime checks were run.
