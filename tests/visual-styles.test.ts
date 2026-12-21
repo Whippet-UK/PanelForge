@@ -7,6 +7,7 @@ import {
   SHARED_VISUAL_STYLES,
   VISUAL_STYLE_CATEGORY_META,
   buildVisualStylePrompt,
+  composeVisualPrompt,
   getVisualStyleById,
 } from '../src/data/visualStyles.ts';
 import { IMAGE_STUDIO_STYLES, IMAGE_STYLE_CATEGORIES } from '../src/data/imageStudioStyles.ts';
@@ -80,4 +81,16 @@ test('GIF Maker workspace removes obsolete Wan 2.1 panel and shows storyboard op
   );
   assert.match(styleSelectorSrc, /aria-expanded=\{expanded\}/);
   assert.match(styleSelectorSrc, /useState\(false\)/);
+});
+
+
+test('composeVisualPrompt prioritizes selected style while preserving the complete user prompt and suffix', () => {
+  const userPrompt = 'slender whippet in a detailed bedroom studio with microphone, camera, ring light and warm background';
+  const style = 'stylized high-end 3D animated feature-film aesthetic';
+  const suffix = 'clean composition';
+  const composed = composeVisualPrompt(userPrompt, style, suffix);
+  assert.ok(composed.startsWith(style));
+  assert.ok(composed.indexOf(userPrompt) > composed.indexOf(style));
+  assert.ok(composed.endsWith(suffix));
+  assert.equal(composeVisualPrompt(userPrompt, '', ''), userPrompt);
 });
