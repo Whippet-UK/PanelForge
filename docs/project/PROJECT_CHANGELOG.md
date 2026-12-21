@@ -56,3 +56,11 @@
 - Updated the Voice Generator regression fixture to match the user's three-checkpoint cache and verify no nonexistent codec checkpoint is requested.
 - Exact-main Windows CI passed in run `50767382240` on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`.
 - PR #93 closed without merge after the port. PR #95 remains open but must not be merged wholesale; its only isolated candidate is a new GIF storyboard timeline, deferred pending separate approval/review.
+
+
+## v1.6.352 — 2026-12-21 — Reconcile mainline completion roadmap
+
+- Audited the current mainline feature catalogue and detailed Phase 21, 23 and 25 specifications against the short build roadmap.
+- Corrected the stale Phase 25 CI entry: exact-main Windows run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. New documentation-only head `d369896` has a separate run `50768652134` in progress at the time of this update.
+- Added an explicit outstanding-work crosswalk for Phase 23 pre-response dispatch, multi-stage DAG orchestration, partial specialist adapters, resumable execution, Git lifecycle/recovery, final-stage CUA, UI discoverability, shared-asset acceptance, Phase 21/25 final local acceptance, deferred licensing and Phase 19 Video Studio standby.
+- No application source, dependency, model, local environment or Gina_AI file changed. No local Windows/GPU/FFmpeg/model testing, branch deletion, merge or force-update performed.
