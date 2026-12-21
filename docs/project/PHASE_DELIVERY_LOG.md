@@ -2091,3 +2091,23 @@ Changes authored on branch `fix/image-style-priority-video-preview`; test execut
 - Exact-main Windows CI run `50767382240` passed on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`, including TypeScript, Voice Generator tests, StreamInject regression tests and production build.
 - PR #93 closed without merge. PR #95 remains open for selective review; no wholesale merge. Its new GIF storyboard timeline is a separate candidate, while its StreamInject snapshots regress current main.
 - Local Windows/GPU/model/visual acceptance remains last.
+
+
+## v1.6.352 — 2026-12-21 — Mainline completion roadmap reconciliation
+
+### Files changed
+- `docs/project/BUILD_ROADMAP.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
+
+### Intent and result
+Reconciled the short roadmap with the current mainline feature catalogue and detailed Phase 21/23/25 records. Marked the old Phase 25 CI-pending entry as superseded by the exact-main passing run, and added the remaining Phase 23 implementation work plus final acceptance gates. No application code or dependency changed.
+
+### Validation and status
+Documentation-only update. The prior application-code CI run `50767382240` passed. The docs-head Windows CI run `50768652134` was still in progress at the time of the update and must be rechecked. No local Windows/GPU/FFmpeg/model/UI test was run. No Gina_AI file or local environment was modified. No remote branch was deleted or merged.
+
+### Next action
+Recheck CI for the new documentation head, then continue Phase 23 source/registry audit and implement the next bounded pre-response dispatch/orchestration slice with tests.
