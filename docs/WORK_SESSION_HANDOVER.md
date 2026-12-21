@@ -176,7 +176,7 @@
 
 ## 113. Phase 23 autonomous pre-response dispatch & All-in-One DAG planner — 2026-12-21
 
-- **Previous checkpoint:** `v1.6.357` pushed by user.
+- **GitHub push status:** `v1.6.357` and `v1.6.358` user-confirmed **pushed**.
 - **Completed in this update (`v1.6.358`):**
   - Wired `resolveJinkyAutonomousRoute()` into `src/components/jinky/JinkyServiceWorkspace.tsx` pre-response dispatch, intercepting `multi-stage-dag` prompts before LLM inference and opening the All-in-One DAG Planner (`autoProposeDag`).
   - Added `proposeJinkyAllInOneDag()` in `server/services/jinky-task-orchestrator.ts` (splits multi-stage briefs, chains `dependsOn`, validates via `validateJinkyTaskPlan`, surfaces `unmatchedClauses` and exact `executorRegistered` flags).
@@ -184,4 +184,21 @@
   - Added **Propose All-in-One DAG** button, live readiness table, and **Prepare DAG for Approval** control inside `src/components/jinky/JinkyCreativeRoutePlanner.tsx`.
   - Extended `tests/jinky-task-orchestrator.test.ts` and `tests/jinky-task-services.test.ts`.
 - **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
-- **Next action:** complete remaining Phase 23 specialist executor adapters (GIF Maker animation/storyboard/interpolation/export, Render Studio broader ops, Website/Game Builder, Blender) or remaining Git lifecycle workflow, then move to Unified AudioDeck (Section 2).
+- **Next action:** see §114.
+
+
+## 114. Phase 23 Website & Game Builder executors, read-route alignment & DAG starter inputs — 2026-12-21
+
+- **Previous checkpoint:** `v1.6.358` user-confirmed **pushed** to GitHub.
+- **GitHub push status (`v1.6.359`):** Local pending batch (not yet pushed).
+- **Completed in this update (`v1.6.359`):**
+  - Added pure-Node `server/services/jinky-stored-zip.ts` (classic stored ZIP builder with CRC32 and safe archive-path checks).
+  - Created and registered approval-gated `website-builder:web-app` (`server/services/jinky-website-builder-adapter.ts`) and `game-builder:game` (`server/services/jinky-game-starter-adapter.ts`) executors in `server/services/jinky-task-services.ts`, registering generated ZIP bundles with `registerCreativeAssetFile()` (isolated cleaned-up temp dir) and pinning exact-version input assets.
+  - Added inert `createJinkyWebsiteBuilderTaskPlan()` and `createJinkyGameBuilderTaskPlan()` in `server/services/jinky-studio-task-plans.ts` (16/16 parity).
+  - Aligned `resolveJinkyAutonomousRoute()` Music Studio and Blender status queries to `'inspect-status'` (`src/utils/jinky-direct-job-routing.ts`).
+  - Added starter `buildInputs` on `website-builder` and `game-builder` rules in `server/services/jinky-task-orchestrator.ts`.
+  - Synced `server/services/jinky-creative-capabilities.ts` and `src/data/featureCatalog.ts`.
+  - Added `tests/jinky-website-game-adapters.test.ts` and extended `tests/jinky-direct-job-routing.test.ts`.
+- **Not changed:** no dependencies added/removed/upgraded; no model downloads; no `C:\Gina_AI` modifications; no local Windows/GPU tests run.
+- **Next action:** finish remaining Phase 23 specialist adapters (GIF Maker animation/storyboard/interpolation/export, Render Studio beyond prompt-to-image, Blender beyond fixed presets) and Git lifecycle workflow, then proceed to Unified AudioDeck (Phase 21).
+

@@ -726,6 +726,9 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - **v1.6.345 hosted Windows CI pass (2026-12-21):** application snapshot 8fcf7c1 passed run 50861247588 with 97 successful steps and zero failures, including Phase 19 Video Studio tests and production build. Explicit 12 GB block-swap integration and final local ComfyUI/GPU acceptance remain open.
 
-- **v1.6.357 (2026-12-21):** Un-deferred all 10 build sections in roadmap/handover as Needs to be done; implemented Phase 23 task continuation/recovery engine (`prepare-resume`, SHA-256 gated skipping, sanitized `planSnapshot`, UI continuation controls) and `resolveJinkyAutonomousRoute()` across all 12 job modes with regression tests.
+- **v1.6.357 (2026-12-21, pushed):** Un-deferred all 10 build sections in roadmap/handover as Needs to be done; implemented Phase 23 task continuation/recovery engine (`prepare-resume`, SHA-256 gated skipping, sanitized `planSnapshot`, UI continuation controls) and `resolveJinkyAutonomousRoute()` across all 12 job modes with regression tests.
 
-- **v1.6.358 (2026-12-21):** Wired `resolveJinkyAutonomousRoute()` into `JinkyServiceWorkspace.tsx` pre-response dispatch and added `proposeJinkyAllInOneDag()`, `POST /api/jinky/tasks/propose-dag`, and the All-in-One DAG Planner UI with live health/executor flags and one-use approval prep.
+- **v1.6.358 (2026-12-21, pushed):** Wired `resolveJinkyAutonomousRoute()` into `JinkyServiceWorkspace.tsx` pre-response dispatch and added `proposeJinkyAllInOneDag()`, `POST /api/jinky/tasks/propose-dag`, and the All-in-One DAG Planner UI with live health/executor flags and one-use approval prep.
+
+- **v1.6.359 (2026-12-21, local pending):** Added pure-Node `jinky-stored-zip.ts`, registered approval-gated `website-builder:web-app` and `game-builder:game` executors (16/16 plan-builder parity), aligned `resolveJinkyAutonomousRoute()` Music Studio / Blender status queries to `inspect-status`, added executable starter `buildInputs` to DAG proposal rules, synced Help/capability entries, and added adapter/routing regression tests.
+

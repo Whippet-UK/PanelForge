@@ -185,8 +185,8 @@ test('connected-route catalogue reports exact registered executors instead of ca
     assert.equal(operation('image-studio', 'inpaint'), true);
     assert.equal(operation('music-studio', 'generate-local'), true);
     assert.equal(operation('gif-story', 'animation'), false);
-    assert.equal(operation('website-builder', 'web-app'), false);
-    assert.equal(operation('game-builder', 'game'), false);
+    assert.equal(operation('website-builder', 'web-app'), true);
+    assert.equal(operation('game-builder', 'game'), true);
     assert.ok(['available', 'unavailable'].includes(capability('image-studio').health), 'Image Studio has an authoritative live health probe');
     assert.equal(capability('website-builder').health, 'unknown', 'Website Builder has no health probe and must not be assumed healthy');
   } finally {

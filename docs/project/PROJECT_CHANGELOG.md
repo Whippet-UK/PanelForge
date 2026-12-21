@@ -146,6 +146,7 @@
 - **Regression tests:** extended `tests/jinky-task-resume.test.ts`, `tests/jinky-task-job-store.test.ts`, `tests/jinky-task-services.test.ts`, and `tests/jinky-direct-job-routing.test.ts`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `server/services/jinky-task-job-store.ts`, `server/services/jinky-task-approval-services.ts`, `server/services/jinky-task-resume.ts`, `server/services/jinky-task-services.ts`, `src/utils/jinky-direct-job-routing.ts`, `src/components/jinky/JinkyTaskHistoryPanel.tsx`, `tests/jinky-task-resume.test.ts`, `tests/jinky-task-job-store.test.ts`, `tests/jinky-task-services.test.ts`, `tests/jinky-direct-job-routing.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** User confirmed **pushed**.
 
 
 ## v1.6.358 — 2026-12-21 — Phase 23 Autonomous Pre-Response Dispatch & All-in-One DAG Planner
@@ -158,3 +159,23 @@
 - **Regression tests:** extended `tests/jinky-task-orchestrator.test.ts` and `tests/jinky-task-services.test.ts`.
 - **Dependencies:** no dependencies added, removed, or upgraded.
 - **Affected files:** `server/services/jinky-task-orchestrator.ts`, `server/services/jinky-task-services.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `tests/jinky-task-orchestrator.test.ts`, `tests/jinky-task-services.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** User confirmed **pushed**.
+
+
+## v1.6.359 — 2026-12-21 — Phase 23 Website & Game Builder Executors, Autonomous Read-Route Alignment & DAG Starter Inputs
+
+- **New shared utility:** `server/services/jinky-stored-zip.ts` adds a pure-Node stored (uncompressed) classic ZIP builder with CRC32 and traversal/Windows-reserved-name path safety guards.
+- **Specialist executors registered (approval-gated, zero auto-execution):**
+  - `server/services/jinky-website-builder-adapter.ts` (`website-builder:web-app`): strictly validates draft copy/theme/layout, wires optional exact-version pinned input assets into matching slots via `resolveCreativeAssetFile()`, packages static HTML/CSS + media into a versioned ZIP asset via `registerCreativeAssetFile()` in a cleaned-up temp directory, and preserves conservative `unverified` licensing status.
+  - `server/services/jinky-game-starter-adapter.ts` (`game-builder:game`): strictly validates `platformer` / `arena-dodger` / `brick-breaker` config options, wires optional exact-version image/audio input assets, and registers the offline HTML5 Canvas game ZIP bundle in the shared Creative Asset Registry.
+  - Registered both executors in `server/services/jinky-task-services.ts`.
+- **Task-plan builder parity (16/16):** added `createJinkyWebsiteBuilderTaskPlan()` and `createJinkyGameBuilderTaskPlan()` to `server/services/jinky-studio-task-plans.ts`.
+- **Autonomous route & DAG parity:**
+  - `src/utils/jinky-direct-job-routing.ts`: aligned read-only Music Studio and Blender status queries to the exact registered `'inspect-status'` executor operation.
+  - `server/services/jinky-task-orchestrator.ts`: added executable starter `buildInputs` on `website-builder` and `game-builder` DAG proposal rules (including `brick-breaker` and `arena-dodger` keyword matching).
+- **Catalogue & Help sync:** updated `game-builder` descriptor in `server/services/jinky-creative-capabilities.ts` and `jinky-studio-task-builders` entry in `src/data/featureCatalog.ts` (14 → 16 builders).
+- **Regression tests:** created `tests/jinky-website-game-adapters.test.ts`; extended `tests/jinky-direct-job-routing.test.ts`.
+- **Dependencies:** no dependencies added, removed, or upgraded.
+- **Affected files:** `server/services/jinky-stored-zip.ts`, `server/services/jinky-website-builder-adapter.ts`, `server/services/jinky-game-starter-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-studio-task-plans.ts`, `server/services/jinky-task-orchestrator.ts`, `server/services/jinky-creative-capabilities.ts`, `src/utils/jinky-direct-job-routing.ts`, `src/data/featureCatalog.ts`, `tests/jinky-website-game-adapters.test.ts`, `tests/jinky-direct-job-routing.test.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **GitHub push status:** Local pending batch (not yet pushed).
+

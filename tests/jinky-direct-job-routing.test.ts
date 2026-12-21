@@ -99,9 +99,19 @@ test('resolveJinkyAutonomousRoute classifies every job mode without auto-executi
   assert.equal(musicCancel.capabilityId, 'music-studio-control');
   assert.equal(musicCancel.operation, 'cancel-musicgen-generation');
 
+  const musicStatus = resolveJinkyAutonomousRoute('music-generation', 'Check Music Studio status.');
+  assert.equal(musicStatus.capabilityId, 'music-studio-read');
+  assert.equal(musicStatus.operation, 'inspect-status');
+  assert.equal(musicStatus.readOnly, true);
+
   const gifStatus = resolveJinkyAutonomousRoute('gif-animation', 'List GIF Story projects.');
   assert.equal(gifStatus.capabilityId, 'gif-story-read');
   assert.equal(gifStatus.operation, 'gif-story-project-index');
+
+  const blenderStatus = resolveJinkyAutonomousRoute('3d-assets', 'Check Blender status.');
+  assert.equal(blenderStatus.capabilityId, 'blender-read');
+  assert.equal(blenderStatus.operation, 'inspect-status');
+  assert.equal(blenderStatus.readOnly, true);
 
   const blenderStyled = resolveJinkyAutonomousRoute('3d-assets', 'Make a brushed steel bevel cube.');
   assert.equal(blenderStyled.capabilityId, 'blender');

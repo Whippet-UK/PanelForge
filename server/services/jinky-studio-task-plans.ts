@@ -692,6 +692,124 @@ export function createJinkyMusicStudioCancelTaskPlan(params: {
   };
 }
 
+export const WEBSITE_BUILDER_THEMES = ['slate', 'crimson', 'forest', 'sunset', 'midnight'] as const;
+export type WebsiteBuilderTheme = (typeof WEBSITE_BUILDER_THEMES)[number];
+export const WEBSITE_BUILDER_LAYOUTS = ['editorial', 'cards', 'split'] as const;
+export type WebsiteBuilderLayout = (typeof WEBSITE_BUILDER_LAYOUTS)[number];
 
+/**
+ * Inert plan builder for approval-gated static website starter generation
+ * (website-builder:web-app). Outputs a versioned ZIP asset in the Creative Asset Registry.
+ */
+export function createJinkyWebsiteBuilderTaskPlan(params: {
+  title: string;
+  tagline?: string;
+  theme?: WebsiteBuilderTheme;
+  layout?: WebsiteBuilderLayout;
+  sections?: Array<{ heading: string; body: string }>;
+  inputAssets?: ExactAssetVersionInput[];
+}) {
+  const title = typeof params.title === 'string' ? params.title.trim() : '';
+  if (!title || title.length > 160) {
+    throw new Error('Website builder requires a title of 1–160 characters.');
+  }
+  const tagline = typeof params.tagline === 'string' ? params.tagline.trim() : '';
+  if (tagline.length > 400) {
+    throw new Error('Website tagline must be at most 400 characters.');
+  }
+  const theme = params.theme ?? 'slate';
+  if (!WEBSITE_BUILDER_THEMES.includes(theme)) {
+    throw new Error(`Website theme must be one of: ${WEBSITE_BUILDER_THEMES.join(', ')}.`);
+  }
+  const layout = params.layout ?? 'editorial';
+  if (!WEBSITE_BUILDER_LAYOUTS.includes(layout)) {
+    throw new Error(`Website layout must be one of: ${WEBSITE_BUILDER_LAYOUTS.join(', ')}.`);
+  }
+  const inputAssets = (params.inputAssets ?? []).map((ref, idx) => validateAssetRef(ref, `Website input asset #${idx + 1}`));
+  return {
+    schemaVersion: 1 as const,
+    summary: `Build static website starter "${title}" (${theme} / ${layout}).`,
+    nodes: [{
+      id: 'website-build',
+      capabilityId: 'website-builder' as const,
+      operation: 'web-app' as const,
+      purpose: 'Generate a static HTML/CSS website bundle (ZIP) with optional pinned media assets.',
+      dependsOn: [] as string[],
+      inputAssets,
+      outputFormats: ['html' as const, 'css' as const, 'zip' as const],
+      inputs: {
+        title,
+        ...(tagline ? { tagline } : {}),
+        theme,
+        layout,
+        ...(params.sections && params.sections.length ? { sections: params.sections } : {}),
+      },
+    }],
+  };
+}
 
+export const GAME_BUILDER_TEMPLATES = ['platformer', 'arena-dodger', 'brick-breaker'] as const;
+export type GameBuilderTemplate = (typeof GAME_BUILDER_TEMPLATES)[number];
+export const GAME_BUILDER_PALETTES = ['sky', 'crimson', 'forest', 'sunset', 'midnight'] as const;
+export type GameBuilderPalette = (typeof GAME_BUILDER_PALETTES)[number];
+export const GAME_BUILDER_DIFFICULTIES = ['chill', 'normal', 'hard'] as const;
+export type GameBuilderDifficulty = (typeof GAME_BUILDER_DIFFICULTIES)[number];
 
+/**
+ * Inert plan builder for approval-gated offline HTML5 2D game starter generation
+ * (game-builder:game). Supports platformer, arena-dodger and brick-breaker templates.
+ */
+export function createJinkyGameBuilderTaskPlan(params: {
+  template?: GameBuilderTemplate;
+  title: string;
+  palette?: GameBuilderPalette;
+  difficulty?: GameBuilderDifficulty;
+  speedScale?: number;
+  objectiveCount?: number;
+  inputAssets?: ExactAssetVersionInput[];
+}) {
+  const title = typeof params.title === 'string' ? params.title.trim() : '';
+  if (!title || title.length > 100) {
+    throw new Error('Game builder requires a title of 1–100 characters.');
+  }
+  const template = params.template ?? 'platformer';
+  if (!GAME_BUILDER_TEMPLATES.includes(template)) {
+    throw new Error(`Game template must be one of: ${GAME_BUILDER_TEMPLATES.join(', ')}.`);
+  }
+  const palette = params.palette ?? 'midnight';
+  if (!GAME_BUILDER_PALETTES.includes(palette)) {
+    throw new Error(`Game palette must be one of: ${GAME_BUILDER_PALETTES.join(', ')}.`);
+  }
+  const difficulty = params.difficulty ?? 'normal';
+  if (!GAME_BUILDER_DIFFICULTIES.includes(difficulty)) {
+    throw new Error(`Game difficulty must be one of: ${GAME_BUILDER_DIFFICULTIES.join(', ')}.`);
+  }
+  if (params.speedScale !== undefined && (typeof params.speedScale !== 'number' || !Number.isFinite(params.speedScale) || params.speedScale < 0.5 || params.speedScale > 2.0)) {
+    throw new Error('Game speedScale must be between 0.5 and 2.0.');
+  }
+  if (params.objectiveCount !== undefined && (typeof params.objectiveCount !== 'number' || !Number.isInteger(params.objectiveCount) || params.objectiveCount < 1 || params.objectiveCount > 50)) {
+    throw new Error('Game objectiveCount must be an integer between 1 and 50.');
+  }
+  const inputAssets = (params.inputAssets ?? []).map((ref, idx) => validateAssetRef(ref, `Game input asset #${idx + 1}`));
+  return {
+    schemaVersion: 1 as const,
+    summary: `Build offline HTML5 ${template} game "${title}" (${palette}, ${difficulty}).`,
+    nodes: [{
+      id: 'game-build',
+      capabilityId: 'game-builder' as const,
+      operation: 'game' as const,
+      purpose: 'Generate a deterministic offline HTML5 Canvas game bundle (ZIP) with optional pinned media assets.',
+      dependsOn: [] as string[],
+      inputAssets,
+      outputFormats: ['html' as const, 'javascript' as const, 'zip' as const],
+      inputs: {
+        template,
+        title,
+        palette,
+        difficulty,
+        ...(params.speedScale !== undefined ? { speedScale: params.speedScale } : {}),
+        ...(params.objectiveCount !== undefined ? { objectiveCount: params.objectiveCount } : {}),
+      },
+    }],
+  };
+}

@@ -211,7 +211,7 @@ export function resolveJinkyAutonomousRoute(jobMode: JinkyDirectJobMode, prompt:
     if (isStatusOrQuery) {
       const op = /\b(tracks?|library)\b/i.test(clean) ? 'inspect-tracks'
         : /\b(engines?|demucs|cached)\b/i.test(clean) ? 'inspect-engines'
-          : 'music-studio-status';
+          : 'inspect-status';
       return {
         kind: 'task-plan',
         jobMode,
@@ -264,7 +264,7 @@ export function resolveJinkyAutonomousRoute(jobMode: JinkyDirectJobMode, prompt:
         jobMode,
         directJob: null,
         capabilityId: 'blender-read',
-        operation: 'blender-status',
+        operation: 'inspect-status',
         requiresApproval: false,
         readOnly: true,
         reason: 'Read-only Blender executable status check.',
