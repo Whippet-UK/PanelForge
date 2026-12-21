@@ -690,3 +690,11 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **2026-12-21 — Voice Generator diagnostics transparency ported to main:** Bark partial checkpoint inventory, XTTS cache detection, per-engine blocker reasons and searched cache roots now flow from read-only Python diagnostics through API to the workspace UI; regression test covers missing Bark codec and XTTS consent/cache blockers. PR #93 remains diverged and was not merged. Exact-main hosted Windows run 50765972503 pending; local runtime acceptance remains final.
+
+
+### Final branch/CI recheck — 2026-12-21 09:05 UTC
+
+- Current main head at this recheck: 4377ba90845db7649208913f326b23a66775cbe6.
+- StreamInject v2 branch: 11 commits ahead of its merge base, 45 behind current main; still superseded and not to be merged.
+- Voice Generator PR #93 branch: 27 commits ahead of its merge base, 46 behind current main; useful diagnostics have been ported directly to main, so do not merge the stale branch wholesale.
+- Exact-current-main validation run 50766113473 is pending for head 4377ba9. Earlier runs for intermediate commits were cancelled by subsequent main pushes; do not mark CI passed until the current-head run completes.
