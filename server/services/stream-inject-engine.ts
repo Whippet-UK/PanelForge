@@ -9,60 +9,13 @@ import type {
 
 const VALID_ASPECTS = new Set<StreamInjectAspect>(['16:9', '9:16']);
 const VALID_MOTIONS = new Set<StreamInjectMotionPreset>(['none', 'spring', 'drift', 'pulse', 'float', 'orbit']);
-const VALID_TRACKS = new Set(['background', 'media', 'pip', 'text', 'audio']);
+const VALID_TRACKS = new Set(['background', 'media', 'pip', 'text']);
 const VALID_KINDS = new Set(['solid', 'image', 'video', 'audio', 'pip-window', 'profile-circle', 'text']);
 const VALID_CORNERS = new Set<StreamInjectWatermarkCorner>(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
-const MIN_LAYER_WINDOW_SEC = 0.05;
 
 function clamp(n: number, min: number, max: number, fallback: number): number {
   if (typeof n !== 'number' || !Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, n));
-}
-
-function round3(n: number): number {
-  return Math.round(n * 1000) / 1000;
-}
-
-function safeBaseDisplayName(raw: unknown): string | undefined {
-  if (typeof raw !== 'string') return undefined;
-  const cleaned = raw.replace(/\\/g, '/').split('/').pop()?.trim() ?? '';
-  const safe = cleaned.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120);
-  return safe || undefined;
-}
-
-export function getLayerTimeWindow(
-  layer: Pick<StreamInjectLayer, 'startSec' | 'endSec' | 'inPointSec' | 'sourceDurationSec' | 'audioGain'>,
-  projectDurationSec: number,
-): {
-  startSec: number;
-  endSec: number;
-  activeDurationSec: number;
-  inPointSec: number;
-  audioGain: number;
-  isTimed: boolean;
-} {
-  const safeProjDur = Math.max(1, Number.isFinite(projectDurationSec) ? projectDurationSec : 6);
-  const rawStart = typeof layer.startSec === 'number' && Number.isFinite(layer.startSec) ? layer.startSec : 0;
-  const maxStart = Math.max(0, safeProjDur - MIN_LAYER_WINDOW_SEC);
-  const startSec = round3(Math.max(0, Math.min(maxStart, rawStart)));
-
-  const rawEnd = typeof layer.endSec === 'number' && Number.isFinite(layer.endSec) ? layer.endSec : safeProjDur;
-  const minEnd = Math.min(safeProjDur, startSec + MIN_LAYER_WINDOW_SEC);
-  const endSec = round3(Math.max(minEnd, Math.min(safeProjDur, rawEnd)));
-  const activeDurationSec = round3(Math.max(MIN_LAYER_WINDOW_SEC, endSec - startSec));
-
-  const maxIn =
-    typeof layer.sourceDurationSec === 'number' && Number.isFinite(layer.sourceDurationSec) && layer.sourceDurationSec > MIN_LAYER_WINDOW_SEC
-      ? Math.max(0, layer.sourceDurationSec - MIN_LAYER_WINDOW_SEC)
-      : 36000;
-  const rawIn = typeof layer.inPointSec === 'number' && Number.isFinite(layer.inPointSec) ? layer.inPointSec : 0;
-  const inPointSec = round3(Math.max(0, Math.min(maxIn, rawIn)));
-
-  const rawGain = typeof layer.audioGain === 'number' && Number.isFinite(layer.audioGain) ? layer.audioGain : 1;
-  const audioGain = Math.round(Math.max(0, Math.min(2, rawGain)) * 100) / 100;
-
-  const isTimed = startSec > 0.001 || endSec < safeProjDur - 0.001;
-  return { startSec, endSec, activeDurationSec, inPointSec, audioGain, isTimed };
 }
 
 function safeHex(raw: unknown, fallback: string): string {
@@ -215,40 +168,6 @@ export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): 
     const rawChroma = (l.chromaKey && typeof l.chromaKey === 'object' ? l.chromaKey : null) as Record<string, unknown> | null;
     const rawPulse = (l.pulseRing && typeof l.pulseRing === 'object' ? l.pulseRing : null) as Record<string, unknown> | null;
 
-    const rawSourceDur = Number(l.sourceDurationSec);
-    const sourceDurationSec =
-      l.sourceDurationSec !== undefined && Number.isFinite(rawSourceDur) && rawSourceDur > 0
-        ? round3(clamp(rawSourceDur, MIN_LAYER_WINDOW_SEC, 36000, MIN_LAYER_WINDOW_SEC))
-        : undefined;
-
-    const hasTimingFields =
-      l.startSec !== undefined ||
-      l.endSec !== undefined ||
-      l.inPointSec !== undefined ||
-      sourceDurationSec !== undefined;
-    const timing = hasTimingFields
-      ? getLayerTimeWindow(
-          {
-            startSec: l.startSec !== undefined ? Number(l.startSec) : 0,
-            endSec: l.endSec !== undefined ? Number(l.endSec) : durationSec,
-            inPointSec: l.inPointSec !== undefined ? Number(l.inPointSec) : 0,
-            sourceDurationSec,
-            audioGain: l.audioGain !== undefined ? Number(l.audioGain) : 1,
-          },
-          durationSec,
-        )
-      : null;
-    const audioGain =
-      l.audioGain !== undefined && Number.isFinite(Number(l.audioGain))
-        ? Math.round(clamp(Number(l.audioGain), 0, 2, 1) * 100) / 100
-        : undefined;
-    const hasAudio = typeof l.hasAudio === 'boolean' ? l.hasAudio : undefined;
-    const mediaMimeType =
-      typeof l.mediaMimeType === 'string' && l.mediaMimeType.trim()
-        ? l.mediaMimeType.trim().slice(0, 80)
-        : undefined;
-    const originalFileName = safeBaseDisplayName(l.originalFileName);
-
     return {
       id: typeof l.id === 'string' && l.id.trim() ? l.id.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : `layer-${idx + 1}`,
       track,
@@ -260,19 +179,15 @@ export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): 
       width: clamp(Number(l.width), 0.05, 1, 0.3),
       height: clamp(Number(l.height), 0.05, 1, 0.3),
       opacity: clamp(Number(l.opacity), 0.05, 1, 1),
+      startSec: clamp(Number(l.startSec), 0, Math.max(0, durationSec - 0.05), 0),
+      endSec: clamp(Number(l.endSec), clamp(Number(l.startSec), 0, Math.max(0, durationSec - 0.05), 0) + 0.05, durationSec, durationSec),
+      sourceStartSec: clamp(Number(l.sourceStartSec), 0, 86400, 0),
+      volume: clamp(Number(l.volume), 0, 2, 1),
       zIndex: Math.round(clamp(Number(l.zIndex), 0, 100, idx * 10)),
       color: safeHex(l.color, '#F8FAFC'),
       backgroundColor: l.backgroundColor ? safeHex(l.backgroundColor, '#0F172A') : undefined,
       text: typeof l.text === 'string' ? l.text.slice(0, 160) : undefined,
       fontSize: l.fontSize !== undefined ? Math.round(clamp(Number(l.fontSize), 12, 160, 48)) : undefined,
-      ...(timing && l.startSec !== undefined ? { startSec: timing.startSec } : {}),
-      ...(timing && l.endSec !== undefined ? { endSec: timing.endSec } : {}),
-      ...(timing && l.inPointSec !== undefined ? { inPointSec: timing.inPointSec } : {}),
-      ...(sourceDurationSec !== undefined ? { sourceDurationSec } : {}),
-      ...(audioGain !== undefined ? { audioGain } : {}),
-      ...(hasAudio !== undefined ? { hasAudio } : {}),
-      ...(mediaMimeType ? { mediaMimeType } : {}),
-      ...(originalFileName ? { originalFileName } : {}),
       ...(assetRef ? { assetRef } : {}),
       motion: {
         preset,
@@ -480,8 +395,6 @@ function buildMotionExpr(
 export interface StreamInjectResolvedMedia {
   /** Map from layer.id -> verified absolute local file path */
   layerFiles: Record<string, string>;
-  /** Optional map from layer.id -> whether the resolved media contains an audio stream */
-  layerHasAudio?: Record<string, boolean>;
   primaryAudioFile?: string;
   bgmAudioFile?: string;
   srtFilePath?: string;
@@ -511,38 +424,9 @@ export function buildStreamInjectFiltergraph(
   let stageIdx = 0;
   const nextLabel = (prefix: string) => `[${prefix}${++stageIdx}]`;
 
-  const layerAudioEntries: Array<{
-    inputIndex: number;
-    startSec: number;
-    activeDurationSec: number;
-    audioGain: number;
-  }> = [];
-
   const visibleLayers = project.layers.filter((l) => l.visible).sort((a, b) => a.zIndex - b.zIndex);
 
   for (const layer of visibleLayers) {
-    const win = getLayerTimeWindow(layer, project.durationSec);
-    const enableExpr = win.isTimed ? `:enable='between(t,${win.startSec.toFixed(3)},${win.endSec.toFixed(3)})'` : '';
-    const filePath = resolved.layerFiles[layer.id];
-
-    // Dedicated audio-only timeline layer
-    if (layer.kind === 'audio') {
-      if (filePath && resolved.layerHasAudio?.[layer.id] !== false && win.audioGain > 0.001) {
-        const idx = inputIdx++;
-        if (win.inPointSec > 0.001) {
-          inputs.push('-ss', win.inPointSec.toFixed(3));
-        }
-        inputs.push('-t', win.activeDurationSec.toFixed(3), '-i', filePath);
-        layerAudioEntries.push({
-          inputIndex: idx,
-          startSec: win.startSec,
-          activeDurationSec: win.activeDurationSec,
-          audioGain: win.audioGain,
-        });
-      }
-      continue;
-    }
-
     const pxW = Math.max(16, Math.round(layer.width * project.width));
     const pxH = Math.max(16, Math.round(layer.height * project.height));
     const baseX = Math.round(layer.x * project.width - pxW / 2);
@@ -557,36 +441,24 @@ export function buildStreamInjectFiltergraph(
         const txtY = Math.round(layer.y * project.height);
         const textPos = buildMotionExpr(layer.motion.preset, txtX, txtY, layer.motion.amplitude, layer.motion.frequencyHz);
         chains.push(
-          `${currentVideo}drawtext=text='${escapeDrawtext(layer.text)}':fontsize=${fontSize}:fontcolor=${ffmpegHex(layer.color)}@${layer.opacity.toFixed(2)}:x=${textPos.xExpr}-text_w/2:y=${textPos.yExpr}-text_h/2${enableExpr}${textOut}`,
+          `${currentVideo}drawtext=text='${escapeDrawtext(layer.text)}':fontsize=${fontSize}:fontcolor=${ffmpegHex(layer.color)}@${layer.opacity.toFixed(2)}:x=${textPos.xExpr}-text_w/2:y=${textPos.yExpr}-text_h/2${textOut}`,
         );
         currentVideo = textOut;
       }
       continue;
     }
 
+    if (layer.kind === 'audio') continue;
+    const filePath = resolved.layerFiles[layer.id];
     if (filePath) {
       const idx = inputIdx++;
+      const layerStart = Math.max(0, Math.min(project.durationSec, layer.startSec ?? 0));
+      const layerEnd = Math.max(layerStart + 0.05, Math.min(project.durationSec, layer.endSec ?? project.durationSec));
+      const layerDuration = Math.max(0.05, layerEnd - layerStart);
       if (layer.kind === 'image') {
-        inputs.push('-loop', '1', '-t', win.activeDurationSec.toFixed(3), '-i', filePath);
+        inputs.push('-loop', '1', '-t', String(layerDuration), '-i', filePath);
       } else {
-        const needsLoop =
-          win.inPointSec <= 0.001 &&
-          (layer.sourceDurationSec === undefined || layer.sourceDurationSec < win.activeDurationSec - 0.05);
-        if (win.inPointSec > 0.001) {
-          inputs.push('-ss', win.inPointSec.toFixed(3));
-        } else if (needsLoop) {
-          inputs.push('-stream_loop', '-1');
-        }
-        inputs.push('-t', win.activeDurationSec.toFixed(3), '-i', filePath);
-
-        if (resolved.layerHasAudio?.[layer.id] === true && win.audioGain > 0.001) {
-          layerAudioEntries.push({
-            inputIndex: idx,
-            startSec: win.startSec,
-            activeDurationSec: win.activeDurationSec,
-            audioGain: win.audioGain,
-          });
-        }
+        inputs.push('-ss', String(layer.sourceStartSec ?? 0), '-stream_loop', '-1', '-t', String(layerDuration), '-i', filePath);
       }
       const scaledLabel = nextLabel('layer');
       const parts: string[] = [`scale=${pxW}:${pxH}:force_original_aspect_ratio=decrease,format=rgba`];
@@ -596,27 +468,21 @@ export function buildStreamInjectFiltergraph(
       if (layer.opacity < 0.999) {
         parts.push(`colorchannelmixer=aa=${layer.opacity.toFixed(2)}`);
       }
-      if (win.startSec > 0.001) {
-        parts.push(`setpts=PTS-STARTPTS+${win.startSec.toFixed(3)}/TB`);
-      } else {
-        parts.push('setpts=PTS-STARTPTS');
-      }
       chains.push(`[${idx}:v]${parts.join(',')}${scaledLabel}`);
       const overLabel = nextLabel('v');
-      // Use eof_action=pass instead of shortest=1 so timed layers never truncate the base canvas.
-      chains.push(`${currentVideo}${scaledLabel}overlay=x=${xExpr}:y=${yExpr}:eof_action=pass${enableExpr}${overLabel}`);
+      chains.push(`${currentVideo}${scaledLabel}overlay=x=${xExpr}:y=${yExpr}:enable='between(t\\,${layerStart.toFixed(3)}\\,${layerEnd.toFixed(3)})':shortest=0${overLabel}`);
       currentVideo = overLabel;
     } else {
       // Honest geometric placeholder box representing empty media/PiP/profile slot
       const boxOut = nextLabel('v');
       const fillHex = layer.backgroundColor ?? layer.color;
       chains.push(
-        `${currentVideo}drawbox=x=${Math.max(0, baseX)}:y=${Math.max(0, baseY)}:w=${pxW}:h=${pxH}:color=${ffmpegHex(fillHex)}@${(layer.opacity * 0.65).toFixed(2)}:t=fill${enableExpr}${boxOut}`,
+        `${currentVideo}drawbox=x=${Math.max(0, baseX)}:y=${Math.max(0, baseY)}:w=${pxW}:h=${pxH}:color=${ffmpegHex(fillHex)}@${(layer.opacity * 0.65).toFixed(2)}:t=fill${boxOut}`,
       );
       currentVideo = boxOut;
       const borderOut = nextLabel('v');
       chains.push(
-        `${currentVideo}drawbox=x=${Math.max(0, baseX)}:y=${Math.max(0, baseY)}:w=${pxW}:h=${pxH}:color=${ffmpegHex(layer.pulseRing?.enabled ? layer.pulseRing.colorHex : layer.color)}@0.95:t=${layer.pulseRing?.thicknessPx ?? 3}${enableExpr}${borderOut}`,
+        `${currentVideo}drawbox=x=${Math.max(0, baseX)}:y=${Math.max(0, baseY)}:w=${pxW}:h=${pxH}:color=${ffmpegHex(layer.pulseRing?.enabled ? layer.pulseRing.colorHex : layer.color)}@0.95:t=${layer.pulseRing?.thicknessPx ?? 3}${borderOut}`,
       );
       currentVideo = borderOut;
     }
@@ -650,11 +516,20 @@ export function buildStreamInjectFiltergraph(
   const finalV = '[vout]';
   chains.push(`${currentVideo}format=yuv420p${finalV}`);
 
-  // Audio mixdown + optional BGM auto-ducking via sidechaincompress + timed layer audio
+  // Timed audio media layers join the existing primary/BGM mix without replacing it.
+  const timedAudioLayers = visibleLayers.filter((layer) => layer.kind === 'audio' && resolved.layerFiles[layer.id]);
+  const timedAudioInputs: Array<{ index: number; layer: StreamInjectLayer }> = [];
+  for (const layer of timedAudioLayers) {
+    const index = inputIdx++;
+    const start = Math.max(0, Math.min(project.durationSec, layer.startSec ?? 0));
+    const end = Math.max(start + 0.05, Math.min(project.durationSec, layer.endSec ?? project.durationSec));
+    inputs.push('-ss', String(layer.sourceStartSec ?? 0), '-t', String(end - start), '-i', resolved.layerFiles[layer.id]);
+    timedAudioInputs.push({ index, layer });
+  }
+
   let audioMap: string | null = null;
   let primaryAudioIdx: number | null = null;
   let bgmAudioIdx: number | null = null;
-
   if (resolved.primaryAudioFile) {
     primaryAudioIdx = inputIdx++;
     inputs.push('-t', String(project.durationSec), '-i', resolved.primaryAudioFile);
@@ -664,52 +539,32 @@ export function buildStreamInjectFiltergraph(
     inputs.push('-stream_loop', '-1', '-t', String(project.durationSec), '-i', resolved.bgmAudioFile);
   }
 
-  const audioBranches: string[] = [];
   if (primaryAudioIdx !== null && bgmAudioIdx !== null) {
-    chains.push(`[${primaryAudioIdx}:a]volume=${project.audio.primaryVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aprim]`);
-    chains.push(`[${bgmAudioIdx}:a]volume=${project.audio.bgmVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[abgm]`);
-    const baseMixLabel = layerAudioEntries.length > 0 ? '[abase]' : '[aout]';
+    chains.push(`[${primaryAudioIdx}:a]volume=${project.audio.primaryVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layout=stereo[aprim]`);
+    chains.push(`[${bgmAudioIdx}:a]volume=${project.audio.bgmVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layout=stereo[abgm]`);
     if (project.audio.autoDucking.enabled && resolved.supportsSidechain) {
-      chains.push(
-        `[abgm][aprim]sidechaincompress=threshold=${project.audio.autoDucking.threshold.toFixed(3)}:ratio=${project.audio.autoDucking.ratio.toFixed(1)}:attack=20:release=${project.audio.autoDucking.releaseMs}[aducked]`,
-      );
-      chains.push(`[aprim][aducked]amix=inputs=2:duration=longest:normalize=0${baseMixLabel}`);
-    } else {
-      chains.push(`[aprim][abgm]amix=inputs=2:duration=longest:normalize=0${baseMixLabel}`);
-    }
-    audioBranches.push(baseMixLabel);
+      chains.push(`[abgm][aprim]sidechaincompress=threshold=${project.audio.autoDucking.threshold.toFixed(3)}:ratio=${project.audio.autoDucking.ratio.toFixed(1)}:attack=20:release=${project.audio.autoDucking.releaseMs}[aducked]`);
+      chains.push('[aprim][aducked]amix=inputs=2:duration=longest:normalize=0[abase]');
+    } else chains.push('[aprim][abgm]amix=inputs=2:duration=longest:normalize=0[abase]');
+    audioMap = '[abase]';
   } else if (primaryAudioIdx !== null) {
-    const label = layerAudioEntries.length > 0 ? '[aprim]' : '[aout]';
-    chains.push(`[${primaryAudioIdx}:a]volume=${project.audio.primaryVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo${label}`);
-    audioBranches.push(label);
+    chains.push(`[${primaryAudioIdx}:a]volume=${project.audio.primaryVolume.toFixed(2)}[abase]`);
+    audioMap = '[abase]';
   } else if (bgmAudioIdx !== null) {
-    const label = layerAudioEntries.length > 0 ? '[abgm]' : '[aout]';
-    chains.push(`[${bgmAudioIdx}:a]volume=${project.audio.bgmVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo${label}`);
-    audioBranches.push(label);
+    chains.push(`[${bgmAudioIdx}:a]volume=${project.audio.bgmVolume.toFixed(2)}[abase]`);
+    audioMap = '[abase]';
   }
 
-  for (let i = 0; i < layerAudioEntries.length; i++) {
-    const entry = layerAudioEntries[i];
-    const delayMs = Math.max(0, Math.round(entry.startSec * 1000));
-    const singleOnly = audioBranches.length === 0 && layerAudioEntries.length === 1;
-    const label = singleOnly ? '[aout]' : `[alayer${i + 1}]`;
-    const filters = [
-      `atrim=0:${entry.activeDurationSec.toFixed(3)}`,
-      'asetpts=PTS-STARTPTS',
-      `volume=${entry.audioGain.toFixed(2)}`,
-      ...(delayMs > 0 ? [`adelay=${delayMs}|${delayMs}`] : []),
-      'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo',
-    ];
-    chains.push(`[${entry.inputIndex}:a]${filters.join(',')}${label}`);
-    audioBranches.push(label);
-  }
-
-  if (audioBranches.length === 1) {
-    audioMap = audioBranches[0];
-  } else if (audioBranches.length > 1) {
-    chains.push(`${audioBranches.join('')}amix=inputs=${audioBranches.length}:duration=longest:normalize=0[aout]`);
-    audioMap = '[aout]';
-  }
+  timedAudioInputs.forEach(({ index, layer }, i) => {
+    const label = `[atimed${i}]`;
+    const startMs = Math.round((layer.startSec ?? 0) * 1000);
+    chains.push(`[${index}:a]volume=${(layer.volume ?? 1).toFixed(2)},adelay=${startMs}|${startMs},apad${label}`);
+    if (audioMap) {
+      const mixed = `[amix${i}]`;
+      chains.push(`${audioMap}${label}amix=inputs=2:duration=longest:normalize=0${mixed}`);
+      audioMap = mixed;
+    } else audioMap = label;
+  });
 
   return {
     inputs,
