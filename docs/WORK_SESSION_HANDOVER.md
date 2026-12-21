@@ -136,3 +136,18 @@
 - Hosted Windows validation run `50859749600` is pending for the latest main head. Earlier queued runs may target earlier snapshots; only the exact latest-head run can validate the complete batch.
 - No local Windows/ComfyUI/GPU tests, installs, downloads, or `C:\Gina_AI` modifications. Final local generation and visual acceptance remains last.
 - Next: monitor latest-head CI, correct any code/test failures, and keep Phase 19 local acceptance queued for the final consolidated Windows test stage.
+
+
+## 110. Phase 19 hosted validation passed; DoD gates remain — 2026-12-21
+
+- Application snapshot `8fcf7c15d31f9f4c0ed9772205197dc2854064d6` passed hosted Windows CI run `50861247588`: **97 successful steps, zero failures**. This includes TypeScript validation, all listed API/feature regression suites, the dedicated Phase 19 Video Studio preset matrix/workflow routing tests and production build.
+- CI failures encountered and corrected during this pass:
+  - Run `50859919403`: unescaped apostrophe in the TypeScript Help catalogue string; corrected in `src/data/featureCatalog.ts`.
+  - Run `50860951873`: Node Buffer type was not accepted as a BlobPart; corrected by copying bytes into a new ArrayBuffer before creating Blob.
+  - Latest run `50861247588` passed on the corrected application commit.
+- Manual offload selection now derives startup flags; the reference launcher accepts optional `offload-mode`; UMT5 CPU placement follows the text-encoder-only strategy.
+- **Explicit limitation:** 12 GB Partial Block Swap is still a best-effort low-VRAM fallback, not true transformer block swapping. The generic UNET/GGUF graph has no block-swap count input. A dedicated WanVideoWrapper adapter would be a separate workflow and must be verified against the user's exact installed nodes and models before adoption.
+- Added a Phase 19 Definition of Done checklist in `docs/project/BUILD_ROADMAP.md`. The phase is *implemented but not fully done* until explicit block swap is implemented or re-scoped and final local ComfyUI/RTX 3070 Ti acceptance passes.
+- Package version is synchronized to `panelforge@1.6.345`; `package.json`, `package-lock.json`, `bun.lock` and the project records agree.
+- Direct-to-main is now recorded as the approved routine PanelForge delivery policy in `AGENTS.md`; branches/PRs are only for branch protection or explicit request.
+- No local ComfyUI process was started, no packages/models were installed or downloaded, and no `C:\Gina_AI` file/cache was changed. Local acceptance remains the final stage.
