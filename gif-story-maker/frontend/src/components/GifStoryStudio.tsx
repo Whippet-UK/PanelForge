@@ -3,10 +3,14 @@ import {
   Ban,
   Camera,
   Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
   Download,
   Eye,
   Film,
   Flame,
+  FolderPlus,
   History,
   Image as ImageIcon,
   Loader2,
@@ -15,6 +19,7 @@ import {
   Pause,
   Play,
   Plus,
+  Repeat,
   RotateCcw,
   Scissors,
   SkipBack,
@@ -47,7 +52,6 @@ import type {
   TransitionType,
 } from '../types';
 import { AdvancedRenderDrawer } from './AdvancedRenderDrawer';
-import { GifMakerQuickLayout } from './GifMakerQuickLayout';
 import { buildGifMakerStylePrompt } from './GifMakerStyleSelector';
 import {
   COMFY_SETTINGS_STORAGE_KEY,
@@ -146,6 +150,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   const [busyAi, setBusyAi] = useState(false);
   const [busyUpload, setBusyUpload] = useState(false);
   const [dragOverCanvas, setDragOverCanvas] = useState(false);
+  const [draggedPanelId, setDraggedPanelId] = useState<string | null>(null);
 
   // Compression comparison & jobs
   const [compressionPreview, setCompressionPreview] = useState<CompressionPreviewResult | null>(null);
@@ -154,7 +159,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   // ComfyUI Models & Generation Settings
   const [comfySettings, setComfySettings] = useState<ComfyUiGenerationSettings>(() => loadStoredComfySettings());
   const [showModelsModal, setShowModelsModal] = useState(false);
-  const [quickSourceMode, setQuickSourceMode] = useState<'asset' | 'wan'>('asset');
   const [comfyCatalog, setComfyCatalog] = useState<ComfyUiCatalog | null>(null);
   const [comfyCatalogLoading, setComfyCatalogLoading] = useState(false);
   const [comfyStats, setComfyStats] = useState<ComfySystemStats | null>(null);
@@ -234,7 +238,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   }, [api, pushLocalLog, refreshComfyStats]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const quickFileInputRef = useRef<HTMLInputElement>(null);
   const refImageInputRef = useRef<HTMLInputElement>(null);
   const monitorStageRef = useRef<HTMLDivElement | null>(null);
   const memeDraggingRef = useRef<{ panelId: string; moved: boolean } | null>(null);
@@ -840,36 +843,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     pushLocalLog('engine', 'info', `Added ${panel.title}.`);
   };
 
-  const handleQuickExport = async (mode: 'single' | 'sequential', panelId: string | null) => {
-    const current = projectRef.current;
-    if (!current || !current.panels.length) return;
-    const selectedExists = Boolean(panelId && current.panels.some(panel => panel.id === panelId));
-    if (mode === 'single' && !selectedExists) {
-      setStatusError('Select a scene before processing a single-clip GIF.');
-      return;
-    }
-    const exportIds = mode === 'single' && panelId ? [panelId] : current.panels.map(panel => panel.id);
-    const settings = { ...(current.settings_json || {}), generation_mode: mode, export_panel_ids: exportIds };
-    const exportProject = { ...current, settings_json: settings };
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    try {
-      const saved = await flushSave(exportProject);
-      if (!saved) throw new Error('GIF Maker project settings could not be saved; export was not started.');
-      const job = await api.startExport(current.id, {
-        format: 'gif', width: current.width, height: current.height, target_size_mb: null,
-      });
-      setProject(previous => previous ? { ...previous, settings_json: settings, render_jobs: [job, ...previous.render_jobs] } : previous);
-      pushLocalLog('engine', 'info', `Queued local GIF export for ${exportIds.length} scene(s) at ${current.global_fps} FPS.`);
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Local GIF export could not be queued.';
-      setStatusError(message);
-      pushLocalLog('engine', 'error', message);
-    }
-  };
-
   const handleBatchScript = async () => {
     if (!project || !batchScript.trim()) return;
     setBusyAi(true);
@@ -1088,7 +1061,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
 
   return (
     <div
-      className="flex h-full min-h-0 w-full flex-col bg-[#0B0D12] text-slate-100 overflow-y-auto"
+      className="flex h-full min-h-0 w-full flex-col bg-[#0B0D12] text-slate-100 overflow-hidden"
       onDragOver={(e) => {
         e.preventDefault();
         setDragOverCanvas(true);
@@ -1187,45 +1160,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         </div>
       </div>
 
-      <GifMakerQuickLayout
-        project={project}
-        selectedPanel={selectedPanel}
-        comfySettings={comfySettings}
-        comfyCatalog={comfyCatalog}
-        busyAi={busyAi}
-        busyUpload={busyUpload}
-        sourceMode={quickSourceMode}
-        onSourceModeChange={setQuickSourceMode}
-        onSelectPanel={setSelectedPanelId}
-        onUpdateProject={updateProjectFields}
-        onUpdatePanel={updatePanelFields}
-        onUpdateComfySettings={patch => updateComfySettings({ ...comfySettings, ...patch })}
-        onUpload={() => quickFileInputRef.current?.click()}
-        onOpenModels={() => {
-          setShowModelsModal(true);
-          void refreshComfyCatalog();
-          void refreshComfyStats();
-        }}
-        onGenerateSelected={() => void handleGenerateSelectedScene()}
-        onGenerateSequence={() => void handleGenerateSceneSequence()}
-        onAddScene={handleAddScene}
-        onAddChapter={handleAddChapter}
-        onDuplicateScene={() => { if (selectedPanel) handleDuplicatePanel(selectedPanel, false); }}
-        onDeleteScene={() => { if (selectedPanel) handleDeletePanel(selectedPanel.id); }}
-        onStartExport={handleQuickExport}
-      />
-      <input
-        ref={quickFileInputRef}
-        type="file"
-        multiple
-        accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp,image/gif,image/avif,image/jxl,image/svg+xml,.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp,.gif,.avif,.jxl,.svg"
-        className="hidden"
-        onChange={event => {
-          if (event.target.files) void handleUploadFiles(event.target.files);
-          event.target.value = '';
-        }}
-      />
-
       <details className="mx-3 mb-3 rounded-lg border border-slate-800 bg-[#0B0F17]">
         <summary className="cursor-pointer px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
           Advanced generation tools · Script-to-Storyboard · VRAM · Quick exports
@@ -1250,7 +1184,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
             className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-slate-950 whitespace-nowrap shrink-0"
           >
             <Wand2 className="w-3.5 h-3.5" />
-            <span>{busyAi ? 'Generating...' : 'Generate Panel'}</span>
+            <span>{busyAi ? 'Generating...' : 'Generate'}</span>
           </button>
           <button
             type="button"
@@ -1260,19 +1194,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             <span>Script-to-Storyboard</span>
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowModelsModal(true);
-              void refreshComfyCatalog();
-              void refreshComfyStats();
-            }}
-            title="Configure ComfyUI checkpoints, UNET/GGUF, CLIP text encoders, VAE, LoRA, samplers, RIFE, I2V continuity, and LTX/Wan video engine"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-500/50 hover:bg-slate-800 whitespace-nowrap shrink-0"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Models: {formatComfySummary(comfySettings)}</span>
-          </button>
+
 
           <button
             type="button"
@@ -1407,14 +1329,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
               onClick={() => {
                 const completedOutput =
                   project.render_jobs.find(
-                    (j) =>
-                      j.status === 'completed' &&
-                      j.output_url &&
-                      (j.format === 'mp4' ||
-                        j.format === 'whatsapp' ||
-                        j.format === 'mov' ||
-                        j.format === 'webm' ||
-                        j.format === 'gif'),
+                    (j) => j.status === 'completed' && j.output_url && (j.format === 'mp4' || j.format === 'webm' || j.format === 'gif'),
                   )?.output_url ||
                   monitorPanel?.source_url ||
                   '';
@@ -1476,13 +1391,42 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         </div>
       )}
 
-      <details open className="mx-3 mb-3 rounded-lg border border-slate-800 bg-[#0B0F17]">
-        <summary className="cursor-pointer px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
-          Storyboard preview · Program monitor · Live Action Feed
-        </summary>
-      {/* Main Workspace: full storyboard editor and preview monitor */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-auto">
-        <aside className="w-full shrink-0 border-b border-slate-800/90 bg-[#10141D] p-4 space-y-4 lg:w-[min(35vw,36rem)] lg:border-b-0 lg:border-r">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {/* Main Workspace: full storyboard editor, preview monitor and timeline */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+        <aside className="w-full shrink-0 overflow-y-auto border-b border-slate-800/90 bg-[#10141D] p-3 space-y-3 lg:w-[min(24vw,21rem)] lg:min-w-[17rem] lg:border-b-0 lg:border-r">
+<section className="rounded-lg border border-cyan-500/30 bg-[#0C1017] p-3">
+            <div className="mb-2"><h3 className="text-xs font-semibold text-slate-100">Model &amp; Engine</h3><p className="mt-1 text-[10px] text-slate-500">One model selector for all supported ComfyUI image/video engines.</p></div>
+            <label className="mb-2 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Generation Mode
+              <select value={project.settings_json?.generation_mode === 'single' ? 'single' : 'sequential'} onChange={e => updateProjectFields({ settings_json: { ...(project.settings_json || {}), generation_mode: e.target.value as 'single' | 'sequential' } })} className="mt-1 w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-100">
+                <option value="single">Single Clip</option>
+                <option value="sequential">Sequential Story</option>
+              </select>
+            </label>
+            <button
+            type="button"
+            onClick={() => {
+              setShowModelsModal(true);
+              void refreshComfyCatalog();
+              void refreshComfyStats();
+            }}
+            title="Configure ComfyUI checkpoints, UNET/GGUF, CLIP text encoders, VAE, LoRA, samplers, RIFE, I2V continuity, and LTX/Wan video engine"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-500/50 hover:bg-slate-800 whitespace-nowrap shrink-0"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Select Model · {formatComfySummary(comfySettings)}</span>
+          </button>
+          </section>
+          <section className="space-y-3 rounded-lg border border-slate-800 bg-[#0C1017] p-3">
+            <div><h3 className="text-xs font-semibold text-slate-100">Scene Selection</h3><p className="mt-1 text-[10px] text-slate-500">Choose the storyboard chapter to inspect.</p></div>
+            <div className="grid grid-cols-1 gap-2">
+              <label className="block text-[10px] text-slate-400">Scene Select
+                <select className="mt-1 w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-100" value={selectedPanel?.chapter_id ?? project.chapters.find(chapter => project.panels.some(panel => panel.chapter_id === chapter.id))?.id ?? ''} onChange={e => { const panel = project.panels.find(item => item.chapter_id === e.target.value); setSelectedPanelId(panel?.id ?? null); }}>
+                  {project.chapters.filter(chapter => project.panels.some(panel => panel.chapter_id === chapter.id)).map(chapter => <option key={chapter.id} value={chapter.id}>{cleanChapterTitle(chapter.title)}</option>)}
+                </select>
+              </label>
+            </div>
+          </section>
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <div><h3 className="text-xs font-semibold text-slate-200">Scene / Panel Inspector</h3><p className="mt-1 text-[10px] text-slate-500">Edit the selected storyboard panel. Related settings pair horizontally; prompts and text editors use the full available width.</p></div>
             {selectedPanel && (
@@ -1677,7 +1621,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
 
               <div className="space-y-2 border-t border-slate-800 pt-3">
                 <span className="text-slate-300 font-medium block">Frame-Accurate Trim &amp; Panel RIFE</span>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   <label className="space-y-0.5">
                     <span className="text-[10px] text-slate-400">Start Frame</span>
                     <input
@@ -1699,18 +1643,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                       className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
                     />
                   </label>
-                  <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400">RIFE VFI</span>
-                    <select
-                      value={selectedPanel.rife_multiplier ?? 1}
-                      onChange={(e) => updatePanelFields(selectedPanel.id, { rife_multiplier: Number(e.target.value) || 1 })}
-                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono text-[11px] text-slate-100"
-                    >
-                      <option value={1}>1x Off</option>
-                      <option value={2}>2x</option>
-                      <option value={4}>4x</option>
-                    </select>
-                  </label>
+
                 </div>
               </div>
 
@@ -1759,10 +1692,10 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
             <p className="text-xs text-slate-500">Select or add a panel to configure motion, captions, and timing.</p>
           )}
         </aside>
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden lg:min-h-0">
+        <div className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden">
           {/* Program Monitor (Preview + Draggable Meme Overlay + Transport + Docked Jinky LiveActionFeed) */}
           <div
-            className={`relative flex-1 min-h-52 flex flex-col bg-[#080A0E] overflow-hidden ${
+            className={`relative flex-1 min-h-0 flex flex-col bg-[#080A0E] overflow-hidden ${
               dragOverCanvas ? 'ring-2 ring-inset ring-amber-500/70' : ''
             }`}
           >
@@ -2167,6 +2100,240 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
 
 
           </div>
+
+          {/* Storyboard Chapters & Timeline Strip */}
+          <div className="h-64 shrink-0 border-t border-slate-800/90 bg-[#0D1017] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-1.5 text-xs">
+              <div className="flex items-center gap-3">
+                <span className="font-semibold text-slate-200">Storyboard Timeline</span>
+                <span className="text-slate-500 font-mono tabular-nums">
+                  {project.panels.length} panels · Max 3,600s (1h) · Space Play · J/K/L Shuttle · C Split · Ctrl+D Duplicate
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleAddChapter}
+                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
+                >
+                  <FolderPlus className="w-3 h-3" />
+                  <span>Add Chapter</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const blank = makePanelObject({ title: `Panel ${project.panels.length + 1}` }, project.chapters[0]?.id ?? null, project.panels.length);
+                    mutateProject((prev) => ({ ...prev, panels: [...prev.panels, blank] }));
+                    setSelectedPanelId(blank.id);
+                  }}
+                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Blank Panel</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4 py-2 space-y-2.5">
+              {(project.chapters.length > 0 ? project.chapters : [{ id: '__all', title: 'Storyboard', sort_order: 0, collapsed: false, batch_fps: null, batch_filter: '' }]).map((chap) => {
+                const chapPanels = project.panels.filter((p) =>
+                  chap.id === '__all' ? true : p.chapter_id === chap.id || (!p.chapter_id && chap.sort_order === 0),
+                );
+                return (
+                  <div key={chap.id} className="space-y-1.5">
+                    {chap.id !== '__all' && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/60 pb-1 text-xs">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            mutateProject((prev) => ({
+                              ...prev,
+                              chapters: prev.chapters.map((c) => (c.id === chap.id ? { ...c, collapsed: !c.collapsed } : c)),
+                            }))
+                          }
+                          className="inline-flex items-center gap-1.5 font-medium text-slate-300 hover:text-white"
+                        >
+                          {chap.collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          <span>{cleanChapterTitle(chap.title)}</span>
+                          <span className="text-[11px] text-slate-500 tabular-nums">({chapPanels.length})</span>
+                        </button>
+                        <div className="flex items-center gap-2 text-[11px]">
+                          <input
+                            type="number"
+                            min={1}
+                            max={60}
+                            placeholder="Batch FPS"
+                            value={chap.batch_fps ?? ''}
+                            onChange={(e) => {
+                              const v = e.target.value.trim();
+                              mutateProject((prev) => ({
+                                ...prev,
+                                chapters: prev.chapters.map((c) => (c.id === chap.id ? { ...c, batch_fps: v ? Number(v) : null } : c)),
+                              }));
+                            }}
+                            className="w-20 rounded border border-slate-800 bg-[#0B0D12] px-1.5 py-0.5 font-mono tabular-nums text-slate-300"
+                          />
+                          <input
+                            type="text"
+                            placeholder="FFmpeg filter (e.g. hue=s=0)"
+                            value={chap.batch_filter}
+                            onChange={(e) =>
+                              mutateProject((prev) => ({
+                                ...prev,
+                                chapters: prev.chapters.map((c) => (c.id === chap.id ? { ...c, batch_filter: e.target.value } : c)),
+                              }))
+                            }
+                            className="w-40 rounded border border-slate-800 bg-[#0B0D12] px-1.5 py-0.5 font-mono text-slate-300"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {!chap.collapsed && (
+                      <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1">
+                        {chapPanels.map((panel) => {
+                          const selected = panel.id === selectedPanel?.id;
+                          const seg = timelineMeta.segments.find((s) => s.panel.id === panel.id);
+                          return (
+                            <div
+                              key={panel.id}
+                              draggable
+                              onDragStart={() => setDraggedPanelId(panel.id)}
+                              onDragOver={(e) => e.preventDefault()}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (!draggedPanelId || draggedPanelId === panel.id) return;
+                                mutateProject((prev) => {
+                                  const from = prev.panels.findIndex((p) => p.id === draggedPanelId);
+                                  const to = prev.panels.findIndex((p) => p.id === panel.id);
+                                  if (from < 0 || to < 0) return prev;
+                                  const copy = [...prev.panels];
+                                  const [moved] = copy.splice(from, 1);
+                                  moved.chapter_id = chap.id === '__all' ? moved.chapter_id : chap.id;
+                                  copy.splice(to, 0, moved);
+                                  return { ...prev, panels: copy };
+                                });
+                                setDraggedPanelId(null);
+                              }}
+                              onClick={() => {
+                                setSelectedPanelId(panel.id);
+                                if (seg) setPlayheadSec(seg.start);
+                              }}
+                              className={`group flex w-48 shrink-0 cursor-pointer flex-col rounded-md border p-2 transition-colors ${
+                                selected
+                                  ? 'border-amber-500 bg-[#171D2B]'
+                                  : 'border-slate-800 bg-[#121620] hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="relative h-20 w-full overflow-hidden rounded bg-[#07090D]">
+                                {panel.proxy_url || panel.first_frame_url || panel.source_url ? (
+                                  <img
+                                    src={panel.proxy_url || panel.first_frame_url || panel.source_url}
+                                    alt={panel.title}
+                                    referrerPolicy="no-referrer"
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-full items-center justify-center text-[11px] text-slate-600">
+                                    Empty Frame
+                                  </div>
+                                )}
+                                <span
+                                  className={`absolute left-1.5 top-1 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+                                    panel.media_type === 'video'
+                                      ? 'bg-cyan-500/85 text-slate-950'
+                                      : panel.media_type === 'gif'
+                                        ? 'bg-emerald-500/85 text-slate-950'
+                                        : 'bg-slate-900/85 text-slate-300'
+                                  }`}
+                                >
+                                  {panel.media_type === 'video'
+                                    ? panel.ai_provider.includes('wan-i2v')
+                                      ? 'WAN I2V'
+                                      : panel.ai_provider.includes('wan-t2v')
+                                        ? 'WAN T2V'
+                                        : panel.ai_provider.includes('ltx')
+                                          ? 'LTX MP4'
+                                          : 'MP4'
+                                    : panel.media_type === 'gif'
+                                      ? 'GIF'
+                                      : 'STILL'}
+                                </span>
+                                <span className="absolute right-1.5 bottom-1 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-200">
+                                  {panel.duration_sec.toFixed(1)}s{panel.reversed ? ' REV' : ''}
+                                </span>
+                              </div>
+
+                              <div className="mt-1.5 flex items-center justify-between gap-1">
+                                <span className="truncate text-xs font-medium text-slate-200">{panel.title}</span>
+                              </div>
+
+                              <div className="mt-1.5 flex items-center justify-between gap-1">
+                                <button
+                                  type="button"
+                                  disabled={busyAi}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleGenerateFromPrompt(panel);
+                                  }}
+                                  title="Continue Story from this panel's prompt & final frame"
+                                  className="inline-flex items-center gap-1 rounded bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-500/25"
+                                >
+                                  <Wand2 className="w-2.5 h-2.5" />
+                                  <span>Continue</span>
+                                </button>
+                                <div className="flex items-center gap-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDuplicatePanel(panel, true);
+                                    }}
+                                    title="Duplicate & Reverse"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-amber-300"
+                                  >
+                                    <Repeat className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDuplicatePanel(panel, false);
+                                    }}
+                                    title="Duplicate (Ctrl+D)"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDeletePanel(panel.id);
+                                    }}
+                                    title="Delete panel"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-red-400"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {chapPanels.length === 0 && (
+                          <div className="flex h-24 w-56 items-center justify-center rounded border border-dashed border-slate-800 text-[11px] text-slate-500">
+                            Drag panels here to group in {chap.title}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* Right AI Processing Tray */}
@@ -2199,7 +2366,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           </div>
         </aside>
       </div>
-      </details>
+      </div>
       <AdvancedRenderDrawer
         project={project}
         selectedPanel={selectedPanel}
@@ -2211,7 +2378,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         onUpdatePanel={updatePanelFields}
         onCalculateTarget={api.calculateTargetSize}
         onStartExport={(fmt, targetMb) => void handleStartExport(fmt, targetMb)}
-        ffmpegCapabilities={health?.capabilities}
       />
 
       {/* ComfyUI Models, Encoders, VAE & Video Engine Settings Modal */}
