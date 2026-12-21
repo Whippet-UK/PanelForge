@@ -37,5 +37,5 @@
 - Bark diagnostics now distinguish a partial cache from a complete one and list required text/coarse/fine/codec checkpoints. XTTS diagnostics expose model cache detection and Coqui terms consent separately. Both report cache search roots and per-engine blockers, alongside the active Python interpreter.
 - Voice Generator UI now shows expandable per-engine blocker details, cache paths, Bark checkpoint inventory and searched locations. API regression coverage includes the observed partial Bark cache (three checkpoints present, codec missing).
 - Fixed the PR branch's inconsistent test expectation for the partial-cache blocker text.
-- Mainline commit sequence: 57912ed, 7c3dcaa, f7e1999, 5754514. Hosted Windows CI run 50765749059 is pending for the exact final test head. No local runtime validation is claimed.
+- Mainline commit sequence: 57912ed, 7c3dcaa, f7e1999, 5754514. Hosted Windows CI run 50765972503 is pending for the exact final test head. No local runtime validation is claimed.
 - No installs, downloads, cache writes, environment repairs or Coqui terms acknowledgement; Gina-AI remains untouched.
