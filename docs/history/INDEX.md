@@ -722,3 +722,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **v1.6.345 version synchronization (2026-12-21):** package metadata now identifies `panelforge@1.6.345` consistently in `package.json` and `package-lock.json`; `bun.lock` root workspace name and `AGENTS.md` Phase 19 approval rule are synchronized. No dependency versions changed.
+
+
+- **v1.6.345 hosted Windows CI pass (2026-12-21):** application snapshot 8fcf7c1 passed run 50861247588 with 97 successful steps and zero failures, including Phase 19 Video Studio tests and production build. Explicit 12 GB block-swap integration and final local ComfyUI/GPU acceptance remain open.
