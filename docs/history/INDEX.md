@@ -675,3 +675,5 @@ Exact historical snapshots previously stored in the repository root are retained
 - **v1.6.346 (2026-12-21):** CI triage for PR #90 GIF Maker JSX wrapper and PR #91 StreamInject filtergraph test expectation; fixes authored, rerun pending. See changelog and handover §94.
 
 - **v1.6.347 (2026-12-21):** corrected Music Studio ACE-Step status from user runtime evidence; PR #92 merged with passing Windows CI; Voice Generator now exposes per-engine missing-module/cache/consent diagnostics in PR #94; master roadmap reconciled to distinguish implemented AudioDeck/Phase 23/website/game/telemetry work from remaining acceptance. See changelog, issue register, Phase 25 spec, delivery log and handover §95.
+
+- **v1.6.348 (2026-12-21):** current-main PR #95 combines Image Studio 175-style parity, corrected GIF Maker workspace and actionable Voice Generator Bark/XTTS diagnostics while preserving merged PR #92 style-first prompt priority; hosted CI pending. See changelog, issue register, delivery log and handover §96.
