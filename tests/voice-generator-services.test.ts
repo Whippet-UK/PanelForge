@@ -25,11 +25,11 @@ process.env.VOICE_GENERATOR_BACKEND = backendPath;
 const unavailableDiagnostics = {
   ok: false,
   python_version: 'test',
-  modules: { bark: false, TTS: false, pydub: false, torch: false, transformers: false, numpy: false, scipy: false },
-  models: { bark: { cache_detected: false, cache: 'C:/test/bark-cache', files_found: ['text', 'coarse', 'fine'], files_missing: ['codec'] }, xtts_v2: { cache_detected: false, cache: null } },
+  modules: { bark: true, TTS: false, pydub: false, torch: false, transformers: false, numpy: false, scipy: false, encodec: true },
+  models: { bark: { cache_detected: true, cache: 'C:/test/bark-cache', files_found: ['text', 'coarse', 'fine'], files_missing: [] }, xtts_v2: { cache_detected: false, cache: null } },
   cache_search: { bark: ['C:/test/bark-cache'], xtts_v2: ['C:/test/tts-cache'] },
   engine_blockers: {
-    bark: ["Python module 'bark' is missing from the configured interpreter.", 'Bark cache is incomplete; missing checkpoint(s): codec. Bark preload_models() requires text, coarse, fine and codec checkpoints.'],
+    bark: ["Python module 'pydub' is missing from the configured interpreter.", "Python module 'torch' is missing from the configured interpreter.", "Python module 'transformers' is missing from the configured interpreter.", "Python module 'numpy' is missing from the configured interpreter.", "Python module 'scipy' is missing from the configured interpreter."],
     xtts_v2: ["Python module 'TTS' (Coqui TTS) is missing from the configured interpreter.", 'XTTS v2 model.pth/config.json were not found in the configured/default TTS cache locations.', 'Coqui XTTS terms have not been explicitly acknowledged; PanelForge will not accept them automatically.'],
   },
   ffmpeg: false,
