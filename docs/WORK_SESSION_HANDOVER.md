@@ -565,3 +565,12 @@
 - **Image Studio:** successful ComfyUI output PNGs now enter the shared registry with exact asset version; registry errors are non-fatal and logged.
 - **Validation:** not run in this session; typecheck/tests, local ComfyUI generation and Asset Library discovery, and Windows UI layout verification remain outstanding.
 - **Next action:** audit remaining studios for missing registration (especially GIF Maker), then add safe single/bulk deletion with dependency checks; continue Jinky source-code/Preview Display lifecycle fix.
+
+
+## 138. GIF Maker export publication to the shared Asset Library — 2026-12-22 (v1.6.386)
+
+- **Direct-main commits:** 9426c04 (server hook), 5ff8e12 (isolated registrar), a1b5263 (wire helper), 16fb922 (regression tests), 244b029 (test script), 94861b7 (CI step), 9c2793b (strict output URL matcher).
+- **Changed:** server.ts now checks the GIF Maker export job status response. Once a job is completed and reports a strictly validated /storage/exports/<filename> path with a supported extension, server/services/gif-maker-asset-registration.ts registers the existing file. GIF/WebP/APNG are image assets; MP4/WebM/MOV are video assets. Exact job/project provenance and an Unverified licence warning are recorded. The output file is never moved, copied, rewritten or deleted; repeated status polls resolve to the same immutable asset record. A registration failure is logged as a warning without turning a successful export into a failed render.
+- **API/UI handoff:** completed export status responses include output_asset_ref when registration succeeds. Asset Library discovers the registered file through the existing registry; the original GIF Maker output remains in its storage directory.
+- **Tests/CI:** added tests/gif-maker-asset-registration.test.ts, npm run test:gif-maker-assets, and the corresponding Windows CI step. Previous run 2199 for commit 9401ea2bff9358776fed36d644201758b8849a66 completed successfully. The new CI run for v1.6.386 must be checked before marking validation complete. No local Windows GIF Maker export was executed.
+- **Next action:** verify the new CI run, then perform a real GIF and MP4 export on Windows and confirm both appear in Asset Library. Continue the outstanding Jinky Project-mode placeholder/Untitled investigation; do not claim it is fixed until a reproducible model response and project fixture identify the cause.
