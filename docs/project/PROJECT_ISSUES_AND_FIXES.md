@@ -773,3 +773,12 @@ Additive record. Prior entries remain in git history.
 - Previous PanelForge reference launcher incorrectly assumed the portable embedded Python path and used `--novram` for 8 GB Maximum. That did not match the user's real installation/startup.
 - Corrected the repository reference launcher to call the existing `g_env\\Scripts\\python.exe` directly and preserve both extra CLI flags. Corrected backend flag reporting and tests so 8 GB Maximum uses `--lowvram`.
 - No local Gina files, Python packages, models, caches, or actual launcher were modified. Final local startup/render validation remains deferred to the final stage.
+
+
+## STREAMINJECT-WINDOWS-FONTCONFIG — Explicit drawtext font selection
+
+- **Observed symptom:** user reported `Fontconfig error: Cannot load default config file: File not found` during StreamInject FFmpeg rendering.
+- **Hypothesis:** FFmpeg drawtext's implicit font-family lookup invokes Fontconfig in the Windows runtime where its default configuration is missing.
+- **Attempted fix (v1.6.380, 2026-12-22):** pass an existing Windows system font file (Arial, then Segoe UI, then Tahoma) explicitly to drawtext for both text layers and watermark. Keep fallback behaviour unchanged if none of those files exists. Added filtergraph regression coverage for Windows path escaping.
+- **Status:** unverified attempt. The repository connector cannot execute the Windows FFmpeg runtime or local test suite. Confirm with a render containing both a text layer and watermark; if Fontconfig still emits the error, collect the complete FFmpeg stderr and inspect the actual selected font path.
+- **Affected application files:** `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `tests/stream-inject.test.ts`.
