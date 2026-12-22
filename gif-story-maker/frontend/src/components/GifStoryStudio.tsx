@@ -449,7 +449,9 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     return () => cancelAnimationFrame(rafId);
   }, [playing, isGeneratingLive, shuttleRate, timelineMeta.totalDurationSec, project?.loop_mode]);
 
-  // Poll active background render jobs
+  const registeredExportJobIdsRef = useRef<Set<string>>(new Set());
+
+  // Poll active background render jobs and register completed exports in the shared Asset Library.
   useEffect(() => {
     if (!project) return;
     const activeJobs = project.render_jobs.filter((j) =>
@@ -467,12 +469,29 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
             render_jobs: prev.render_jobs.map((j) => map.get(j.id) ?? j),
           };
         });
+        for (const job of refreshed) {
+          if (job.status !== 'completed' || !job.output_url || registeredExportJobIdsRef.current.has(job.id)) continue;
+          registeredExportJobIdsRef.current.add(job.id);
+          try {
+            const response = await fetch('/api/creative-assets/register-gif-export', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ outputUrl: job.output_url }),
+            });
+            const result = (await response.json().catch(() => ({}))) as { asset?: { name?: string }; error?: string };
+            if (!response.ok || !result.asset) throw new Error(result.error || `HTTP ${response.status}`);
+            pushLocalLog('engine', 'success', `Registered export “${result.asset.name || job.id}” in the shared Asset Library.`);
+          } catch (error) {
+            registeredExportJobIdsRef.current.delete(job.id);
+            pushLocalLog('engine', 'warn', `Export completed but Asset Library registration failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+          }
+        }
       } catch {
         // ignore transient poll error
       }
     }, 850);
     return () => window.clearInterval(timer);
-  }, [api, project?.render_jobs]);
+  }, [api, project?.render_jobs, pushLocalLog]);
 
   const makePanelObject = useCallback(
     (partial: Partial<StoryPanel>, chapterId: string | null, index: number): StoryPanel => ({
