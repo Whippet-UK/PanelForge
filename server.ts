@@ -22,7 +22,8 @@ import { registerJinkyGitRepositoryServices } from './server/services/jinky-git-
 import { registerJinkyTaskServices } from './server/services/jinky-task-services.ts';
 import { runProjectTool } from './server/services/jinky-tool-runner.ts';
 import { mandatoryProjectGuidancePaths, parseWorkspaceReadPlan, MAX_PROJECT_CONTEXT_READS } from './server/services/jinky-tool-planner.ts';
-import { registerCreativeAssetFile, registerCreativeAssetServices } from './server/services/creative-asset-services.ts';
+import { registerCreativeAssetServices } from './server/services/creative-asset-services.ts';
+import { registerCompletedGifMakerExport } from './server/services/gif-maker-asset-registration.ts';
 import { registerPhase24SystemHubServices } from './server/services/phase24-system-hub-services.ts';
 import { registerLicenseRegisterServices } from './server/services/license-register-services.ts';
 import { registerStreamInjectServices } from './server/services/stream-inject-services.ts';
@@ -4488,37 +4489,7 @@ Write-Output $changed
   fs.mkdirSync(gifUploadsDir, { recursive: true });
   app.use('/storage', express.static(gifStorageDir));
 
-  const registerCompletedGifMakerExport = async (job: Record<string, unknown>) => {
-    const status = typeof job.status === 'string' ? job.status.toLowerCase() : '';
-    if (status !== 'completed' && status !== 'done') return null;
-    const outputUrl = typeof job.output_url === 'string' ? job.output_url : '';
-    const outputMatch = /^\\/storage\\/exports\\/([A-Za-z0-9._-]{1,180})$/.exec(outputUrl);
-    if (!outputMatch) return null;
-    const fileName = outputMatch[1];
-    const extension = path.extname(fileName).toLowerCase();
-    const mediaFamily = ['.gif', '.webp', '.apng'].includes(extension)
-      ? 'image'
-      : ['.mp4', '.webm', '.mov'].includes(extension)
-        ? 'video'
-        : null;
-    if (!mediaFamily) return null;
-    const outputPath = path.resolve(gifStorageDir, 'exports', fileName);
-    const relativePath = path.relative(path.resolve(gifStorageDir, 'exports'), outputPath);
-    if (!relativePath || relativePath === '..' || relativePath.startsWith('..' + path.sep) || path.isAbsolute(relativePath)) return null;
-    const jobId = typeof job.id === 'string' ? job.id.slice(0, 120) : 'unknown';
-    const projectId = typeof job.project_id === 'string' ? job.project_id.slice(0, 120) : undefined;
-    return registerCreativeAssetFile(outputPath, gifStorageDir, {
-      name: 'GIF Maker ' + extension.slice(1).toUpperCase() + ' export ' + jobId.slice(0, 8),
-      mediaFamily,
-      origin: 'generated',
-      source: { studio: 'gif-maker', jobId, ...(projectId ? { projectId } : {}), operation: 'export' },
-      licensing: {
-        status: 'unverified',
-        warning: 'Review generated content, source media and model licences before redistribution or commercial use.',
-      },
-      originalFileName: fileName,
-    });
-  };
+
 
   const gifBridgeCliPath = path.join(gifMakerRoot, 'backend', 'bridge_cli.py');
   const activeGifExportProcs = new Map<string, ChildProcess>();
@@ -4944,7 +4915,7 @@ Write-Output $changed
       const job = await runGifBridge<Record<string, unknown>>('get_job', { job_id: req.params.jobId });
       let outputAssetRef: { assetId: string; version: number } | null = null;
       try {
-        const registered = await registerCompletedGifMakerExport(job);
+        const registered = await registerCompletedGifMakerExport(job, gifStorageDir);
         if (registered) {
           outputAssetRef = { assetId: registered.assetId, version: registered.version };
           gifServices?.logExternalEvent('FFmpeg Export', 'success', `Published GIF Maker export to the shared Creative Asset Library (${registered.assetId.slice(0, 8)}…@v${registered.version}).`);
