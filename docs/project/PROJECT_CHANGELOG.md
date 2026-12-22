@@ -560,3 +560,13 @@
 
 
 
+
+
+## v1.6.380 — 2026-12-22 — StreamInject Windows drawtext font resolution
+
+- **Issue:** Windows FFmpeg renders using text or watermark layers emitted `Fontconfig error: Cannot load default config file: File not found` when drawtext attempted implicit font discovery.
+- **Change:** `stream-inject-engine.ts` now accepts an optional explicit drawtext font path and adds it to both text-layer and watermark filters. `stream-inject-services.ts` selects an existing Arial, Segoe UI or Tahoma font from the Windows Fonts directory for both preview and render filtergraphs; non-Windows behaviour remains unchanged.
+- **Regression coverage:** added a filtergraph assertion for an escaped Windows font path.
+- **Validation:** source updated directly on `main`; tests/build and Windows FFmpeg runtime were not executable from this GitHub-only session. Treat as an attempted fix pending hosted checks and user runtime confirmation.
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `tests/stream-inject.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/project/BUILD_ROADMAP.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
