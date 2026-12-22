@@ -1,3 +1,10 @@
+## ASSET-LIBRARY-005 — Individual and bulk asset removal (2026-12-22)
+
+- **Request:** Allow users to remove one asset or a selection of assets from the shared Asset Library.
+- **Change (v1.6.384):** Added inspector-level single removal and list-view multi-selection. The server performs an all-or-nothing dependency preflight across derived assets, AudioDeck, StreamInject and Jinky project/job references. Referenced assets are blocked; a bulk operation is not partially applied. A complete selected derived chain may be removed together.
+- **Safety:** Removal deletes registry records and matching annotation sidecars only. It deliberately preserves the original files in their studio storage locations. Dependency scans fail closed for unreadable/malformed project or task records instead of assuming they contain no references.
+- **Validation:** Added `tests/creative-asset-buffer.test.ts` coverage for blocked parent deletion, selected parent/child bulk removal, and original file preservation. Execution remains outstanding.
+
 ## ASSET-LIBRARY-004 — GIF Maker exports missing from shared library (2026-12-22)
 
 - **Cause:** GIF Maker wrote completed exports into its own `storage/exports` directory but did not register those files with the shared Creative Asset Registry.
