@@ -606,6 +606,16 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       </div>
     </div>
 
+    <div className="sticky top-0 z-30 -mx-1 bg-slate-950/95 pb-1 backdrop-blur">
+      <LiveActivityLogPanel
+        scope="voicegen"
+        title="Live Action Feed — Voice Generator"
+        variant="panel"
+        defaultCollapsed
+        emptyText="Diagnostics, engine warm-up, voice library updates, and local synthesis runs appear here."
+      />
+    </div>
+
     {/* Read-only local engine diagnostics: no repair, install or download actions. */}
     <div className={`rounded-lg border p-3 text-[9px] font-mono ${audioDiagnostics?.ok ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5'}`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -1432,15 +1442,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         </div>
       </div>
     )}
-    <div className="sticky top-0 z-30 -mx-1 bg-slate-950/95 pb-1 backdrop-blur">
-      <LiveActivityLogPanel
-        scope="voicegen"
-        title="Live Action Feed — Voice Generator"
-        variant="panel"
-        defaultCollapsed
-        emptyText="Diagnostics, engine warm-up, voice library updates, and local synthesis runs appear here."
-      />
-    </div>
+
     {confirmDialog}
   </section>;
 };
