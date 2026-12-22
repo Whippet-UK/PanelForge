@@ -496,22 +496,57 @@ def bark_generate(text: str, options: dict[str, Any], output_wav: Path, progress
         # Do not leave the relaxed loader in the long-lived server process.
         torch.load = original_torch_load
 
+def find_local_xtts_model_dir() -> Path:
+    """Resolve the already-cached XTTS model without invoking Coqui's model downloader."""
+    roots: list[Path] = []
+    configured = os.environ.get("VOICE_GENERATOR_TTS_HOME") or os.environ.get("TTS_HOME")
+    if configured:
+        roots.append(Path(configured).expanduser())
+    local_app = os.environ.get("LOCALAPPDATA")
+    if local_app:
+        roots.extend([Path(local_app) / "tts", Path(local_app) / "coqui" / "tts"])
+    roots.extend([Path.home() / ".local" / "share" / "tts", Path.home() / "AppData" / "Local" / "tts"])
+
+    model_dir_name = "tts_models--multilingual--multi-dataset--xtts_v2"
+    seen: set[str] = set()
+    for root in roots:
+        try:
+            root = root.expanduser().resolve()
+            key = str(root).casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            candidate = root / model_dir_name
+            if candidate.is_dir() and (candidate / "model.pth").is_file() and (candidate / "config.json").is_file():
+                return candidate
+        except OSError:
+            continue
+    searched = ", ".join(str(root) for root in roots) or "(no cache roots configured)"
+    raise FileNotFoundError(
+        "XTTS v2 was not found as a complete local model cache. "
+        "Expected model.pth and config.json under the XTTS cache directory. "
+        f"Cache roots checked: {searched}"
+    )
+
+
 def xtts_generate(text: str, options: dict[str, Any], output_wav: Path, progress_base: int = 0, progress_span: int = 100, row_index: int | None = None, total_rows: int | None = None) -> None:
     import torch
     from TTS.api import TTS
 
     device = choose_device(torch)
-    emit_progress("LOADING XTTS", progress_base + int(progress_span * 0.15), "Loading XTTS v2 voice model…", engine="xtts_v2", row=row_index, total_rows=total_rows)
+    emit_progress("LOADING XTTS", progress_base + int(progress_span * 0.15), "Loading XTTS v2 from its existing local model cache…", engine="xtts_v2", row=row_index, total_rows=total_rows)
     use_gpu = (device == "cuda")
+    model_dir = find_local_xtts_model_dir()
+    config_path = model_dir / "config.json"
+    # Supplying model_path/config_path is essential: passing the model name here
+    # makes Coqui resolve it through its model manager, which may contact the Hub
+    # even when diagnostics have already found the weights on disk.
     try:
-        model = TTS("tts_models/multilingual/multi-dataset/xtts_v2", gpu=use_gpu)
+        model = TTS(model_path=str(model_dir), config_path=str(config_path), gpu=use_gpu)
     except TypeError:
-        model = TTS("tts_models/multilingual/multi-dataset/xtts_v2")
-        if hasattr(model, "to") and not use_gpu and device != "cpu":
-            try:
-                model.to(device)
-            except Exception:
-                pass
+        # Older Coqui TTS versions may not accept the gpu keyword, but must still
+        # load from the exact same local paths. Never fall back to a model name.
+        model = TTS(model_path=str(model_dir), config_path=str(config_path))
 
     language = str(options.get("language") or "en").lower().strip()
     lang_map = {
