@@ -1,3 +1,11 @@
+## v1.6.383 — 2026-12-22 — Register GIF Maker exports in the shared Asset Library
+
+- Added a local-only registration endpoint for completed GIF Maker export files. It accepts only a basename under the approved `storage/exports` directory, validates supported output extensions and file size, and registers the immutable file with GIF Maker provenance and an unverified licensing warning.
+- GIF Maker now submits completed render-job output URLs to the endpoint during job polling and reports successful or failed registration in its Live Action Feed. Existing export files are not copied, rewritten or moved.
+- Files: `server/services/creative-asset-services.ts`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`.
+- Validation: source review only; no TypeScript build, automated test suite, GIF export, or Windows runtime validation was available. Custom `STORAGE_DIR` deployments require runtime confirmation that the Node server inherits the same environment setting as the Python service.
+- Dependencies: none.
+
 
  
 ## v1.6.350 — 2026-12-21 — Confirm Google AI Studio Direct-to-Main Workflow
