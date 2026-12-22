@@ -976,8 +976,9 @@ export function registerCreativeAssetServices(app: Express, deps: CreativeAssetS
       for (const ref of requested.values()) {
         const record = document.assets.find(asset => asset.assetId === ref.assetId && asset.version === ref.version)!;
         const found = await findAssetDependencies(ref.assetId, ref.version);
-        const totalReferences = found.derivedAssets.length + found.audioDeckProjects.length + found.streamInjectProjects.length + found.jinkyProjects.length + found.jinkyTaskJobs.length;
-        if (totalReferences > 0) blocked.push({ ...ref, name: record.name, totalReferences, dependencies: found });
+        const remainingDerived = found.derivedAssets.filter(child => !requested.has(`${child.assetId}@${child.version}`));
+        const totalReferences = remainingDerived.length + found.audioDeckProjects.length + found.streamInjectProjects.length + found.jinkyProjects.length + found.jinkyTaskJobs.length;
+        if (totalReferences > 0) blocked.push({ ...ref, name: record.name, totalReferences, dependencies: { ...found, derivedAssets: remainingDerived } });
       }
       if (blocked.length) {
         return res.status(409).json({
