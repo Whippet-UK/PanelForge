@@ -95,7 +95,8 @@
     "test:jinky-render-studio-generate": "tsx --test tests/jinky-render-studio-generate-adapter.test.ts",
     "test:video-studio": "tsx --test tests/video-studio.test.ts",
     "test:svg-vectorizer": "tsx --test tests/svg-vectorizer.test.ts",
-    "test:jinky-code-preview": "tsx --test tests/jinky-code-preview.test.ts"
+    "test:jinky-code-preview": "tsx --test tests/jinky-code-preview.test.ts",
+    "test:gif-maker-assets": "tsx --test tests/gif-maker-asset-registration.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",
