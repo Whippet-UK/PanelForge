@@ -616,3 +616,11 @@
 - **Validation:** code committed directly to `main`; TypeScript checks, tests, and local Windows generation/layout verification were not run in this session.
 - **Dependencies:** none added, removed or upgraded.
 - **Affected files:** `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `server/services/image-studio-services.ts`, `src/types/imageStudio.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `src/data/featureCatalog.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+## v1.6.386 — 2026-12-22 — GIF Maker exports published to shared Asset Library
+
+- **GIF Maker:** when an export job reaches a completed state and reports a safe /storage/exports/<filename> URL, the server now registers the existing output file in the shared Creative Asset Registry. GIF/WebP/APNG outputs are classified as images; MP4/WebM/MOV outputs as video. Registration is idempotent by exact storage path, preserves the original export file in GIF Maker storage, and records job/project provenance plus an Unverified licensing warning. A registration failure does not turn a successful render into a failed export; it is logged as a warning. The export status response includes an exact output_asset_ref when registration succeeds.
+- **Validation:** added focused tests for completed image/video exports and rejection of unfinished, unsupported or unsafe output URLs; wired them into Windows CI. The previous mainline CI run 2199 passed all existing checks; the new run for this change is pending. No local Windows export was run.
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** server.ts, server/services/gif-maker-asset-registration.ts, tests/gif-maker-asset-registration.test.ts, package.json, .github/workflows/panelforge-validation.yml, docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/history/INDEX.md, docs/WORK_SESSION_HANDOVER.md.
