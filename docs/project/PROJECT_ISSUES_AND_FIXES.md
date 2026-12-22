@@ -1,3 +1,10 @@
+## JINKY-006 — Preview Display not obvious / unfenced HTML not previewable (2026-12-22)
+
+- **Symptom:** Users could receive raw HTML without a Markdown fence and not get a previewable artifact; the preview control was labelled "Open app preview" / "Preview app".
+- **Change (v1.6.385):** Renamed the explicit action to **Preview Display** and taught the preview extractor to wrap clearly markup-led unfenced HTML fragments. The existing sandboxed preview and Source tab remain the display surface.
+- **Limit:** JSX/TSX is not executable HTML and is not silently converted or compiled. Project-mode placeholder/Untitled-page behavior still needs a reproducible runtime case and separate investigation.
+- **Validation:** Added `tests/jinky-code-preview.test.ts` and `test:jinky-code-preview` script. Test execution remains outstanding.
+
 ## ASSET-LIBRARY-005 — Individual and bulk asset removal (2026-12-22)
 
 - **Request:** Allow users to remove one asset or a selection of assets from the shared Asset Library.
