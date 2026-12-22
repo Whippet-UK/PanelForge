@@ -1,3 +1,28 @@
+## v1.6.385 — 2026-12-22 — Jinky Preview Display and HTML artifact detection
+
+### Intent
+Make Jinky's preview action explicit and allow unfenced HTML output from local models to appear in the existing sandboxed preview.
+
+### Files changed
+- `src/components/jinky/JinkyCodePreviewPanel.tsx`
+- `src/components/jinky/JinkyServiceWorkspace.tsx`
+- `tests/jinky-code-preview.test.ts`
+- `package.json`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/BUILD_ROADMAP.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Implementation
+- The conversation-level and per-message explicit preview controls are labelled Preview Display.
+- Clearly HTML-led raw fragments are wrapped in a minimal document and passed through the existing sandboxed iframe. The Source tab displays the resulting HTML. JSX/TSX and prose are not mistaken for runnable HTML.
+- Added a focused Node test file and npm script.
+
+### Validation
+Tests/script added but not executed; no frontend build or browser validation. Multi-file TSX project compilation and the Project-mode Untitled-page report remain open items pending a reproducible fixture.
+
 ## v1.6.384 — 2026-12-22 — Dependency-safe Asset Library removal
 
 ### Intent
