@@ -1,3 +1,9 @@
+## 2026-12-22 — v1.6.384 dependency-safe Asset Library removal
+
+- Added individual and bulk exact-version removal with all-or-nothing dependency preflight across derived assets, AudioDeck, StreamInject and Jinky projects/jobs.
+- Removal is registry-only: original studio files remain in place. Dependency scan failures block removal.
+- Added regression coverage; test execution and Windows validation remain outstanding.
+
 ## 2026-12-22 — v1.6.383 GIF Maker shared Asset Library registration
 
 - Completed GIF Maker render exports now register with the shared Creative Asset Registry.
