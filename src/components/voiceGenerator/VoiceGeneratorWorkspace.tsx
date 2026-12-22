@@ -554,7 +554,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
     }
   };
 
-  return <section className="max-h-[calc(100vh-8rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-800 bg-slate-950/95 p-3 shadow-xl space-y-3 sm:p-4">
+  return <section className="h-[calc(100dvh-7.5rem)] min-h-0 max-h-none overflow-y-auto overscroll-contain rounded-xl border border-slate-800 bg-slate-950/95 p-3 shadow-xl space-y-3 sm:p-4">
     <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-4">
       <div>
         <div className="text-[10px] uppercase tracking-[.25em] text-emerald-400 font-bold">Voice Audio Generation Engine</div>
@@ -1432,13 +1432,15 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         </div>
       </div>
     )}
-    <LiveActivityLogPanel
-      scope="voicegen"
-      title="Live Action Feed — Voice Generator"
-      variant="panel"
-      defaultCollapsed
-      emptyText="Diagnostics, engine warm-up, voice library updates, and local synthesis runs appear here."
-    />
+    <div className="sticky top-0 z-30 -mx-1 bg-slate-950/95 pb-1 backdrop-blur">
+      <LiveActivityLogPanel
+        scope="voicegen"
+        title="Live Action Feed — Voice Generator"
+        variant="panel"
+        defaultCollapsed
+        emptyText="Diagnostics, engine warm-up, voice library updates, and local synthesis runs appear here."
+      />
+    </div>
     {confirmDialog}
   </section>;
 };

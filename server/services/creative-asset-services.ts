@@ -955,8 +955,8 @@ export function registerCreativeAssetServices(app: Express, deps: CreativeAssetS
   app.post('/api/creative-assets/delete-batch', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Asset Library changes are available only on this PC.' });
     const rawItems = req.body?.items;
-    if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 100) {
-      return res.status(400).json({ error: 'Select between 1 and 100 exact asset versions.' });
+    if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 1000) {
+      return res.status(400).json({ error: 'Select between 1 and 1000 exact asset versions.' });
     }
     const requested = new Map<string, { assetId: string; version: number }>();
     for (const item of rawItems) {

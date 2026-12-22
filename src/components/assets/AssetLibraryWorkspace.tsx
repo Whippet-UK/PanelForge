@@ -590,14 +590,15 @@ export function AssetLibraryWorkspace({
           </div>
         </div>
 
-        {viewMode === 'list' && (
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-            <button type="button" onClick={() => setSelectedForRemoval(filteredAssets.map((asset) => annotationKey(asset.assetId, asset.version)))} disabled={filteredAssets.length === 0 || removeBusy} className="rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40">Select visible ({filteredAssets.length})</button>
-            <button type="button" onClick={() => setSelectedForRemoval([])} disabled={selectedForRemoval.length === 0 || removeBusy} className="rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40">Clear selection</button>
-            <span className="text-slate-400">{selectedForRemoval.length} selected</span>
-            <button type="button" onClick={() => void removeSelectedAssets(assets.filter((asset) => selectedForRemoval.includes(annotationKey(asset.assetId, asset.version))))} disabled={selectedForRemoval.length === 0 || removeBusy} className="rounded border border-red-500/50 bg-red-950/30 px-2.5 py-1 font-semibold text-red-200 hover:bg-red-950/60 disabled:opacity-40">{removeBusy ? 'Checking…' : 'Remove selected'}</button>
-          </div>
-        )}
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+          <button type="button" onClick={() => setSelectedForRemoval(filteredAssets.map((asset) => annotationKey(asset.assetId, asset.version)))} disabled={filteredAssets.length === 0 || removeBusy} className="rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40">Select visible ({filteredAssets.length})</button>
+          <button type="button" onClick={() => setSelectedForRemoval(assets.map((asset) => annotationKey(asset.assetId, asset.version)))} disabled={assets.length === 0 || removeBusy} className="rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40">Select all assets ({assets.length})</button>
+          <button type="button" onClick={() => setSelectedForRemoval([])} disabled={selectedForRemoval.length === 0 || removeBusy} className="rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40">Clear selection</button>
+          <span className="text-slate-400">{selectedForRemoval.length} selected</span>
+          <button type="button" onClick={() => void removeSelectedAssets(assets.filter((asset) => selectedForRemoval.includes(annotationKey(asset.assetId, asset.version))))} disabled={selectedForRemoval.length === 0 || removeBusy} className="rounded border border-red-500/50 bg-red-950/30 px-2.5 py-1 font-semibold text-red-200 hover:bg-red-950/60 disabled:opacity-40">{removeBusy ? 'Checking…' : 'Delete selected'}</button>
+          <button type="button" onClick={() => void removeSelectedAssets(assets)} disabled={assets.length === 0 || removeBusy} className="rounded border border-red-500/70 bg-red-900/30 px-2.5 py-1 font-bold text-red-100 hover:bg-red-900/60 disabled:opacity-40">{removeBusy ? 'Deleting…' : 'Delete all assets'}</button>
+          {viewMode === 'grid' && <span className="text-slate-500">Delete controls apply in grid and list view. Source media files are kept.</span>}
+        </div>
         {/* Filters */}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-[220px] flex-1 max-w-sm">
@@ -1212,6 +1213,14 @@ export function AssetLibraryWorkspace({
               <div className="space-y-1 rounded-lg border border-slate-800 bg-[#121721] p-3 text-[11px] text-slate-400">
                 <p><span className="text-slate-500">Asset ID:</span> <span className="font-mono text-slate-300">{selectedAsset.assetId}</span></p>
                 <p><span className="text-slate-500">Origin:</span> {selectedAsset.origin} ({selectedAsset.source.studio})</p>
+                <p><span className="text-slate-500">Operation:</span> {selectedAsset.source.operation || 'Not recorded by source studio'}</p>
+                {selectedAsset.source.projectId && <p><span className="text-slate-500">Project:</span> <span className="font-mono break-all">{selectedAsset.source.projectId}</span></p>}
+                {selectedAsset.source.jobId && <p><span className="text-slate-500">Job:</span> <span className="font-mono break-all">{selectedAsset.source.jobId}</span></p>}
+                {selectedAsset.source.takeId && <p><span className="text-slate-500">Take:</span> <span className="font-mono break-all">{selectedAsset.source.takeId}</span></p>}
+                {selectedAsset.parent && <p><span className="text-slate-500">Derived from:</span> <span className="font-mono break-all">{selectedAsset.parent.assetId} v{selectedAsset.parent.version}</span></p>}
+                <p><span className="text-slate-500">Original filename:</span> <span className="break-all">{selectedAsset.originalFileName}</span></p>
+                <p><span className="text-slate-500">Registered:</span> {new Date(selectedAsset.registeredAt).toLocaleString()}</p>
+                <p><span className="text-slate-500">Created:</span> {new Date(selectedAsset.createdAt).toLocaleString()}</p>
                 <p><span className="text-slate-500">MIME:</span> {selectedAsset.mimeType}</p>
                 <p><span className="text-slate-500">SHA-256:</span> <span className="font-mono text-[10px] break-all text-slate-300">{selectedAsset.sha256}</span></p>
                 <p>
