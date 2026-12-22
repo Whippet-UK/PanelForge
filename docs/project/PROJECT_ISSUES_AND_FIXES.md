@@ -1,3 +1,10 @@
+## JINKY-007 — Generated source blocks hard to distinguish (2026-12-22)
+
+- **Symptom:** Fenced code in assistant replies was only embedded in the ordinary response text, making generated source difficult to find and inspect as a distinct artifact.
+- **Change (v1.6.386):** Added a dedicated Generated source code section for fenced code blocks, with language labels, line counts and expandable verbatim source. Build-plan replies also receive a distinct label.
+- **Limit:** This is source visibility, not a compiler. JSX/TSX still needs a project build; Project-mode Untitled/placeholder behavior remains unresolved.
+- **Validation:** Committed directly to main; CI pending. No local build/runtime validation claimed.
+
 ## JINKY-006 — Preview Display not obvious / unfenced HTML not previewable (2026-12-22)
 
 - **Symptom:** Users could receive raw HTML without a Markdown fence and not get a previewable artifact; the preview control was labelled "Open app preview" / "Preview app".
