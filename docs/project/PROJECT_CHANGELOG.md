@@ -580,3 +580,12 @@
 - **Validation:** source changes committed directly to `main`; frontend typecheck/build and end-to-end export were not run in this session.
 - **Dependencies:** none added, removed or upgraded.
 - **Affected files:** `gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx`, `src/data/featureCatalog.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+## v1.6.382 — 2026-12-22 — Voice Generator layout and Image Studio shared-asset registration
+
+- **Voice Generator:** reduced root panel padding/spacing, constrained the workspace to a viewport-height internal scroll area, and made Generate Audio / Cancel a sticky action bar so the primary action stays accessible while scrolling. Existing per-engine diagnostic details remain collapsible.
+- **Image Studio:** each successful ComfyUI PNG output is now registered into the shared Creative Asset Registry with source studio, output filename, dimensions, selected model provenance and an Unverified licence warning. Registration failures are logged as warnings and do not discard successful image generation. The local history record now retains optional asset ID/version references.
+- **Validation:** code committed directly to `main`; TypeScript checks, tests, and local Windows generation/layout verification were not run in this session.
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `server/services/image-studio-services.ts`, `src/types/imageStudio.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `src/data/featureCatalog.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
