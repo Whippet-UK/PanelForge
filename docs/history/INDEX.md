@@ -1,3 +1,9 @@
+## 2026-12-22 — v1.6.383 GIF Maker shared Asset Library registration
+
+- Completed GIF Maker render exports now register with the shared Creative Asset Registry.
+- The server accepts only validated export URLs and registers existing files in place with provenance and licensing warning.
+- Runtime/build validation remains outstanding; see `docs/project/PROJECT_CHANGELOG.md` and `docs/WORK_SESSION_HANDOVER.md`.
+
 # PanelForge History Index
 
 - **Updated:** 2026-12-19 (`v1.6.242`)
