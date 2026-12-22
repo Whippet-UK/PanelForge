@@ -1,3 +1,12 @@
+## Jinky generated code and preview workflow (2026-12-22)
+
+- [x] Make the explicit preview action read **Preview Display**.
+- [x] Detect and sandbox clearly markup-led unfenced HTML fragments as preview artifacts.
+- [x] Add regression tests for fenced HTML, unfenced HTML, prose and JSX/TSX rejection.
+- [ ] Run `npm run test:jinky-code-preview`, `npm run lint`, and `npm run build`.
+- [ ] Reproduce and resolve Project-mode Untitled/placeholder page behavior with an actual local model response and project fixture.
+- [ ] Decide/implement a safe, explicit source-code artifact display for multi-file React/TSX project output; do not pretend TSX can run in the HTML iframe without a build step.
+
 ## Shared Asset Library — dependency-safe removal (2026-12-22)
 
 - [x] Add local-only all-or-nothing exact-version removal endpoint.
