@@ -224,3 +224,6 @@
 
 
 - **Shared-asset visibility follow-up (v1.6.382, implemented; validation pending):** Image Studio generated PNGs are now published into the existing shared registry with exact asset ID/version and provenance. The registry already has a searchable Asset Library workspace and listing endpoint; other studios still require a per-studio registration audit. Voice Generator workspace is now viewport-scrollable with a sticky generation/cancel bar. Both changes await frontend/server tests and Windows runtime acceptance.
+
+
+- **Shared Creative Asset Registry — GIF Maker follow-up (v1.6.386, 2026-12-22):** completed GIF Maker exports are now registered from the existing gif-story-maker/storage/exports directory when the export status route is polled. GIF/WebP/APNG become image assets; MP4/WebM/MOV become video assets. The original export is preserved and registration is idempotent. Automated regression coverage is wired into Windows CI; hosted validation and local export discovery remain pending.
