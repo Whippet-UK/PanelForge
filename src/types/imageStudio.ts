@@ -124,6 +124,8 @@ export interface VramTelemetrySample {
 export interface GeneratedImageAsset {
   id: string;
   dataUrl: string;
+  assetId?: string;
+  assetVersion?: number;
   prompt: string;
   negativePrompt: string;
   seed: number;
