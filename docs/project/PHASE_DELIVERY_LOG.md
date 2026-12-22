@@ -1,3 +1,26 @@
+## v1.6.383 — 2026-12-22 — GIF Maker shared Asset Library registration
+
+### Intent
+Ensure completed GIF Maker exports appear alongside assets from the other PanelForge studios.
+
+### Files changed
+- `server/services/creative-asset-services.ts`
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/BUILD_ROADMAP.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Implementation
+- Added a local-only endpoint that accepts only `/storage/exports/<filename>` URLs, rejects traversal and unsupported extensions, checks the existing file and registers it with `gif-story` provenance.
+- Completed render-job polling now registers exports once per job and logs success/failure in the studio feed. Failed registrations remain retryable on a later poll while the job is still being refreshed.
+- Existing output bytes are left in place; no new dependencies.
+
+### Validation
+Source review only. Automated tests, TypeScript builds, actual render/export, and Windows runtime behavior were not run. Custom `STORAGE_DIR` must be checked because the Python service loads its own `.env`; the Node service currently resolves from inherited environment or the repository default.
+
 # Phase delivery log
 
 See repository history for prior phases. Current batch appended below.
