@@ -3,9 +3,9 @@
 - [x] Make the explicit preview action read **Preview Display**.
 - [x] Detect and sandbox clearly markup-led unfenced HTML fragments as preview artifacts.
 - [x] Add regression tests for fenced HTML, unfenced HTML, prose and JSX/TSX rejection.
-- [ ] Run `npm run test:jinky-code-preview`, `npm run lint`, and `npm run build`.
+- [x] Run `npm run test:jinky-code-preview`, `npm run lint`, and `npm run build` in hosted Windows CI run 2217 (all steps passed).
 - [ ] Reproduce and resolve Project-mode Untitled/placeholder page behavior with an actual local model response and project fixture.
-- [ ] Decide/implement a safe, explicit source-code artifact display for multi-file React/TSX project output; do not pretend TSX can run in the HTML iframe without a build step.
+- [x] Add a safe, explicit Generated source code display for fenced source blocks; JSX/TSX remains source-only until a project build is performed.
 
 ## Shared Asset Library — dependency-safe removal (2026-12-22)
 
@@ -14,7 +14,8 @@
 - [x] Support removing a complete selected derived chain in one bulk operation.
 - [x] Add single remove control and list-view bulk selection with confirmation and dependency-block reporting.
 - [x] Preserve original studio files; only registry entries and matching sidecar annotations are removed.
-- [ ] Execute `tests/creative-asset-buffer.test.ts`, server/frontend builds, and Windows UI verification.
+- [x] Execute `tests/creative-asset-buffer.test.ts`, TypeScript validation and production build in hosted Windows CI run 2217.
+- [ ] Complete Windows UI verification of individual and bulk removal.
 - [ ] Continue with Jinky generated-code artifact and Preview Display workflow.
 
 ## Shared Asset Library — GIF Maker export registration (2026-12-22)
