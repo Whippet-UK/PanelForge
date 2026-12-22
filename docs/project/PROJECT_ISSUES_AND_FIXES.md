@@ -782,3 +782,11 @@ Additive record. Prior entries remain in git history.
 - **Attempted fix (v1.6.380, 2026-12-22):** pass an existing Windows system font file (Arial, then Segoe UI, then Tahoma) explicitly to drawtext for both text layers and watermark. Keep fallback behaviour unchanged if none of those files exists. Added filtergraph regression coverage for Windows path escaping.
 - **Status:** unverified attempt. The repository connector cannot execute the Windows FFmpeg runtime or local test suite. Confirm with a render containing both a text layer and watermark; if Fontconfig still emits the error, collect the complete FFmpeg stderr and inspect the actual selected font path.
 - **Affected application files:** `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `tests/stream-inject.test.ts`.
+
+
+## CREATIVE-ASSET-IMAGE-STUDIO — Register generated Image Studio PNGs
+
+- **Observed gap:** Image Studio returned ComfyUI output images as data URLs and retained them only in its local browser history; successful renders were not published to the shared Creative Asset Registry, so Asset Library could not discover them.
+- **Attempted fix (v1.6.382, 2026-12-22):** register each returned PNG using `registerCreativeAssetBuffer`, with Image Studio provenance, filename, dimensions, model engine ID and an Unverified licence warning. Registry failure is non-fatal and produces a live service warning. Browser history retains optional asset ID/version.
+- **Status:** implementation unverified. Typecheck/test and local ComfyUI generation + Asset Library discovery still need validation. This does not yet establish that every other studio's outputs are registered.
+- **Affected files:** `server/services/image-studio-services.ts`, `src/types/imageStudio.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`.
