@@ -1,3 +1,13 @@
+## Shared Asset Library — dependency-safe removal (2026-12-22)
+
+- [x] Add local-only all-or-nothing exact-version removal endpoint.
+- [x] Preflight derived assets, AudioDeck projects, StreamInject projects, Jinky projects and Jinky task jobs; fail closed if a dependency file cannot be inspected.
+- [x] Support removing a complete selected derived chain in one bulk operation.
+- [x] Add single remove control and list-view bulk selection with confirmation and dependency-block reporting.
+- [x] Preserve original studio files; only registry entries and matching sidecar annotations are removed.
+- [ ] Execute `tests/creative-asset-buffer.test.ts`, server/frontend builds, and Windows UI verification.
+- [ ] Continue with Jinky generated-code artifact and Preview Display workflow.
+
 ## Shared Asset Library — GIF Maker export registration (2026-12-22)
 
 - [x] Add local-only registration for completed GIF Maker exports with approved-directory and filename validation.
