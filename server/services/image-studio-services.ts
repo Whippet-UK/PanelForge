@@ -10,6 +10,7 @@ import path from 'path';
 import type { Express, Request, Response } from 'express';
 import { inspectComfyUi, StudioAdapterError } from './jinky-studio-adapters.ts';
 import { vectorizeImageToSvg, type SvgVectorizeMode } from './svg-vectorizer.ts';
+import { registerCreativeAssetBuffer } from './creative-asset-services.ts';
 
 type LogSource = 'service' | 'comfy' | 'graph' | 'vision';
 type LogLevel = 'info' | 'warn' | 'error' | 'success';
@@ -1366,10 +1367,33 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
           const viewResp = await fetch(`${comfyUrl}/view?${qs.toString()}`, { signal: AbortSignal.timeout(15000) });
           if (!viewResp.ok) continue;
           const arrBuf = await viewResp.arrayBuffer();
-          const b64 = Buffer.from(arrBuf).toString('base64');
+          const imageBytes = Buffer.from(arrBuf);
+          const b64 = imageBytes.toString('base64');
+          const filename = path.basename(String(imgMeta.filename));
+          let assetRef: { assetId: string; assetVersion: number } | undefined;
+          try {
+            const registered = await registerCreativeAssetBuffer(imageBytes, {
+              name: path.basename(filename, path.extname(filename)).slice(0, 100) || 'Image Studio generated image',
+              mediaFamily: 'image',
+              source: { studio: 'image-studio', operation: 'generate' },
+              origin: 'generated',
+              originalFileName: filename,
+              technical: { width, height },
+              licensing: {
+                status: 'unverified',
+                engineId: resolvedModelName || undefined,
+                warning: 'Confirm the selected checkpoint, LoRA, VAE and custom-node terms before redistribution or commercial use.',
+              },
+            });
+            assetRef = { assetId: registered.assetId, assetVersion: registered.version };
+            pushLog('service', 'success', `Registered ${filename} in the shared Creative Asset Registry (${registered.assetId}@v${registered.version}).`);
+          } catch (registrationError) {
+            pushLog('service', 'warn', `Image generated, but shared asset registration failed for ${filename}: ${registrationError instanceof Error ? registrationError.message : 'unknown registry error'}`);
+          }
           collectedImages.push({
             dataUrl: `data:image/png;base64,${b64}`,
-            filename: String(imgMeta.filename),
+            filename,
+            ...assetRef,
           });
         }
       }
