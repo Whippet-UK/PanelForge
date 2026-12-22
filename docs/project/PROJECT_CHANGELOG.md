@@ -1,3 +1,12 @@
+## Phase 23 execution-surface audit (2026-12-22)
+
+- Reconciled the Phase 23 roadmap against `server/services/jinky-task-orchestrator.ts`, `jinky-task-execution.ts`, `jinky-task-services.ts`, `jinky-creative-capabilities.ts` and the registered adapters.
+- Corrected a stale roadmap statement: GIF Story storyboard, interpolate, export and cancellation adapters are registered; Render Studio edit, inpaint and model-switch adapters are registered; Blender has bounded primitive/styled/scene adapters; website and game starter adapters are registered.
+- Recorded the delivered foundation: typed DAG validation and topological ordering, exact operation/executor matching, live capability health probes, sequential resource preflight, per-node approvals, persistent progress and bounded output summaries.
+- Kept the remaining gaps explicit: the All-in-One proposal still uses narrow phrase rules rather than a general outcome resolver; dependency asset handoff/verification and final deliverable validation are not yet complete; specialist adapters remain bounded/partial.
+- No application code changed in this audit. It corrects project status to match current source; it does not mark Phase 23 complete.
+- Dependencies: none. Validation: source-level registration and route inspection; no new tests required. Latest hosted Windows CI run 2219 passed on the preceding source tree.
+
 ## v1.6.386 — 2026-12-22 — Explicit generated source display in Jinky
 
 - Assistant responses containing fenced source blocks now also expose a dedicated **Generated source code** section with language labels, line counts, expandable source and preserved whitespace.
