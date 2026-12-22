@@ -801,3 +801,6 @@ Exact historical snapshots previously stored in the repository root are retained
 - **v1.6.381 (2026-12-22, implementation only):** GIF Maker QuickLayout gained aspect-ratio-aware output-resolution presets for landscape, portrait and square projects, persisting selected width/height for the existing export pipeline; inline explanation and Help catalogue updated. Frontend build/export validation pending.
 
 - **v1.6.382 (2026-12-22, implementation only):** Voice Generator gained viewport-constrained internal scrolling and sticky Generate Audio/Cancel controls. Image Studio generated PNGs are registered as shared Creative Assets with exact version references in local history; runtime/typecheck validation pending.
+
+
+- **v1.6.386 (2026-12-22):** GIF Maker completed exports now publish into the shared Creative Asset Registry from the existing storage directory. Supported image/video formats receive media-family metadata, exact job/project provenance and an Unverified licence warning; original output files remain untouched and repeated polling is idempotent. Added export registration regression tests and Windows CI step; hosted run and local export verification pending.
