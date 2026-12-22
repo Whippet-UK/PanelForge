@@ -1,3 +1,13 @@
+## 101. Dependency-safe Asset Library removal — 2026-12-22 (v1.6.384)
+
+- Added local-only `POST /api/creative-assets/delete-batch` in `server/services/creative-asset-services.ts`. Request accepts 1–100 exact `{assetId, version}` items, rejects malformed/duplicate items, preflights all dependencies and removes none if any selected version remains referenced.
+- Dependency sources checked: registered derived assets, AudioDeck project assets/timeline/speaker refs/generated takes, StreamInject media/primary/BGM refs, Jinky project asset refs and Jinky task-job output refs. The preflight fails closed on unreadable/malformed project/job records; missing optional directories are allowed.
+- Complete selected parent/child derived chains may be removed together; unselected derived descendants still block parent removal.
+- UI in `src/components/assets/AssetLibraryWorkspace.tsx`: single removal in inspector; list view supports row checkboxes, Select visible, Clear selection and Remove selected. Confirmation explains that source files are preserved; errors include blocked references. Live Action Feed reports outcomes.
+- Removal deletes registry entries and sidecar annotation keys only. Original files in studio storage are intentionally not deleted.
+- Added `tests/creative-asset-buffer.test.ts` coverage for blocking a referenced parent, bulk-removing selected parent+child, and confirming the original child file remains. **Test/build execution not yet run.**
+- Next: execute tests/builds, then address Jinky generated-code persistence and explicit Preview Display button. Keep commits directly on `main`.
+
 ## 100. GIF Maker export registration — 2026-12-22 (v1.6.383)
 
 - Added `POST /api/creative-assets/register-gif-export` in `server/services/creative-asset-services.ts`. It is local-request-only and accepts only `/storage/exports/<filename>`; traversal, unsupported extensions and empty/oversized files are rejected.
