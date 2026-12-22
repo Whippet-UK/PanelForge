@@ -301,8 +301,11 @@ async function runPython(payload: any, onProgress?: (event: any) => void, regist
       }
       if (code !== 0 || !parsed?.ok) {
         const detail = String(parsed?.error || '').trim();
+        const trace = String(parsed?.traceback || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+        const diagnostic = trace.length ? trace.slice(-7).join(' · ') : '';
         const tail = String(stderr || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(-3).join(' · ');
-        reject(new Error(detail || tail || ('Voice Generator backend exited with code ' + code + '.')));
+        const message = [detail, diagnostic].filter(Boolean).join(' — ') || tail || ('Voice Generator backend exited with code ' + code + '.');
+        reject(new Error(message));
         return;
       }
       const target = path.resolve(String(parsed.path || ''));

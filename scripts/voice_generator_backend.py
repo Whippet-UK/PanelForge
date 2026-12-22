@@ -39,25 +39,25 @@ def _voice_generator_offline_connect(sock, address):
     host = address[0] if isinstance(address, tuple) and address else str(address)
     if str(host).lower() in ("127.0.0.1", "::1", "localhost"):
         return _original_socket_connect(sock, address)
-    raise RuntimeError("Voice Generator is offline-only; model downloads and external network access are disabled.")
+    raise RuntimeError(f"Voice Generator blocked an external connection to {host!s}; model downloads and external network access are disabled.")
 
 def _voice_generator_offline_connect_ex(sock, address):
     host = address[0] if isinstance(address, tuple) and address else str(address)
     if str(host).lower() in ("127.0.0.1", "::1", "localhost"):
         return _original_socket_connect_ex(sock, address)
-    raise OSError("Voice Generator is offline-only; model downloads and external network access are disabled.")
+    raise OSError(f"Voice Generator blocked an external connection to {host!s}; model downloads and external network access are disabled.")
 
 def _voice_generator_offline_sendto(sock, data, address):
     host = address[0] if isinstance(address, tuple) and address else str(address)
     if str(host).lower() in ("127.0.0.1", "::1", "localhost"):
         return _original_socket_sendto(sock, data, address)
-    raise OSError("Voice Generator is offline-only; model downloads and external network access are disabled.")
+    raise OSError(f"Voice Generator blocked an external datagram to {host!s}; model downloads and external network access are disabled.")
 
 def _voice_generator_offline_create_connection(address, *args, **kwargs):
     host = address[0] if isinstance(address, tuple) and address else str(address)
     if str(host).lower() in ("127.0.0.1", "::1", "localhost"):
         return _original_create_connection(address, *args, **kwargs)
-    raise RuntimeError("Voice Generator is offline-only; model downloads and external network access are disabled.")
+    raise RuntimeError(f"Voice Generator blocked an external connection to {host!s}; model downloads and external network access are disabled.")
 
 socket.socket.connect = _voice_generator_offline_connect
 socket.socket.connect_ex = _voice_generator_offline_connect_ex
