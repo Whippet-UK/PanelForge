@@ -811,3 +811,11 @@ Additive record. Prior entries remain in git history.
 - **Attempted fix (v1.6.382, 2026-12-22):** register each returned PNG using `registerCreativeAssetBuffer`, with Image Studio provenance, filename, dimensions, model engine ID and an Unverified licence warning. Registry failure is non-fatal and produces a live service warning. Browser history retains optional asset ID/version.
 - **Status:** implementation unverified. Typecheck/test and local ComfyUI generation + Asset Library discovery still need validation. This does not yet establish that every other studio's outputs are registered.
 - **Affected files:** `server/services/image-studio-services.ts`, `src/types/imageStudio.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`.
+
+
+## CREATIVE-ASSET-GIF-MAKER — Publish completed GIF Maker exports
+
+- **Observed gap:** GIF Maker export files were saved under the app's shared /storage/exports static directory, but the standard UI export status route did not register those files in the Creative Asset Registry. This meant successful exports were absent from Asset Library even though the source file existed.
+- **Fix (v1.6.386, 2026-12-22):** completed export status polling now validates the exact /storage/exports/<filename> URL and supported output extension, then registers the already-existing file from the GIF Maker storage root. The registry entry records gif-maker provenance, job/project IDs and an Unverified licence warning. The output file is not copied, moved, rewritten or deleted; repeated polling returns the same immutable registry record. Registration failures are warnings and do not hide a successful export.
+- **Status:** code and regression tests committed directly to main; hosted Windows CI pending. Local GIF/WebP/MP4 export-to-Asset-Library discovery remains to be verified on Windows.
+- **Affected files:** server.ts, server/services/gif-maker-asset-registration.ts, tests/gif-maker-asset-registration.test.ts.
