@@ -554,7 +554,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
     }
   };
 
-  return <section className="rounded-xl border border-slate-800 bg-slate-950/95 p-5 shadow-xl space-y-5">
+  return <section className="max-h-[calc(100vh-8rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-800 bg-slate-950/95 p-3 shadow-xl space-y-3 sm:p-4">
     <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-4">
       <div>
         <div className="text-[10px] uppercase tracking-[.25em] text-emerald-400 font-bold">Voice Audio Generation Engine</div>
@@ -1023,7 +1023,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
 
         {error && <div className="p-3 rounded border border-rose-500/30 bg-rose-500/5 text-xs text-rose-300">{error}</div>}
 
-        <div className="flex gap-2">
+        <div className="sticky bottom-0 z-20 flex gap-2 border-t border-slate-800 bg-slate-950/95 p-2 shadow-[0_-8px_18px_rgba(2,6,23,0.55)] backdrop-blur">
           <button
             type="button"
             onClick={()=>void generate()}
