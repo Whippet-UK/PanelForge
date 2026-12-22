@@ -3273,7 +3273,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     }}
                     className="inline-flex items-center gap-1.5 rounded-md border border-red-500/40 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-200 hover:bg-red-500/20"
                   >
-                    <AppWindow className="h-3 w-3" /> Open app preview
+                    <AppWindow className="h-3 w-3" /> Preview Display
                   </button>
                 )}
                 <button type="button" onClick={clearConversation} disabled={messages.length === 0 && !generating} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
@@ -3309,7 +3309,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                               }}
                               className={'inline-flex items-center gap-1 text-[10px] ' + (previewMessageId === message.id ? 'text-red-300 font-medium' : 'text-slate-400 hover:text-slate-200')}
                             >
-                              <Eye className="h-3 w-3" /> {previewMessageId === message.id ? 'Previewing' : 'Preview app'}
+                              <Eye className="h-3 w-3" /> {previewMessageId === message.id ? 'Previewing' : 'Preview Display'}
                             </button>
                           )}
                           {parsed.content && message.state !== 'streaming' && (
