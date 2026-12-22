@@ -2338,3 +2338,8 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 ### v1.6.381 — GIF Maker output resolution selector (2026-12-22)
 - **Status:** Implemented directly on `main`; frontend typecheck/build and Windows export validation pending.
 - Files: `gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx`, `src/data/featureCatalog.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+### v1.6.382 — Voice Generator layout & Image Studio shared assets (2026-12-22)
+- **Status:** Implemented directly on `main`; TypeScript/tests and Windows runtime verification pending.
+- Files: `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `server/services/image-studio-services.ts`, `src/types/imageStudio.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `src/data/featureCatalog.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
