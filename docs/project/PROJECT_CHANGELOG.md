@@ -1,3 +1,13 @@
+## v1.6.384 — 2026-12-22 — Dependency-safe Asset Library removal
+
+- Added a local-only batch removal endpoint for exact asset ID/version pairs. It preflights every selected version against registered derived assets, AudioDeck projects, StreamInject projects, Jinky projects and Jinky task jobs; if any external reference remains, the entire batch is rejected without partial removal.
+- Bulk removal may include a complete selected derived-asset chain. Dependency inspection now fails closed when project/job files cannot be read or parsed; absent optional project directories remain valid on fresh installs.
+- Added single-version removal in the inspector and multi-select removal in Asset Library list view, with confirmation, blocked-reference details, selection cleanup and Live Action Feed reporting.
+- Removal deletes registry entries and their sidecar annotations only. Original studio files are deliberately preserved in place to avoid destructive source-file deletion.
+- Files: `server/services/creative-asset-services.ts`, `src/components/assets/AssetLibraryWorkspace.tsx`, `tests/creative-asset-buffer.test.ts`.
+- Validation: added an automated test for dependency blocking, bulk removal of a selected parent/child pair, registry removal and source-file preservation. Test/build execution has not yet been run in this environment.
+- Dependencies: none.
+
 ## v1.6.383 — 2026-12-22 — Register GIF Maker exports in the shared Asset Library
 
 - Added a local-only registration endpoint for completed GIF Maker export files. It accepts only a basename under the approved `storage/exports` directory, validates supported output extensions and file size, and registers the immutable file with GIF Maker provenance and an unverified licensing warning.
