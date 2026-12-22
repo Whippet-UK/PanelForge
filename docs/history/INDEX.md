@@ -1,3 +1,8 @@
+## 2026-12-22 — v1.6.385 Jinky Preview Display
+
+- Renamed explicit preview controls to Preview Display and added detection for clearly markup-led unfenced HTML fragments.
+- Added `tests/jinky-code-preview.test.ts` and `test:jinky-code-preview`. Execution and UI verification remain outstanding; JSX/TSX compilation and Project-mode placeholder behavior remain open.
+
 ## 2026-12-22 — v1.6.384 dependency-safe Asset Library removal
 
 - Added individual and bulk exact-version removal with all-or-nothing dependency preflight across derived assets, AudioDeck, StreamInject and Jinky projects/jobs.
