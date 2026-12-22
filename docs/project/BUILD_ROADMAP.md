@@ -188,3 +188,6 @@
      - Verified `31/31` tests (`telemetry-engine`, `telemetry-matrix`, `designer-live-separation`, `power-cost`), `compile_applet`, `lint_applet` (`tsc --noEmit`), and `restart_dev_server`. Pending push confirmation and remaining Item 10 local Windows/GPU/engine checks.
 
 
+
+
+- **StreamInject Windows font resolution follow-up (v1.6.380, 2026-12-22):** explicit Windows system font file is passed to text-layer and watermark drawtext filters when present, with non-Windows/fallback behaviour retained. Added escaped-path regression assertion. This is an attempted fix pending hosted test/build and local Windows FFmpeg render confirmation; see issue register and handover.
