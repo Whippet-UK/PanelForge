@@ -3294,6 +3294,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     const parsed = message.role === 'assistant'
                       ? splitThinkTags(message.content, message.reasoning)
                       : { reasoning: '', content: message.content };
+                    const generatedCodeBlocks = message.role === 'assistant' && message.state !== 'streaming'
+                      ? Array.from(parsed.content.matchAll(/```([a-zA-Z0-9_+.-]*)[ \\t]*\\r?\\n([\\s\\S]*?)```/g))
+                          .map((match, index) => ({ language: match[1] || 'text', code: match[2].trim(), index }))
+                          .filter(block => block.code.length > 0)
+                      : [];
                     return (
                     <article key={message.id} className={'rounded-md border p-3 ' + (message.role === 'user' ? 'border-slate-700 bg-[#151A23]' : 'border-red-500/20 bg-red-500/[0.04]')}>
                       <div className="mb-1 flex items-center justify-between gap-2">
@@ -3488,7 +3493,32 @@ export const JinkyServiceWorkspace: React.FC = () => {
                           <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-[11px] leading-relaxed text-slate-400">{parsed.reasoning}</pre>
                         </details>
                       )}
+                      {message.role === 'assistant' && message.state !== 'streaming' && message.buildPlan && (
+                        <div className="mb-2 rounded-md border border-sky-500/30 bg-sky-500/[0.06] px-3 py-2 text-[11px] text-sky-200">
+                          <div className="font-semibold">Build plan</div>
+                          <p className="mt-0.5 text-slate-300">Review the plan below. To make file changes, select complete workspace files and explicitly prepare a patch request.</p>
+                        </div>
+                      )}
                       {parsed.content && <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-200">{parsed.content}</pre>}
+                      {generatedCodeBlocks.length > 0 && (
+                        <section className="mt-3 rounded-md border border-slate-700 bg-[#090C11] p-2.5" aria-label="Generated source code">
+                          <div className="mb-2 flex items-center justify-between gap-2">
+                            <div className="text-[11px] font-semibold text-slate-200">Generated source code</div>
+                            <span className="text-[10px] text-slate-500">{generatedCodeBlocks.length} code block{generatedCodeBlocks.length === 1 ? '' : 's'}</span>
+                          </div>
+                          <div className="space-y-2">
+                            {generatedCodeBlocks.map(block => (
+                              <details key={block.index} className="overflow-hidden rounded border border-slate-800" open={generatedCodeBlocks.length === 1}>
+                                <summary className="cursor-pointer bg-[#111720] px-2.5 py-1.5 text-[10px] text-slate-300">
+                                  {block.language.toUpperCase()} · {block.code.split('\\n').length} lines
+                                </summary>
+                                <pre className="max-h-[520px] overflow-auto whitespace-pre p-3 font-mono text-[11px] leading-relaxed text-slate-200"><code>{block.code}</code></pre>
+                              </details>
+                            ))}
+                          </div>
+                          <p className="mt-2 text-[10px] text-slate-500">Source is displayed verbatim. JSX/TSX requires a project build before it can run in Preview Display.</p>
+                        </section>
+                      )}
                       {showCreativePlanner && <JinkyCreativeRoutePlanner initialBrief={creativeBrief} projectId={activeProject?.id} autoPrepareTask={message.creativeTask ?? null} autoProposeDag={Boolean(message.autoProposeDag)} />}
                       {message.sources && message.sources.length > 0 && (
                         <div className="mt-2.5 border-t border-slate-800/80 pt-2">
