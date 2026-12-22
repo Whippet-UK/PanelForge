@@ -101,7 +101,7 @@ test('drawtext uses an explicit Windows font file when one is available', () => 
     supportsSubtitles: false,
     supportsSidechain: false,
   });
-  assert.ok(graph.filterComplex.includes(":fontfile='C\\\\:/Windows/Fonts/arial.ttf'"));
+  assert.ok(graph.filterComplex.includes(":fontfile='C\\:/Windows/Fonts/arial.ttf'"));
 });
 
 test('buildSrtContent and buildStreamInjectFiltergraph include colorkey, drawtext, subtitles, and sidechaincompress', () => {
