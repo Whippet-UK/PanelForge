@@ -1,3 +1,8 @@
+
+## 103. Regression tests wired into Windows CI — 2026-12-22
+
+- Updated `.github/workflows/panelforge-validation.yml` to run `npm run test:jinky-code-preview` alongside the existing `npm run test:creative-asset-buffer` step. The latter now also contains the Asset Library dependency-safe removal regression.
+- New direct-main CI run: `50988730301` (run 2198) for commit `e304a6f3dc7612a2d43b536a97dc187fba22a08c`; status was pending/in progress at handover. Check its final conclusion before treating the changes as validated.
 ## 102. Jinky Preview Display improvement — 2026-12-22 (v1.6.385)
 
 - Renamed the global and per-message explicit preview controls to **Preview Display** in `src/components/jinky/JinkyServiceWorkspace.tsx`.
