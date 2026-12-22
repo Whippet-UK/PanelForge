@@ -191,3 +191,5 @@
 
 
 - **StreamInject Windows font resolution follow-up (v1.6.380, 2026-12-22):** explicit Windows system font file is passed to text-layer and watermark drawtext filters when present, with non-Windows/fallback behaviour retained. Added escaped-path regression assertion. This is an attempted fix pending hosted test/build and local Windows FFmpeg render confirmation; see issue register and handover.
+
+   - [x] **Output resolution selector (v1.6.381, implemented; validation pending):** GIF Maker QuickLayout now exposes aspect-ratio-aware export canvas presets (landscape/portrait 480p, 720p, 1080p, 1440p; square 512, 768, 1024, 1536). Selection updates the persisted project width/height already consumed by the FFmpeg export worker; original imported media remains untouched. Help catalogue and inline explanation updated. Frontend typecheck/build and actual export still need verification.
