@@ -1,3 +1,11 @@
+## 100. GIF Maker export registration — 2026-12-22 (v1.6.383)
+
+- Added `POST /api/creative-assets/register-gif-export` in `server/services/creative-asset-services.ts`. It is local-request-only and accepts only `/storage/exports/<filename>`; traversal, unsupported extensions and empty/oversized files are rejected.
+- `GifStoryStudio.tsx` submits completed render-job output URLs during polling, tracks registered job IDs in a ref, and logs registration outcomes in the Live Action Feed.
+- Existing export files are registered in place with `gif-story` provenance and unverified licensing warning. No file copy/move and no dependency changes.
+- **Validation outstanding:** no builds/tests or Windows runtime. Important configuration check: Python loads `gif-story-maker/.env` itself; Node resolves `STORAGE_DIR` from its inherited process environment or defaults to `gif-story-maker/storage`. Custom storage directories need both processes aligned before this endpoint can locate exports.
+- Continue: audit all remaining studio registration paths, implement dependency-safe individual/bulk deletion, then address Jinky code artifact and Preview Display workflow. All changes remain direct to `main`.
+
 
 ## 98. Google AI Studio direct-to-main workflow confirmation — 2026-12-21
 
