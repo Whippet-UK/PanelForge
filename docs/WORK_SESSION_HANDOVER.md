@@ -1,3 +1,11 @@
+## 102. Jinky Preview Display improvement — 2026-12-22 (v1.6.385)
+
+- Renamed the global and per-message explicit preview controls to **Preview Display** in `src/components/jinky/JinkyServiceWorkspace.tsx`.
+- `src/components/jinky/JinkyCodePreviewPanel.tsx` now detects clearly markup-led unfenced HTML fragments and wraps them in a minimal HTML document. The existing sandboxed iframe remains the execution boundary; Source tab shows the wrapped HTML. Ordinary prose and JSX/TSX are not treated as runnable HTML.
+- Added `tests/jinky-code-preview.test.ts` and `npm run test:jinky-code-preview` in `package.json`.
+- **Validation outstanding:** test not executed, no TypeScript lint/build or browser test. This is an incremental HTML preview fix, not a TSX compiler. Project-mode Untitled/placeholder output remains open and needs a reproducible local model response/project fixture.
+- Asset Library removal delivered in v1.6.384; its test was added but not run. Continue with test/build execution and the remaining Jinky project-mode/source-code workflow. All commits remain directly on `main`.
+
 ## 101. Dependency-safe Asset Library removal — 2026-12-22 (v1.6.384)
 
 - Added local-only `POST /api/creative-assets/delete-batch` in `server/services/creative-asset-services.ts`. Request accepts 1–100 exact `{assetId, version}` items, rejects malformed/duplicate items, preflights all dependencies and removes none if any selected version remains referenced.
