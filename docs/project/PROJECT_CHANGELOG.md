@@ -642,3 +642,12 @@
 - **Validation:** added focused tests for completed image/video exports and rejection of unfinished, unsupported or unsafe output URLs; wired them into Windows CI. The previous mainline CI run 2199 passed all existing checks; the new run for this change is pending. No local Windows export was run.
 - **Dependencies:** none added, removed or upgraded.
 - **Affected files:** server.ts, server/services/gif-maker-asset-registration.ts, tests/gif-maker-asset-registration.test.ts, package.json, .github/workflows/panelforge-validation.yml, docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/history/INDEX.md, docs/WORK_SESSION_HANDOVER.md.
+
+
+### 2026-12-22 — Agreed build baseline and final-test reconciliation
+
+- Clarified that the originally agreed PanelForge build is implementation-complete; remaining checks are local Windows/runtime acceptance and defect follow-up, not a blanket unfinished-build status.
+- Reconciled the original user-reported Voice Generator offline XTTS and layout issues, StreamInject Fontconfig mitigation, shared Asset Library publication/deletion, Jinky source/Preview Display, and GIF Maker resolution selector against current-main source and hosted CI evidence.
+- Explicitly retained local runtime tests where hosted CI cannot prove the result. The shared Asset Library is a shared registry/catalogue and currently preserves source files in their studio storage locations; it is not represented as a physical move of every source into one directory.
+- Reclassified the broader Phase 23 orchestration extensions as separately scoped future enhancements, not blockers to the agreed baseline.
+- Hosted evidence: Windows CI run 2217 passed Jinky preview/source and Asset Library deletion checks; run 2219 passed on main; run 2221 passed on documentation/registration commit b808a9144c1c9b15ffb2bdcf8384f50d1ac837b0.

@@ -2,29 +2,29 @@
 
 - **Symptom:** Fenced code in assistant replies was only embedded in the ordinary response text, making generated source difficult to find and inspect as a distinct artifact.
 - **Change (v1.6.386):** Added a dedicated Generated source code section for fenced code blocks, with language labels, line counts and expandable verbatim source. Build-plan replies also receive a distinct label.
-- **Limit:** This is source visibility, not a compiler. JSX/TSX still needs a project build; Project-mode Untitled/placeholder behavior remains unresolved.
-- **Validation:** Committed directly to main; CI pending. No local build/runtime validation claimed.
+- **Limit:** This is source visibility, not a compiler. JSX/TSX still needs a project build; Project-mode Untitled/placeholder behavior remains a final local reproduction test.
+- **Validation:** Hosted Windows CI run 2217 passed the focused Jinky code-preview regression, TypeScript validation and production build. Local model-response/Project-mode visual acceptance remains pending.
 
 ## JINKY-006 — Preview Display not obvious / unfenced HTML not previewable (2026-12-22)
 
 - **Symptom:** Users could receive raw HTML without a Markdown fence and not get a previewable artifact; the preview control was labelled "Open app preview" / "Preview app".
 - **Change (v1.6.385):** Renamed the explicit action to **Preview Display** and taught the preview extractor to wrap clearly markup-led unfenced HTML fragments. The existing sandboxed preview and Source tab remain the display surface.
 - **Limit:** JSX/TSX is not executable HTML and is not silently converted or compiled. Project-mode placeholder/Untitled-page behavior still needs a reproducible runtime case and separate investigation.
-- **Validation:** Added `tests/jinky-code-preview.test.ts` and `test:jinky-code-preview` script. Test execution remains outstanding.
+- **Validation:** Added `tests/jinky-code-preview.test.ts`; focused regression, TypeScript validation and production build passed hosted Windows CI run 2217. Local browser/model acceptance remains a final test.
 
 ## ASSET-LIBRARY-005 — Individual and bulk asset removal (2026-12-22)
 
 - **Request:** Allow users to remove one asset or a selection of assets from the shared Asset Library.
 - **Change (v1.6.384):** Added inspector-level single removal and list-view multi-selection. The server performs an all-or-nothing dependency preflight across derived assets, AudioDeck, StreamInject and Jinky project/job references. Referenced assets are blocked; a bulk operation is not partially applied. A complete selected derived chain may be removed together.
 - **Safety:** Removal deletes registry records and matching annotation sidecars only. It deliberately preserves the original files in their studio storage locations. Dependency scans fail closed for unreadable/malformed project or task records instead of assuming they contain no references.
-- **Validation:** Added `tests/creative-asset-buffer.test.ts` coverage for blocked parent deletion, selected parent/child bulk removal, and original file preservation. Execution remains outstanding.
+- **Validation:** `tests/creative-asset-buffer.test.ts` coverage for blocked parent deletion, selected parent/child bulk removal, and original file preservation passed hosted Windows CI run 2217. Windows UI acceptance remains a final test.
 
 ## ASSET-LIBRARY-004 — GIF Maker exports missing from shared library (2026-12-22)
 
 - **Cause:** GIF Maker wrote completed exports into its own `storage/exports` directory but did not register those files with the shared Creative Asset Registry.
 - **Change (v1.6.383):** Added a local-only Node registration endpoint with filename/path/extension/size checks and wired completed render-job polling to register outputs. GIF, WebP, APNG, MP4, WebM, MOV, AVIF and JXL exports are assigned the matching media family.
 - **Safety:** Registration references the existing export file in place; it does not move or rewrite it. Provenance is `gif-story` / `export`; licensing remains unverified with a review warning. The endpoint rejects arbitrary paths and non-export URLs.
-- **Validation status:** Not runtime-verified. In particular, custom Python `STORAGE_DIR` configuration must also be visible to the Node server.
+- **Validation status:** Focused GIF Maker registration regression, TypeScript validation and production build passed hosted Windows CI run 2221. Real Windows export and custom Python `STORAGE_DIR` visibility remain final runtime tests.
 
 # Project issues and fixes
 
@@ -808,7 +808,7 @@ Additive record. Prior entries remain in git history.
 - **Observed symptom:** user reported `Fontconfig error: Cannot load default config file: File not found` during StreamInject FFmpeg rendering.
 - **Hypothesis:** FFmpeg drawtext's implicit font-family lookup invokes Fontconfig in the Windows runtime where its default configuration is missing.
 - **Attempted fix (v1.6.380, 2026-12-22):** pass an existing Windows system font file (Arial, then Segoe UI, then Tahoma) explicitly to drawtext for both text layers and watermark. Keep fallback behaviour unchanged if none of those files exists. Added filtergraph regression coverage for Windows path escaping.
-- **Status:** unverified attempt. The repository connector cannot execute the Windows FFmpeg runtime or local test suite. Confirm with a render containing both a text layer and watermark; if Fontconfig still emits the error, collect the complete FFmpeg stderr and inspect the actual selected font path.
+- **Status:** implementation committed on main; hosted Windows validation is recorded on subsequent mainline snapshots. Runtime resolution remains unconfirmed until a Windows FFmpeg render containing both text and watermark succeeds. If Fontconfig still emits the error, collect complete stderr and inspect the selected font path.
 - **Affected application files:** `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `tests/stream-inject.test.ts`.
 
 
@@ -816,7 +816,7 @@ Additive record. Prior entries remain in git history.
 
 - **Observed gap:** Image Studio returned ComfyUI output images as data URLs and retained them only in its local browser history; successful renders were not published to the shared Creative Asset Registry, so Asset Library could not discover them.
 - **Attempted fix (v1.6.382, 2026-12-22):** register each returned PNG using `registerCreativeAssetBuffer`, with Image Studio provenance, filename, dimensions, model engine ID and an Unverified licence warning. Registry failure is non-fatal and produces a live service warning. Browser history retains optional asset ID/version.
-- **Status:** implementation unverified. Typecheck/test and local ComfyUI generation + Asset Library discovery still need validation. This does not yet establish that every other studio's outputs are registered.
+- **Status:** implementation is present on main. Hosted Windows build/validation passed on subsequent mainline CI; local ComfyUI generation + Asset Library discovery remain final tests. This does not by itself prove every studio's outputs are registered.
 - **Affected files:** `server/services/image-studio-services.ts`, `src/types/imageStudio.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`.
 
 
@@ -824,5 +824,5 @@ Additive record. Prior entries remain in git history.
 
 - **Observed gap:** GIF Maker export files were saved under the app's shared /storage/exports static directory, but the standard UI export status route did not register those files in the Creative Asset Registry. This meant successful exports were absent from Asset Library even though the source file existed.
 - **Fix (v1.6.386, 2026-12-22):** completed export status polling now validates the exact /storage/exports/<filename> URL and supported output extension, then registers the already-existing file from the GIF Maker storage root. The registry entry records gif-maker provenance, job/project IDs and an Unverified licence warning. The output file is not copied, moved, rewritten or deleted; repeated polling returns the same immutable registry record. Registration failures are warnings and do not hide a successful export.
-- **Status:** code and regression tests committed directly to main; hosted Windows CI pending. Local GIF/WebP/MP4 export-to-Asset-Library discovery remains to be verified on Windows.
+- **Status:** code and regression tests committed directly to main; hosted Windows CI run 2221 passed. Local GIF/WebP/MP4 export-to-Asset-Library discovery remains a final Windows test.
 - **Affected files:** server.ts, server/services/gif-maker-asset-registration.ts, tests/gif-maker-asset-registration.test.ts.

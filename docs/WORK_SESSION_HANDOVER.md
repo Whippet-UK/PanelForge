@@ -610,3 +610,13 @@
 - Updated Phase Delivery Log validation statements for v1.6.384 and v1.6.385 to reflect hosted Windows CI run 2217. Local Windows UI/runtime acceptance is explicitly still outstanding where not actually performed.
 - The project is not honestly markable as wholly complete yet: real local GUI/model/GPU/FFmpeg acceptance, Project-mode Untitled reproduction, and other explicitly listed final-stage checks have no evidence of completion. Do not check those off merely to make the records look complete.
 - Current CI run 2220 targets prior head f382058bca and was in progress at audit time; run 2219 on 954a6ef204 had succeeded. Recheck the latest-head run after this documentation commit.
+
+
+## 140. Agreed build baseline clarified — 2026-12-22
+
+- User clarified that the PanelForge build was complete apart from testing and the specific error reports/follow-up changes they supplied. Roadmap wording now treats the agreed implementation baseline as complete and distinguishes runtime acceptance from missing implementation.
+- Original report reconciliation: XTTS offline local-cache path resolution implemented; Voice Generator compact scroll/sticky actions implemented; StreamInject explicit Windows font selection implemented but real FFmpeg result unconfirmed; Image Studio and GIF Maker output publication implemented; shared Asset Library single/bulk dependency-safe removal implemented; Jinky Preview Display and generated-source display implemented; GIF Maker resolution selector implemented.
+- Hosted CI evidence: run 2217 passed Jinky preview/source, Asset Library deletion, TypeScript and production build checks; run 2219 passed on main; run 2221 passed on commit b808a9144c1c9b15ffb2bdcf8384f50d1ac837b0.
+- Remaining are tests/acceptance: real Bark/XTTS startup and generation; Voice Generator bottom controls on Windows; StreamInject Windows FFmpeg render with text+watermark; real output discovery from all studios and Asset Library deletion UI; GIF Maker custom STORAGE_DIR and real export dimensions; Jinky FocusTick actual generated source and Project-mode Untitled reproduction.
+- Important scope distinction: Asset Library is a shared registry over source files, not a guarantee that all original studio files have been physically relocated into one directory. No source file relocation is claimed.
+- Phase 23 generalized orchestration work is separately scoped future enhancement, not a blocker to the originally agreed build.
