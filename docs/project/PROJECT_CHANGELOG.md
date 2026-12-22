@@ -1,3 +1,12 @@
+## v1.6.386 — 2026-12-22 — Explicit generated source display in Jinky
+
+- Assistant responses containing fenced source blocks now also expose a dedicated **Generated source code** section with language labels, line counts, expandable source and preserved whitespace.
+- Build-plan responses receive a distinct visible **Build plan** label and reminder that file changes still require selecting complete workspace files and explicitly preparing a reviewed patch.
+- Source display is intentionally separate from Preview Display. JSX/TSX is shown verbatim and is not represented as executable in the HTML iframe; a project build is still required.
+- File: `src/components/jinky/JinkyServiceWorkspace.tsx`.
+- Validation: committed directly to `main`; automated CI result pending. No local TypeScript build or Windows runtime verification performed in this session.
+- Dependencies: none.
+
 ## v1.6.385 — 2026-12-22 — Jinky Preview Display and unfenced HTML detection
 
 - Jinky's explicit preview action is now labelled **Preview Display** in the conversation header and on assistant messages.
