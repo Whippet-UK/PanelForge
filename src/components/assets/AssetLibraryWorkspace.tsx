@@ -139,6 +139,8 @@ export function AssetLibraryWorkspace({
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedForRemoval, setSelectedForRemoval] = useState<string[]>([]);
+  const [removeBusy, setRemoveBusy] = useState(false);
   const [verifyMap, setVerifyMap] = useState<Record<string, VerifyResult>>({});
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [scanAllBusy, setScanAllBusy] = useState(false);
@@ -345,6 +347,32 @@ export function AssetLibraryWorkspace({
     [pushLog],
   );
 
+  const removeSelectedAssets = useCallback(async (items: CreativeAssetPublicRecord[]) => {
+    if (items.length === 0 || removeBusy) return;
+    const labels = items.slice(0, 5).map((asset) => `• ${asset.name} v${asset.version}`).join('\n');
+    const extra = items.length > 5 ? `\n• and ${items.length - 5} more` : '';
+    if (!window.confirm(`Remove ${items.length} exact asset version(s) from the Asset Library?\n\n${labels}${extra}\n\nThe original files will be preserved in their studio folders. Removal is blocked if any selected version is still used by a project, job, or derived asset.`)) return;
+    setRemoveBusy(true);
+    try {
+      const response = await fetch('/api/creative-assets/delete-batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ items: items.map((asset) => ({ assetId: asset.assetId, version: asset.version })) }) });
+      const body = (await response.json().catch(() => ({}))) as { removed?: number; error?: string; blocked?: Array<{ name: string; version: number; totalReferences: number }> };
+      if (!response.ok) {
+        const details = body.blocked?.map((entry) => `${entry.name} v${entry.version}: ${entry.totalReferences} reference(s)`).join('\n');
+        throw new Error([body.error || `HTTP ${response.status}`, details].filter(Boolean).join('\n'));
+      }
+      const removedKeys = new Set(items.map((asset) => annotationKey(asset.assetId, asset.version)));
+      setAssets((prev) => prev.filter((asset) => !removedKeys.has(annotationKey(asset.assetId, asset.version))));
+      setAnnotations((prev) => { const next = { ...prev }; for (const key of removedKeys) delete next[key]; return next; });
+      setSelectedForRemoval((prev) => prev.filter((key) => !removedKeys.has(key)));
+      if (selectedAsset && removedKeys.has(annotationKey(selectedAsset.assetId, selectedAsset.version))) setSelectedKey(null);
+      setDepMap((prev) => { const next = { ...prev }; for (const key of removedKeys) delete next[key]; return next; });
+      pushLog('success', 'Asset Library', `Removed ${body.removed ?? items.length} asset version(s) from the registry; source files were preserved.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Asset removal failed.';
+      pushLog('error', 'Asset Library', 'No selected assets were removed', message);
+      window.alert(message);
+    } finally { setRemoveBusy(false); }
+  }, [pushLog, removeBusy, selectedAsset]);
   const inspectDependencies = useCallback(
     async (asset: CreativeAssetPublicRecord) => {
       const key = annotationKey(asset.assetId, asset.version);
@@ -562,6 +590,14 @@ export function AssetLibraryWorkspace({
           </div>
         </div>
 
+        {viewMode === 'list' && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+            <button type="button" onClick={() => setSelectedForRemoval(filteredAssets.map((asset) => annotationKey(asset.assetId, asset.version)))} disabled={filteredAssets.length === 0 || removeBusy} className="rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40">Select visible ({filteredAssets.length})</button>
+            <button type="button" onClick={() => setSelectedForRemoval([])} disabled={selectedForRemoval.length === 0 || removeBusy} className="rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40">Clear selection</button>
+            <span className="text-slate-400">{selectedForRemoval.length} selected</span>
+            <button type="button" onClick={() => void removeSelectedAssets(assets.filter((asset) => selectedForRemoval.includes(annotationKey(asset.assetId, asset.version))))} disabled={selectedForRemoval.length === 0 || removeBusy} className="rounded border border-red-500/50 bg-red-950/30 px-2.5 py-1 font-semibold text-red-200 hover:bg-red-950/60 disabled:opacity-40">{removeBusy ? 'Checking…' : 'Remove selected'}</button>
+          </div>
+        )}
         {/* Filters */}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-[220px] flex-1 max-w-sm">
@@ -732,6 +768,7 @@ export function AssetLibraryWorkspace({
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 bg-[#141923] text-[10px] uppercase tracking-wider text-slate-400">
                   <tr>
+                    <th className="px-2 py-2">Select</th>
                     <th className="px-3 py-2">Asset</th>
                     <th className="px-3 py-2">Family</th>
                     <th className="px-3 py-2">Studio</th>
@@ -751,6 +788,9 @@ export function AssetLibraryWorkspace({
                         onClick={() => setSelectedKey(key)}
                         className={`cursor-pointer ${isSelected ? 'bg-red-950/25' : 'hover:bg-slate-800/40'}`}
                       >
+                        <td className="px-2 py-2" onClick={(event) => event.stopPropagation()}>
+                          <input type="checkbox" aria-label={`Select ${asset.name} v${asset.version} for removal`} checked={selectedForRemoval.includes(key)} disabled={removeBusy} onChange={(event) => setSelectedForRemoval((prev) => event.target.checked ? [...prev, key] : prev.filter((item) => item !== key))} className="h-3.5 w-3.5 accent-red-500" />
+                        </td>
                         <td className="px-3 py-2 font-medium text-slate-100">
                           <span className="inline-flex items-center gap-1.5">
                             {ann?.favorite && <Star className="h-3 w-3 fill-amber-400 text-amber-400" />}
@@ -1163,6 +1203,11 @@ export function AssetLibraryWorkspace({
                 </button>
               </div>
 
+              <div className="rounded-lg border border-red-900/60 bg-red-950/15 p-3">
+                <p className="text-[11px] font-semibold text-red-200">Remove from Asset Library</p>
+                <p className="mt-1 text-[10px] text-slate-400">This removes the exact version from the shared registry and its sidecar tags. The original studio file is preserved. Removal is blocked while projects, jobs, or derived assets reference it.</p>
+                <button type="button" disabled={removeBusy} onClick={() => void removeSelectedAssets([selectedAsset])} className="mt-2 rounded-md border border-red-500/50 bg-red-950/40 px-3 py-1.5 text-xs font-semibold text-red-200 hover:bg-red-900/50 disabled:opacity-50">{removeBusy ? 'Checking dependencies…' : 'Remove this version'}</button>
+              </div>
               {/* Technical & Licence Metadata */}
               <div className="space-y-1 rounded-lg border border-slate-800 bg-[#121721] p-3 text-[11px] text-slate-400">
                 <p><span className="text-slate-500">Asset ID:</span> <span className="font-mono text-slate-300">{selectedAsset.assetId}</span></p>
