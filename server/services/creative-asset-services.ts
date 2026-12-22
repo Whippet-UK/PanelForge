@@ -616,12 +616,12 @@ async function findAssetDependencies(assetId: string, version: number): Promise<
             roles: Array.from(roles),
           });
         }
-      } catch {
-        // Skip unreadable project files without failing dependency scan.
+      } catch (error) {
+        throw new Error(`Dependency scan could not inspect AudioDeck project ${entry}: ${error instanceof Error ? error.message : 'unknown error'}`);
       }
     }
-  } catch {
-    // AudioDeck directory may not exist yet on fresh installs.
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
 
   const streamInjectProjects: Array<{ projectId: string; name: string; roles: Array<'layer' | 'primary-audio' | 'bgm-audio'> }> = [];
@@ -666,12 +666,12 @@ async function findAssetDependencies(assetId: string, version: number): Promise<
             roles: Array.from(roles),
           });
         }
-      } catch {
-        // Skip unreadable StreamInject project files without failing dependency scan.
+      } catch (error) {
+        throw new Error(`Dependency scan could not inspect StreamInject project ${entry}: ${error instanceof Error ? error.message : 'unknown error'}`);
       }
     }
-  } catch {
-    // StreamInject projects directory may not exist yet on fresh installs.
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
 
   const jinkyProjects: Array<{ projectId: string; name: string; roles: Array<'project-asset'> }> = [];
@@ -702,12 +702,12 @@ async function findAssetDependencies(assetId: string, version: number): Promise<
             roles: ['project-asset'],
           });
         }
-      } catch {
-        // Skip unreadable Jinky project metadata without failing dependency scan.
+      } catch (error) {
+        throw new Error(`Dependency scan could not inspect Jinky project ${entry.name}: ${error instanceof Error ? error.message : 'unknown error'}`);
       }
     }
-  } catch {
-    // Jinky projects directory may not exist yet on fresh installs.
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
 
   const jinkyTaskJobs: Array<{ jobId: string; summary: string; status: string; nodeIds: string[] }> = [];
@@ -750,12 +750,12 @@ async function findAssetDependencies(assetId: string, version: number): Promise<
             nodeIds: matchedNodeIds.sort().slice(0, 50),
           });
         }
-      } catch {
-        // Skip unreadable Jinky task job records without failing dependency scan.
+      } catch (error) {
+        throw new Error(`Dependency scan could not inspect Jinky task record ${entry.name}: ${error instanceof Error ? error.message : 'unknown error'}`);
       }
     }
-  } catch {
-    // Jinky task history directory may not exist yet on fresh installs.
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
 
   return { derivedAssets, audioDeckProjects, streamInjectProjects, jinkyProjects, jinkyTaskJobs };
