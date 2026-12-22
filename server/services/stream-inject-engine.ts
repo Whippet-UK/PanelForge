@@ -506,6 +506,8 @@ export interface StreamInjectResolvedMedia {
   outputPath: string;
   videoEncoder: 'libx264' | 'mpeg4';
   supportsDrawtext: boolean;
+  /** Explicit system font path avoids Fontconfig font discovery on Windows. */
+  fontFile?: string;
   supportsSubtitles: boolean;
   supportsSidechain: boolean;
 }
@@ -575,7 +577,7 @@ export function buildStreamInjectFiltergraph(
         const txtY = Math.round(layer.y * project.height);
         const textPos = buildMotionExpr(layer.motion.preset, txtX, txtY, layer.motion.amplitude, layer.motion.frequencyHz);
         chains.push(
-          `${currentVideo}drawtext=text='${escapeDrawtext(layer.text)}':fontsize=${fontSize}:fontcolor=${ffmpegHex(layer.color)}@${layer.opacity.toFixed(2)}:x=${textPos.xExpr}-text_w/2:y=${textPos.yExpr}-text_h/2${enableExpr}${textOut}`,
+          `${currentVideo}drawtext=text='${escapeDrawtext(layer.text)}'${resolved.fontFile ? `:fontfile='${escapeFilterPath(resolved.fontFile)}'` : ''}:fontsize=${fontSize}:fontcolor=${ffmpegHex(layer.color)}@${layer.opacity.toFixed(2)}:x=${textPos.xExpr}-text_w/2:y=${textPos.yExpr}-text_h/2${enableExpr}${textOut}`,
         );
         currentVideo = textOut;
       }
@@ -656,7 +658,7 @@ export function buildStreamInjectFiltergraph(
     const pos = cornerPos[project.watermark.corner];
     const wmOut = nextLabel('v');
     chains.push(
-      `${currentVideo}drawtext=text='${escapeDrawtext(project.watermark.text)}':fontsize=${project.watermark.fontSize}:fontcolor=white@${project.watermark.opacity.toFixed(2)}:x=${pos.x}:y=${pos.y}${wmOut}`,
+      `${currentVideo}drawtext=text='${escapeDrawtext(project.watermark.text)}'${resolved.fontFile ? `:fontfile='${escapeFilterPath(resolved.fontFile)}'` : ''}:fontsize=${project.watermark.fontSize}:fontcolor=white@${project.watermark.opacity.toFixed(2)}:x=${pos.x}:y=${pos.y}${wmOut}`,
     );
     currentVideo = wmOut;
   }
