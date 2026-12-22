@@ -12,7 +12,7 @@ export async function registerCompletedGifMakerExport(
   const status = typeof job.status === 'string' ? job.status.toLowerCase() : '';
   if (status !== 'completed' && status !== 'done') return null;
   const outputUrl = typeof job.output_url === 'string' ? job.output_url : '';
-  const outputMatch = /^\\/storage\\/exports\\/([A-Za-z0-9._-]{1,180})$/.exec(outputUrl);
+  const outputMatch = new RegExp('^/storage/exports/([A-Za-z0-9._-]{1,180})$').exec(outputUrl);
   if (!outputMatch) return null;
   const fileName = outputMatch[1];
   const extension = path.extname(fileName).toLowerCase();
