@@ -952,6 +952,55 @@ export function registerCreativeAssetServices(app: Express, deps: CreativeAssetS
     }
   });
 
+  app.post('/api/creative-assets/delete-batch', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Asset Library changes are available only on this PC.' });
+    const rawItems = req.body?.items;
+    if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 100) {
+      return res.status(400).json({ error: 'Select between 1 and 100 exact asset versions.' });
+    }
+    const requested = new Map<string, { assetId: string; version: number }>();
+    for (const item of rawItems) {
+      const assetId = typeof item?.assetId === 'string' ? item.assetId.trim() : '';
+      const version = Number(item?.version);
+      if (!assetId || assetId.length > 120 || !Number.isSafeInteger(version) || version < 1) {
+        return res.status(400).json({ error: 'Each item must contain a valid asset ID and exact version.' });
+      }
+      requested.set(`${assetId}@${version}`, { assetId, version });
+    }
+    if (requested.size !== rawItems.length) return res.status(400).json({ error: 'Duplicate asset versions are not allowed in a bulk request.' });
+    try {
+      const document = await readRegistry();
+      const missing = Array.from(requested.values()).filter(ref => !document.assets.some(asset => asset.assetId === ref.assetId && asset.version === ref.version));
+      if (missing.length) return res.status(404).json({ error: 'One or more selected asset versions no longer exist. Refresh the library and try again.', missing });
+      const blocked: Array<{ assetId: string; version: number; name: string; totalReferences: number; dependencies: unknown }> = [];
+      for (const ref of requested.values()) {
+        const record = document.assets.find(asset => asset.assetId === ref.assetId && asset.version === ref.version)!;
+        const found = await findAssetDependencies(ref.assetId, ref.version);
+        const totalReferences = found.derivedAssets.length + found.audioDeckProjects.length + found.streamInjectProjects.length + found.jinkyProjects.length + found.jinkyTaskJobs.length;
+        if (totalReferences > 0) blocked.push({ ...ref, name: record.name, totalReferences, dependencies: found });
+      }
+      if (blocked.length) {
+        return res.status(409).json({
+          error: 'Nothing was removed. One or more selected assets are still referenced by projects, jobs, or derived assets.',
+          blocked,
+        });
+      }
+      const keys = new Set(requested.keys());
+      const removed = await updateRegistry(async current => {
+        const before = current.assets.length;
+        current.assets = current.assets.filter(asset => !keys.has(`${asset.assetId}@${asset.version}`));
+        return before - current.assets.length;
+      });
+      const annotationDoc = await readAnnotations();
+      for (const key of keys) delete annotationDoc.annotations[key];
+      await writeAnnotations(annotationDoc);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ removed, sourceFilesPreserved: true });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Asset Library removal failed.' });
+    }
+  });
+
   app.post('/api/creative-assets/register-gif-export', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset registration is available only on this PC.' });
     const outputUrl = typeof req.body?.outputUrl === 'string' ? req.body.outputUrl.trim() : '';
