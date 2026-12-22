@@ -14,6 +14,7 @@ import sys
 import tempfile
 import warnings
 import socket
+import traceback
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -35,29 +36,47 @@ _original_socket_connect_ex = socket.socket.connect_ex
 _original_socket_sendto = socket.socket.sendto
 _original_create_connection = socket.create_connection
 
+def _voice_generator_network_block_error(host: Any, action: str, error_type=RuntimeError):
+    # The final exception traceback points at this guard. Include the upstream
+    # caller frames in the message so the UI can identify which package asked
+    # for a network resource even when traceback output is shortened elsewhere.
+    callers = traceback.extract_stack(limit=14)[:-2]
+    caller_chain = " -> ".join(
+        f"{frame.name} ({Path(frame.filename).name}:{frame.lineno})"
+        for frame in callers[-8:]
+    )
+    message = (
+        f"Voice Generator blocked an external {action} to {host!s}; "
+        "model downloads and external network access are disabled."
+    )
+    if caller_chain:
+        message += f" Connection requested by: {caller_chain}."
+    return error_type(message)
+
+
 def _voice_generator_offline_connect(sock, address):
     host = address[0] if isinstance(address, tuple) and address else str(address)
     if str(host).lower() in ("127.0.0.1", "::1", "localhost"):
         return _original_socket_connect(sock, address)
-    raise RuntimeError(f"Voice Generator blocked an external connection to {host!s}; model downloads and external network access are disabled.")
+    raise _voice_generator_network_block_error(host, "connection")
 
 def _voice_generator_offline_connect_ex(sock, address):
     host = address[0] if isinstance(address, tuple) and address else str(address)
     if str(host).lower() in ("127.0.0.1", "::1", "localhost"):
         return _original_socket_connect_ex(sock, address)
-    raise OSError(f"Voice Generator blocked an external connection to {host!s}; model downloads and external network access are disabled.")
+    raise _voice_generator_network_block_error(host, "connection", OSError)
 
 def _voice_generator_offline_sendto(sock, data, address):
     host = address[0] if isinstance(address, tuple) and address else str(address)
     if str(host).lower() in ("127.0.0.1", "::1", "localhost"):
         return _original_socket_sendto(sock, data, address)
-    raise OSError(f"Voice Generator blocked an external datagram to {host!s}; model downloads and external network access are disabled.")
+    raise _voice_generator_network_block_error(host, "datagram", OSError)
 
 def _voice_generator_offline_create_connection(address, *args, **kwargs):
     host = address[0] if isinstance(address, tuple) and address else str(address)
     if str(host).lower() in ("127.0.0.1", "::1", "localhost"):
         return _original_create_connection(address, *args, **kwargs)
-    raise RuntimeError(f"Voice Generator blocked an external connection to {host!s}; model downloads and external network access are disabled.")
+    raise _voice_generator_network_block_error(host, "connection")
 
 socket.socket.connect = _voice_generator_offline_connect
 socket.socket.connect_ex = _voice_generator_offline_connect_ex
