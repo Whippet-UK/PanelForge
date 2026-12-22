@@ -40,7 +40,7 @@ def _voice_generator_network_block_error(host: Any, action: str, error_type=Runt
     # The final exception traceback points at this guard. Include the upstream
     # caller frames in the message so the UI can identify which package asked
     # for a network resource even when traceback output is shortened elsewhere.
-    callers = traceback.extract_stack(limit=14)[:-2]
+    callers = traceback.extract_stack(limit=14)[:-1]
     caller_chain = " -> ".join(
         f"{frame.name} ({Path(frame.filename).name}:{frame.lineno})"
         for frame in callers[-8:]

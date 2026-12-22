@@ -203,7 +203,7 @@ class VoiceGeneratorWorkerTests(unittest.TestCase):
             def package_checkpoint_loader():
                 backend._voice_generator_offline_connect(sock, ("example.com", 443))
 
-            with self.assertRaisesRegex(RuntimeError, "example.com.*offline.*Connection requested by") as raised:
+            with self.assertRaisesRegex(RuntimeError, "blocked an external connection to example.com.*Connection requested by") as raised:
                 package_checkpoint_loader()
             self.assertIn("package_checkpoint_loader", str(raised.exception))
         finally:
