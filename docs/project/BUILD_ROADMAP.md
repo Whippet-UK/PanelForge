@@ -1,3 +1,12 @@
+## Shared Asset Library — GIF Maker export registration (2026-12-22)
+
+- [x] Add local-only registration for completed GIF Maker exports with approved-directory and filename validation.
+- [x] Register export provenance, media family, original filename and licensing warning without moving or rewriting source output.
+- [x] Trigger registration from completed render-job polling and report the result in the GIF Maker Live Action Feed.
+- [ ] Verify default and custom `STORAGE_DIR` behavior on Windows; run frontend/server builds and exercise GIF/WebP/video export registration.
+- [ ] Continue auditing Video Studio, Music Studio, Audio Deck, Voice Generator, Image Studio and StreamInject registration coverage.
+- [ ] Implement individual and bulk Asset Library deletion with complete dependency preflight and safeguards.
+
 
  
 ## Mainline workflow authority — Google AI Studio direct pushes (2026-12-21)
