@@ -1,3 +1,12 @@
+## v1.6.385 — 2026-12-22 — Jinky Preview Display and unfenced HTML detection
+
+- Jinky's explicit preview action is now labelled **Preview Display** in the conversation header and on assistant messages.
+- `extractPreviewArtifact` now recognizes clearly markup-led, unfenced HTML fragments and wraps them in a minimal HTML document so they can open in the existing sandboxed Live App Preview. Ordinary prose and JSX/TSX are intentionally not treated as runnable HTML.
+- Added `tests/jinky-code-preview.test.ts` for fenced HTML, unfenced HTML fragments, and rejection of prose/JSX; added `npm run test:jinky-code-preview`.
+- Files: `src/components/jinky/JinkyCodePreviewPanel.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `tests/jinky-code-preview.test.ts`, `package.json`.
+- Validation: test coverage and script added; execution and UI verification not yet run. This improves HTML preview detection but does not claim to compile React/TSX projects or resolve every Project-mode placeholder/Untitled-page case.
+- Dependencies: none.
+
 ## v1.6.384 — 2026-12-22 — Dependency-safe Asset Library removal
 
 - Added a local-only batch removal endpoint for exact asset ID/version pairs. It preflights every selected version against registered derived assets, AudioDeck projects, StreamInject projects, Jinky projects and Jinky task jobs; if any external reference remains, the entire batch is rejected without partial removal.
