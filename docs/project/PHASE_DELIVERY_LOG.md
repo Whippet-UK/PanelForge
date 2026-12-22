@@ -2417,3 +2417,9 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 ### v1.6.382 — Voice Generator layout & Image Studio shared assets (2026-12-22)
 - **Status:** Implemented directly on `main`; TypeScript/tests and Windows runtime verification pending.
 - Files: `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `server/services/image-studio-services.ts`, `src/types/imageStudio.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `src/data/featureCatalog.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+### v1.6.386 — GIF Maker export publication to shared Creative Asset Registry (2026-12-22)
+- **Status:** Implemented directly on main; focused regression tests and Windows CI wired, hosted run pending; local GIF Maker export verification remains outstanding.
+- **Behaviour:** on completed export status, validates the storage URL and file extension, registers the existing export with exact gif-maker provenance, and returns output_asset_ref. Registration errors remain non-fatal and are logged; original studio output bytes are preserved.
+- **Files:** server.ts, server/services/gif-maker-asset-registration.ts, tests/gif-maker-asset-registration.test.ts, package.json, .github/workflows/panelforge-validation.yml, docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/history/INDEX.md, docs/WORK_SESSION_HANDOVER.md.
