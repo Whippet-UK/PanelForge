@@ -570,3 +570,13 @@
 - **Validation:** source updated directly on `main`; tests/build and Windows FFmpeg runtime were not executable from this GitHub-only session. Treat as an attempted fix pending hosted checks and user runtime confirmation.
 - **Dependencies:** none added, removed or upgraded.
 - **Affected files:** `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `tests/stream-inject.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/project/BUILD_ROADMAP.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+
+## v1.6.381 — 2026-12-22 — GIF Maker output resolution selector
+
+- **Change:** added an Output Resolution selector to GIF Maker QuickLayout. It offers aspect-ratio-aware 480p, 720p, 1080p and 1440p presets for 16:9 and 9:16, plus square 512/768/1024/1536 presets. The selection updates the persisted project canvas `width` and `height`, which the existing export flow already passes to the render worker.
+- **Safety / behaviour:** export scaling does not modify imported source media. Existing custom dimensions remain selectable as the current value until a preset is chosen.
+- **Discoverability:** added inline helper text and updated the GIF Maker Help catalogue.
+- **Validation:** source changes committed directly to `main`; frontend typecheck/build and end-to-end export were not run in this session.
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** `gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx`, `src/data/featureCatalog.ts`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
