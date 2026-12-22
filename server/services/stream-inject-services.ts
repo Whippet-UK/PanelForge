@@ -55,6 +55,14 @@ function rendersDir(): string {
   return path.join(storageRoot(), 'renders');
 }
 
+/** Prefer a concrete Windows font file so FFmpeg drawtext never needs Fontconfig discovery. */
+function streamInjectDrawtextFontFile(): string | undefined {
+  if (process.platform !== 'win32') return undefined;
+  const windowsDir = process.env.WINDIR || process.env.SystemRoot || 'C:\\Windows';
+  const candidates = ['arial.ttf', 'segoeui.ttf', 'tahoma.ttf'].map(name => path.join(windowsDir, 'Fonts', name));
+  return candidates.find(candidate => fs.existsSync(candidate));
+}
+
 function uploadsDir(): string {
   return path.join(storageRoot(), 'uploads');
 }
@@ -516,6 +524,7 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
     outputPath,
     videoEncoder,
     supportsDrawtext: caps.filters.drawtext,
+    fontFile: streamInjectDrawtextFontFile(),
     supportsSubtitles: caps.filters.subtitles,
     supportsSidechain: caps.filters.sidechaincompress,
   });
@@ -857,6 +866,7 @@ export function registerStreamInjectServices(app: Express, deps: StreamInjectSer
       bgmAudioFile: project.audio.bgmTrack ? `<asset:${project.audio.bgmTrack.assetId}@v${project.audio.bgmTrack.version}>` : undefined,
       srtFilePath: project.captions.length > 0 ? '<captions.srt>' : undefined,
       supportsDrawtext: caps.filters.drawtext,
+    fontFile: streamInjectDrawtextFontFile(),
       supportsSubtitles: caps.filters.subtitles,
       supportsSidechain: caps.filters.sidechaincompress,
     });
