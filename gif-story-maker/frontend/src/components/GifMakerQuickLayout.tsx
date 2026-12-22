@@ -163,6 +163,14 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
     project.loop_mode === 'ping_pong' ? 'ping_pong' : durationMode === 'continuous' ? 'continuous' : 'loop';
   const rifeMultiplier = selectedPanel?.rife_multiplier ?? 1;
 
+  const resolutionOptions =
+    project.aspect_ratio === '9:16'
+      ? [{ label: '480 × 854 · 480p', width: 480, height: 854 }, { label: '720 × 1280 · 720p', width: 720, height: 1280 }, { label: '1080 × 1920 · 1080p', width: 1080, height: 1920 }, { label: '1440 × 2560 · 1440p', width: 1440, height: 2560 }]
+      : project.aspect_ratio === '1:1'
+        ? [{ label: '512 × 512 · 512p', width: 512, height: 512 }, { label: '768 × 768 · 768p', width: 768, height: 768 }, { label: '1024 × 1024 · 1024p', width: 1024, height: 1024 }, { label: '1536 × 1536 · 1536p', width: 1536, height: 1536 }]
+        : [{ label: '854 × 480 · 480p', width: 854, height: 480 }, { label: '1280 × 720 · 720p', width: 1280, height: 720 }, { label: '1920 × 1080 · 1080p', width: 1920, height: 1080 }, { label: '2560 × 1440 · 1440p', width: 2560, height: 1440 }];
+  const currentResolution = `${project.width}x${project.height}`;
+
   const setDurationMode = (mode: 'loop' | 'continuous' | 'ping_pong') => {
     onUpdateProject({
       loop_mode: mode === 'ping_pong' ? 'ping_pong' : mode === 'continuous' ? 'once' : 'infinite',
@@ -247,6 +255,29 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
                   <option value="sequential">Sequential Story</option>
                 </select>
               </div>
+              <label className={labelClass + ' min-w-40'}>
+                Output Resolution
+                <select
+                  value={currentResolution}
+                  title="Choose the export canvas size. The selected aspect ratio is preserved and the export is scaled to these dimensions."
+                  onChange={(e) => {
+                    const [width, height] = e.target.value.split('x').map(Number);
+                    if (Number.isFinite(width) && Number.isFinite(height) && width >= 160 && height >= 160) {
+                      onUpdateProject({ width, height });
+                    }
+                  }}
+                  className={inputClass + ' mt-1'}
+                >
+                  {!resolutionOptions.some(option => option.width === project.width && option.height === project.height) && (
+                    <option value={currentResolution}>Current · {project.width} × {project.height}</option>
+                  )}
+                  {resolutionOptions.map(option => (
+                    <option key={`${option.width}x${option.height}`} value={`${option.width}x${option.height}`}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <div className="flex flex-wrap gap-1.5 text-[10px] tabular-nums">
                 {[
                   ['Scenes', String(scenes.length)],
