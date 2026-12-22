@@ -573,9 +573,10 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
       if (data.vram) appendVramPoint('Done', data.vram);
 
       const created: GeneratedImageAsset[] = (data.images ?? []).map(
-        (img: { dataUrl: string; filename: string }, idx: number) => ({
+        (img: { dataUrl: string; filename: string; assetId?: string; assetVersion?: number }, idx: number) => ({
           id: `img-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
           dataUrl: img.dataUrl,
+          ...(img.assetId ? { assetId: img.assetId, assetVersion: img.assetVersion } : {}),
           prompt: trimmedPrompt,
           negativePrompt: config.negativePrompt,
           seed: Number(data.meta?.seed ?? effectiveSeed),
