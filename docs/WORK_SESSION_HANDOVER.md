@@ -1,3 +1,13 @@
+## 104. Jinky generated source visibility — 2026-12-22 (v1.6.386)
+
+- Added a dedicated **Generated source code** section to completed assistant responses containing fenced code blocks. Blocks are individually expandable, labelled by language, retain exact source whitespace and show line counts.
+- Build-plan messages now have a visible **Build plan** label and an explicit reminder that edits require selecting complete workspace files and preparing a reviewed patch.
+- Kept source visibility separate from Preview Display: JSX/TSX is displayed verbatim but is not claimed to execute in the HTML preview iframe.
+- File changed: `src/components/jinky/JinkyServiceWorkspace.tsx`.
+- Direct-main commit: `93fe9bb4a2bf6cfbc19f554111ca5aeaa2956246`.
+- Validation pending; no local TypeScript build or Windows runtime verification performed. Check the commit's GitHub Actions result.
+- Next: investigate Project-mode Untitled/placeholder behavior from a reproducible project/session fixture; do not mark fixed without a verified root cause.
+
 
 ## 103. Regression tests wired into Windows CI — 2026-12-22
 
