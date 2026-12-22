@@ -1,3 +1,11 @@
+## 105. Hosted Windows validation of latest main — 2026-12-22
+
+- Verified exact current main head `7e5a2be791c8720247c86e473dac958e4287861d` against GitHub Actions push run [50994395980](https://github.com/Whippet-UK/PanelForge/actions/runs/50994395980).
+- Run 2217 completed successfully on `windows-latest` (Node 22 / Python 3.12). TypeScript validation, production build and the configured regression suite all passed, including Jinky project services, creative-asset removal, GIF Maker export registration and Jinky HTML preview tests.
+- This is hosted CI evidence only; it does not replace Gina's local Windows runtime, GUI, FFmpeg visual, GPU/model, or end-to-end studio acceptance.
+- Updated `docs/project/BUILD_ROADMAP.md` to distinguish hosted validation completed from remaining local acceptance.
+- Next: continue investigating Project-mode Untitled/placeholder behavior only when a reproducible local model response/project fixture is available; otherwise progress the next approved Phase 23 orchestration slice without inventing a root cause.
+
 ## 104. Jinky generated source visibility — 2026-12-22 (v1.6.386)
 
 - Added a dedicated **Generated source code** section to completed assistant responses containing fenced code blocks. Blocks are individually expandable, labelled by language, retain exact source whitespace and show line counts.
