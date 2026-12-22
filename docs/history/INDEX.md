@@ -778,3 +778,5 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 
+
+- **v1.6.380 (2026-12-22, attempted fix):** StreamInject now supplies an explicit existing Windows system font path to drawtext text and watermark filters to avoid implicit Fontconfig discovery; added an escaped-path filtergraph regression assertion. Direct-main commits: `57a4ecd`, `f84e5c4`, `e71fe98`, `d29de2f`. Hosted checks and Windows FFmpeg runtime still unverified.
