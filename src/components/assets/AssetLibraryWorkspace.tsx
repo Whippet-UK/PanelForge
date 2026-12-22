@@ -355,7 +355,7 @@ export function AssetLibraryWorkspace({
     setRemoveBusy(true);
     try {
       const response = await fetch('/api/creative-assets/delete-batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ items: items.map((asset) => ({ assetId: asset.assetId, version: asset.version })) }) });
-      const body = (await response.json().catch(() => ({}))) as { removed?: number; error?: string; blocked?: Array<{ name: string; version: number; totalReferences: number }> };
+      const body = (await response.json().catch(() => ({}))) as { removed?: number; error?: string; annotationsCleared?: boolean; blocked?: Array<{ name: string; version: number; totalReferences: number }> };
       if (!response.ok) {
         const details = body.blocked?.map((entry) => `${entry.name} v${entry.version}: ${entry.totalReferences} reference(s)`).join('\n');
         throw new Error([body.error || `HTTP ${response.status}`, details].filter(Boolean).join('\n'));
@@ -366,7 +366,7 @@ export function AssetLibraryWorkspace({
       setSelectedForRemoval((prev) => prev.filter((key) => !removedKeys.has(key)));
       if (selectedAsset && removedKeys.has(annotationKey(selectedAsset.assetId, selectedAsset.version))) setSelectedKey(null);
       setDepMap((prev) => { const next = { ...prev }; for (const key of removedKeys) delete next[key]; return next; });
-      pushLog('success', 'Asset Library', `Removed ${body.removed ?? items.length} asset version(s) from the registry; source files were preserved.`);
+      pushLog(body.annotationsCleared === false ? 'warn' : 'success', 'Asset Library', `Removed ${body.removed ?? items.length} asset version(s) from the registry; source files were preserved.`, body.annotationsCleared === false ? 'Some sidecar annotations could not be cleaned up.' : undefined);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Asset removal failed.';
       pushLog('error', 'Asset Library', 'No selected assets were removed', message);
