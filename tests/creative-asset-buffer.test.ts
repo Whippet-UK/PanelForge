@@ -249,3 +249,67 @@ test('recovers missing asset by exact SHA-256 or preserves v1 and creates derive
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('dependency-checked removal blocks referenced assets and preserves source files', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-creative-assets-delete-'));
+  const previous = {
+    registry: process.env.PANELFORGE_CREATIVE_ASSETS_DIR,
+    deck: process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR,
+    stream: process.env.PANELFORGE_STREAM_INJECT_DIR,
+    jinky: process.env.JINKY_PROJECTS_DIR,
+    jobs: process.env.JINKY_TASK_HISTORY_DIR,
+  };
+  process.env.PANELFORGE_CREATIVE_ASSETS_DIR = path.join(root, 'registry');
+  process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR = path.join(root, 'audio-deck');
+  process.env.PANELFORGE_STREAM_INJECT_DIR = path.join(root, 'stream-inject');
+  process.env.JINKY_PROJECTS_DIR = path.join(root, 'jinky-projects');
+  process.env.JINKY_TASK_HISTORY_DIR = path.join(root, 'jinky-jobs');
+  const srv = await startTempAssetServer(true);
+  try {
+    const parent = await registerCreativeAssetBuffer(Buffer.concat([pngHeader, Buffer.from('delete-parent')]), {
+      name: 'Referenced parent',
+      mediaFamily: 'image',
+      source: { studio: 'image-studio' },
+      origin: 'generated',
+    });
+    const childPath = path.join(root, 'child.png');
+    await fs.writeFile(childPath, Buffer.concat([pngHeader, Buffer.from('delete-child')]));
+    const child = await registerCreativeAssetFile(childPath, root, {
+      name: 'Derived child',
+      mediaFamily: 'image',
+      source: { studio: 'gif-story' },
+      origin: 'derived',
+      parent: { assetId: parent.assetId, version: parent.version },
+    });
+
+    const blocked = await fetch(`${srv.baseUrl}/api/creative-assets/delete-batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [{ assetId: parent.assetId, version: parent.version }] }),
+    });
+    assert.equal(blocked.status, 409);
+    assert.equal((await blocked.json() as { blocked: unknown[] }).blocked.length, 1);
+
+    const removed = await fetch(`${srv.baseUrl}/api/creative-assets/delete-batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [
+        { assetId: parent.assetId, version: parent.version },
+        { assetId: child.assetId, version: child.version },
+      ] }),
+    });
+    assert.equal(removed.status, 200);
+    assert.equal((await removed.json() as { removed: number; sourceFilesPreserved: boolean }).removed, 2);
+    assert.equal((await fs.readFile(childPath)).length > 0, true);
+    const listing = await fetch(`${srv.baseUrl}/api/creative-assets`);
+    assert.deepEqual((await listing.json() as { assets: unknown[] }).assets, []);
+  } finally {
+    await srv.close();
+    if (previous.registry === undefined) delete process.env.PANELFORGE_CREATIVE_ASSETS_DIR; else process.env.PANELFORGE_CREATIVE_ASSETS_DIR = previous.registry;
+    if (previous.deck === undefined) delete process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR; else process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR = previous.deck;
+    if (previous.stream === undefined) delete process.env.PANELFORGE_STREAM_INJECT_DIR; else process.env.PANELFORGE_STREAM_INJECT_DIR = previous.stream;
+    if (previous.jinky === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previous.jinky;
+    if (previous.jobs === undefined) delete process.env.JINKY_TASK_HISTORY_DIR; else process.env.JINKY_TASK_HISTORY_DIR = previous.jobs;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
