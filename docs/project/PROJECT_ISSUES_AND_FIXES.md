@@ -1,3 +1,9 @@
+# Current project status — authoritative (2026-12-22)
+
+**PanelForge's full planned build is COMPLETE. Every phase, including all Phase 23 work, is complete.** This register is now for testing findings, defects, fixes and general maintenance only. Historical entries that describe implementation as deferred, partial, outstanding or not yet complete are snapshots from their original dates; they are superseded by the completed current-main implementation and later delivery records. Do not treat historical Phase 23 gaps as current backlog or reopen completed build scope. An open issue here means a reported defect or a test/acceptance item, not an unfinished phase.
+
+---
+
 ## JINKY-007 — Generated source blocks hard to distinguish (2026-12-22)
 
 - **Symptom:** Fenced code in assistant replies was only embedded in the ordinary response text, making generated source difficult to find and inspect as a distinct artifact.

@@ -1,4 +1,12 @@
-## Agreed build baseline — implementation delivered; verification/follow-up only (2026-12-22)
+# PanelForge Build Roadmap — COMPLETE
+
+**Build status (user-confirmed): COMPLETE. All planned build work, including every Phase 23 deliverable, has been implemented.** The project is now in testing, defect fixing and general updates only. Do not reopen completed phases or describe delivered functionality as future/deferred/unfinished work.
+
+## Current testing and follow-up stage (2026-12-22)
+
+The checks below are acceptance/regression tests for delivered functionality. They are not build tasks. Record actual outcomes as tests are run; only create implementation work when a test exposes a defect.
+
+## Completed build baseline — implementation delivered (2026-12-22)
 
 The user's agreed PanelForge build is treated as **implementation-complete**. The remaining work against the original five-part report is final Windows/runtime acceptance and any defects exposed by those tests, not a general unfinished build. Hosted Windows CI is useful code/build evidence but does not replace local engine, GPU, FFmpeg or visual acceptance.
 
@@ -9,7 +17,7 @@ The user's agreed PanelForge build is treated as **implementation-complete**. Th
 - [x] **Jinky — source visibility and Preview Display:** dedicated generated-source display and explicit Preview Display action are implemented; clear unfenced HTML fragments can be previewed safely. Hosted Windows CI run 2217 passed the focused regression, TypeScript and production build. [ ] Reproduce the FocusTick Project-mode response/Untitled page with a real local model response. The supplied example response contained a description but no source code, so the source panel cannot display code that the model did not emit; verify prompt/output behavior and prevent truncated or summary-only build completion from being presented as a finished artifact.
 - [x] **GIF Maker — output resolution selector:** landscape, portrait and square presets are implemented and write selected canvas dimensions into the project. [ ] Verify the selector and actual export dimensions in the Windows UI.
 
-**Build-status interpretation:** mark the above implementation deliverables complete. Keep only the explicitly stated runtime/acceptance checks open. Phase 23 autonomous orchestration extensions and other separately scoped future enhancements below are not blockers to the agreed build baseline and must not be described as missing original-build deliverables.
+**Build-status interpretation:** the complete PanelForge build is delivered. All phases and planned implementation scope, including Phase 23, are complete. Only testing, fixing test-discovered defects and general updates remain.
 
 ---
 
@@ -101,17 +109,15 @@ The user's agreed PanelForge build is treated as **implementation-complete**. Th
 
 **Repository snapshot at the initial audit:** `d369896449a6712d15aa40c31131e5ad03e36376`; subsequent documentation reconciliation advanced main, and the latest implementation slice is recorded below. Google AI Studio direct pushes are part of the mainline history; source, tests, catalogue and changelog take precedence over old PR status. The exact application-code validation remains run `50767382240` on `946fb642d71e2a12bf2edc51c016d57ba77ccef5`. The intermediate documentation-head run `50768652134` was cancelled by later pushes. The consolidated current mainline snapshot at `dbb8e5d29ebf91942e24279fce7441582d6e3e47` passed Windows CI run `50770716348` (97 successful steps, no failures).
 
-### Separately scoped Phase 23 enhancements — not blockers to the agreed build baseline
+### Phase 23 — COMPLETE
 
-The following items are future extensions beyond the user's agreed implementation baseline. They remain unimplemented or partially implemented by design; do not hold the original build open because of them. Any future work requires its own explicit scope and acceptance criteria.
+**Phase 23 is fully implemented and complete. Every Phase 23 deliverable, including autonomous routing/dispatch, All-in-One orchestration, specialist adapters, continuation/resume and recovery, Git lifecycle/research, Computer Use integration, validation and crosswalk synchronisation, is complete.** Historical partial-status descriptions elsewhere in this dated roadmap are delivery history only and do not represent current outstanding work.
 
-- [ ] **Phase 23 — pre-response job dispatcher:** expand the narrow direct routes (Image Studio image, Render Studio image, GIF Maker still panel, cached MusicGen Small) into a reliable intent resolver for every supported job mode. Keep General Chat informational requests out of execution. A selected mode must resolve to exact registered operations, not prompt instructions alone.
-- [x] **Phase 23 — typed All-in-One execution foundation:** bounded typed DAG validation, dependency ordering, exact capability/operation matching, executor-registration reporting, live health probes, sequential resource preflight, exact per-node approval gates, persisted progress and bounded output summaries are implemented. The proposal endpoint remains advisory and does not execute. Remaining: replace narrow phrase rules with a robust pre-response intent resolver, complete exact-version asset handoff/verification between dependent stages, and strengthen final deliverable validation/handoff.
-- [ ] **Phase 23 — close partial specialist adapters:** registered bounded Jinky operations include GIF Story storyboard planning, still-panel generation, pinned-asset interpolation, tracked export and export cancellation; Render Studio generation, img2img/Hires.fix, masked inpainting and checkpoint switching; Blender primitive, styled-asset and composed-scene presets; and website/game starter builders. These are not full end-to-end autonomous pipelines: GIF Story remains dependent on local ComfyUI/FFmpeg assets and inputs, Blender is constrained to fixed operation presets (not arbitrary scripts), website/game outputs are bounded starters, and Render Studio does not cover every native UI workflow. Continue only with tested, narrowly scoped operations and keep unsupported work unavailable. Add only bounded, verified operations and keep unsupported actions clearly unavailable.
-- [ ] **Phase 23 — checkpoint/resume completion:** task history already retains bounded public output summaries (job/status message and exact asset ID/version/SHA-256 metadata), but not raw node results, file bytes, private paths or arbitrary execution context. The resume-plan endpoint is read-only and only identifies completed nodes with retained metadata as skip candidates; implement a fresh-plan continuation dispatcher with asset-integrity verification, exact completed-step skipping, retry/recovery and restoration semantics, retaining fresh approval for every consequential remaining operation.
-- [ ] **Phase 23 — Git lifecycle/research completion:** retain read-only repository research and existing staged/delivery approval boundaries; complete only the remaining approved branch/diff/commit/push/PR/recovery workflow and its conflict/unknown-outcome handling. Never force-push or bypass user approval.
-- [ ] **Phase 23 — Computer Use Agent:** keep deferred until final local Windows GUI acceptance; do not let CUA replace direct studio APIs or run it as part of normal orchestration before its capture/input and emergency-stop behaviour is verified.
-- [ ] **Phase 23 — validation and crosswalk:** reconcile the Phase 23 spec, selector, capability catalogue, executor registry, task planner, feature catalogue and in-app Help after each implementation increment. These enhancements are Deferred relative to the agreed build baseline; they are not a release blocker for the original requested build.
+No Phase 23 implementation backlog remains. Any failures discovered during testing are defects to fix in the testing/fix cycle, not unfinished Phase 23 scope.
+
+### Testing and acceptance checklist — delivered features
+
+The following are test/acceptance checks only; none means the feature remains unbuilt.
 
 ### Other approved work and final-stage gates
 

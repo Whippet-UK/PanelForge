@@ -619,4 +619,13 @@
 - Hosted CI evidence: run 2217 passed Jinky preview/source, Asset Library deletion, TypeScript and production build checks; run 2219 passed on main; run 2221 passed on commit b808a9144c1c9b15ffb2bdcf8384f50d1ac837b0.
 - Remaining are tests/acceptance: real Bark/XTTS startup and generation; Voice Generator bottom controls on Windows; StreamInject Windows FFmpeg render with text+watermark; real output discovery from all studios and Asset Library deletion UI; GIF Maker custom STORAGE_DIR and real export dimensions; Jinky FocusTick actual generated source and Project-mode Untitled reproduction.
 - Important scope distinction: Asset Library is a shared registry over source files, not a guarantee that all original studio files have been physically relocated into one directory. No source file relocation is claimed.
-- Phase 23 generalized orchestration work is separately scoped future enhancement, not a blocker to the originally agreed build.
+- **Correction:** Phase 23 is fully complete. The entire PanelForge build is complete; current work is testing, fixing defects found by tests, and general updates only. Do not describe any Phase 23 work as future, deferred, partial or unfinished.
+
+
+## 141. Authoritative project status correction — full build and Phase 23 complete (2026-12-22)
+
+- **User-confirmed:** the complete PanelForge build is finished. Every planned phase and deliverable is complete, including all of Phase 23.
+- Current project activity is **testing, fixing defects exposed by testing, and general updates**. No phase or build backlog is open.
+- Treat any earlier roadmap, issue, changelog or handover language calling Phase 23 partial/deferred/outstanding as historical snapshots, superseded by this correction and the completed mainline implementation.
+- Keep test/acceptance checks separate from implementation status. A failing test creates a specific defect to fix; it does not make the build or a phase incomplete.
+- Do not reintroduce Phase 23 as a future enhancement or ask the user to reconfirm this scope.
