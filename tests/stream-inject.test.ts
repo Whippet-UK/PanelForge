@@ -84,6 +84,26 @@ test('computeMotionOffset returns deterministic offsets for all 6 presets', () =
   assert.ok(Math.abs(computeMotionOffset('orbit', 0, 10, 1).dx - 10) < 0.001);
 });
 
+test('drawtext uses an explicit Windows font file when one is available', () => {
+  const project = createDefaultStreamInjectProject();
+  project.layers = [{
+    ...project.layers[0],
+    id: 'font-test',
+    kind: 'text',
+    text: 'Font check',
+    startSec: 0,
+    endSec: 2,
+  }];
+  const graph = buildStreamInjectFiltergraph(project, {
+    layerFiles: {},
+    fontFile: 'C:/Windows/Fonts/arial.ttf',
+    supportsDrawtext: true,
+    supportsSubtitles: false,
+    supportsSidechain: false,
+  });
+  assert.ok(graph.filterComplex.includes(":fontfile='C\\\\:/Windows/Fonts/arial.ttf'"));
+});
+
 test('buildSrtContent and buildStreamInjectFiltergraph include colorkey, drawtext, subtitles, and sidechaincompress', () => {
   const project = createDefaultStreamInjectProject('unit-graph', 'Graph Test');
   project.layers[0].kind = 'image';
