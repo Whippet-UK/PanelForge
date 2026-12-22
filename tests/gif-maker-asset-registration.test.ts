@@ -1,3 +1,4 @@
+import path from 'path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { registerCreativeAssetFile } from '../server/services/creative-asset-services.ts';
@@ -14,7 +15,7 @@ test('registers completed GIF Maker image and video exports with exact studio pr
     id: 'job-gif-01', project_id: 'project-01', status: 'completed', output_url: '/storage/exports/story.gif',
   }, 'C:/PanelForge/gif-story-maker/storage', register);
   assert.equal(gif?.assetId, 'asset-123');
-  assert.equal(calls[0].filePath, 'C:/PanelForge/gif-story-maker/storage/exports/story.gif');
+  assert.equal(calls[0].filePath, path.join('C:/PanelForge/gif-story-maker/storage', 'exports', 'story.gif'));
   assert.equal(calls[0].root, 'C:/PanelForge/gif-story-maker/storage');
   assert.equal(calls[0].details.mediaFamily, 'image');
   assert.equal((calls[0].details.source as Record<string, unknown>).studio, 'gif-maker');
