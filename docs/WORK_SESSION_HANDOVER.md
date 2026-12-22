@@ -525,3 +525,12 @@
 - **Changed:** GIF Maker QuickLayout now exposes landscape, portrait and square resolution presets; selected dimensions update the saved project canvas consumed by the existing export request. A custom current dimension remains represented until the user selects a preset. Inline text clarifies that source media is not modified.
 - **Validation:** not run in this session; frontend typecheck/build and actual export remain outstanding.
 - **Next action:** continue with the compact Voice Generator layout, then shared asset visibility/deletion and Jinky code/preview handoff. Keep exact-version asset dependency safeguards intact.
+
+
+## 137. Voice Generator compact layout & Image Studio asset publication — 2026-12-22
+
+- **Direct-main commits:** `bc667b5` (Voice Generator viewport scroll + sticky Generate Audio/Cancel), `333554c` (register Image Studio PNG outputs), `5dab35b` (asset reference fields in image history type), `9ff47ae` (retain returned asset ID/version in browser history).
+- **Voice Generator:** compacted root spacing, added viewport-constrained internal scrolling and sticky primary generation actions; Live Action Feed remains at the bottom of the scrollable workspace and starts collapsed.
+- **Image Studio:** successful ComfyUI output PNGs now enter the shared registry with exact asset version; registry errors are non-fatal and logged.
+- **Validation:** not run in this session; typecheck/tests, local ComfyUI generation and Asset Library discovery, and Windows UI layout verification remain outstanding.
+- **Next action:** audit remaining studios for missing registration (especially GIF Maker), then add safe single/bulk deletion with dependency checks; continue Jinky source-code/Preview Display lifecycle fix.
