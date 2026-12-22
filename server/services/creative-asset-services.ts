@@ -992,11 +992,16 @@ export function registerCreativeAssetServices(app: Express, deps: CreativeAssetS
         current.assets = current.assets.filter(asset => !keys.has(`${asset.assetId}@${asset.version}`));
         return before - current.assets.length;
       });
-      const annotationDoc = await readAnnotations();
-      for (const key of keys) delete annotationDoc.annotations[key];
-      await writeAnnotations(annotationDoc);
+      let annotationsCleared = true;
+      try {
+        const annotationDoc = await readAnnotations();
+        for (const key of keys) delete annotationDoc.annotations[key];
+        await writeAnnotations(annotationDoc);
+      } catch {
+        annotationsCleared = false;
+      }
       res.setHeader('Cache-Control', 'no-store');
-      return res.json({ removed, sourceFilesPreserved: true });
+      return res.json({ removed, sourceFilesPreserved: true, annotationsCleared });
     } catch (error) {
       return res.status(503).json({ error: error instanceof Error ? error.message : 'Asset Library removal failed.' });
     }
