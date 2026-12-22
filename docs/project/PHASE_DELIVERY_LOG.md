@@ -21,7 +21,7 @@ Make Jinky's preview action explicit and allow unfenced HTML output from local m
 - Added a focused Node test file and npm script.
 
 ### Validation
-Tests/script added but not executed; no frontend build or browser validation. Multi-file TSX project compilation and the Project-mode Untitled-page report remain open items pending a reproducible fixture.
+Hosted Windows CI run 2217 passed the Jinky code-preview regression step, TypeScript validation and production build. This validates the committed source/build and focused regression tests; it does not constitute local browser acceptance. Multi-file TSX project compilation and the Project-mode Untitled-page report remain open pending a reproducible fixture.
 
 ## v1.6.384 — 2026-12-22 — Dependency-safe Asset Library removal
 
@@ -47,7 +47,7 @@ Provide individual and bulk removal while preventing deletion of assets that rem
 - The registry and sidecar annotations are cleaned up; original files remain untouched in their studio directories.
 
 ### Validation
-Added a Node test that verifies dependency blocking, complete-chain bulk removal, registry removal and source-file preservation. No tests or builds have yet been executed in this environment; Windows UI validation remains required.
+The added Node regression covering dependency blocking, complete-chain bulk removal, registry removal and source-file preservation passed in hosted Windows CI run 2217, alongside TypeScript validation and production build. Windows UI interaction verification remains required.
 
 ## v1.6.383 — 2026-12-22 — GIF Maker shared Asset Library registration
 

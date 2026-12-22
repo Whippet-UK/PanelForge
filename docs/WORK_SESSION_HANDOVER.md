@@ -601,3 +601,12 @@
 - **API/UI handoff:** completed export status responses include output_asset_ref when registration succeeds. Asset Library discovers the registered file through the existing registry; the original GIF Maker output remains in its storage directory.
 - **Tests/CI:** added tests/gif-maker-asset-registration.test.ts, npm run test:gif-maker-assets, and the corresponding Windows CI step. Previous run 2199 for commit 9401ea2bff9358776fed36d644201758b8849a66 completed successfully. The new CI run for v1.6.386 must be checked before marking validation complete. No local Windows GIF Maker export was executed.
 - **Next action:** verify the new CI run, then perform a real GIF and MP4 export on Windows and confirm both appear in Asset Library. Continue the outstanding Jinky Project-mode placeholder/Untitled investigation; do not claim it is fixed until a reproducible model response and project fixture identify the cause.
+
+
+## 139. Project-record reconciliation — 2026-12-22
+
+- Audited current-main roadmap checkboxes against later implementation records and hosted CI evidence.
+- Corrected stale unchecked entries: Jinky generated-source/Preview Display follow-up is delivered in v1.6.385; Asset Library individual/bulk dependency-safe removal is delivered in v1.6.384; old v1.6.354 hosted-CI checkpoint is superseded by later successful mainline Windows runs; Phase 19 hosted CI is confirmed by run 50861247588.
+- Updated Phase Delivery Log validation statements for v1.6.384 and v1.6.385 to reflect hosted Windows CI run 2217. Local Windows UI/runtime acceptance is explicitly still outstanding where not actually performed.
+- The project is not honestly markable as wholly complete yet: real local GUI/model/GPU/FFmpeg acceptance, Project-mode Untitled reproduction, and other explicitly listed final-stage checks have no evidence of completion. Do not check those off merely to make the records look complete.
+- Current CI run 2220 targets prior head f382058bca and was in progress at audit time; run 2219 on 954a6ef204 had succeeded. Recheck the latest-head run after this documentation commit.

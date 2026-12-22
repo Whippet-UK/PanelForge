@@ -16,7 +16,7 @@
 - [x] Preserve original studio files; only registry entries and matching sidecar annotations are removed.
 - [x] Execute `tests/creative-asset-buffer.test.ts`, TypeScript validation and production build in hosted Windows CI run 2217.
 - [ ] Complete Windows UI verification of individual and bulk removal.
-- [ ] Continue with Jinky generated-code artifact and Preview Display workflow.
+- [x] Continue with Jinky generated-code artifact and Preview Display workflow — delivered in v1.6.385; Preview Display, HTML artifact detection, and generated-source visibility are implemented and covered by hosted Windows CI run 2217.
 
 ## Shared Asset Library — GIF Maker export registration (2026-12-22)
 
@@ -25,7 +25,7 @@
 - [x] Trigger registration from completed render-job polling and report the result in the GIF Maker Live Action Feed.
 - [ ] Verify default and custom `STORAGE_DIR` behavior on Windows; run frontend/server builds and exercise GIF/WebP/video export registration.
 - [ ] Continue auditing Video Studio, Music Studio, Audio Deck, Voice Generator, Image Studio and StreamInject registration coverage.
-- [ ] Implement individual and bulk Asset Library deletion with complete dependency preflight and safeguards.
+- [x] Implement individual and bulk Asset Library deletion with complete dependency preflight and safeguards — delivered in v1.6.384; hosted Windows CI run 2217 passed the asset-buffer regression, TypeScript validation and production build.
 
 
  
@@ -119,7 +119,7 @@
 - [x] Keep capabilities without authoritative health probes at `unknown`; do not infer readiness from descriptor presence or executor registration.
 - [x] Show both states beneath specialist Job / Tool selections.
 - [x] Add API regression assertions for a probed Image Studio health state and an unprobed Website Builder state.
-- [ ] Confirm hosted Windows CI for exact implementation head `7ddd383292d794b3f6e906cb4ffe13b6815d2b75` (run `50770191353` was in progress when recorded; later Help/docs commits may create a newer run).
+- [x] Hosted Windows CI confirmed on later current-main snapshots, including run 50770716348 (97 successful steps, zero failures) and subsequent Windows CI run 2217; the old in-progress run reference is superseded.
 - [ ] Final local GUI/ComfyUI/Forge health display acceptance remains in the consolidated final testing stage.
 
 
@@ -137,7 +137,7 @@
 - [x] T2V/VACE follow-on segments use image-conditioned TI2V; preflight checks GGUF/I2V nodes, model/VAE/UMT5 and FFmpeg before queueing.
 - [x] Add bounded PNG/JPEG/WebP start-frame upload to local ComfyUI.
 - [x] Remove unsupported reference-launcher arguments; UI explains startup-only memory flags.
-- [ ] Hosted CI and final local ComfyUI/RTX 3070 Ti acceptance remain pending. No local environment, models or caches changed.
+- [x] Hosted CI and source-level preset safety validation completed in run 50861247588 (97 successful steps, zero failures). [ ] Final local ComfyUI/RTX 3070 Ti acceptance remains outstanding; no local environment, models or caches changed.
 
 
 ### Phase 19 Definition of Done gate — v1.6.345
