@@ -62,7 +62,7 @@ export function extractPreviewArtifact(content: string): PreviewArtifact | null 
     const styleBlock = cssBlocks.length > 0 ? `<style>\n${cssBlocks.join('\n\n')}\n</style>\n` : '';
     const bodyBlock = htmlFragments.join('\n');
     const scriptBlock = jsBlocks.length > 0
-      ? `\n<script>\n${jsBlocks.join('\n\n').replace(/<\/script>/gi, '<\\/script>')}\n</script>`
+      ? `\n<script>\n${jsBlocks.join('\n\n').replace(/<\/script>/gi, '<\/script>')}\n</script>`
       : '';
     const combined = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="UTF-8" />\n<meta name="viewport" content="width=device-width, initial-scale=1.0" />\n<title>Jinky Preview</title>\n${styleBlock}</head>\n<body>\n${bodyBlock}${scriptBlock}\n</body>\n</html>`;
     return {
@@ -94,9 +94,9 @@ export function extractPreviewArtifact(content: string): PreviewArtifact | null 
   // Some local models emit a complete HTML fragment without Markdown fences.
   // Accept only clearly markup-led content; ordinary prose and JSX/TSX are not treated as runnable HTML.
   const rawFragment = content.trim();
-  if (/^<(?:main|div|section|header|footer|form|button|input|table|canvas|h[1-6]|p|ul|ol|style|script)\\b/i.test(rawFragment) &&
-      /<\\/(?:main|div|section|header|footer|form|button|table|canvas|h[1-6]|p|ul|ol|style|script)>/i.test(rawFragment)) {
-    const wrapped = `<!doctype html>\\n<html lang="en">\\n<head>\\n<meta charset="UTF-8" />\\n<meta name="viewport" content="width=device-width, initial-scale=1.0" />\\n<title>Jinky Preview</title>\\n</head>\\n<body>\\n${rawFragment}\\n</body>\\n</html>`;
+  if (/^<(?:main|div|section|header|footer|form|button|input|table|canvas|h[1-6]|p|ul|ol|style|script)\b/i.test(rawFragment) &&
+      /<\/(?:main|div|section|header|footer|form|button|table|canvas|h[1-6]|p|ul|ol|style|script)>/i.test(rawFragment)) {
+    const wrapped = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="UTF-8" />\n<meta name="viewport" content="width=device-width, initial-scale=1.0" />\n<title>Jinky Preview</title>\n</head>\n<body>\n${rawFragment}\n</body>\n</html>`;
     return { html: wrapped, kindLabel: 'Unfenced HTML fragment', characterCount: wrapped.length };
   }
 
