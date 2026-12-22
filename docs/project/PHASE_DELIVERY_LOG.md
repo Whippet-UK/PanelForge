@@ -1,3 +1,29 @@
+## v1.6.384 — 2026-12-22 — Dependency-safe Asset Library removal
+
+### Intent
+Provide individual and bulk removal while preventing deletion of assets that remain referenced by PanelForge projects or derived assets.
+
+### Files changed
+- `server/services/creative-asset-services.ts`
+- `src/components/assets/AssetLibraryWorkspace.tsx`
+- `tests/creative-asset-buffer.test.ts`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/BUILD_ROADMAP.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Implementation
+- Added local-only `POST /api/creative-assets/delete-batch` for 1–100 exact asset versions. The operation preflights all items and rejects the entire request if any unselected derived asset, AudioDeck project, StreamInject project, Jinky project or Jinky task job references a selected version.
+- Bulk deletion allows parent and child assets to be removed together when the complete selected derived chain is included.
+- Dependency scans now fail closed on unreadable or malformed project/job records. Missing optional project directories are accepted for clean installations.
+- UI supports inspector single-removal and list-view checkboxes, select-visible/clear-selection, confirmation, blocked-reference feedback and feed logging.
+- The registry and sidecar annotations are cleaned up; original files remain untouched in their studio directories.
+
+### Validation
+Added a Node test that verifies dependency blocking, complete-chain bulk removal, registry removal and source-file preservation. No tests or builds have yet been executed in this environment; Windows UI validation remains required.
+
 ## v1.6.383 — 2026-12-22 — GIF Maker shared Asset Library registration
 
 ### Intent
