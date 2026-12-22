@@ -1,3 +1,10 @@
+## ASSET-LIBRARY-004 — GIF Maker exports missing from shared library (2026-12-22)
+
+- **Cause:** GIF Maker wrote completed exports into its own `storage/exports` directory but did not register those files with the shared Creative Asset Registry.
+- **Change (v1.6.383):** Added a local-only Node registration endpoint with filename/path/extension/size checks and wired completed render-job polling to register outputs. GIF, WebP, APNG, MP4, WebM, MOV, AVIF and JXL exports are assigned the matching media family.
+- **Safety:** Registration references the existing export file in place; it does not move or rewrite it. Provenance is `gif-story` / `export`; licensing remains unverified with a review warning. The endpoint rejects arbitrary paths and non-export URLs.
+- **Validation status:** Not runtime-verified. In particular, custom Python `STORAGE_DIR` configuration must also be visible to the Node server.
+
 # Project issues and fixes
 
 Additive record. Prior entries remain in git history.
