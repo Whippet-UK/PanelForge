@@ -508,3 +508,12 @@
 
 
 
+
+
+## 135. StreamInject Windows Fontconfig follow-up — 2026-12-22
+
+- **Direct-main commits:** `57a4ecd` (engine explicit font path), `f84e5c4` (Windows font selection in render and preview), `e71fe98` (regression test), `d29de2f` (corrected escaped-path assertion).
+- **Changed:** StreamInject text and watermark drawtext filters can receive an explicit existing Windows system font (Arial / Segoe UI / Tahoma), avoiding implicit Fontconfig font discovery when available.
+- **Validation:** no local test/build or Windows FFmpeg render was run from this session. The test assertion was source-reviewed after correction; no hosted workflow was associated with the final commit at the time of handover.
+- **Not changed:** no dependency, model, local runtime, asset or `C:\\Gina_AI` change.
+- **Next action:** continue the user's remaining requested items: GIF Maker resolution selector, Voice Generator compact/collapsible layout, shared generated-asset visibility and safe deletion, and Jinky generated-code/preview handoff. Inspect each current mainline implementation before editing; commit directly to `main`; preserve asset pinning/dependency warnings and keep Phase 24 scope aligned with current project instructions.
