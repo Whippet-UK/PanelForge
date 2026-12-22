@@ -517,3 +517,11 @@
 - **Validation:** no local test/build or Windows FFmpeg render was run from this session. The test assertion was source-reviewed after correction; no hosted workflow was associated with the final commit at the time of handover.
 - **Not changed:** no dependency, model, local runtime, asset or `C:\\Gina_AI` change.
 - **Next action:** continue the user's remaining requested items: GIF Maker resolution selector, Voice Generator compact/collapsible layout, shared generated-asset visibility and safe deletion, and Jinky generated-code/preview handoff. Inspect each current mainline implementation before editing; commit directly to `main`; preserve asset pinning/dependency warnings and keep Phase 24 scope aligned with current project instructions.
+
+
+## 136. GIF Maker output resolution selector — 2026-12-22
+
+- **Direct-main commits:** `e3e02cf` (resolution selector), `a8041c2` (inline explanation), followed by Help/catalogue and project-record updates.
+- **Changed:** GIF Maker QuickLayout now exposes landscape, portrait and square resolution presets; selected dimensions update the saved project canvas consumed by the existing export request. A custom current dimension remains represented until the user selects a preset. Inline text clarifies that source media is not modified.
+- **Validation:** not run in this session; frontend typecheck/build and actual export remain outstanding.
+- **Next action:** continue with the compact Voice Generator layout, then shared asset visibility/deletion and Jinky code/preview handoff. Keep exact-version asset dependency safeguards intact.
