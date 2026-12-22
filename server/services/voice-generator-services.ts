@@ -302,13 +302,10 @@ async function runPython(payload: any, onProgress?: (event: any) => void, regist
       if (code !== 0 || !parsed?.ok) {
         const detail = String(parsed?.error || '').trim();
         const trace = String(parsed?.traceback || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-        // Preserve the first model/package frames as well as the final network-guard frames.
-        // The caller that requested a missing checkpoint is near the start of the traceback;
-        // keeping only the tail hides the dependency responsible for the attempted download.
-        const diagnosticLines = trace.length > 22
-          ? [...trace.slice(0, 12), '… traceback middle omitted …', ...trace.slice(-10)]
-          : trace;
-        const diagnostic = diagnosticLines.join(' · ');
+        // Keep the complete traceback: the model/package call site can sit between
+        // the outer worker frames and the final socket/network-guard frames.
+        // Truncating the middle makes offline checkpoint failures impossible to attribute.
+        const diagnostic = trace.slice(-80).join(' · ').slice(0, 12000);
         const tail = String(stderr || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(-3).join(' · ');
         const message = [detail, diagnostic].filter(Boolean).join(' — ') || tail || ('Voice Generator backend exited with code ' + code + '.');
         reject(new Error(message));
