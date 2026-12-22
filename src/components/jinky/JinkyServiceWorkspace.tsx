@@ -3264,7 +3264,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 {generating && <span className="text-[10px] text-amber-300">Generating from the local model…</span>}
-                {!activePreviewArtifact && latestPreviewableMessageId && (
+                {latestPreviewableMessageId && (
                   <button
                     type="button"
                     onClick={() => {
@@ -3273,7 +3273,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     }}
                     className="inline-flex items-center gap-1.5 rounded-md border border-red-500/40 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-200 hover:bg-red-500/20"
                   >
-                    <AppWindow className="h-3 w-3" /> Preview Display
+                    <AppWindow className="h-3 w-3" /> Open Preview
                   </button>
                 )}
                 <button type="button" onClick={clearConversation} disabled={messages.length === 0 && !generating} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
