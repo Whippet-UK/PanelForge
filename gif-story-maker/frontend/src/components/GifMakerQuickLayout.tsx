@@ -277,6 +277,9 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
                     </option>
                   ))}
                 </select>
+                <span className="mt-0.5 block text-[8px] font-normal normal-case tracking-normal text-slate-500">
+                  Export canvas size; source media remains unchanged.
+                </span>
               </label>
               <div className="flex flex-wrap gap-1.5 text-[10px] tabular-nums">
                 {[
