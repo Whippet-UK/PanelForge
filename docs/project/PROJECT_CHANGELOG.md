@@ -651,3 +651,11 @@
 - Explicitly retained local runtime tests where hosted CI cannot prove the result. The shared Asset Library is a shared registry/catalogue and currently preserves source files in their studio storage locations; it is not represented as a physical move of every source into one directory.
 - Reclassified the broader Phase 23 orchestration extensions as separately scoped future enhancements, not blockers to the agreed baseline.
 - Hosted evidence: Windows CI run 2217 passed Jinky preview/source and Asset Library deletion checks; run 2219 passed on main; run 2221 passed on documentation/registration commit b808a9144c1c9b15ffb2bdcf8384f50d1ac837b0.
+
+
+### 2026-12-23 — Voice Generator Bark offline Windows fix (user-confirmed)
+
+- Resolved Bark's EnCodec lookup failure by setting the local Hugging Face and Torch cache roots in `C:\\PanelForge\\.env` to the user's existing cache directories and placing the verified `encodec_24khz-d7cc33bc.th` checkpoint in Torch's expected hub checkpoint folder.
+- Fixed Windows Bark voice allowlist matching in `scripts/voice_generator_backend.py` by applying `os.path.normpath(voice)` before comparing against `ALLOWED_PROMPTS`. This accepts Windows backslash separators while preserving the existing allowlist and file check.
+- User confirmed the issue is fixed. Offline protection was not changed; no network download fallback was added; Jinky code was untouched.
+- This is a user-confirmed local Windows runtime/configuration fix, not a claim of hosted CI validation.

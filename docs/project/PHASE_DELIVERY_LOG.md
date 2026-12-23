@@ -2428,3 +2428,10 @@ Regression assertions added. Hosted Windows CI run `50770191353` was in progress
 ## Current status correction — full build complete (2026-12-22)
 
 The user has explicitly confirmed that the entire PanelForge build is complete, including **all of Phase 23**. Historical entries above are dated records of the work as it progressed; older statements that Phase 23 or any other planned build item remained partial, deferred or outstanding are superseded by the completed current-main implementation. The active stage is testing, defect fixing and general updates only. Record subsequent work as test results, specific defects/fixes or maintenance; do not reopen completed build scope.
+
+
+### 2026-12-23 — Voice Generator Bark offline Windows fix (user-confirmed)
+- **Finding:** Bark's EnCodec codec checkpoint was absent from the cache directory Python was resolving because `HF_HOME` and `TORCH_HOME` were blank. Bark attempted a download, which PanelForge's offline guard correctly rejected. Separately, Bark returned `v2\\en_speaker_6` on Windows while the allowlist contained `v2/en_speaker_6`.
+- **Fix:** local `.env` now points the Hugging Face and Torch cache variables to the user's existing cache roots; the intact EnCodec checkpoint was placed in Torch's `hub/checkpoints` directory. Bark voice validation now checks the normalised path using `os.path.normpath(voice)` as well as the original allowlist value and filesystem path.
+- **Safety:** offline protection unchanged; no network fallback/download added; Jinky unchanged.
+- **Validation/status:** user-confirmed fixed on Windows. No hosted CI claim; local configuration and cache contents are machine-specific.

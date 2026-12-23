@@ -629,3 +629,12 @@
 - Treat any earlier roadmap, issue, changelog or handover language calling Phase 23 partial/deferred/outstanding as historical snapshots, superseded by this correction and the completed mainline implementation.
 - Keep test/acceptance checks separate from implementation status. A failing test creates a specific defect to fix; it does not make the build or a phase incomplete.
 - Do not reintroduce Phase 23 as a future enhancement or ask the user to reconfirm this scope.
+
+
+## Latest handover — 2026-12-23
+
+- **User-confirmed fixed:** Voice Generator Bark on Windows. Two causes were corrected: EnCodec checkpoint lookup was resolving against the wrong cache because `HF_HOME` and `TORCH_HOME` were blank, and Bark's Windows voice identifier used backslashes while the PanelForge allowlist check expected forward slashes.
+- Local fix details: `scripts/voice_generator_backend.py` now includes `os.path.normpath(voice)` in the allowed-prompt check. Local `C:\\PanelForge\\.env` now points `HF_HOME` to `C:\\Users\\ineme\\.cache\\huggingface` and `TORCH_HOME` to `C:\\Users\\ineme\\.cache\\torch`. The user supplied the EnCodec checkpoint at `C:\\Users\\ineme\\.cache\\torch\\hub\\checkpoints\\encodec_24khz-d7cc33bc.th` and verified its hash.
+- **Safety unchanged:** PanelForge's offline download guard remains in place. No automatic download fallback was added. Jinky code was not changed.
+- Treat this as a user-confirmed Windows runtime fix. Do not leave Bark's EnCodec cache or Windows separator mismatch listed as unresolved. No hosted CI result is implied by this local fix.
+- Overall project status remains: full planned build complete; current activity is testing, fixing reported defects and general updates.

@@ -804,3 +804,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **v1.6.386 (2026-12-22):** GIF Maker completed exports now publish into the shared Creative Asset Registry from the existing storage directory. Supported image/video formats receive media-family metadata, exact job/project provenance and an Unverified licence warning; original output files remain untouched and repeated polling is idempotent. Added export registration regression tests and Windows CI step; hosted run and local export verification pending.
+
+
+- **2026-12-23 — User-confirmed Voice Generator Bark Windows fix:** documented the EnCodec cache-root correction (`HF_HOME` / `TORCH_HOME`), verified local codec checkpoint placement, and Windows separator normalisation in Bark voice allowlist validation. Offline guard and Jinky code unchanged.

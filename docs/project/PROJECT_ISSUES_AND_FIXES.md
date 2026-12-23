@@ -832,3 +832,14 @@ Additive record. Prior entries remain in git history.
 - **Fix (v1.6.386, 2026-12-22):** completed export status polling now validates the exact /storage/exports/<filename> URL and supported output extension, then registers the already-existing file from the GIF Maker storage root. The registry entry records gif-maker provenance, job/project IDs and an Unverified licence warning. The output file is not copied, moved, rewritten or deleted; repeated polling returns the same immutable registry record. Registration failures are warnings and do not hide a successful export.
 - **Status:** code and regression tests committed directly to main; hosted Windows CI run 2221 passed. Local GIF/WebP/MP4 export-to-Asset-Library discovery remains a final Windows test.
 - **Affected files:** server.ts, server/services/gif-maker-asset-registration.ts, tests/gif-maker-asset-registration.test.ts.
+
+
+## VOICE-BARK-003 — Windows offline Bark EnCodec cache and voice-name normalisation (2026-12-23)
+
+- **User-confirmed resolution:** Bark generation was blocked by two independent Windows-specific conditions. First, Bark could not find its EnCodec codec checkpoint in the cache location it resolved, attempted a download, and PanelForge's offline guard correctly blocked that network request. Second, Bark reported the installed voice as `v2\\en_speaker_6`, while PanelForge's allowlist check compared only the forward-slash form `v2/en_speaker_6`.
+- **Code fix:** in `C:\\PanelForge\\scripts\\voice_generator_backend.py`, inside `bark_generate`, voice validation now checks `voice in ALLOWED_PROMPTS or os.path.normpath(voice) in ALLOWED_PROMPTS or os.path.isfile(voice)`. On Windows, `os.path.normpath()` normalises the separator so the installed voice is accepted without weakening the allowlist or file-path check.
+- **Environment fix:** in `C:\\PanelForge\\.env`, set `HF_HOME=C:\\Users\\ineme\\.cache\\huggingface` and `TORCH_HOME=C:\\Users\\ineme\\.cache\\torch`. Previously both values were blank; the script only fills these variables when they are empty, so blank settings caused cache resolution to use the wrong location.
+- **Offline codec:** user manually placed the EnCodec checkpoint at `C:\\Users\\ineme\\.cache\\torch\\hub\\checkpoints\\encodec_24khz-d7cc33bc.th`; its hash was checked and confirmed intact.
+- **Safety / scope:** the offline network protection remains unchanged. Jinky code was not changed. No online fallback or automatic download was introduced.
+- **Status:** user reports the issue is fixed. Record as a user-confirmed Windows runtime fix; no separate hosted CI claim is made for the local environment/configuration change.
+- **Affected local files:** `scripts/voice_generator_backend.py`, `.env`; added local cache file `encodec_24khz-d7cc33bc.th`.

@@ -1,6 +1,0 @@
-{
-  "name": "PanelForge Telemetry",
-  "description": "Custom PC sensor panel designer and live hardware telemetry dashboard supporting 100-state image gauges, AIDA64-style sensor monitoring, and local hardware bridges.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
