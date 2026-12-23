@@ -105,16 +105,32 @@ const THOUGHT_TAG_PAIRS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 /**
- * Streaming filter that removes <think>...</think> and <|channel>thought...<channel|>
- * blocks even when opening/closing tags are split across SSE token chunks.
+ * Streaming filter that removes <think>...</think>, <|channel>thought...<channel|>,
+ * and fenced ```...``` code blocks even when delimiters are split across SSE token chunks.
+ * Emits a short spoken cue when a code block closes instead of reading code aloud.
  */
 export class StreamingThoughtFilter {
   private activeClose: string | null = null;
+  private inCodeBlock = false;
+  private codeFenceLangBuffer = '';
+  private readingCodeLang = false;
+  private codeBlockAnnounced = false;
   private carry = '';
 
   reset(): void {
     this.activeClose = null;
+    this.inCodeBlock = false;
+    this.codeFenceLangBuffer = '';
+    this.readingCodeLang = false;
+    this.codeBlockAnnounced = false;
     this.carry = '';
+  }
+
+  /** Pre-seed state when resuming a continuation that stopped inside an unclosed code fence. */
+  startInsideCodeBlock(): void {
+    this.reset();
+    this.inCodeBlock = true;
+    this.codeBlockAnnounced = true;
   }
 
   feed(token: string): string {
@@ -135,9 +151,43 @@ export class StreamingThoughtFilter {
           this.carry = text.length > keep ? text.slice(-keep) : text;
           break;
         }
+      } else if (this.inCodeBlock) {
+        if (this.readingCodeLang) {
+          const nlIdx = text.indexOf('\n');
+          if (nlIdx >= 0) {
+            this.codeFenceLangBuffer += text.slice(0, nlIdx);
+            this.readingCodeLang = false;
+            text = text.slice(nlIdx + 1);
+          } else {
+            this.codeFenceLangBuffer = (this.codeFenceLangBuffer + text).slice(0, 24);
+            break;
+          }
+        }
+        const closeIdx = text.indexOf('```');
+        if (closeIdx >= 0) {
+          if (!this.codeBlockAnnounced) {
+            const lang = this.codeFenceLangBuffer.trim().toLowerCase();
+            out.push(
+              lang === 'html' || lang === 'htm'
+                ? '\nI have written the HTML app. You can view it in the live preview panel.\n'
+                : '\nI have written the code block on screen.\n',
+            );
+            this.codeBlockAnnounced = true;
+          }
+          this.inCodeBlock = false;
+          this.readingCodeLang = false;
+          this.codeFenceLangBuffer = '';
+          this.codeBlockAnnounced = false;
+          text = text.slice(closeIdx + 3);
+        } else {
+          const keep = 2;
+          this.carry = text.length > keep ? text.slice(-keep) : text;
+          break;
+        }
       } else {
         const lowerText = text.toLowerCase();
         let earliestIdx = -1;
+        let matchedKind: 'thought' | 'code' | null = null;
         let matchedOpen = '';
         let matchedClose = '';
 
@@ -145,27 +195,41 @@ export class StreamingThoughtFilter {
           const idx = lowerText.indexOf(openTag);
           if (idx >= 0 && (earliestIdx < 0 || idx < earliestIdx)) {
             earliestIdx = idx;
+            matchedKind = 'thought';
             matchedOpen = openTag;
             matchedClose = closeTag;
           }
         }
 
-        if (earliestIdx >= 0) {
+        const fenceIdx = text.indexOf('```');
+        if (fenceIdx >= 0 && (earliestIdx < 0 || fenceIdx < earliestIdx)) {
+          earliestIdx = fenceIdx;
+          matchedKind = 'code';
+          matchedOpen = '```';
+          matchedClose = '```';
+        }
+
+        if (earliestIdx >= 0 && matchedKind === 'thought') {
           out.push(text.slice(0, earliestIdx));
           this.activeClose = matchedClose;
           text = text.slice(earliestIdx + matchedOpen.length);
+        } else if (earliestIdx >= 0 && matchedKind === 'code') {
+          out.push(text.slice(0, earliestIdx));
+          this.inCodeBlock = true;
+          this.readingCodeLang = true;
+          this.codeFenceLangBuffer = '';
+          this.codeBlockAnnounced = false;
+          text = text.slice(earliestIdx + 3);
         } else {
-          const maxPrefixLen = Math.max(...THOUGHT_TAG_PAIRS.map(([open]) => open.length)) - 1;
+          const maxPrefixLen = Math.max(2, ...THOUGHT_TAG_PAIRS.map(([open]) => open.length) ) - 1;
           let partialLen = 0;
-          const lowerTailStart = Math.max(0, lowerText.length - maxPrefixLen);
           for (let k = Math.min(lowerText.length, maxPrefixLen); k > 0; k -= 1) {
             const suffix = lowerText.slice(lowerText.length - k);
-            if (THOUGHT_TAG_PAIRS.some(([open]) => open.startsWith(suffix))) {
+            if (THOUGHT_TAG_PAIRS.some(([open]) => open.startsWith(suffix)) || '```'.startsWith(suffix)) {
               partialLen = k;
               break;
             }
           }
-          void lowerTailStart;
           if (partialLen > 0) {
             out.push(text.slice(0, -partialLen));
             this.carry = text.slice(-partialLen);
@@ -181,9 +245,15 @@ export class StreamingThoughtFilter {
   }
 
   flush(): string {
-    if (this.activeClose !== null) {
+    if (this.activeClose !== null || this.inCodeBlock) {
+      const wasCode = this.inCodeBlock && !this.codeBlockAnnounced;
       this.carry = '';
-      return '';
+      this.activeClose = null;
+      this.inCodeBlock = false;
+      this.readingCodeLang = false;
+      this.codeFenceLangBuffer = '';
+      this.codeBlockAnnounced = false;
+      return wasCode ? '\nI have written the code on screen.\n' : '';
     }
     const rem = this.carry;
     this.carry = '';
@@ -191,12 +261,33 @@ export class StreamingThoughtFilter {
   }
 }
 
+function lineLooksLikeRawCode(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (/^(?:<!doctype\s+html|<\/?(?:html|head|body|meta|title|style|script|div|span|form|input|select|option|button|ul|li|header|main|footer|section|canvas|svg|h[1-6])\b)/i.test(trimmed)) {
+    return true;
+  }
+  if (/^(?:const|let|var|function|return|import|export|class|@media|@keyframes|:root|\*)\b/.test(trimmed) && /[{}();=]/.test(trimmed)) {
+    return true;
+  }
+  if (/document\.getElementById|addEventListener|localStorage\.|querySelector|innerHTML|border-radius|background-color|grid-template-columns|font-family/i.test(trimmed)) {
+    return true;
+  }
+  const symbolCount = (trimmed.match(/[{};<>[\]=]/g) ?? []).length;
+  return symbolCount >= 4 && symbolCount / trimmed.length > 0.12;
+}
+
 export function cleanForSpeech(text: string): string {
-  return text
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/https?:\/\/\S+/gi, ' ')
+  const cleanedLines = text
     .replace(/```[\w-]*[\s\S]*?```/g, ' ')
     .replace(/```[\w-]*/g, ' ')
+    .split(/\r?\n/)
+    .filter((line) => !lineLooksLikeRawCode(line))
+    .join(' ');
+  return cleanedLines
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/`[^`]{24,}`/g, ' ')
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ')
     .replace(/[*#`~_>]+/g, '')
     .replace(/^\s*[-+•]\s+/gm, '')

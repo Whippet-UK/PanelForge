@@ -1025,7 +1025,7 @@ type JinkyLaunchProfile = {
 
 let jinkySelectedModelPath: string | null = null;
 const jinkyLaunchProfile: JinkyLaunchProfile = {
-  ctxSize: 4096,
+  ctxSize: 8192,
   gpuLayers: 28,
   threads: 6,
   flashAttn: true,
@@ -1035,10 +1035,10 @@ const jinkyLaunchProfile: JinkyLaunchProfile = {
 function getOptimalJinkyLaunchForModel(modelFileName: string): Pick<JinkyLaunchProfile, 'ctxSize' | 'gpuLayers' | 'threads' | 'flashAttn'> {
   const lower = modelFileName.toLowerCase();
   if (/qwen\s*3\.5/i.test(lower)) {
-    return { ctxSize: 4096, gpuLayers: 32, threads: 6, flashAttn: true };
+    return { ctxSize: 8192, gpuLayers: 32, threads: 6, flashAttn: true };
   }
   if (/qwen\s*3[-_.\s]*8b|omni[-_.\s]*coder[-_.\s]*9b|gemma[-_.\s]*4/i.test(lower)) {
-    return { ctxSize: 4096, gpuLayers: 36, threads: 6, flashAttn: true };
+    return { ctxSize: 8192, gpuLayers: 36, threads: 6, flashAttn: true };
   }
   if (/gemma[-_.\s]*3[-_.\s]*12b/i.test(lower)) {
     return { ctxSize: 4096, gpuLayers: 26, threads: 6, flashAttn: true };
@@ -1046,8 +1046,8 @@ function getOptimalJinkyLaunchForModel(modelFileName: string): Pick<JinkyLaunchP
   if (/1[24]b|27b|32b/i.test(lower)) {
     return { ctxSize: 4096, gpuLayers: 22, threads: 6, flashAttn: true };
   }
-  // Qwen2.5-Coder-7B, Qwen2.5-VL-7B, and other 7B models (28 layers full GPU offload)
-  return { ctxSize: 4096, gpuLayers: 28, threads: 6, flashAttn: true };
+  // Qwen2.5-Coder-7B, Qwen2.5-VL-7B, and other 7B models (28 layers full GPU offload, 8K coding ctx)
+  return { ctxSize: 8192, gpuLayers: 28, threads: 6, flashAttn: true };
 }
 
 function getOptimalJinkySampling(params: {
@@ -1835,7 +1835,9 @@ function getJinkySystemPrompt(
       ? 'Response length preference: Provide a thorough, well-structured answer covering important details and edge cases.'
       : '';
   const voiceDirective = voiceMode
-    ? 'Voice mode is active. Reply ONLY in short, natural spoken sentences suitable for text-to-speech. Do not use markdown formatting, bullet points, numbered lists, headings, code blocks, URLs, or emojis. Keep your answer direct, conversational, and concise.'
+    ? isStandaloneBuild
+      ? 'Voice mode is active during a coding request. Put the complete, runnable code inside a single fenced ```html (or appropriate language) code block—the voice engine skips code blocks automatically. Keep your spoken intro/outro outside the code block to 1–2 short, plain sentences with no bullet lists, headings, or emojis.'
+      : 'Voice mode is active. Reply ONLY in short, natural spoken sentences suitable for text-to-speech. Do not use markdown formatting, bullet points, numbered lists, headings, code blocks, URLs, or emojis. Keep your answer direct, conversational, and concise.'
     : '';
   const styleDirective = getJinkyResponseStyleDirective(responseStyle);
   return [

@@ -170,7 +170,7 @@ const DEFAULT_JINKY_UI_PREFERENCES: JinkyUiPreferences = {
   useWebSearch: false,
   enableThinking: false,
   autoPreview: true,
-  launchCtxSize: 4096,
+  launchCtxSize: 8192,
   launchGpuLayers: 28,
   launchCpuThreads: 6,
   launchFlashAttn: true,
@@ -511,6 +511,28 @@ function stripVerboseHistoryForPayload(content: string): string {
     .replace(/<untrusted_web_context>[\s\S]*?<\/untrusted_web_context>/gi, '[previous scraped web context omitted]')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+function stitchContinuationText(base: string, chunk: string): string {
+  if (!base) return chunk;
+  if (!chunk) return base;
+  const trimmedBaseTail = base.replace(/[ \t]+$/, '');
+  const baseInsideFence = ((trimmedBaseTail.match(/```/g) ?? []).length % 2) === 1;
+  let addition = chunk;
+  if (baseInsideFence) {
+    // Drop a redundant opening fence if the model restarted a code block while resuming.
+    addition = addition.replace(/^\s*```[a-zA-Z0-9_+.-]*[ \t]*\r?\n/, '');
+  }
+  const tailTokenMatch = base.match(/([A-Za-z_$][A-Za-z0-9_$]*)$/);
+  if (tailTokenMatch) {
+    const tailToken = tailTokenMatch[1];
+    const leadMatch = addition.match(/^\s*([A-Za-z_$][A-Za-z0-9_$]*)/);
+    if (leadMatch && leadMatch[1] === tailToken) {
+      // Avoid doubling a split identifier/keyword like "...const" + "const dateObj".
+      return base.slice(0, base.length - tailToken.length) + addition.trimStart();
+    }
+  }
+  return base + addition;
 }
 
 function extractUnifiedDiffProposal(raw: string): string | null {
@@ -1832,6 +1854,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     responseStyleOverride?: JinkyResponseStyle;
     forceProjectHistory?: boolean;
     attachedFilesOverride?: WorkspaceFile[];
+    continueMessageId?: string;
   }) => {
     const promptText = options.promptText.trim();
     if (!promptText) return;
@@ -1976,12 +1999,27 @@ export const JinkyServiceWorkspace: React.FC = () => {
       return;
     }
 
+    const continuationTarget = options.continueMessageId
+      ? messages.find((m) => m.id === options.continueMessageId && m.role === 'assistant') ?? null
+      : null;
+    const continuationBase = continuationTarget?.content ?? '';
+    const continuationStartsInCodeBlock = Boolean(
+      continuationTarget && (((continuationBase.match(/```/g) ?? []).length % 2) === 1),
+    );
     const userMessage: ChatMessage = { id: makeMessageId(), role: 'user', content: promptText };
-    const assistantMessage: ChatMessage = { id: makeMessageId(), role: 'assistant', content: '', state: 'streaming' };
+    const assistantMessage: ChatMessage = continuationTarget
+      ? { ...continuationTarget, state: 'streaming', truncated: undefined }
+      : { id: makeMessageId(), role: 'assistant', content: '', state: 'streaming' };
     const shouldIncludeHistory = (includeHistory || options.forceProjectHistory === true) && !options.excludeHistory;
     const priorCap = historyLimit === 'all' ? 23 : Number(historyLimit);
+    const historySource = continuationTarget
+      ? (() => {
+        const targetIdx = messages.findIndex((m) => m.id === continuationTarget.id);
+        return targetIdx >= 0 ? messages.slice(0, targetIdx + 1) : messages;
+      })()
+      : messages;
     const priorMessages = shouldIncludeHistory
-      ? messages
+      ? historySource
         .filter((message) => message.content.trim())
         .map((message) => ({
           role: message.role,
@@ -2038,11 +2076,19 @@ export const JinkyServiceWorkspace: React.FC = () => {
     };
     const speedWatchdogTimer = window.setInterval(reportSpeedState, 1000);
     lastAssistantTurnIdRef.current = assistantMessage.id;
-    setMessages((current) => [
-      ...current.map((message) => !patchRequested && message.buildPlan ? { ...message, buildPlan: false } : message),
-      userMessage,
-      assistantMessage,
-    ].slice(-MAX_SAVED_MESSAGES));
+    if (continuationTarget) {
+      setMessages((current) => current.map((message) =>
+        message.id === continuationTarget.id
+          ? { ...message, state: 'streaming', truncated: undefined }
+          : message,
+      ));
+    } else {
+      setMessages((current) => [
+        ...current.map((message) => !patchRequested && message.buildPlan ? { ...message, buildPlan: false } : message),
+        userMessage,
+        assistantMessage,
+      ].slice(-MAX_SAVED_MESSAGES));
+    }
     if (options.clearInput) {
       setPrompt('');
       setPromptHistory((current) => [promptText, ...current.filter((item) => item !== promptText)].slice(0, 20));
@@ -2103,6 +2149,9 @@ export const JinkyServiceWorkspace: React.FC = () => {
     if (!isDirectHelp && patchRequested) recordActivity('Patch mode enabled', 'Requesting a unified diff for complete selected files.');
 
     const voiceActiveForTurn = voiceModeRef.current && !patchRequested;
+    if (continuationStartsInCodeBlock) {
+      thoughtFilterRef.current.startInsideCodeBlock();
+    }
 
     try {
       if (activeProject && activeProjectSessionId) {
@@ -2290,8 +2339,9 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 : prev);
             }
           }
+          const stitchedSoFar = continuationTarget ? stitchContinuationText(continuationBase, result) : result;
           setMessages((current) => current.map((message) =>
-            message.id === assistantMessage.id ? { ...message, content: result } : message,
+            message.id === assistantMessage.id ? { ...message, content: stitchedSoFar } : message,
           ));
         }
         const chunkFinishReason = payload.choices?.[0]?.finish_reason;
@@ -2347,13 +2397,15 @@ export const JinkyServiceWorkspace: React.FC = () => {
         timeToFirstTokenMs: firstTokenAt === null ? null : firstTokenAt - requestStartedAt,
         totalTimeMs,
       });
-      const splitFinal = splitThinkTags(result, reasoning);
+      const combinedRawResult = continuationTarget ? stitchContinuationText(continuationBase, result) : result;
+      const splitFinal = splitThinkTags(combinedRawResult, reasoning);
       const cleanResult = splitFinal.content;
       const cleanReasoning = splitFinal.reasoning;
       const generatedArtifact = extractPreviewArtifact(cleanResult);
       const hasAnyCodeBlock = /```[a-zA-Z0-9_+.-]*[ \t]*\r?\n[\s\S]*?```/.test(cleanResult);
       const hasUnclosedCodeFence = ((cleanResult.match(/```/g) ?? []).length % 2) === 1;
-      const wasTruncated = finishReason === 'length' || hasUnclosedCodeFence;
+      const looksLikeCompleteHtmlDoc = /<\/html>\s*(?:```)?\s*$/i.test(cleanResult.trim()) || (generatedArtifact !== null && /<\/html>/i.test(generatedArtifact.html) && !hasUnclosedCodeFence);
+      const wasTruncated = hasUnclosedCodeFence || (finishReason === 'length' && !looksLikeCompleteHtmlDoc);
       const isWorkspaceBuildPlan = route.intent === 'build' && !patchRequested && Boolean(cleanResult.trim()) && !cleanResult.trim().endsWith('?') && (attachedFiles.length > 0 || (!generatedArtifact && !hasAnyCodeBlock));
       const proposedPatch = extractUnifiedDiffProposal(cleanResult);
 
@@ -2417,7 +2469,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
             state: undefined,
             buildPlan: isWorkspaceBuildPlan,
             awaitingBuildClarification: route.intent === 'build' && !patchRequested && cleanResult.trim().endsWith('?'),
-            ...(wasTruncated ? { truncated: true } : {}),
+            truncated: wasTruncated ? true : undefined,
             ...(finishReason ? { finishReason } : {}),
             actionSummary,
           }
@@ -3253,11 +3305,12 @@ export const JinkyServiceWorkspace: React.FC = () => {
                         : /gemma[-_.\s]*3[-_.\s]*12b/i.test(lower)
                           ? 26
                           : 28;
-                    setLaunchCtxSize(4096);
+                    const recCtx = /1[24]b|27b|32b/i.test(lower) ? 4096 : 8192;
+                    setLaunchCtxSize(recCtx);
                     setLaunchGpuLayers(recLayers);
                     setLaunchCpuThreads(6);
                     setLaunchFlashAttn(true);
-                    setNotice(`Applied RTX 3070 Ti optimal launch profile (ctx=4096, ngl=${recLayers}, 6T, flash-attn=on).`);
+                    setNotice(`Applied RTX 3070 Ti optimal launch profile (ctx=${recCtx}, ngl=${recLayers}, 6T, flash-attn=on).`);
                   }}
                   className="rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[10px] font-medium text-amber-200 hover:bg-slate-800 disabled:opacity-40"
                 >
@@ -3567,6 +3620,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                               clearInput: false,
                               responseLengthOverride: 'detailed',
                               forceThinkingOff: true,
+                              continueMessageId: message.id,
                             })}
                             className="rounded border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[10px] font-medium text-amber-100 hover:bg-amber-500/30 disabled:opacity-40"
                           >

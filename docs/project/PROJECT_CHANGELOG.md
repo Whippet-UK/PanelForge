@@ -769,3 +769,17 @@
 - **Validation:** Verified via `compile_applet` and `lint_applet` (`tsc --noEmit`).
 - **Dependencies:** none added, removed or upgraded.
 - **Affected files:** `src/components/jinky/JinkyServiceWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.397 — Silence Voice Mode code readouts, stitch continuations & raise default ctx to 8192 (2026-12-23)
+- **Silenced Voice Mode code reading (`src/utils/jinkyVoice.ts`, `server.ts`):**
+  - Upgraded `StreamingThoughtFilter` to suppress fenced ```` ```...``` ```` code blocks across SSE token chunks (emitting one short spoken cue like `"I have written the HTML app. You can view it in the live preview panel."` instead of reading every line of HTML/CSS/JS out loud).
+  - Added `startInsideCodeBlock()` for continuations that resume inside an unclosed fence, and taught `cleanForSpeech()` to drop raw unfenced HTML/CSS/JS lines.
+  - Adjusted `voiceDirective` in `server.ts` for standalone coding turns so Jinky still emits a single fenced code block while keeping spoken prose brief.
+- **Fixed continuation stitching & Live App Preview opening (`src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Added `stitchContinuationText()` and `continueMessageId` support to `runInferenceTurn()` so clicking **Continue generating** appends directly onto the truncated assistant message (preventing duplicate opening fences or split keywords like `const` + `const dateObj`).
+  - Evaluated `hasUnclosedCodeFence`, `wasTruncated`, `generatedCodeBlocks`, and `extractPreviewArtifact()` on the full stitched message, eliminating the false `"Reply hit the token/context limit"` banner when a continuation closed the fence and ensuring Live App Preview opens automatically once `</html>` completes.
+- **Increased default context headroom (`server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`):** Raised default `ctxSize` from `4096` to `8192` for 7B/8B/9B models (including the **RTX 3070 Ti Optimal** button) so single-file web apps finish cleanly in one shot without overflowing 4K context.
+- **Validation:** Added `tests/jinky-voice-code-filter.test.ts`; verified tests, `compile_applet`, and `lint_applet`.
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** `src/utils/jinkyVoice.ts`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `tests/jinky-voice-code-filter.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
