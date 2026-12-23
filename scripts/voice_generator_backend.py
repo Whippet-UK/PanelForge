@@ -644,10 +644,16 @@ def read_normalized_mono_audio(wav_path: Path, target_sample_rate: int = HYBRID_
     from scipy.signal import resample_poly
 
     sample_rate, raw = wavfile.read(str(wav_path))
-    samples = np.asarray(raw)
+    samples = np.squeeze(np.asarray(raw))
     if samples.ndim > 1:
-        # Average channels, never flatten interleaved stereo samples into time.
-        samples = samples.astype(np.float64).mean(axis=1)
+        # Remove singleton batch/channel axes first (e.g. (1, N)); if real
+        # multichannel audio remains, downmix its small channel axis to mono.
+        if samples.shape[-1] <= 8:
+            samples = samples.astype(np.float64).mean(axis=-1)
+        elif samples.shape[0] <= 8:
+            samples = samples.astype(np.float64).mean(axis=0)
+        else:
+            raise ValueError(f"Unsupported audio array shape {samples.shape}; expected mono or a small channel dimension.")
     if samples.dtype.kind == "i":
         info = np.iinfo(samples.dtype)
         scale = float(max(abs(info.min), info.max + 1))
