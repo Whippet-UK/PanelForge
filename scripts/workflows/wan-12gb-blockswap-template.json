@@ -1,0 +1,95 @@
+{
+  "11": {
+    "class_type": "WanVideoBlockSwap",
+    "inputs": {
+      "blocks_to_swap": 20,
+      "offload_img_emb": false,
+      "offload_txt_emb": false,
+      "use_non_blocking": true
+    },
+    "_meta": { "title": "Wan 12 GB Explicit Transformer Block Swap (WanVideoWrapper)" }
+  },
+  "1": {
+    "class_type": "WanVideoModelLoader",
+    "inputs": {
+      "model": "Wan2.2-TI2V-5B-Q4_K_M.gguf",
+      "base_precision": "fp16_fast",
+      "quantization": "disabled",
+      "load_device": "offload_device",
+      "attention_mode": "sdpa",
+      "block_swap_args": ["11", 0]
+    },
+    "_meta": { "title": "WanVideoWrapper Model Loader (Block Swap)" }
+  },
+  "2": {
+    "class_type": "WanVideoTextEncode",
+    "inputs": {
+      "positive_prompt": "Cinematic wide shot, smooth natural camera motion, sharp detail",
+      "negative_prompt": "low quality, blurry, watermark, distorted anatomy, flickering",
+      "t5": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "force_offload": true
+    },
+    "_meta": { "title": "UMT5 XXL FP8 Scaled Text Encode (WanVideoWrapper)" }
+  },
+  "3": {
+    "class_type": "WanVideoVAELoader",
+    "inputs": {
+      "model_name": "wan2.2_vae.safetensors",
+      "precision": "bf16"
+    },
+    "_meta": { "title": "Paired Wan 2.2 VAE Loader (WanVideoWrapper)" }
+  },
+  "7": {
+    "class_type": "WanVideoEmptyEmbeds",
+    "inputs": {
+      "width": 960,
+      "height": 544,
+      "num_frames": 113
+    },
+    "_meta": { "title": "WanVideoWrapper Empty Latent Embeds (4n+1 frames)" }
+  },
+  "8": {
+    "class_type": "WanVideoSampler",
+    "inputs": {
+      "model": ["1", 0],
+      "image_embeds": ["7", 0],
+      "text_embeds": ["2", 0],
+      "steps": 28,
+      "cfg": 6.0,
+      "shift": 5.0,
+      "seed": 42,
+      "force_offload": true,
+      "scheduler": "unipc",
+      "riflex_freq_index": 0
+    },
+    "_meta": { "title": "WanVideoWrapper Sampler (12 GB Block Swap)" }
+  },
+  "9": {
+    "class_type": "WanVideoDecode",
+    "inputs": {
+      "vae": ["3", 0],
+      "samples": ["8", 0],
+      "enable_vae_tiling": true,
+      "tile_x": 384,
+      "tile_y": 384,
+      "tile_stride_x": 192,
+      "tile_stride_y": 192
+    },
+    "_meta": { "title": "Tiled WanVideoWrapper VAE Decode" }
+  },
+  "10": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "images": ["9", 0],
+      "frame_rate": 16,
+      "loop_count": 0,
+      "filename_prefix": "panelforge_wan_12gb_blockswap",
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 19,
+      "save_output": true,
+      "pingpong": false
+    },
+    "_meta": { "title": "Video Combine (H.264 MP4)" }
+  }
+}

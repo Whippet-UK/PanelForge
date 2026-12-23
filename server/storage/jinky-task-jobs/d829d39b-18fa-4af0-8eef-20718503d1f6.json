@@ -1,0 +1,58 @@
+{
+  "id": "d829d39b-18fa-4af0-8eef-20718503d1f6",
+  "processId": 1565,
+  "summary": "Generate a reviewed still.",
+  "capabilityIds": [
+    "image-studio"
+  ],
+  "nodeIds": [
+    "image-generation"
+  ],
+  "status": "failed",
+  "createdAt": "2026-12-21T18:41:13.058Z",
+  "updatedAt": "2026-12-21T18:41:13.116Z",
+  "finishedAt": "2026-12-21T18:41:13.116Z",
+  "completedNodeIds": [],
+  "totalNodes": 1,
+  "events": [
+    {
+      "sequence": 1,
+      "at": "2026-12-21T18:41:13.112Z",
+      "stage": "preflight",
+      "nodeId": null,
+      "message": "Checking capability availability and live resource telemetry before dispatch.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    },
+    {
+      "sequence": 2,
+      "at": "2026-12-21T18:41:13.116Z",
+      "stage": "failed",
+      "nodeId": null,
+      "message": "Capability image-studio is unavailable; no task nodes were started.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    }
+  ],
+  "errorCode": "capability-unavailable",
+  "planSnapshot": {
+    "schemaVersion": 1,
+    "summary": "Generate a reviewed still.",
+    "nodes": [
+      {
+        "id": "image-generation",
+        "capabilityId": "image-studio",
+        "operation": "generate",
+        "purpose": "Generate one PNG.",
+        "dependsOn": [],
+        "inputAssets": [],
+        "outputFormats": [
+          "png"
+        ],
+        "inputs": {
+          "prompt": "A lighthouse"
+        }
+      }
+    ]
+  }
+}

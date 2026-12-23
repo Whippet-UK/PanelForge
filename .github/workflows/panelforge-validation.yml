@@ -1,0 +1,225 @@
+name: PanelForge validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    concurrency:
+      group: panelforge-validation-${{ github.ref }}-windows
+      cancel-in-progress: true
+    name: TypeScript, AudioDeck API and production build (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Set up Python for syntax validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate offline Voice Generator backend syntax and worker behavior
+        run: |
+          python -m py_compile scripts/voice_generator_backend.py scripts/voice_generator_diagnostics.py tests/voice_generator_backend_test.py
+          python -m unittest discover -s tests -p "voice_generator_backend_test.py"
+      - name: Validate GIF Maker FFmpeg path resolution
+        run: |
+          python -m py_compile gif-story-maker/backend/ffmpeg_engine.py gif-story-maker/backend/ai_engine.py tests/gif_ffmpeg_engine_test.py
+          python -m unittest discover -s tests -p "gif_ffmpeg_engine_test.py"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install FFmpeg (Windows)
+        shell: pwsh
+        run: |
+          choco install ffmpeg --no-progress -y
+          $ffmpeg = Get-ChildItem "$env:ProgramData\chocolatey\lib\ffmpeg" -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (-not $ffmpeg) { throw "FFmpeg executable was not found after installation." }
+          $ffmpeg.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: TypeScript validation
+        run: npm run lint
+      - name: AudioDeck API and bundle tests
+        run: npm run test:audiodeck
+      - name: Voice Generator database isolation and CRUD tests
+        run: npm run test:voice-generator
+      - name: Jinky project, history and checkpoint tests
+        run: npm run test:jinky-projects
+      - name: Jinky website reference routing tests
+        run: npm run test:jinky-website-reference
+      - name: Jinky GitHub repository research tests
+        run: npm run test:jinky-github-research
+      - name: Jinky local and remote Git preflight tests
+        run: npm run test:jinky-git-repository
+      - name: Jinky Git diff preview tests
+        run: npm run test:jinky-git-diff-preview
+      - name: Jinky Git staging approval tests
+        run: npm run test:jinky-git-stage-approval
+      - name: Jinky website builder tests
+        run: npm run test:jinky-website-builder
+      - name: Jinky website asset planning tests
+        run: npm run test:jinky-website-assets
+      - name: Test creative capability routing
+        run: npm run test:jinky-creative-capabilities
+      - name: Test workspace paths
+        run: npm run test:jinky-workspace-tools
+      - name: Test platformer starter
+        run: npm run test:jinky-game-starter
+      - name: Test project tool allowlist
+        run: npm run test:jinky-tool-runner
+      - name: Test project tool API integration
+        run: npm run test:jinky-project-tool-services
+      - name: Test patch approval tickets
+        run: npm run test:jinky-patch-approval
+      - name: Test structured project tool planning
+        run: npm run test:jinky-tool-planner
+      - name: Test approval-gated task execution
+        run: npm run test:jinky-task-execution
+      - name: Test measured task resource preflight
+        run: npm run test:jinky-resource-scheduler
+      - name: Test server-side task approval tickets
+        run: npm run test:jinky-task-approval
+      - name: Test read-only studio adapters
+        run: npm run test:jinky-studio-adapters
+      - name: Test approval-gated Image Studio task adapter
+        run: npm run test:jinky-image-studio-task-adapter
+      - name: Test approval-gated Image Studio inpaint adapter
+        run: npm run test:jinky-image-studio-inpaint
+      - name: Test approval-gated AudioDeck project creation adapter
+        run: npm run test:jinky-audio-deck-task-adapter
+      - name: Test read-only AudioDeck project summary adapter
+        run: npm run test:jinky-audio-deck-project-summary
+      - name: Test read-only AudioDeck job status adapter
+        run: npm run test:jinky-audio-deck-job-status
+      - name: Test read-only AudioDeck project index adapter
+        run: npm run test:jinky-audio-deck-project-index
+      - name: Test read-only AudioDeck recovery status adapter
+        run: npm run test:jinky-audio-deck-recovery-status
+      - name: Test approval-gated AudioDeck add-scene adapter
+        run: npm run test:jinky-audio-deck-add-scene
+      - name: Test approval-gated AudioDeck add-script-row adapter
+        run: npm run test:jinky-audio-deck-add-script-row
+      - name: Test approval-gated AudioDeck add-speaker adapter
+        run: npm run test:jinky-audio-deck-add-speaker
+      - name: Test read-only AudioDeck project outline adapter
+        run: npm run test:jinky-audio-deck-project-outline
+      - name: Test approval-gated AudioDeck script-row readiness adapter
+        run: npm run test:jinky-audio-deck-mark-ready
+      - name: Test approval-gated AudioDeck speech generation adapter
+        run: npm run test:jinky-audio-deck-generate
+      - name: Test approval-gated AudioDeck generation cancellation adapter
+        run: npm run test:jinky-audio-deck-cancel-generation
+      - name: Test approval-gated fixed Blender sphere preset adapter
+        run: npm run test:jinky-blender-sphere
+      - name: Test read-only Blender status adapter
+        run: npm run test:jinky-blender-status
+      - name: Test read-only Music Studio status adapter
+        run: npm run test:jinky-music-studio-status
+      - name: Test read-only Music Studio inventory adapters
+        run: npm run test:jinky-music-studio-inventory
+      - name: Test read-only Render Studio status adapter
+        run: npm run test:jinky-render-studio-status
+
+      - name: Test approval-gated Render Studio generation adapter
+        run: npm run test:jinky-render-studio-generate
+      - name: Test read-only Image Studio status adapter
+        run: npm run test:jinky-image-studio-status
+      - name: Test read-only Creative Asset Registry inspection adapter
+        run: npm run test:jinky-creative-asset-inspect
+      - name: Test read-only Creative Asset Registry verification adapter
+        run: npm run test:jinky-creative-asset-verify
+      - name: Test read-only local studios health aggregator
+        run: npm run test:jinky-studio-health
+      - name: Test read-only GIF Maker status adapter
+        run: npm run test:jinky-gif-story-status
+      - name: Test read-only GIF Maker run status adapter
+        run: npm run test:jinky-gif-story-run-status
+      - name: Test read-only GIF Maker project index adapter
+        run: npm run test:jinky-gif-story-projects
+
+      - name: Test Jinky GIF Story still generation adapter
+        run: npm run test:jinky-gif-story-generate-panel
+      - name: Test approval-gated MusicGen Small generation adapter
+        run: npm run test:jinky-music-studio-generate
+      - name: Test approval-gated MusicGen worker cancellation
+        run: npm run test:jinky-music-studio-cancel
+      - name: Test multi-step Image Studio task plans
+        run: npm run test:jinky-image-studio-task-plan
+      - name: Test studio task-plan builders (inpaint, Blender preset, MusicGen)
+        run: npm run test:jinky-studio-task-plans
+      - name: Test CUA core safety architecture and dry-run orchestrator
+        run: npm run test:jinky-cua
+      - name: Test local Jinky task approval API
+        run: npm run test:jinky-task-services
+      - name: Test persistent Jinky task history
+        run: npm run test:jinky-task-job-store
+      - name: Test Jinky read-only task resume planner
+        run: npm run test:jinky-task-resume
+      - name: Test Jinky token-speed watchdog
+        run: npm run test:jinky-token-speed-watchdog
+      - name: Test Live Telemetry Matrix
+        run: npm run test:telemetry-matrix
+      - name: Test Jinky Agent Flow graph layout
+        run: npm run test:jinky-agent-flow-layout
+      - name: Test generated Creative Asset registration
+        run: npm run test:creative-asset-buffer
+      - name: Test GIF Maker export asset registration
+        run: npm run test:gif-maker-assets
+      - name: Test Jinky HTML preview artifact detection
+        run: npm run test:jinky-code-preview
+      - name: Phase 24 System Hub regression tests
+        run: npm run test:phase24
+      - name: StreamInject Studio regression tests
+        run: npm run test:stream-inject
+      - name: Test read-only StreamInject Jinky adapter
+        run: npm run test:jinky-stream-inject
+      - name: Test local Licensing Register service
+        run: npm run test:license-register
+      - name: Test npm license audit script
+        run: npm run test:license-audit
+      - name: Test read-only local model audit script
+        run: npm run test:local-model-audit
+      - name: Run npm license audit summary
+        run: npm run audit:licenses
+      - name: Test GIF Maker format export helpers
+        run: npm run test:gif-maker-formats
+      - name: Test Blender render preset adapter
+        run: npm run test:jinky-blender-render-preset
+      - name: Test Game Builder custom code safety validator
+        run: npm run test:jinky-game-code-edit
+      - name: Test Jinky Local RAG and hybrid vector embeddings
+        run: npm run test:jinky-local-rag
+      - name: Test Jinky loopback MCP server adapter
+        run: npm run test:jinky-mcp-adapter
+      - name: Test Jinky Profile Shortcodes
+        run: npm run test:jinky-profile-shortcodes
+      - name: Test Jinky bounded Autonomous Repair Loop
+        run: npm run test:jinky-repair-loop
+      - name: Test Jinky Safe Direct response style profile
+        run: npm run test:jinky-response-style
+      - name: Test Music Studio engine router
+        run: npm run test:music-studio-engine-router
+      - name: Test Visual Styles preset metadata
+        run: npm run test:visual-styles
+      - name: Test Jinky vision projector matching
+        run: npm run test:jinky-mmproj
+      - name: Test Image Studio vision description parsing
+        run: npm run test:image-studio-vision
+      - name: LHM telemetry alert regression tests
+        run: npm run test:telemetry-engine
+      - name: Jinky pre-inference direct job routing tests
+        run: npm run test:jinky-direct-job-routing
+      - name: Phase 19 Video Studio preset matrix & workflow routing tests
+        run: npm run test:video-studio
+      - name: Production build
+        run: npm run build

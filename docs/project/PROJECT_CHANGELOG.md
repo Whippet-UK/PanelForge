@@ -657,5 +657,5 @@
 
 - Resolved Bark's EnCodec lookup failure by setting the local Hugging Face and Torch cache roots in `C:\\PanelForge\\.env` to the user's existing cache directories and placing the verified `encodec_24khz-d7cc33bc.th` checkpoint in Torch's expected hub checkpoint folder.
 - Fixed Windows Bark voice allowlist matching in `scripts/voice_generator_backend.py` by applying `os.path.normpath(voice)` before comparing against `ALLOWED_PROMPTS`. This accepts Windows backslash separators while preserving the existing allowlist and file check.
-- User confirmed the issue is fixed. Offline protection was not changed; no network download fallback was added; Jinky code was untouched.
+- User confirmed the issue is fixed. Offline protection was not changed; no automatic download fallback was added; Jinky code was untouched.
 - This is a user-confirmed local Windows runtime/configuration fix, not a claim of hosted CI validation.
