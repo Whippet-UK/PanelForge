@@ -3,7 +3,7 @@
 StreamInject Companion Vectorized Python Sidecar (Optional Accelerator).
 
 NOTE:
-  StreamInject executes ALL 55 Part 1 Kinetic VFX and ALL 10 Part 2 Physics /
+  StreamInject executes ALL 57 Part 1 Kinetic VFX and ALL 10 Part 2 Physics /
   Pixel-Buffer Simulations natively in Node.js + TypeScript + FFmpeg with zero
   Python dependencies required.
 
@@ -246,6 +246,34 @@ class VectorizedPixelFx:
             small = np.round(small / 32.0) * 32.0
             blocks = cv2.resize(small, (self.w, self.h), interpolation=cv2.INTER_NEAREST)
             out[..., :3] = np.clip(rgb * 0.3 + blocks * 0.7, 0, 255).astype(np.uint8)
+
+        if "iridescence" in fx_set:
+            yy, xx = np.mgrid[0:self.h, 0:self.w].astype(np.float32)
+            dist = np.hypot(xx / max(1, self.w) - 0.5, yy / max(1, self.h) - 0.5)
+            rgb = out[..., :3].astype(np.float32)
+            lum = (0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]) / 255.0
+            phi = lum * 9.5 + dist * 6.5 + t_sec * 1.35 + audio.get("mid", 0.0) * 2.1
+            spec = np.stack(
+                [0.5 + 0.5 * np.cos(phi), 0.5 + 0.5 * np.cos(phi + 2.094395), 0.5 + 0.5 * np.cos(phi + 4.18879)],
+                axis=-1,
+            )
+            w = (0.22 + 0.48 * np.clip(lum * 1.25 + dist * 0.45, 0.0, 1.0))[..., None]
+            out[..., :3] = np.clip(rgb * (1.0 - w * 0.5) + spec * 255.0 * w, 0, 255).astype(np.uint8)
+
+        if "reaction_diffusion_edge" in fx_set:
+            rgb = out[..., :3].astype(np.float32)
+            gray = cv2.cvtColor(out[..., :3], cv2.COLOR_RGB2GRAY).astype(np.float32) / 255.0
+            gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+            gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+            mag = np.clip(np.hypot(gx, gy) * 1.4, 0.0, 1.0)
+            yy, xx = np.mgrid[0:self.h, 0:self.w].astype(np.float32)
+            coral = 0.5 + 0.5 * np.sin(xx * 0.42 + t_sec * 0.9) * np.cos(yy * 0.42 - t_sec * 0.7)
+            v = np.where(mag > 0.12, np.clip(mag * (0.6 + 0.7 * coral), 0.0, 1.0), 0.0)
+            for _ in range(2):
+                v = np.clip(v + laplace(v, mode="nearest") * 0.35 + v * (1.0 - v) * (v - 0.32) * 1.25, 0.0, 1.0)
+            e = v[..., None]
+            tint = np.array([94.0, 238.0, 218.0], dtype=np.float32)
+            out[..., :3] = np.clip(rgb * (1.0 - e * 0.3) + e * tint, 0, 255).astype(np.uint8)
 
         return out
 

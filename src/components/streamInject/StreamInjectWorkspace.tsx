@@ -36,6 +36,8 @@ import type {
   StreamInjectCanvasConfig,
   StreamInjectCapabilities,
   StreamInjectEvent,
+  StreamInjectIntroEasing,
+  StreamInjectIntroEffect,
   StreamInjectLayer,
   StreamInjectMediaMetadata,
   StreamInjectMotionPreset,
@@ -63,6 +65,12 @@ import { emitJobProgress } from '../../utils/globalShell';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { StreamInjectSimCanvas } from './StreamInjectSimCanvas';
+import {
+  INTRO_EASING_OPTIONS,
+  INTRO_EFFECT_PRESETS,
+  buildIntroSpanStyle,
+  computeIntroPreviewStyle,
+} from '../../utils/streamInjectIntroEffects';
 
 type InspectorTab = 'studio' | 'layers' | 'captions' | 'audio' | 'render';
 
@@ -1461,6 +1469,12 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                     if (physicsTagSet.has('chromatic_aberration')) {
                       shadowParts.push('-2px 0 0 rgba(236,72,153,0.7)', '2px 0 0 rgba(34,211,238,0.7)');
                     }
+                    const intro = computeIntroPreviewStyle(layer, Math.max(0, playheadSec - win.startSec));
+                    if (intro.extraTextShadow.length > 0) {
+                      shadowParts.push(...intro.extraTextShadow);
+                    }
+                    const baseTracking = layer.trackingPx !== undefined ? layer.trackingPx * 0.45 : 0;
+                    const totalTracking = baseTracking + intro.letterSpacingDeltaPx;
 
                     return (
                       <div
@@ -1481,9 +1495,9 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                           top: `${layer.y * 100}%`,
                           width: `${layer.width * 100}%`,
                           height: `${layer.height * 100}%`,
-                          opacity: layer.opacity,
+                          opacity: layer.opacity * intro.opacityMultiplier,
                           zIndex: layer.zIndex,
-                          transform: `translate(-50%, -50%) translate(${motion.dx}px, ${motion.dy}px) scale(${motion.scale})`,
+                          transform: `translate(-50%, -50%) translate(${motion.dx}px, ${motion.dy}px) scale(${motion.scale})${intro.transformSuffix}`,
                         }}
                         className={`absolute flex cursor-move items-center justify-center ${
                           layer.kind === 'text' ? 'overflow-visible' : 'overflow-hidden'
@@ -1491,21 +1505,41 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                           selected ? 'ring-2 ring-amber-400' : ''
                         }`}
                       >
+                        {intro.showShockwaveRing && (
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              transform: `translate(-50%, -50%) scale(${intro.shockwaveScale.toFixed(3)})`,
+                              opacity: intro.shockwaveOpacity,
+                            }}
+                            className="pointer-events-none absolute left-1/2 top-1/2 h-24 w-24 rounded-full border-2 border-cyan-300 shadow-[0_0_24px_rgba(34,211,238,0.65)]"
+                          />
+                        )}
                         {layer.kind === 'text' ? (
                           <span
                             style={{
                               color: layer.color,
                               fontSize: `${Math.max(10, Math.round((layer.fontSize ?? 48) * (isPortrait ? 0.25 : 0.4)))}px`,
-                              letterSpacing: layer.trackingPx !== undefined ? `${layer.trackingPx * 0.45}px` : undefined,
+                              letterSpacing: layer.trackingPx !== undefined || intro.letterSpacingDeltaPx !== 0 ? `${totalTracking}px` : undefined,
                               WebkitTextStroke:
                                 layer.strokeColor && (layer.strokeWidthPx ?? 0) > 0
                                   ? `${Math.max(0.5, (layer.strokeWidthPx ?? 0) * 0.45)}px ${layer.strokeColor}`
                                   : undefined,
                               textShadow: shadowParts.length > 0 ? shadowParts.join(', ') : '0 2px 6px rgba(0,0,0,0.6)',
+                              ...buildIntroSpanStyle(intro),
                             }}
-                            className="whitespace-nowrap text-center font-extrabold leading-tight"
+                            className="relative whitespace-nowrap text-center font-extrabold leading-tight"
                           >
                             {layer.text || layer.label}
+                            {intro.showLightSweep && (
+                              <span
+                                aria-hidden="true"
+                                style={{
+                                  left: `${intro.lightSweepPercent}%`,
+                                }}
+                                className="pointer-events-none absolute inset-y-0 w-10 -skew-x-12 bg-gradient-to-r from-transparent via-white/80 to-transparent mix-blend-screen"
+                              />
+                            )}
                           </span>
                         ) : mediaUrl && layer.kind === 'video' ? (
                           <TimedVideoPreview
@@ -3239,6 +3273,83 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                                   value={layer.trackingPx ?? 0}
                                   onChange={(e) => updateLayer(layer.id, { trackingPx: Number(e.target.value) })}
                                   className="mt-0.5 w-full accent-violet-400"
+                                />
+                              </label>
+                            </div>
+
+                            <div className="mt-2.5 grid grid-cols-2 gap-2 rounded border border-slate-800/80 bg-[#0A0E14]/70 p-2 sm:grid-cols-4">
+                              <label className="text-[10px] text-slate-400 sm:col-span-2">
+                                <span>Cinematic Intro Preset</span>
+                                <select
+                                  value={layer.introEffect ?? 'none'}
+                                  onChange={(e) => {
+                                    const next = e.target.value as StreamInjectIntroEffect;
+                                    updateLayer(layer.id, {
+                                      introEffect: next,
+                                      ...(layer.introDurationMs === undefined ? { introDurationMs: 750 } : {}),
+                                      ...(layer.introIntensity === undefined ? { introIntensity: 1.0 } : {}),
+                                      ...(layer.introEasing === undefined ? { introEasing: 'easeOutExpo' } : {}),
+                                    });
+                                  }}
+                                  className="mt-0.5 w-full rounded border border-slate-700 bg-[#0F131A] px-1.5 py-1 text-[10px] text-slate-100"
+                                >
+                                  {INTRO_EFFECT_PRESETS.map((opt) => (
+                                    <option key={opt.id} value={opt.id}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label className="text-[10px] text-slate-400">
+                                <span>Easing</span>
+                                <select
+                                  value={layer.introEasing ?? 'easeOutExpo'}
+                                  onChange={(e) =>
+                                    updateLayer(layer.id, { introEasing: e.target.value as StreamInjectIntroEasing })
+                                  }
+                                  className="mt-0.5 w-full rounded border border-slate-700 bg-[#0F131A] px-1.5 py-1 text-[10px] text-slate-100"
+                                >
+                                  {INTRO_EASING_OPTIONS.map((opt) => (
+                                    <option key={opt.id} value={opt.id}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label className="text-[10px] text-slate-400">
+                                <div className="flex justify-between">
+                                  <span>Duration</span>
+                                  <span className="font-mono text-cyan-300">{layer.introDurationMs ?? 750}ms</span>
+                                </div>
+                                <input
+                                  type="number"
+                                  min={100}
+                                  max={5000}
+                                  step={50}
+                                  value={layer.introDurationMs ?? 750}
+                                  onChange={(e) =>
+                                    updateLayer(layer.id, {
+                                      introDurationMs: Math.max(100, Math.min(5000, Number(e.target.value) || 750)),
+                                    })
+                                  }
+                                  className="mt-0.5 w-full rounded border border-slate-700 bg-[#0F131A] px-1.5 py-0.5 font-mono text-[10px] text-slate-100"
+                                />
+                              </label>
+                              <label className="text-[10px] text-slate-400 sm:col-span-4">
+                                <div className="flex justify-between">
+                                  <span>Intro Intensity</span>
+                                  <span className="font-mono text-amber-300">
+                                    {(layer.introIntensity ?? 1.0).toFixed(2)}×
+                                  </span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min={0.1}
+                                  max={2.0}
+                                  step={0.05}
+                                  value={layer.introIntensity ?? 1.0}
+                                  onChange={(e) => updateLayer(layer.id, { introIntensity: Number(e.target.value) })}
+                                  className="mt-0.5 w-full accent-amber-400"
                                 />
                               </label>
                             </div>

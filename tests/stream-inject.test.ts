@@ -30,6 +30,13 @@ import {
 } from '../src/utils/streamInjectSimEngine.ts';
 import { computeAudioReactiveFrames } from '../src/utils/streamInjectAudioReactive.ts';
 import { StreamInjectPixelFxSession, PIXEL_BUFFER_FX_TAGS } from '../src/utils/streamInjectPixelFx.ts';
+import { INTRO_EFFECT_PRESETS, computeIntroPreviewStyle } from '../src/utils/streamInjectIntroEffects.ts';
+import {
+  extractShowPackageTemplate,
+  instantiateShowPackageTemplate,
+  sanitizeMasterProject,
+} from '../server/services/stream-inject-master.ts';
+import { execFileSync } from 'node:child_process';
 
 test('sanitizeStreamInjectProject enforces dimensions, bounds, and safe IDs', () => {
   const vertical = sanitizeStreamInjectProject(
@@ -1250,6 +1257,213 @@ test('StreamInject renders real MP4 with piped physics simulations and 2-pass pi
     await fs.promises.rm(tmpAssets, { recursive: true, force: true });
   }
 });
+
+test('Part 1 new pixel-buffer FX iridescence and reaction_diffusion_edge transform RGBA frames deterministically', () => {
+  assert.ok(PIXEL_BUFFER_FX_TAGS.has('iridescence'));
+  assert.ok(PIXEL_BUFFER_FX_TAGS.has('reaction_diffusion_edge'));
+
+  const W = 48;
+  const H = 36;
+  const base = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const inBox = x > 12 && x < 36 && y > 8 && y < 28;
+      base[i] = inBox ? 220 : 20;
+      base[i + 1] = inBox ? 200 : 30;
+      base[i + 2] = inBox ? 240 : 45;
+      base[i + 3] = 255;
+    }
+  }
+
+  for (const fxTag of ['iridescence', 'reaction_diffusion_edge'] as const) {
+    const a = new Uint8Array(base);
+    const b = new Uint8Array(base);
+    const s1 = new StreamInjectPixelFxSession(W, H);
+    const s2 = new StreamInjectPixelFxSession(W, H);
+    s1.applyStack(a, [fxTag], 0.5);
+    s2.applyStack(b, [fxTag], 0.5);
+    assert.deepEqual(a, b, `${fxTag} should be deterministic`);
+    let changed = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (a[i] !== base[i] || a[i + 1] !== base[i + 1] || a[i + 2] !== base[i + 2]) changed++;
+    }
+    assert.ok(changed > 20, `${fxTag} should modify pixels (changed=${changed})`);
+  }
+});
+
+test('Part 2 Cinematic Intro Effects sanitize cleanly and animate across all 10 presets', () => {
+  const sanitized = sanitizeStreamInjectProject({
+    id: 'intro-check',
+    layers: [
+      {
+        id: 't1',
+        track: 'text',
+        kind: 'text',
+        text: 'TITLE',
+        introEffect: 'slam_shake',
+        introDurationMs: 99999,
+        introIntensity: 5.5,
+        introEasing: 'easeOutCubic',
+      },
+    ],
+  });
+  assert.equal(sanitized.layers[0].introEffect, 'slam_shake');
+  assert.equal(sanitized.layers[0].introDurationMs, 5000);
+  assert.equal(sanitized.layers[0].introIntensity, 2.0);
+  assert.equal(sanitized.layers[0].introEasing, 'easeOutCubic');
+
+  assert.equal(INTRO_EFFECT_PRESETS.filter((p) => p.id !== 'none').length, 10);
+  for (const preset of INTRO_EFFECT_PRESETS) {
+    const mid = computeIntroPreviewStyle(
+      { introEffect: preset.id, introDurationMs: 800, introIntensity: 1.2, introEasing: 'easeOutExpo' },
+      preset.id === 'slam_shake' ? 0.6 : 0.25,
+    );
+    if (preset.id === 'none') {
+      assert.equal(mid.active, false);
+    } else {
+      assert.equal(mid.active, true, `${preset.id} should be active mid-intro`);
+      const done = computeIntroPreviewStyle(
+        { introEffect: preset.id, introDurationMs: 800, introIntensity: 1.2, introEasing: 'easeOutExpo' },
+        1.0,
+      );
+      assert.equal(done.active, false, `${preset.id} should settle cleanly after introDurationMs`);
+    }
+  }
+});
+
+test('Part 3 Phase 1 MasterProject clamps even dims, transitions <= 40%, and round-trips Show Package templates', () => {
+  const master = sanitizeMasterProject({
+    id: 'ep-01',
+    name: 'Episode 1',
+    projectSettings: { width: 1921, height: 1079, fps: 120, loudnessTargetLufs: -14 },
+    segments: [
+      {
+        id: 'intro',
+        label: 'Intro',
+        type: 'procedural',
+        transitionOut: { type: 'crossfade', durationSec: 5 },
+        proceduralConfig: { durationSec: 4 },
+      },
+      {
+        id: 'main',
+        label: 'Main Gameplay',
+        type: 'video_file',
+        transitionOut: { type: 'cut', durationSec: 2 },
+        videoConfig: { path: '/tmp/game.mp4', trimStartSec: 1, trimEndSec: 11, sourceDurationSec: 12, volume: 0.9 },
+      },
+    ],
+    overlays: [
+      {
+        id: 'ov1',
+        label: 'Stinger',
+        targetSegmentId: 'main',
+        anchorTo: 'segment_end',
+        offsetSec: 2,
+        path: '/tmp/stinger.webm',
+        playbackMode: 'freeze_last',
+        despill: { enabled: true, keyColorHex: '#00FF00', similarity: 0.28, blend: 0.08, despillStrength: 0.6 },
+      },
+    ],
+    subtitles: [{ id: 's1', targetSegmentId: 'main', path: '/tmp/ep1.srt', enabled: true }],
+    audioTracks: [{ id: 'a1', targetSegmentId: 'global', path: '/tmp/bgm.mp3', startSec: 0, volume: 0.4, fadeInSec: 1, fadeOutSec: 2, autoDuck: true }],
+  });
+
+  assert.equal(master.projectSettings.width, 1920);
+  assert.equal(master.projectSettings.height, 1078);
+  assert.equal(master.projectSettings.fps, 60);
+  // Shorter segment is Intro (4s), so crossfade clamped to 40% = 1.6s
+  assert.equal(master.segments[0].transitionOut.durationSec, 1.6);
+  // Cut transition duration must always clamp to 0
+  assert.equal(master.segments[1].transitionOut.durationSec, 0);
+
+  const tpl = extractShowPackageTemplate(master);
+  assert.equal(tpl.videoSlots.length, 1);
+  assert.equal(tpl.videoSlots[0].segmentId, 'main');
+  assert.equal(tpl.subtitles[0].path, '');
+
+  const nextEp = instantiateShowPackageTemplate(tpl, { main: '/tmp/ep2.mp4' });
+  assert.equal(nextEp.segments[1].videoConfig?.path, '/tmp/ep2.mp4');
+  assert.equal(nextEp.overlays[0].anchorTo, 'segment_end');
+});
+
+test('Part 3 Phase 1 serves HTTP 206 byte ranges, enforces media allowlist, probes MP4 metadata, and loads MasterProject', async () => {
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'si-master-'));
+  const mp4Path = path.join(tmpDir, 'sample.mp4');
+  const txtPath = path.join(tmpDir, 'secret.txt');
+  await fs.promises.writeFile(txtPath, 'nope', 'utf8');
+  execFileSync('ffmpeg', [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'color=c=blue:s=320x180:d=1:r=24',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+    mp4Path,
+  ]);
+  const fullBytes = await fs.promises.readFile(mp4Path);
+
+  const app = express();
+  app.use(express.json());
+  registerStreamInjectServices(app, { isLocalRequest: () => true });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const port = (server.address() as { port: number }).port;
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. Valid HTTP 206 Partial Content byte-range stream
+    const rangeRes = await fetch(`${base}/api/media/stream?path=${encodeURIComponent(mp4Path)}`, {
+      headers: { Range: 'bytes=0-127' },
+    });
+    assert.equal(rangeRes.status, 206);
+    assert.equal(rangeRes.headers.get('accept-ranges'), 'bytes');
+    assert.equal(rangeRes.headers.get('content-range'), `bytes 0-127/${fullBytes.length}`);
+    const slice = Buffer.from(await rangeRes.arrayBuffer());
+    assert.equal(slice.length, 128);
+    assert.deepEqual(slice, fullBytes.subarray(0, 128));
+
+    // 2. Invalid extension rejected with 403
+    const badRes = await fetch(`${base}/api/media/stream?path=${encodeURIComponent(txtPath)}`);
+    assert.equal(badRes.status, 403);
+
+    // 3. Invalid byte range returns 416
+    const oobRes = await fetch(`${base}/api/media/stream?path=${encodeURIComponent(mp4Path)}`, {
+      headers: { Range: `bytes=${fullBytes.length + 10}-${fullBytes.length + 50}` },
+    });
+    assert.equal(oobRes.status, 416);
+
+    // 4. ffprobe metadata endpoint
+    const probeRes = await fetch(`${base}/api/media/probe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: mp4Path }),
+    });
+    assert.equal(probeRes.status, 200);
+    const probeJson = await probeRes.json();
+    assert.equal(probeJson.media.width, 320);
+    assert.equal(probeJson.media.height, 180);
+    assert.equal(probeJson.media.browserCompatible, true);
+    assert.ok(probeJson.media.durationSec >= 0.9);
+
+    // 5. External automation load hook
+    const loadRes = await fetch(`${base}/api/project/load`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: 'ext-load',
+        name: 'External Assembly',
+        projectSettings: { width: 1280, height: 720, fps: 30, loudnessTargetLufs: -16 },
+        segments: [{ id: 'clip1', label: 'Clip 1', type: 'video_file', transitionOut: { type: 'cut', durationSec: 0 }, videoConfig: { path: mp4Path, trimStartSec: 0, volume: 1 } }],
+      }),
+    });
+    assert.equal(loadRes.status, 200);
+    const loadJson = await loadRes.json();
+    assert.equal(loadJson.loaded, true);
+    assert.equal(loadJson.project.segments[0].videoConfig.path, mp4Path);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await fs.promises.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

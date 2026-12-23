@@ -67,7 +67,7 @@ export const STREAM_INJECT_FX_CATEGORIES: Array<{ id: StreamInjectFxCategory; la
 ];
 
 export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
-  // Optical & Light (10)
+  // Optical & Light (11)
   {
     id: 'volumetric_glow',
     label: 'Volumetric Glow',
@@ -148,6 +148,14 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     description: 'Multi-axis spectral channel refraction with boosted iridescent chroma.',
     ffmpegFilter: 'rgbashift + eq(sat)',
     engine: 'ffmpeg',
+  },
+  {
+    id: 'iridescence',
+    label: 'Iridescence / Thin-Film',
+    category: 'optical',
+    description: 'Oil-slick rainbow interference sheen driven by surface luminance and angle.',
+    ffmpegFilter: 'thin-film spectral phase pass',
+    engine: 'pixel-buffer',
   },
   // Distortion & Warp (15)
   {
@@ -376,7 +384,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     ffmpegFilter: 'tmix(4) + framestep=2',
     engine: 'ffmpeg',
   },
-  // Stylize & Motion (17)
+  // Stylize & Motion (18)
   {
     id: 'edge_glow',
     label: 'Neon Edge Glow',
@@ -479,6 +487,14 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'stylize',
     description: 'Edge-preserving 4-quadrant variance-minimizing painterly smoothing.',
     ffmpegFilter: 'Kuwahara 4-quadrant pass',
+    engine: 'pixel-buffer',
+  },
+  {
+    id: 'reaction_diffusion_edge',
+    label: 'Reaction-Diffusion Edge',
+    category: 'stylize',
+    description: 'Luminance edges seeded into a fast Turing pattern for organic coral outlines.',
+    ffmpegFilter: 'edge-seeded Laplacian Turing pass',
     engine: 'pixel-buffer',
   },
   {

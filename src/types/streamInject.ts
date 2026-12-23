@@ -10,7 +10,7 @@ export type StreamInjectBackgroundTheme =
   | 'cyber-horizon';
 
 export type StreamInjectPhysicsFxTag =
-  // Optical & Light (10)
+  // Optical & Light (11)
   | 'volumetric_glow'
   | 'chromatic_aberration'
   | 'anamorphic_flare'
@@ -21,6 +21,7 @@ export type StreamInjectPhysicsFxTag =
   | 'anamorphic_streak'
   | 'tilt_shift_bokeh'
   | 'prism_dispersion'
+  | 'iridescence'
   // Distortion & Warp (15)
   | 'screen_shake'
   | 'shockwave'
@@ -51,7 +52,7 @@ export type StreamInjectPhysicsFxTag =
   | 'jpeg_dct_blocks'
   | 'ascii_braille'
   | 'temporal_echo_stutter'
-  // Stylize & Motion (17)
+  // Stylize & Motion (18)
   | 'edge_glow'
   | 'duotone_cyber'
   | 'dissolve_burn'
@@ -68,7 +69,23 @@ export type StreamInjectPhysicsFxTag =
   | 'sobel_kirsch'
   | 'bitplane_slicing'
   | 'motion_amplify'
-  | 'blue_noise_dither';
+  | 'blue_noise_dither'
+  | 'reaction_diffusion_edge';
+
+export type StreamInjectIntroEffect =
+  | 'none'
+  | 'z_fly_in'
+  | 'slam_shake'
+  | 'rgb_split'
+  | 'light_sweep'
+  | 'slit_reveal'
+  | 'tracking_expand'
+  | 'god_rays'
+  | 'vhs_sync'
+  | 'perspective_tilt'
+  | 'shockwave';
+
+export type StreamInjectIntroEasing = 'easeOutExpo' | 'easeOutCubic' | 'easeInExpo' | 'linear';
 
 export type StreamInjectTrackKind =
   | 'background'
@@ -111,6 +128,11 @@ export interface StreamInjectLayer {
   glowColor?: string;
   glowBlurPx?: number;
   trackingPx?: number;
+  /** Optional modular Cinematic Intro Effect preset for typography/overlay layers */
+  introEffect?: StreamInjectIntroEffect;
+  introDurationMs?: number;
+  introIntensity?: number;
+  introEasing?: StreamInjectIntroEasing;
   /** Optional timeline placement in seconds (defaults to 0..project.durationSec) */
   startSec?: number;
   endSec?: number;

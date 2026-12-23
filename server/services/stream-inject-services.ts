@@ -25,6 +25,7 @@ import {
   hasTwoPassVfx,
   sanitizeStreamInjectProject,
 } from './stream-inject-engine.ts';
+import { registerStreamInjectMasterServices } from './stream-inject-master.ts';
 import {
   type AudioReactiveFrameFeatures,
   computeAudioReactiveFrames,
@@ -1475,4 +1476,6 @@ export function registerStreamInjectServices(app: Express, deps: StreamInjectSer
     res.setHeader('Content-Disposition', `attachment; filename="${path.basename(job.outputFileName)}"`);
     return res.sendFile(realTarget);
   });
+
+  registerStreamInjectMasterServices(app, deps);
 }

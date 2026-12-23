@@ -3,6 +3,8 @@ import type {
   StreamInjectBackgroundTheme,
   StreamInjectCanvasConfig,
   StreamInjectCaptionCue,
+  StreamInjectIntroEasing,
+  StreamInjectIntroEffect,
   StreamInjectLayer,
   StreamInjectMotionPreset,
   StreamInjectPhysicsFxTag,
@@ -26,7 +28,7 @@ const VALID_BG_THEMES = new Set<StreamInjectBackgroundTheme>([
   'cyber-horizon',
 ]);
 const VALID_PHYSICS_FX = new Set<StreamInjectPhysicsFxTag>([
-  // Optical & Light (10)
+  // Optical & Light (11)
   'volumetric_glow',
   'chromatic_aberration',
   'anamorphic_flare',
@@ -37,6 +39,7 @@ const VALID_PHYSICS_FX = new Set<StreamInjectPhysicsFxTag>([
   'temporal_rgb_echo',
   'tilt_shift_bokeh',
   'prism_dispersion',
+  'iridescence',
   // Distortion & Warp (15)
   'screen_shake',
   'shockwave',
@@ -67,7 +70,7 @@ const VALID_PHYSICS_FX = new Set<StreamInjectPhysicsFxTag>([
   'jpeg_dct_blocks',
   'ascii_braille',
   'temporal_echo_stutter',
-  // Stylize & Motion (17)
+  // Stylize & Motion (18)
   'edge_glow',
   'sobel_kirsch',
   'duotone_cyber',
@@ -85,6 +88,28 @@ const VALID_PHYSICS_FX = new Set<StreamInjectPhysicsFxTag>([
   'emboss_relief',
   'color_invert',
   'page_curl',
+  'reaction_diffusion_edge',
+]);
+
+const VALID_INTRO_EFFECTS = new Set<StreamInjectIntroEffect>([
+  'none',
+  'z_fly_in',
+  'slam_shake',
+  'rgb_split',
+  'light_sweep',
+  'slit_reveal',
+  'tracking_expand',
+  'god_rays',
+  'vhs_sync',
+  'perspective_tilt',
+  'shockwave',
+]);
+
+const VALID_INTRO_EASINGS = new Set<StreamInjectIntroEasing>([
+  'easeOutExpo',
+  'easeOutCubic',
+  'easeInExpo',
+  'linear',
 ]);
 
 export const TWO_PASS_FX_TAGS: ReadonlySet<StreamInjectPhysicsFxTag> = new Set([
@@ -368,6 +393,18 @@ export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): 
         : {}),
       ...(l.trackingPx !== undefined && Number.isFinite(Number(l.trackingPx))
         ? { trackingPx: Math.round(clamp(Number(l.trackingPx), -4, 24, 0)) }
+        : {}),
+      ...(typeof l.introEffect === 'string' && VALID_INTRO_EFFECTS.has(l.introEffect as StreamInjectIntroEffect)
+        ? { introEffect: l.introEffect as StreamInjectIntroEffect }
+        : {}),
+      ...(l.introDurationMs !== undefined && Number.isFinite(Number(l.introDurationMs))
+        ? { introDurationMs: Math.round(clamp(Number(l.introDurationMs), 100, 5000, 750)) }
+        : {}),
+      ...(l.introIntensity !== undefined && Number.isFinite(Number(l.introIntensity))
+        ? { introIntensity: Math.round(clamp(Number(l.introIntensity), 0.1, 2.0, 1.0) * 100) / 100 }
+        : {}),
+      ...(typeof l.introEasing === 'string' && VALID_INTRO_EASINGS.has(l.introEasing as StreamInjectIntroEasing)
+        ? { introEasing: l.introEasing as StreamInjectIntroEasing }
         : {}),
       ...(timing && l.startSec !== undefined ? { startSec: timing.startSec } : {}),
       ...(timing && l.endSec !== undefined ? { endSec: timing.endSec } : {}),

@@ -17,6 +17,8 @@ export const PIXEL_BUFFER_FX_TAGS: ReadonlySet<StreamInjectPhysicsFxTag> = new S
   'kuwahara_oil',
   'bitplane_slicing',
   'blue_noise_dither',
+  'iridescence',
+  'reaction_diffusion_edge',
 ]);
 
 export function hasPixelBufferFx(tags?: readonly StreamInjectPhysicsFxTag[] | null): boolean {
@@ -445,6 +447,85 @@ export class StreamInjectPixelFxSession {
               }
             }
           }
+        }
+      }
+    }
+
+    // 11. Iridescence / Thin-Film Interference (oil-slick spectral phase sheen)
+    if (set.has('iridescence')) {
+      const invW = 1 / Math.max(1, W);
+      const invH = 1 / Math.max(1, H);
+      const phaseShift = timeSec * 1.35 + (audio ? audio.mid * 2.1 : 0);
+      for (let y = 0; y < H; y++) {
+        const vy = y * invH - 0.5;
+        for (let x = 0; x < W; x++) {
+          const vx = x * invW - 0.5;
+          const i = (y * W + x) * 4;
+          const r = buf[i];
+          const g = buf[i + 1];
+          const b = buf[i + 2];
+          const lum = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
+          const dist = Math.hypot(vx, vy);
+          const phi = lum * 9.5 + dist * 6.5 + phaseShift;
+          // Three-band spectral cosine interference (R/G/B offset by 2π/3)
+          const ir = 0.5 + 0.5 * Math.cos(phi);
+          const ig = 0.5 + 0.5 * Math.cos(phi + 2.094395);
+          const ib = 0.5 + 0.5 * Math.cos(phi + 4.18879);
+          const weight = 0.22 + 0.48 * Math.min(1, lum * 1.25 + dist * 0.45);
+          buf[i] = Math.max(0, Math.min(255, Math.round(r * (1 - weight * 0.5) + ir * 255 * weight)));
+          buf[i + 1] = Math.max(0, Math.min(255, Math.round(g * (1 - weight * 0.5) + ig * 255 * weight)));
+          buf[i + 2] = Math.max(0, Math.min(255, Math.round(b * (1 - weight * 0.5) + ib * 255 * weight)));
+        }
+      }
+    }
+
+    // 12. Reaction-Diffusion Edge (luminance edge-seeded fast Turing coral outline)
+    if (set.has('reaction_diffusion_edge')) {
+      const n = W * H;
+      const gray = new Float32Array(n);
+      const vField = new Float32Array(n);
+      const vNext = new Float32Array(n);
+      for (let p = 0, i = 0; p < n; p++, i += 4) {
+        gray[p] = (buf[i] * 0.299 + buf[i + 1] * 0.587 + buf[i + 2] * 0.114) / 255;
+      }
+      // Seed Turing field from Sobel-magnitude luminance edges + organic modulation
+      for (let y = 1; y < H - 1; y++) {
+        const row = y * W;
+        for (let x = 1; x < W - 1; x++) {
+          const p = row + x;
+          const gx =
+            gray[p + 1 - W] + 2 * gray[p + 1] + gray[p + 1 + W] -
+            (gray[p - 1 - W] + 2 * gray[p - 1] + gray[p - 1 + W]);
+          const gy =
+            gray[p - 1 + W] + 2 * gray[p + W] + gray[p + 1 + W] -
+            (gray[p - 1 - W] + 2 * gray[p - W] + gray[p + 1 - W]);
+          const mag = Math.min(1, Math.hypot(gx, gy) * 1.4);
+          const coral = 0.5 + 0.5 * Math.sin(x * 0.42 + timeSec * 0.9) * Math.cos(y * 0.42 - timeSec * 0.7);
+          vField[p] = mag > 0.12 ? Math.min(1, mag * (0.6 + 0.7 * coral)) : 0;
+        }
+      }
+      // Two fast Laplacian reaction-diffusion smoothing/sharpening passes
+      const boost = audio ? 0.16 + audio.treble * 0.14 : 0.16;
+      for (let step = 0; step < 2; step++) {
+        for (let y = 1; y < H - 1; y++) {
+          const row = y * W;
+          for (let x = 1; x < W - 1; x++) {
+            const p = row + x;
+            const avg = (vField[p - 1] + vField[p + 1] + vField[p - W] + vField[p + W]) * 0.25;
+            const val = vField[p];
+            const react = val + (avg - val) * 0.35 + (val * (1 - val) * (val - 0.32)) * (1.1 + boost);
+            vNext[p] = Math.max(0, Math.min(1, react));
+          }
+        }
+        vField.set(vNext);
+      }
+      // Composite glowing organic teal/coral Turing contours
+      for (let p = 0, i = 0; p < n; p++, i += 4) {
+        const edge = vField[p];
+        if (edge > 0.04) {
+          buf[i] = Math.max(0, Math.min(255, Math.round(buf[i] * (1 - edge * 0.35) + edge * 94)));
+          buf[i + 1] = Math.max(0, Math.min(255, Math.round(buf[i + 1] * (1 - edge * 0.25) + edge * 238)));
+          buf[i + 2] = Math.max(0, Math.min(255, Math.round(buf[i + 2] * (1 - edge * 0.2) + edge * 218)));
         }
       }
     }

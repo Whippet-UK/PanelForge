@@ -2462,3 +2462,8 @@ The user has explicitly confirmed that the entire PanelForge build is complete, 
 ### v1.6.392 — StreamInject Part 1 card redesign & collapsible Studio panels (2026-12-22)
 - **Status:** Implemented locally; `compile_applet` and `lint_applet` running.
 - **Files:** `src/components/streamInject/StreamInjectWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+### v1.6.393 — StreamInject Part 1 (+2 FX), Part 2 Cinematic Intro Effects & Part 3 Phase 1 (2026-12-22)
+
+- **Status:** Implemented locally; `test:stream-inject` (24/24) and Python syntax check passed. `compile_applet` and `lint_applet` running. Part 3 Phase 2 & Phase 3 intentionally paused awaiting user confirmation of the `MasterProject` schema.
+- **Files:** `src/types/streamInject.ts`, `src/types/streamInjectMaster.ts`, `src/data/streamInjectPresets.ts`, `src/utils/streamInjectPixelFx.ts`, `src/utils/streamInjectIntroEffects.ts`, `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `server/services/stream-inject-master.ts`, `server/services/intro_effects.py`, `server/services/stream-inject-py-worker.py`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `tests/stream-inject.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
