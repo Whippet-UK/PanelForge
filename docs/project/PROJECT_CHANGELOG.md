@@ -659,3 +659,5 @@
 - Fixed Windows Bark voice allowlist matching in `scripts/voice_generator_backend.py` by applying `os.path.normpath(voice)` before comparing against `ALLOWED_PROMPTS`. This accepts Windows backslash separators while preserving the existing allowlist and file check.
 - User confirmed the issue is fixed. Offline protection was not changed; no automatic download fallback was added; Jinky code was untouched.
 - This is a user-confirmed local Windows runtime/configuration fix, not a claim of hosted CI validation.
+
+- Fixed hybrid Bark/XTTS audio stitching: normalize sample dtype/amplitude, downmix to mono, resample to 24 kHz, and write a unified float32 WAV; added regression coverage.

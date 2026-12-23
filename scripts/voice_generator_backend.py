@@ -633,6 +633,59 @@ def xtts_generate(text: str, options: dict[str, Any], output_wav: Path, progress
     emit_progress("WRITING XTTS", progress_base + int(progress_span * 0.82), "XTTS voice render complete; writing waveform…", engine="xtts_v2", row=row_index, total_rows=total_rows)
 
 
+
+HYBRID_AUDIO_SAMPLE_RATE = 24000
+
+
+def read_normalized_mono_audio(wav_path: Path, target_sample_rate: int = HYBRID_AUDIO_SAMPLE_RATE):
+    """Read an engine WAV as finite mono float32 samples at the unified rate."""
+    import numpy as np
+    from scipy.io import wavfile
+    from scipy.signal import resample_poly
+
+    sample_rate, raw = wavfile.read(str(wav_path))
+    samples = np.asarray(raw)
+    if samples.ndim > 1:
+        # Average channels, never flatten interleaved stereo samples into time.
+        samples = samples.astype(np.float64).mean(axis=1)
+    if samples.dtype.kind == "i":
+        info = np.iinfo(samples.dtype)
+        scale = float(max(abs(info.min), info.max + 1))
+        samples = samples.astype(np.float32) / scale
+    elif samples.dtype.kind == "u":
+        info = np.iinfo(samples.dtype)
+        midpoint = (float(info.max) + 1.0) / 2.0
+        samples = (samples.astype(np.float32) - midpoint) / midpoint
+    else:
+        samples = samples.astype(np.float32, copy=False)
+
+    samples = np.asarray(samples, dtype=np.float32).reshape(-1)
+    samples = np.nan_to_num(samples, nan=0.0, posinf=0.0, neginf=0.0)
+    if samples.size == 0:
+        raise ValueError(f"Audio engine returned an empty waveform: {wav_path}")
+    if int(sample_rate) != int(target_sample_rate):
+        divisor = math.gcd(int(sample_rate), int(target_sample_rate))
+        samples = resample_poly(
+            samples,
+            int(target_sample_rate) // divisor,
+            int(sample_rate) // divisor,
+        ).astype(np.float32, copy=False)
+    # Keep float WAV samples strictly inside the representable +/-1 endpoints.
+    return np.clip(samples, -0.999999, 0.999999).astype(np.float32, copy=False)
+
+
+def write_normalized_mono_audio(wav_path: Path, samples, sample_rate: int = HYBRID_AUDIO_SAMPLE_RATE) -> None:
+    """Write a finite, 1-D mono float32 WAV at the pipeline's unified rate."""
+    import numpy as np
+    from scipy.io import wavfile
+
+    mono = np.asarray(samples, dtype=np.float32).reshape(-1)
+    mono = np.nan_to_num(mono, nan=0.0, posinf=0.0, neginf=0.0)
+    if mono.size == 0:
+        raise ValueError("Cannot write an empty stitched audio waveform.")
+    mono = np.clip(mono, -0.999999, 0.999999).astype(np.float32, copy=False)
+    wavfile.write(str(wav_path), int(sample_rate), mono)
+
 def synthesize_row(row: dict[str, Any], global_options: dict[str, Any], workdir: Path, index: int, total_rows: int = 1) -> Path:
     engine = str(row.get("engine") or global_options.get("engine") or "bark").lower().replace(" ", "_")
     options = {**global_options, **row}
@@ -699,15 +752,21 @@ def main(payload: dict[str, Any]) -> dict[str, Any]:
             for index, row in enumerate(timeline):
                 emit_progress("TIMELINE", int(index * 100 / total_rows), f"Processing timeline row {index + 1} of {total_rows}…", engine=str(row.get("engine") or engine), row=index + 1, total_rows=total_rows)
                 pieces.append(synthesize_row(dict(row), options, workdir, index, total_rows))
-            combined = AudioSegment.empty()
+            import numpy as np
             gap_ms = max(0, min(5000, int(payload.get("row_gap_ms", 120))))
-            for index, piece in enumerate(pieces):
-                combined += AudioSegment.from_wav(piece)
-                if index < len(pieces) - 1 and gap_ms:
-                    combined += AudioSegment.silent(duration=gap_ms)
-            emit_progress("STITCHING", 88, "Stitching XTTS speech and Bark non-verbal rows…", engine=engine, mode=mode)
+            gap_samples = int(round(HYBRID_AUDIO_SAMPLE_RATE * gap_ms / 1000.0))
+            normalized_pieces = [
+                read_normalized_mono_audio(piece, HYBRID_AUDIO_SAMPLE_RATE)
+                for piece in pieces
+            ]
+            stitched_parts = []
+            for index, samples in enumerate(normalized_pieces):
+                stitched_parts.append(samples)
+                if index < len(normalized_pieces) - 1 and gap_samples:
+                    stitched_parts.append(np.zeros(gap_samples, dtype=np.float32))
+            emit_progress("STITCHING", 88, "Aligning Bark and XTTS audio as mono float32 at 24 kHz, then stitching…", engine=engine, mode=mode)
             source_wav = workdir / "stitched.wav"
-            combined.export(str(source_wav), format="wav")
+            write_normalized_mono_audio(source_wav, np.concatenate(stitched_parts), HYBRID_AUDIO_SAMPLE_RATE)
         else:
             if not text:
                 raise ValueError("Standard mode requires text.")

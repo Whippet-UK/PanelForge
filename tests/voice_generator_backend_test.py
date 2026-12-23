@@ -171,6 +171,46 @@ class VoiceGeneratorWorkerTests(unittest.TestCase):
         self.assertEqual(result["mode"], "hybrid/stitched")
         self.assertEqual(row_calls, [("xtts_v2", "spoken line"), ("bark", "[laughter]")])
 
+    def test_hybrid_audio_normalization_resamples_and_flattens_mixed_formats(self):
+        import numpy as np
+        from scipy.io import wavfile
+
+        workdir = Path(tempfile.mkdtemp(dir=str(backend.TEMP_ROOT)))
+        try:
+            bark_path = workdir / "bark_stereo_int16.wav"
+            xtts_path = workdir / "xtts_float_22050.wav"
+            # Bark's signed PCM and XTTS's floating point output deliberately
+            # use different rates and array layouts.
+            wavfile.write(str(bark_path), 24000, np.array([[16384, -16384]] * 240, dtype=np.int16))
+            wavfile.write(str(xtts_path), 22050, np.linspace(-0.5, 0.5, 220, dtype=np.float32).reshape(1, -1))
+
+            bark = backend.read_normalized_mono_audio(bark_path)
+            xtts = backend.read_normalized_mono_audio(xtts_path)
+            self.assertEqual(bark.dtype, np.float32)
+            self.assertEqual(xtts.dtype, np.float32)
+            self.assertEqual(bark.ndim, 1)
+            self.assertEqual(xtts.ndim, 1)
+            self.assertEqual(len(bark), 240)
+            self.assertEqual(len(xtts), 240)
+            self.assertLess(float(np.max(np.abs(bark))), 1.0)
+            self.assertLess(float(np.max(np.abs(xtts))), 1.0)
+            self.assertAlmostEqual(float(np.mean(bark)), 0.0, places=5)
+
+            stitched = np.concatenate([bark, np.zeros(24, dtype=np.float32), xtts])
+            output = workdir / "stitched.wav"
+            backend.write_normalized_mono_audio(output, stitched)
+            rate, written = wavfile.read(str(output))
+            self.assertEqual(rate, 24000)
+            self.assertEqual(written.dtype, np.float32)
+            self.assertEqual(written.ndim, 1)
+            self.assertTrue(np.all(np.isfinite(written)))
+            self.assertLess(float(np.max(np.abs(written))), 1.0)
+            self.assertEqual(len(written), 504)
+        finally:
+            for item in workdir.iterdir():
+                item.unlink()
+            workdir.rmdir()
+
     def test_hybrid_rejects_timeline_with_no_synthesizable_rows(self):
         fake_pydub = types.ModuleType("pydub")
         fake_pydub.AudioSegment = FakeAudioSegment

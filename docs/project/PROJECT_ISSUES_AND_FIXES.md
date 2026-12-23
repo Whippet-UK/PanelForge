@@ -843,3 +843,10 @@ Additive record. Prior entries remain in git history.
 - **Safety / scope:** the offline network protection remains unchanged. Jinky code was not changed. No online fallback or automatic download was introduced.
 - **Status:** user reports the issue is fixed. Record as a user-confirmed Windows runtime fix; no separate hosted CI claim is made for the local environment/configuration change.
 - **Affected local files:** `scripts/voice_generator_backend.py`, `.env`; added local cache file `encodec_24khz-d7cc33bc.th`.
+
+### Hybrid Bark + XTTS audio format mismatch
+
+- Fixed hybrid/stitching to decode each engine WAV into finite, 1-D mono `numpy.float32` samples before concatenation. Signed and unsigned PCM are scaled to normalized floating point; floating-point samples are sanitized and clipped strictly inside `(-1, 1)`.
+- Bark's 24 kHz and XTTS's 24 kHz/22.05 kHz outputs are aligned to 24 kHz with SciPy polyphase resampling. Multichannel arrays are downmixed to mono rather than flattened as interleaved time samples.
+- Timeline gaps are inserted as 24 kHz float32 silence, and the stitched WAV is written as 24 kHz mono float32 before the existing post-processing/export stage.
+- Added a model-free regression covering int16 stereo Bark, float32 22.05 kHz XTTS, resampling, amplitude bounds, and final WAV metadata.
