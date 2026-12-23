@@ -783,3 +783,10 @@
 - **Validation:** Added `tests/jinky-voice-code-filter.test.ts`; verified tests, `compile_applet`, and `lint_applet`.
 - **Dependencies:** none added, removed or upgraded.
 - **Affected files:** `src/utils/jinkyVoice.ts`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `tests/jinky-voice-code-filter.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.398 — One-click "Ask Jinky to fix" button in Live App Preview error banner (2026-12-23)
+- **Preview repair loop shortcut (`src/components/jinky/JinkyCodePreviewPanel.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`):** Added an **Ask Jinky to fix** button beside **Dismiss** on the amber runtime-error alert inside Live App Preview. When clicked, it sends the exact reported error lines back to Jinky in build mode (`forceThinkingOff: true`, `detailed` length) requesting the complete corrected single-file ```` ```html ```` document, and logs the action in the Live Action Feed.
+- **Validation:** Verified via `compile_applet` and `lint_applet` (`tsc --noEmit`).
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** `src/components/jinky/JinkyCodePreviewPanel.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

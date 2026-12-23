@@ -2487,3 +2487,8 @@ The user has explicitly confirmed that the entire PanelForge build is complete, 
 ### v1.6.397 — Silence Voice Mode code readouts, stitch continuations & raise default ctx to 8192 (2026-12-23)
 - **Status:** Implemented locally; unit tests, `compile_applet`, and `lint_applet` running.
 - **Files:** `src/utils/jinkyVoice.ts`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `tests/jinky-voice-code-filter.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.398 — One-click "Ask Jinky to fix" button in Live App Preview error banner (2026-12-23)
+- **Status:** Implemented locally; `compile_applet` and `lint_applet` running.
+- **Files:** `src/components/jinky/JinkyCodePreviewPanel.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

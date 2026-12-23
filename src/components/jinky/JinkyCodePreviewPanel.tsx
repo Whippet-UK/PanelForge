@@ -169,6 +169,8 @@ interface JinkyCodePreviewPanelProps {
   heightPx: number;
   onHeightChange: (height: number) => void;
   isParentResizing?: boolean;
+  canFixWithJinky?: boolean;
+  onAskJinkyToFix?: (errors: string[]) => void;
   onClose: () => void;
 }
 
@@ -182,6 +184,8 @@ export const JinkyCodePreviewPanel: React.FC<JinkyCodePreviewPanelProps> = ({
   heightPx,
   onHeightChange,
   isParentResizing = false,
+  canFixWithJinky = false,
+  onAskJinkyToFix,
   onClose,
 }) => {
   const [viewMode, setViewMode] = useState<'preview' | 'code'>('preview');
@@ -390,9 +394,22 @@ export const JinkyCodePreviewPanel: React.FC<JinkyCodePreviewPanelProps> = ({
 
         {runtimeErrors.length > 0 && (
           <div role="alert" className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
-            <div className="flex items-center justify-between gap-2 font-medium">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
               <span>Preview runtime error reported by the generated code</span>
-              <button type="button" onClick={() => setRuntimeErrors([])} className="text-[10px] text-amber-300 hover:underline">Dismiss</button>
+              <div className="flex items-center gap-2">
+                {onAskJinkyToFix && (
+                  <button
+                    type="button"
+                    disabled={!canFixWithJinky}
+                    onClick={() => onAskJinkyToFix(runtimeErrors)}
+                    className="rounded border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-100 hover:bg-amber-500/30 disabled:opacity-40"
+                    title={canFixWithJinky ? 'Send these exact preview errors to Jinky to return a fixed full HTML file' : 'Start Jinky and wait for the current turn to finish first'}
+                  >
+                    Ask Jinky to fix
+                  </button>
+                )}
+                <button type="button" onClick={() => setRuntimeErrors([])} className="text-[10px] text-amber-300 hover:underline">Dismiss</button>
+              </div>
             </div>
             <ul className="mt-1 list-disc pl-4 space-y-0.5 font-mono text-[10px]">
               {runtimeErrors.map((err, index) => <li key={index}>{err}</li>)}

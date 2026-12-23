@@ -4649,6 +4649,22 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   heightPx={previewLayout.heightPx}
                   onHeightChange={(height) => setPreviewLayout((current) => ({ ...current, heightPx: height }))}
                   isParentResizing={resizingWidth}
+                  canFixWithJinky={Boolean(status?.ready && !generating && !pendingPatch)}
+                  onAskJinkyToFix={(errors) => {
+                    const summary = errors.slice(0, 5).map((err) => `- ${err}`).join('\n');
+                    recordActivity('Requested runtime fix from Jinky', errors[0] ?? 'Preview runtime error');
+                    void runInferenceTurn({
+                      promptText: [
+                        'Fix the runtime error(s) reported by the live preview in the HTML app you just generated:',
+                        summary,
+                        'Return the complete, corrected, self-contained HTML file inside a single ```html code block so the preview updates cleanly.',
+                      ].join('\n\n'),
+                      clearInput: false,
+                      intentOverride: 'build',
+                      forceThinkingOff: true,
+                      responseLengthOverride: 'detailed',
+                    });
+                  }}
                   onClose={() => setPreviewMessageId(null)}
                 />
               </div>
