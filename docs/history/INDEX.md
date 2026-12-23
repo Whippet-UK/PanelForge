@@ -807,3 +807,4 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **2026-12-23 — User-confirmed Voice Generator Bark Windows fix:** documented the EnCodec cache-root correction (`HF_HOME` / `TORCH_HOME`), verified local codec checkpoint placement, and Windows separator normalisation in Bark voice allowlist validation. Offline guard and Jinky code unchanged.
+- **v1.6.387 (2026-12-22):** Expanded Music Studio presets into `src/data/musicStudioPresets.ts` (47 voice, 93 genre, 54 mood, 8 BPM + 9 new categories) with searchable collapsible trays across both Text to Song and AI Lyrics Generator (`mood` and `style` fields). Type-check and build passed.

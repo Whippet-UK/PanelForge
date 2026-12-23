@@ -661,3 +661,11 @@
 - This is a user-confirmed local Windows runtime/configuration fix, not a claim of hosted CI validation.
 
 - Fixed hybrid Bark/XTTS audio stitching: normalize sample dtype/amplitude, downmix to mono, resample to 24 kHz, and write a unified float32 WAV; added regression coverage.
+
+## v1.6.387 — 2026-12-22 — Expanded Music Studio voice and style presets (Text to Song & AI Lyrics Generator)
+- Extracted the Music Studio tag catalogs into `src/data/musicStudioPresets.ts`, keeping the existing 8 BPM presets and expanding the list to cover all 12 requested categories: Voice / delivery (47), Genres (93), Moods (54), Tempo & Pacing (8), Lead & Melodic Instruments (20), Rhythm, Drums & Bass (15), Rhythm & Groove Feel (9), Production & Mix Aesthetic (14), Era & Decade Vibe (8), Song Structure & Arc (8), Atmosphere & Sound Design (8), and Use Case & Context (8).
+- Updated **Text to Song** to display Voice / delivery and all 12 style groups in collapsible, scrollable multi-select trays with live selected-tag counts, a cross-category search filter, and a Clear style button.
+- Updated **AI Lyrics Generator** to share the same searchable preset trays via a reusable `PresetTagTray` component: Mood presets toggle into the dedicated `mood` field, while Voice / delivery and the remaining style groups toggle into the `style` field (with Clear buttons for both) so selections carry straight into Jinky lyric generation and back to Text to Song.
+- **Validation:** `tsc --noEmit` and Vite production build (`compile_applet`) passed; preset counts and per-category uniqueness verified with `tsx`. No runtime generation against local ACE-Step/AudioCraft/Jinky models was performed in this container.
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** `src/data/musicStudioPresets.ts`, `src/components/musicStudio/MusicStudioWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

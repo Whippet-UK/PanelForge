@@ -2435,3 +2435,7 @@ The user has explicitly confirmed that the entire PanelForge build is complete, 
 - **Fix:** local `.env` now points the Hugging Face and Torch cache variables to the user's existing cache roots; the intact EnCodec checkpoint was placed in Torch's `hub/checkpoints` directory. Bark voice validation now checks the normalised path using `os.path.normpath(voice)` as well as the original allowlist value and filesystem path.
 - **Safety:** offline protection unchanged; no network fallback/download added; Jinky unchanged.
 - **Validation/status:** user-confirmed fixed on Windows. No hosted CI claim; local configuration and cache contents are machine-specific.
+
+### v1.6.387 — Expanded Music Studio voice & style presets (2026-12-22)
+- **Status:** Implemented locally; `tsc --noEmit`, Vite build, and preset uniqueness check passed. Local Windows/model generation acceptance not run in this container.
+- **Files:** `src/data/musicStudioPresets.ts`, `src/components/musicStudio/MusicStudioWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

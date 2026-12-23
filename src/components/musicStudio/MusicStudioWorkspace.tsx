@@ -5,6 +5,7 @@ import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveAc
 import { selectMusicStudioEngine } from '../../utils/musicStudioEngineRouter';
 import { InfoTooltip } from '../help/InfoTooltip';
 import {
+  MUSIC_STUDIO_MOOD_PRESETS,
   MUSIC_STUDIO_STYLE_PRESET_GROUPS,
   MUSIC_STUDIO_VOCAL_PRESETS,
 } from '../../data/musicStudioPresets';
@@ -39,6 +40,62 @@ const modelLabels: Record<EngineModel, string> = {
 function togglePresetText(current: string, value: string): string {
   const selected = current.split(',').map(item => item.trim()).filter(Boolean);
   return selected.includes(value) ? selected.filter(item => item !== value).join(', ') : [...selected, value].join(', ');
+}
+
+function PresetTagTray({
+  idKey,
+  label,
+  summary,
+  tags,
+  selectedTags,
+  selectedCount,
+  openByDefault,
+  emptyText,
+  onToggle,
+}: {
+  idKey: string;
+  label: string;
+  summary: string;
+  tags: readonly string[];
+  selectedTags: Set<string>;
+  selectedCount: number;
+  openByDefault: boolean;
+  emptyText?: string;
+  onToggle: (value: string) => void;
+}) {
+  return (
+    <details
+      key={idKey}
+      open={openByDefault}
+      className="rounded border border-slate-800 bg-slate-950/60 p-2"
+    >
+      <summary className="cursor-pointer text-xs font-medium text-slate-300">
+        {label} · {tags.length}
+        {selectedCount > 0 ? ` (${selectedCount} selected)` : ''}
+      </summary>
+      <p className="mt-1 text-[11px] text-slate-500">{summary}</p>
+      <div className="mt-2 flex max-h-56 flex-wrap gap-1.5 overflow-y-auto pr-1">
+        {tags.length > 0 ? (
+          tags.map(value => {
+            const selected = selectedTags.has(value);
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onToggle(value)}
+                className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'}`}
+              >
+                {value}
+              </button>
+            );
+          })
+        ) : (
+          <p className="text-[11px] text-slate-500">{emptyText || 'No matching tags.'}</p>
+        )}
+      </div>
+    </details>
+  );
 }
 
 async function readError(response: Response): Promise<string> {
@@ -230,12 +287,23 @@ export function MusicStudioWorkspace() {
     () => new Set(style.split(',').map(item => item.trim()).filter(Boolean)),
     [style],
   );
+  const selectedMoodTags = useMemo(
+    () => new Set(mood.split(',').map(item => item.trim()).filter(Boolean)),
+    [mood],
+  );
   const normalizedTagFilter = tagFilter.trim().toLowerCase();
   const filteredVocalPresets = useMemo(
     () =>
       normalizedTagFilter
         ? MUSIC_STUDIO_VOCAL_PRESETS.filter(value => value.toLowerCase().includes(normalizedTagFilter))
         : MUSIC_STUDIO_VOCAL_PRESETS,
+    [normalizedTagFilter],
+  );
+  const filteredMoodPresets = useMemo(
+    () =>
+      normalizedTagFilter
+        ? MUSIC_STUDIO_MOOD_PRESETS.filter(value => value.toLowerCase().includes(normalizedTagFilter))
+        : MUSIC_STUDIO_MOOD_PRESETS,
     [normalizedTagFilter],
   );
   const filteredStyleGroups = useMemo(
@@ -256,6 +324,10 @@ export function MusicStudioWorkspace() {
       })).filter(group => !normalizedTagFilter || group.filteredTags.length > 0),
     [normalizedTagFilter, selectedStyleTags],
   );
+  const filteredLyricStyleGroups = useMemo(
+    () => filteredStyleGroups.filter(group => group.id !== 'moods'),
+    [filteredStyleGroups],
+  );
   const selectedVocalCount = useMemo(
     () =>
       MUSIC_STUDIO_VOCAL_PRESETS.reduce(
@@ -263,6 +335,14 @@ export function MusicStudioWorkspace() {
         0,
       ),
     [selectedStyleTags],
+  );
+  const selectedMoodCount = useMemo(
+    () =>
+      MUSIC_STUDIO_MOOD_PRESETS.reduce(
+        (count, value) => count + (selectedMoodTags.has(value) ? 1 : 0),
+        0,
+      ),
+    [selectedMoodTags],
   );
   const availableAudioCraftModels = useMemo(
     () => (inventory?.models ?? []).filter(item => item.available).map(item => item.id),
@@ -603,8 +683,95 @@ export function MusicStudioWorkspace() {
         <p className="text-sm text-slate-400">Writes original lyrics using the currently configured local Jinky model. Jinky must already be running and Ready; no external API or cloud model is used.</p>
         <label className="block text-sm">Theme / story<input className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2" value={lyricTheme} onChange={event => setLyricTheme(event.target.value)} placeholder="e.g. a lonely astronaut sending a final message home" /></label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm">Style / genre<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="synthwave, rock, folk…" /></label>
-          <label className="block text-sm">Mood<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={mood} onChange={event => setMood(event.target.value)} placeholder="hopeful, melancholic…" /></label>
+          <div className="flex items-end gap-2">
+            <label className="block flex-1 text-sm">Style / genre<input className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="Synthwave, Rock, Folk…" /></label>
+            {style.trim() && (
+              <button
+                type="button"
+                onClick={() => setStyle('')}
+                className="rounded border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-slate-300 hover:border-red-500/60 hover:text-red-200"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="flex items-end gap-2">
+            <label className="block flex-1 text-sm">Mood<input className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2" value={mood} onChange={event => setMood(event.target.value)} placeholder="Hopeful, Melancholic…" /></label>
+            {mood.trim() && (
+              <button
+                type="button"
+                onClick={() => setMood('')}
+                className="rounded border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-slate-300 hover:border-red-500/60 hover:text-red-200"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={tagFilter}
+            onChange={event => setTagFilter(event.target.value)}
+            placeholder="Filter tags across all categories…"
+            aria-label="Filter AI Lyrics Generator style, voice and mood tags"
+            className="w-full rounded border border-slate-800 bg-slate-950/80 px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 sm:max-w-xs"
+          />
+          {normalizedTagFilter && (
+            <button
+              type="button"
+              onClick={() => setTagFilter('')}
+              className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-300 hover:border-slate-500"
+            >
+              Reset filter
+            </button>
+          )}
+          <span className="text-[11px] text-slate-500">
+            {selectedStyleTags.size} style · {selectedMoodTags.size} mood tag{selectedMoodTags.size === 1 ? '' : 's'}
+          </span>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <PresetTagTray
+            idKey={`lyrics-mood-${Boolean(normalizedTagFilter)}`}
+            label="Mood presets"
+            summary="Multi-select emotional tone tags added to the Mood field"
+            tags={filteredMoodPresets}
+            selectedTags={selectedMoodTags}
+            selectedCount={selectedMoodCount}
+            openByDefault={Boolean(normalizedTagFilter && filteredMoodPresets.length > 0)}
+            emptyText="No matching mood tags."
+            onToggle={value => setMood(current => togglePresetText(current, value))}
+          />
+          <PresetTagTray
+            idKey={`lyrics-voice-${Boolean(normalizedTagFilter)}`}
+            label="Voice / delivery tags"
+            summary="Multi-select vocal delivery tags added to Style / genre"
+            tags={filteredVocalPresets}
+            selectedTags={selectedStyleTags}
+            selectedCount={selectedVocalCount}
+            openByDefault={Boolean(normalizedTagFilter && filteredVocalPresets.length > 0)}
+            emptyText="No matching voice tags."
+            onToggle={value => setStyle(current => togglePresetText(current, value))}
+          />
+          {filteredLyricStyleGroups.map(group => (
+            <PresetTagTray
+              key={`${group.id}-${Boolean(normalizedTagFilter)}`}
+              idKey={`lyrics-${group.id}-${Boolean(normalizedTagFilter)}`}
+              label={group.label}
+              summary={group.summary}
+              tags={group.filteredTags}
+              selectedTags={selectedStyleTags}
+              selectedCount={group.selectedCount}
+              openByDefault={Boolean(normalizedTagFilter)}
+              onToggle={value => setStyle(current => togglePresetText(current, value))}
+            />
+          ))}
+          {normalizedTagFilter &&
+            filteredMoodPresets.length === 0 &&
+            filteredVocalPresets.length === 0 &&
+            filteredLyricStyleGroups.length === 0 && (
+              <p className="text-xs text-slate-500 sm:col-span-2">No tags match &ldquo;{tagFilter}&rdquo;.</p>
+            )}
         </div>
         <label className="block text-sm">Language<select className="mt-1 block rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
         <button type="button" onClick={() => void generateLyrics()} disabled={writingLyrics || !lyricTheme.trim()} className="rounded bg-slate-700 px-4 py-2 text-sm font-semibold hover:bg-slate-600 disabled:opacity-50">{writingLyrics ? 'Writing lyrics with Jinky…' : 'Generate Lyrics'}</button>
