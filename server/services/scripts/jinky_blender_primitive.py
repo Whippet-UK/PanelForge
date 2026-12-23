@@ -56,12 +56,17 @@ def create_primitive(primitive):
         polygon.use_smooth = True
     material = bpy.data.materials.new(name="PanelForge_Sphere_Material")
     material.diffuse_color = (0.16, 0.42, 0.82, 1.0)
-    material.use_nodes = True
-    principled = material.node_tree.nodes.get("Principled BSDF")
+    if getattr(material, "node_tree", None) is None and hasattr(material, "use_nodes"):
+        material.use_nodes = True
+    node_tree = getattr(material, "node_tree", None)
+    principled = node_tree.nodes.get("Principled BSDF") if node_tree else None
     if principled:
-        principled.inputs["Base Color"].default_value = (0.16, 0.42, 0.82, 1.0)
-        principled.inputs["Metallic"].default_value = 0.12
-        principled.inputs["Roughness"].default_value = 0.32
+        if "Base Color" in principled.inputs:
+            principled.inputs["Base Color"].default_value = (0.16, 0.42, 0.82, 1.0)
+        if "Metallic" in principled.inputs:
+            principled.inputs["Metallic"].default_value = 0.12
+        if "Roughness" in principled.inputs:
+            principled.inputs["Roughness"].default_value = 0.32
     sphere.data.materials.append(material)
     return sphere
 

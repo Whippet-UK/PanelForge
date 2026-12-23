@@ -26,7 +26,7 @@ export const JinkyBlenderPreset: React.FC<{ projectId: string; record: (type: st
   };
   return <details className="mt-3 rounded border border-slate-700 p-2">
     <summary className="cursor-pointer text-xs text-slate-200">Blender asset preset</summary>
-    <p className="mt-2 text-[10px] text-slate-400">Generate a fixed primitive (sphere, cube, cylinder, cone or torus) as a transparent PNG, GLB or both. CPU rendering may take time. Requires BLENDER_PATH on the local server. No arbitrary scripts are run.</p>
+    <p className="mt-2 text-[10px] text-slate-400">Generate a fixed primitive (sphere, cube, cylinder, cone or torus) as a transparent PNG, GLB or both. CPU rendering may take time. Accepts either an executable or install folder in <code>BLENDER_PATH</code> (for example <code>C:\Program Files\Blender Foundation\Blender 5.3\blender.exe</code>; auto-checked at that Windows default when unset). No arbitrary scripts are run.</p>
     <button type="button" onClick={() => void check()} className="mt-2 rounded border border-slate-600 px-2 py-1 text-xs">Check Blender</button>
     {status && <p className="text-xs text-slate-400">{status.reason}</p>}
     <select aria-label="Primitive shape" value={primitive} onChange={e => setPrimitive(e.target.value as (typeof PRIMITIVES)[number])} className="mt-2 mr-2 bg-[#0B0F15] p-1 text-xs">

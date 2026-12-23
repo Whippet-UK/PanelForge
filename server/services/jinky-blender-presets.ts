@@ -57,14 +57,66 @@ export interface BlenderSceneOptions {
   objects: BlenderSceneObjectSpec[];
 }
 
+const DEFAULT_WINDOWS_BLENDER_CANDIDATES = [
+  'C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe',
+];
+
+export async function resolveBlenderExecutablePath(): Promise<
+  | { ok: true; executablePath: string; source: 'env' | 'env-dir' | 'windows-default' }
+  | { ok: false; reason: string }
+> {
+  const configured = process.env.BLENDER_PATH?.trim();
+  if (configured) {
+    if (!path.isAbsolute(configured)) {
+      return { ok: false, reason: 'Set BLENDER_PATH to the absolute Blender executable or install folder path.' };
+    }
+    try {
+      const stat = await fs.stat(configured);
+      if (stat.isFile()) {
+        return { ok: true, executablePath: configured, source: 'env' };
+      }
+      if (stat.isDirectory()) {
+        const candidateNames = process.platform === 'win32' ? ['blender.exe'] : ['blender', 'blender.exe'];
+        for (const name of candidateNames) {
+          const candidate = path.join(configured, name);
+          try {
+            const candidateStat = await fs.stat(candidate);
+            if (candidateStat.isFile()) {
+              return { ok: true, executablePath: candidate, source: 'env-dir' };
+            }
+          } catch {
+            // Try next candidate executable name inside directory.
+          }
+        }
+        return { ok: false, reason: 'Configured Blender folder does not contain a Blender executable (blender.exe).' };
+      }
+      return { ok: false, reason: 'Configured BLENDER_PATH is neither a file nor a directory.' };
+    } catch {
+      return { ok: false, reason: 'Configured Blender executable was not found.' };
+    }
+  }
+  if (process.platform === 'win32') {
+    for (const candidate of DEFAULT_WINDOWS_BLENDER_CANDIDATES) {
+      try {
+        const stat = await fs.stat(candidate);
+        if (stat.isFile()) {
+          return { ok: true, executablePath: candidate, source: 'windows-default' };
+        }
+      } catch {
+        // Not installed at this default path.
+      }
+    }
+  }
+  return { ok: false, reason: 'Set BLENDER_PATH to the absolute Blender executable or install folder path (for example C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe).' };
+}
+
 export async function blenderPresetStatus() {
-  const executable = process.env.BLENDER_PATH;
-  if (!executable || !path.isAbsolute(executable)) return { available: false, reason: 'Set BLENDER_PATH to the absolute Blender executable path.' };
-  try {
-    const stat = await fs.stat(executable);
-    if (!stat.isFile()) throw new Error('Not a file');
-    return { available: true, reason: 'Executable found; runtime compatibility is not yet verified.' };
-  } catch { return { available: false, reason: 'Configured Blender executable was not found.' }; }
+  const resolved = await resolveBlenderExecutablePath();
+  if (!resolved.ok) return { available: false, reason: resolved.reason };
+  const suffix = resolved.source === 'windows-default'
+    ? ' (detected at default Windows Blender 5.3 install path).'
+    : '.';
+  return { available: true, reason: `Executable found; runtime compatibility is not yet verified${suffix}` };
 }
 
 async function runBlenderJob(
@@ -82,8 +134,8 @@ async function runBlenderJob(
   let specPath: string | null = null;
   try {
     if (signal?.aborted) throw new Error('Blender preset was cancelled before dispatch.');
-    const status = await blenderPresetStatus();
-    if (!status.available) throw new Error(status.reason);
+    const resolved = await resolveBlenderExecutablePath();
+    if (!resolved.ok) throw new Error(resolved.reason);
     const project = await getJinkyProjectRecord(projectId);
     if (project.assets.length + expectedCount > 500) throw new Error('Project asset limit would be exceeded by this Blender preset.');
     const root = await getJinkyProjectAssetsRoot(projectId);
@@ -94,7 +146,7 @@ async function runBlenderJob(
       specPath = path.join(directory, specJson.filename);
       await fs.writeFile(specPath, specJson.content, 'utf8');
     }
-    await run(process.env.BLENDER_PATH!, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', scriptPath, '--', directory, ...scriptArgs], {
+    await run(resolved.executablePath, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', scriptPath, '--', directory, ...scriptArgs], {
       timeout: 180000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, ...(signal ? { signal } : {}),
     });
     if (signal?.aborted) throw new Error('Blender preset was cancelled before asset registration.');

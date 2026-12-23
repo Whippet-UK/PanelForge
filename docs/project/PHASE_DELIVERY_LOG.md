@@ -2472,3 +2472,8 @@ The user has explicitly confirmed that the entire PanelForge build is complete, 
 
 - **Status:** Implemented locally; `test:stream-inject` (25/25), `py_compile`, `compile_applet`, and `lint_applet` passed. Dev server restarted.
 - **Files:** `src/types/streamInjectMaster.ts`, `server/services/assembler.py`, `server/services/stream-inject-master.ts`, `src/components/streamInject/MasterPipelinePanel.tsx`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `tests/stream-inject.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.395 — Jinky vibe-coding generation/truncation fixes & Blender 5.3 path support (2026-12-23)
+- **Status:** Implemented locally; 42/42 Jinky & Blender unit tests and Python syntax check passed; `compile_applet` and `lint_applet` running. Live Windows verification pending for `llama-server.exe` and `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`.
+- **Files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyBlenderPreset.tsx`, `server/services/jinky-blender-presets.ts`, `server/services/scripts/jinky_blender_primitive.py`, `server/services/scripts/jinky_blender_styled_asset.py`, `server/services/scripts/jinky_blender_scene_preset.py`, `.env.example`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

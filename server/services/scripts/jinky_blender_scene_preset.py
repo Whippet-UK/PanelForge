@@ -156,8 +156,10 @@ def apply_material(obj, material_key):
         polygon.use_smooth = True
     mat = bpy.data.materials.new(name=f"PanelForge_{material_key}")
     mat.diffuse_color = spec["color"]
-    mat.use_nodes = True
-    principled = mat.node_tree.nodes.get("Principled BSDF")
+    if getattr(mat, "node_tree", None) is None and hasattr(mat, "use_nodes"):
+        mat.use_nodes = True
+    node_tree = getattr(mat, "node_tree", None)
+    principled = node_tree.nodes.get("Principled BSDF") if node_tree else None
     if principled:
         if "Base Color" in principled.inputs:
             principled.inputs["Base Color"].default_value = spec["color"]

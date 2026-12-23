@@ -149,7 +149,7 @@ interface JinkyUiPreferences {
   useWebSearch: boolean;
   enableThinking: boolean;
   autoPreview: boolean;
-  launchCtxSize: 2048 | 4096 | 8192;
+  launchCtxSize: 2048 | 4096 | 8192 | 16384;
   launchGpuLayers: number;
   launchCpuThreads: number;
   launchFlashAttn: boolean;
@@ -196,7 +196,7 @@ function readStoredJinkyUiPreferences(): { values: JinkyUiPreferences; persisted
       useWebSearch: typeof value.useWebSearch === 'boolean' ? value.useWebSearch : DEFAULT_JINKY_UI_PREFERENCES.useWebSearch,
       enableThinking: typeof value.enableThinking === 'boolean' ? value.enableThinking : DEFAULT_JINKY_UI_PREFERENCES.enableThinking,
       autoPreview: typeof value.autoPreview === 'boolean' ? value.autoPreview : DEFAULT_JINKY_UI_PREFERENCES.autoPreview,
-      launchCtxSize: value.launchCtxSize === 2048 || value.launchCtxSize === 4096 || value.launchCtxSize === 8192 ? value.launchCtxSize : DEFAULT_JINKY_UI_PREFERENCES.launchCtxSize,
+      launchCtxSize: value.launchCtxSize === 2048 || value.launchCtxSize === 4096 || value.launchCtxSize === 8192 || value.launchCtxSize === 16384 ? value.launchCtxSize : DEFAULT_JINKY_UI_PREFERENCES.launchCtxSize,
       launchGpuLayers: typeof value.launchGpuLayers === 'number' && Number.isInteger(value.launchGpuLayers) ? Math.max(0, Math.min(40, value.launchGpuLayers)) : DEFAULT_JINKY_UI_PREFERENCES.launchGpuLayers,
       launchCpuThreads: typeof value.launchCpuThreads === 'number' && Number.isInteger(value.launchCpuThreads) ? Math.max(2, Math.min(12, value.launchCpuThreads)) : DEFAULT_JINKY_UI_PREFERENCES.launchCpuThreads,
       launchFlashAttn: typeof value.launchFlashAttn === 'boolean' ? value.launchFlashAttn : DEFAULT_JINKY_UI_PREFERENCES.launchFlashAttn,
@@ -231,6 +231,8 @@ interface ChatMessage {
   state?: MessageState;
   buildPlan?: boolean;
   awaitingBuildClarification?: boolean;
+  truncated?: boolean;
+  finishReason?: string;
   sources?: WebSource[];
   actionSummary?: TurnActionSummary;
   creativeTask?: JinkyDirectCreativeJob;
@@ -428,6 +430,8 @@ function readStoredMessages(): ChatMessage[] {
         ...item,
         reasoning: typeof item.reasoning === 'string' && item.reasoning ? item.reasoning : undefined,
         state: item.state === 'streaming' ? 'interrupted' : item.state,
+        truncated: item.truncated === true ? true : undefined,
+        finishReason: typeof item.finishReason === 'string' && item.finishReason ? item.finishReason : undefined,
         sources: validSources && validSources.length > 0 ? validSources : undefined,
         actionSummary: validSummary,
       };
@@ -627,7 +631,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   }, [ragDocuments]);
   const [autocompleteDismissed, setAutocompleteDismissed] = useState(false);
   const [autocompleteIndex, setAutocompleteIndex] = useState(0);
-  const [launchCtxSize, setLaunchCtxSize] = useState<2048 | 4096 | 8192>(storedPreferences.values.launchCtxSize);
+  const [launchCtxSize, setLaunchCtxSize] = useState<2048 | 4096 | 8192 | 16384>(storedPreferences.values.launchCtxSize);
   const [launchGpuLayers, setLaunchGpuLayers] = useState(storedPreferences.values.launchGpuLayers);
   const [launchCpuThreads, setLaunchCpuThreads] = useState(storedPreferences.values.launchCpuThreads);
   const [launchFlashAttn, setLaunchFlashAttn] = useState(storedPreferences.values.launchFlashAttn);
@@ -1128,7 +1132,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     launchSyncedOnceRef.current = true;
     if (hasStoredPreferencesRef.current) return;
     const ctx = status.configuredContextSize;
-    if (ctx === 2048 || ctx === 4096 || ctx === 8192) {
+    if (ctx === 2048 || ctx === 4096 || ctx === 8192 || ctx === 16384) {
       setLaunchCtxSize(ctx);
     }
     if (Number.isFinite(status.configuredGpuLayers)) {
@@ -1316,7 +1320,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
       const nextStatus = data.status as JinkyServiceStatus | undefined;
       if (nextStatus) {
         setStatus(nextStatus);
-        if (nextStatus.configuredContextSize === 2048 || nextStatus.configuredContextSize === 4096 || nextStatus.configuredContextSize === 8192) {
+        if (nextStatus.configuredContextSize === 2048 || nextStatus.configuredContextSize === 4096 || nextStatus.configuredContextSize === 8192 || nextStatus.configuredContextSize === 16384) {
           setLaunchCtxSize(nextStatus.configuredContextSize);
         }
         if (Number.isFinite(nextStatus.configuredGpuLayers)) {
@@ -2003,6 +2007,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     let inInlineThink = false;
     let result = '';
     let reasoning = '';
+    let finishReason: string | null = null;
     let recordedWebSearch: TurnActionSummary['webSearch'] | undefined;
     let recordedSlashCommand: TurnActionSummary['slashCommand'] | undefined;
     let recordedPatchCheck: TurnActionSummary['patchCheck'] | undefined;
@@ -2155,7 +2160,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           panelforge_scrape?: { command?: string; direct?: boolean; cached?: boolean; sourceUrl?: string; chars?: number; error?: string };
           panelforge_search?: { query?: string; results?: Array<{ title?: unknown; url?: unknown }> };
           panelforge_tools?: { planner?: string; reads?: Array<{ path?: unknown; elapsedMs?: unknown; chars?: unknown }> };
-          choices?: Array<{ delta?: { content?: string; reasoning_content?: string } }>;
+          choices?: Array<{ delta?: { content?: string; reasoning_content?: string }; finish_reason?: string | null }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
           timings?: { prompt_n?: number; predicted_n?: number; predicted_per_second?: number };
         };
@@ -2289,6 +2294,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
             message.id === assistantMessage.id ? { ...message, content: result } : message,
           ));
         }
+        const chunkFinishReason = payload.choices?.[0]?.finish_reason;
+        if (typeof chunkFinishReason === 'string' && chunkFinishReason.trim()) {
+          finishReason = chunkFinishReason.trim();
+        }
         if (typeof payload.usage?.prompt_tokens === 'number') usageTotals.promptTokens = payload.usage.prompt_tokens;
         else if (usageTotals.promptTokens === null && typeof payload.timings?.prompt_n === 'number') usageTotals.promptTokens = payload.timings.prompt_n;
         if (typeof payload.usage?.completion_tokens === 'number') usageTotals.completionTokens = payload.usage.completion_tokens;
@@ -2342,7 +2351,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
       const cleanResult = splitFinal.content;
       const cleanReasoning = splitFinal.reasoning;
       const generatedArtifact = extractPreviewArtifact(cleanResult);
-      const isWorkspaceBuildPlan = route.intent === 'build' && !patchRequested && Boolean(cleanResult.trim()) && !cleanResult.trim().endsWith('?') && (!generatedArtifact || attachedFiles.length > 0);
+      const hasAnyCodeBlock = /```[a-zA-Z0-9_+.-]*[ \t]*\r?\n[\s\S]*?```/.test(cleanResult);
+      const hasUnclosedCodeFence = ((cleanResult.match(/```/g) ?? []).length % 2) === 1;
+      const wasTruncated = finishReason === 'length' || hasUnclosedCodeFence;
+      const isWorkspaceBuildPlan = route.intent === 'build' && !patchRequested && Boolean(cleanResult.trim()) && !cleanResult.trim().endsWith('?') && (attachedFiles.length > 0 || (!generatedArtifact && !hasAnyCodeBlock));
       const proposedPatch = extractUnifiedDiffProposal(cleanResult);
 
       if (patchRequested && route.intent === 'build' && profile === 'implementer' && attachedFiles.length > 0 && attachedFiles.every((file) => !file.truncated && !file.sliced) && proposedPatch) {
@@ -2405,6 +2417,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
             state: undefined,
             buildPlan: isWorkspaceBuildPlan,
             awaitingBuildClarification: route.intent === 'build' && !patchRequested && cleanResult.trim().endsWith('?'),
+            ...(wasTruncated ? { truncated: true } : {}),
+            ...(finishReason ? { finishReason } : {}),
             actionSummary,
           }
           : message,
@@ -2452,6 +2466,12 @@ export const JinkyServiceWorkspace: React.FC = () => {
       }
       if (!cleanResult && !cleanReasoning) setNotice('The local server completed without visible text output.');
       else if (!cleanResult && cleanReasoning) setNotice('The model emitted only thinking output before finishing.');
+      else if (wasTruncated) {
+        setNotice(finishReason === 'length'
+          ? 'Jinky hit the token or context limit before finishing. Click "Continue generating" below or raise Context Size (8192 / 16384).'
+          : 'Jinky stopped with an unclosed code block. Click "Continue generating" below to finish the code.');
+        recordActivity('Response truncated', finishReason === 'length' ? 'Hit finish_reason=length; click Continue generating to resume.' : 'Detected unclosed code fence in reply.', 'error');
+      }
       if (patchRequested && !proposedPatch) {
         setNotice('Jinky returned no unified diff. No project files were changed.');
         recordActivity('No patch draft returned', 'The response contained no unified diff; nothing was sent for patch review.');
@@ -3156,12 +3176,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 <select
                   value={launchCtxSize}
                   disabled={busyAction !== null || Boolean(status?.processRunning) || Boolean(status?.ready)}
-                  onChange={(e) => setLaunchCtxSize(Number(e.target.value) as 2048 | 4096 | 8192)}
+                  onChange={(e) => setLaunchCtxSize(Number(e.target.value) as 2048 | 4096 | 8192 | 16384)}
                   className="rounded border border-slate-700 bg-[#11151C] px-2 py-1 text-xs text-slate-100 disabled:opacity-60"
                 >
                   <option value={2048}>2048 tokens (VRAM safe)</option>
                   <option value={4096}>4096 tokens (Balanced)</option>
                   <option value={8192}>8192 tokens (Long ctx)</option>
+                  <option value={16384}>16384 tokens (Coding / Apps)</option>
                 </select>
               </label>
               <label className="text-[11px] text-slate-400 flex flex-col gap-1">
@@ -3295,7 +3316,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                       ? splitThinkTags(message.content, message.reasoning)
                       : { reasoning: '', content: message.content };
                     const generatedCodeBlocks = message.role === 'assistant' && message.state !== 'streaming'
-                      ? Array.from(parsed.content.matchAll(/```([a-zA-Z0-9_+.-]*)[ \\t]*\\r?\\n([\\s\\S]*?)```/g))
+                      ? Array.from(parsed.content.matchAll(/```([a-zA-Z0-9_+.-]*)[ \t]*\r?\n([\s\S]*?)```/g))
                           .map((match, index) => ({ language: match[1] || 'text', code: match[2].trim(), index }))
                           .filter(block => block.code.length > 0)
                       : [];
@@ -3509,15 +3530,49 @@ export const JinkyServiceWorkspace: React.FC = () => {
                           <div className="space-y-2">
                             {generatedCodeBlocks.map(block => (
                               <details key={block.index} className="overflow-hidden rounded border border-slate-800" open={generatedCodeBlocks.length === 1}>
-                                <summary className="cursor-pointer bg-[#111720] px-2.5 py-1.5 text-[10px] text-slate-300">
-                                  {block.language.toUpperCase()} · {block.code.split('\\n').length} lines
+                                <summary className="flex cursor-pointer items-center justify-between gap-2 bg-[#111720] px-2.5 py-1.5 text-[10px] text-slate-300">
+                                  <span>{block.language.toUpperCase()} · {block.code.split('\n').length} lines</span>
+                                  <button
+                                    type="button"
+                                    onClick={(event) => {
+                                      event.preventDefault();
+                                      event.stopPropagation();
+                                      void navigator.clipboard?.writeText(block.code).catch(() => undefined);
+                                      setNotice(`Copied ${block.language.toUpperCase()} code block.`);
+                                    }}
+                                    className="rounded border border-slate-700 bg-[#0B0F15] px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800"
+                                  >
+                                    Copy
+                                  </button>
                                 </summary>
                                 <pre className="max-h-[520px] overflow-auto whitespace-pre p-3 font-mono text-[11px] leading-relaxed text-slate-200"><code>{block.code}</code></pre>
                               </details>
                             ))}
                           </div>
-                          <p className="mt-2 text-[10px] text-slate-500">Source is displayed verbatim. JSX/TSX requires a project build before it can run in Preview Display.</p>
+                          <p className="mt-2 text-[10px] text-slate-500">Source is displayed verbatim. Single-file HTML runs in Live App Preview; JSX/TSX requires a project build.</p>
                         </section>
+                      )}
+                      {message.role === 'assistant' && message.state !== 'streaming' && (message.truncated || (message.state === 'stopped' && parsed.content.length > 0) || (message.state === 'interrupted' && parsed.content.length > 0)) && (
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-500/[0.08] px-3 py-2 text-[11px] text-amber-200">
+                          <span>
+                            {message.truncated
+                              ? 'Reply hit the token/context limit before finishing.'
+                              : 'Generation stopped before finishing.'}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={generating || !status?.ready}
+                            onClick={() => void runInferenceTurn({
+                              promptText: 'Continue exactly from where your previous response stopped. Do not repeat anything already written, and close any open code fences cleanly.',
+                              clearInput: false,
+                              responseLengthOverride: 'detailed',
+                              forceThinkingOff: true,
+                            })}
+                            className="rounded border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[10px] font-medium text-amber-100 hover:bg-amber-500/30 disabled:opacity-40"
+                          >
+                            Continue generating
+                          </button>
+                        </div>
                       )}
                       {showCreativePlanner && <JinkyCreativeRoutePlanner initialBrief={creativeBrief} projectId={activeProject?.id} autoPrepareTask={message.creativeTask ?? null} autoProposeDag={Boolean(message.autoProposeDag)} />}
                       {message.sources && message.sources.length > 0 && (
@@ -3795,12 +3850,12 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   <span>Reply</span>
                   <InfoTooltip
                     label="Reply Length Cap"
-                    description="Concise caps output around ~450 tokens to preserve KV cache and respond quickly on local 4K context models."
+                    description="Concise caps casual chat replies around 450 tokens. Code, app, website, and game requests automatically get a generous token budget so output is not cut off mid-file."
                   />
                 </label>
                 <select id="jinky-reply-length" value={responseLength} onChange={(event) => setResponseLength(event.target.value as JinkyResponseLength)} disabled={generating} className="rounded-md border border-slate-800 bg-[#0D1016] px-2 py-1.5 text-[10px] text-slate-300">
                   <option value="auto">Auto length</option>
-                  <option value="concise">Concise (cap 450 tok)</option>
+                  <option value="concise">Concise (chat ~450 tok)</option>
                   <option value="detailed">Detailed</option>
                 </select>
                 <label htmlFor="jinky-response-style" className="inline-flex items-center gap-1 text-[10px] text-slate-500">
