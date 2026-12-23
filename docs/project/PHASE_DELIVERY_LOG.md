@@ -2492,3 +2492,8 @@ The user has explicitly confirmed that the entire PanelForge build is complete, 
 ### v1.6.398 — One-click "Ask Jinky to fix" button in Live App Preview error banner (2026-12-23)
 - **Status:** Implemented locally; `compile_applet` and `lint_applet` running.
 - **Files:** `src/components/jinky/JinkyCodePreviewPanel.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.399 — Ignore pasted AI Studio chat screenshots and remove session screenshots (2026-12-23)
+- **Status:** Implemented locally; no source code modified (only `.gitignore`, deletion of 4 unreferenced session screenshots, and documentation records).
+- **Files:** `.gitignore`, `public/assets/aistudio/image_d93efa1d.png` (deleted), `public/assets/aistudio/image_84f3c5a5.png` (deleted), `public/assets/aistudio/image_fe826432.png` (deleted), `public/assets/aistudio/image_a8316873.png` (deleted), `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

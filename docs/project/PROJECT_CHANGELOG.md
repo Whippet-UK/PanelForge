@@ -790,3 +790,11 @@
 - **Validation:** Verified via `compile_applet` and `lint_applet` (`tsc --noEmit`).
 - **Dependencies:** none added, removed or upgraded.
 - **Affected files:** `src/components/jinky/JinkyCodePreviewPanel.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.399 — Ignore pasted AI Studio chat screenshots and remove session screenshots (2026-12-23)
+- **Gitignore cleanup (`.gitignore`):** Added `public/assets/aistudio/image_*.png` and `public/assets/aistudio/Screenshot_*.png` alongside `Paste_*` so chat attachments saved automatically by AI Studio are excluded from future project uploads. `public/assets/aistudio/aida64_panel_redesign_1440p_ef9fa00c.png` remains unignored because `src/data/defaultTemplates.ts:42` actively references it.
+- **Session screenshot cleanup (`public/assets/aistudio/`):** Removed only the 4 unreferenced chat screenshots pasted during this session (`image_d93efa1d.png`, `image_84f3c5a5.png`, `image_fe826432.png`, `image_a8316873.png`). Older pre-existing files under `public/assets/aistudio/` were left untouched.
+- **Validation:** Verified via `grep` that none of the removed files were referenced in code and that `aida64_panel_redesign_1440p_ef9fa00c.png` remains intact.
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** `.gitignore`, `public/assets/aistudio/image_d93efa1d.png` (deleted), `public/assets/aistudio/image_84f3c5a5.png` (deleted), `public/assets/aistudio/image_fe826432.png` (deleted), `public/assets/aistudio/image_a8316873.png` (deleted), `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

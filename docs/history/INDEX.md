@@ -824,3 +824,5 @@ Exact historical snapshots previously stored in the repository root are retained
 - **v1.6.397 (2026-12-23):** Fixed Voice Mode reading HTML/CSS/JS aloud (streaming fenced-code suppression + raw-code speech filter + coding-aware `voiceDirective`), stitched **Continue generating** onto the same assistant message so Live App Preview opens and stops false truncation banners, and raised default `ctxSize` to `8192` for 7B/8B/9B models.
 
 - **v1.6.398 (2026-12-23):** Added a one-click **Ask Jinky to fix** button on the Live App Preview runtime-error banner that sends the exact preview error(s) back to Jinky for a corrected full HTML file.
+
+- **v1.6.399 (2026-12-23):** Added `public/assets/aistudio/image_*.png` and `public/assets/aistudio/Screenshot_*.png` to `.gitignore` and removed the 4 unreferenced chat screenshots from this session while keeping `aida64_panel_redesign_1440p_ef9fa00c.png` intact.

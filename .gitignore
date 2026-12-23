@@ -32,8 +32,10 @@ models/
 *.pth
 *.onnx
 
-# Local installer/debug output captured under the AI Studio asset folder.
+# Local installer/debug output and pasted chat screenshots captured under the AI Studio asset folder.
 public/assets/aistudio/Paste_*
+public/assets/aistudio/image_*.png
+public/assets/aistudio/Screenshot_*.png
 
 # Local read-only Jinky Git repository bindings.
 server/services/storage/jinky-git/
