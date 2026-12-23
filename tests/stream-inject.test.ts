@@ -23,6 +23,13 @@ import {
   registerCreativeAssetFile,
   registerCreativeAssetServices,
 } from '../server/services/creative-asset-services.ts';
+import {
+  StreamInjectSimulationSession,
+  applyPixelSortingInPlace,
+  normalizeSimSettings,
+} from '../src/utils/streamInjectSimEngine.ts';
+import { computeAudioReactiveFrames } from '../src/utils/streamInjectAudioReactive.ts';
+import { StreamInjectPixelFxSession, PIXEL_BUFFER_FX_TAGS } from '../src/utils/streamInjectPixelFx.ts';
 
 test('sanitizeStreamInjectProject enforces dimensions, bounds, and safe IDs', () => {
   const vertical = sanitizeStreamInjectProject(
@@ -930,7 +937,13 @@ test('sanitizeStreamInjectProject and buildStreamInjectFiltergraph support bounc
   assert.equal(project.presetId, 'cyberpunk-crimson-outro');
   assert.equal(project.canvas?.overlayCyberGrid, true);
   assert.equal(project.canvas?.theme, 'kinetic-dark-radial');
-  assert.deepEqual(project.vfx?.physicsFx, ['crt_scanlines']);
+  assert.deepEqual(project.vfx?.physicsFx, [
+    'crt_scanlines',
+    'glitch_flicker',
+    'screen_shake',
+    'volumetric_glow',
+    'chromatic_aberration',
+  ]);
   assert.equal(project.layers[0].strokeWidthPx, 12);
   assert.equal(project.layers[0].glowColor, '#EC4899');
   assert.equal(project.layers[0].trackingPx, 4);
@@ -952,25 +965,30 @@ test('sanitizeStreamInjectProject and buildStreamInjectFiltergraph support bounc
   assert.match(graph.filterComplex, /noise=alls=6:allf=t/);
 });
 
-test('all 29 StreamInject FFmpeg VFX tags execute cleanly in FFmpeg when available', async (t) => {
+test('all 43 native StreamInject FFmpeg VFX tags execute cleanly in FFmpeg when available', async (t) => {
   const caps = await probeStreamInjectCapabilities(true);
   if (!caps.ffmpegAvailable) {
     t.skip('FFmpeg is not available in this environment.');
     return;
   }
   const { execFileSync } = await import('node:child_process');
-  const allTags = [
-    'volumetric_glow', 'anamorphic_flare', 'god_rays', 'caustics',
-    'shockwave', 'wave_line', 'heat_haze', 'liquid_flow',
-    'pinch_bulge', 'fisheye_wide', 'vortex_swirl', 'kaleidoscope',
-    'crt_scanlines', 'vhs_tracking', 'pixelate', 'bayer_dither',
-    'halftone_dots', 'datamosh', 'edge_glow', 'duotone_cyber',
-    'film_grain', 'motion_trails', 'posterize', 'solarize',
-    'emboss_relief', 'dissolve_burn', 'vignette_pulse', 'color_invert',
-    'page_curl',
+  const allNativeTags = [
+    // Optical & Light
+    'volumetric_glow', 'chromatic_aberration', 'anamorphic_flare', 'anamorphic_streak',
+    'god_rays', 'caustics', 'phosphor_persistence', 'tilt_shift_bokeh', 'prism_dispersion',
+    // Distortion & Warp
+    'screen_shake', 'shockwave', 'wave_line', 'heat_haze', 'liquid_flow',
+    'pinch_bulge', 'fisheye_wide', 'radial_lens', 'vortex_swirl', 'kaleidoscope', 'tape_roll',
+    // Retro & Glitch
+    'glitch_flicker', 'crt_scanlines', 'vhs_tracking', 'chroma_subsampling',
+    'pixelate', 'bayer_dither', 'halftone_dots', 'datamosh', 'temporal_echo_stutter',
+    // Stylize & Motion
+    'edge_glow', 'sobel_kirsch', 'duotone_cyber', 'dissolve_burn', 'motion_trails',
+    'motion_amplify', 'temporal_median', 'film_grain', 'vignette_pulse', 'posterize',
+    'solarize', 'emboss_relief', 'color_invert', 'page_curl',
   ] as const;
 
-  for (const tag of allTags) {
+  for (const tag of allNativeTags) {
     const p = sanitizeStreamInjectProject({
       id: `fx-${tag}`,
       name: `FX ${tag}`,
@@ -981,14 +999,10 @@ test('all 29 StreamInject FFmpeg VFX tags execute cleanly in FFmpeg when availab
       captions: [],
       watermark: { enabled: false, text: '', corner: 'top-right', opacity: 0.7, fontSize: 22 },
       vfx: {
-        glitchFlicker: false,
-        screenShake: false,
-        volumetricBloom: false,
-        chromaticAberration: false,
         physicsFx: [tag],
       },
     }, `fx-${tag}`);
-    // Downscale test canvas dimensions so 29 real renders finish fast in CI
+    // Downscale test canvas dimensions so 43 real renders finish fast in CI
     p.width = 320;
     p.height = 180;
     p.durationSec = 0.2;
@@ -1005,6 +1019,235 @@ test('all 29 StreamInject FFmpeg VFX tags execute cleanly in FFmpeg when availab
       '-map', graph.videoMap,
       '-f', 'null', '-',
     ]);
+  }
+});
+
+test('sanitizeStreamInjectProject clamps physics simulation settings and filters invalid tags', () => {
+  const sanitized = sanitizeStreamInjectProject({
+    id: 'sim-clamp',
+    name: 'Sim Clamp',
+    vfx: {
+      glitchFlicker: false,
+      screenShake: false,
+      volumetricBloom: false,
+      chromaticAberration: false,
+      simulations: {
+        enabled: ['water_buoyancy', 'verlet_cloth', 'invalid_sim', 'water_buoyancy'],
+        intensity: 99,
+        speed: 0.01,
+        colorHex: 'not-a-hex',
+        waterLevel: 5,
+        clothPinMode: 'floating',
+        metaballCount: 50,
+        pixelSortDirection: 'diagonal',
+        pixelSortThreshold: -1,
+      },
+    },
+  });
+
+  const sims = sanitized.vfx?.simulations;
+  assert.ok(sims);
+  assert.deepEqual(sims.enabled, ['water_buoyancy', 'verlet_cloth']);
+  assert.equal(sims.intensity, 2.0);
+  assert.equal(sims.speed, 0.25);
+  assert.equal(sims.colorHex, '#22D3EE');
+  assert.equal(sims.waterLevel, 0.65);
+  assert.equal(sims.clothPinMode, 'both');
+  assert.equal(sims.metaballCount, 10);
+  assert.equal(sims.pixelSortDirection, 'vertical');
+  assert.equal(sims.pixelSortThreshold, 0.15);
+});
+
+test('StreamInjectSimulationSession produces deterministic non-empty RGBA frames for all 9 overlay sims', () => {
+  const W = 160;
+  const H = 90;
+  const bufA = new Uint8Array(W * H * 4);
+  const bufB = new Uint8Array(W * H * 4);
+  const overlayTags = [
+    'water_buoyancy',
+    'verlet_cloth',
+    'metaballs',
+    'ripple_tank',
+    'gray_scott',
+    'falling_sand',
+    'particle_boids',
+    'eulerian_fluid',
+    'pressurized_jelly',
+  ] as const;
+  for (const tag of overlayTags) {
+    const settings = normalizeSimSettings({ enabled: [tag], intensity: 1.1, speed: 1.2 });
+    const s1 = new StreamInjectSimulationSession(W, H);
+    const s2 = new StreamInjectSimulationSession(W, H);
+    s1.renderOverlayFrame(bufA, 0.8, settings);
+    s2.renderOverlayFrame(bufB, 0.8, settings);
+    assert.deepEqual(bufA, bufB, `${tag} must be deterministic`);
+    let opaqueCount = 0;
+    for (let i = 3; i < bufA.length; i += 4) {
+      if (bufA[i] > 10) opaqueCount++;
+    }
+    assert.ok(opaqueCount > 80, `Expected visible pixels for ${tag}, got ${opaqueCount}`);
+  }
+});
+
+test('computeAudioReactiveFrames separates bass and treble FFT bands accurately', () => {
+  const sr = 44100;
+  const fps = 30;
+  const frames = 8;
+  const totalSamples = Math.ceil((frames / fps) * sr);
+  const bassWave = new Float32Array(totalSamples);
+  const trebleWave = new Float32Array(totalSamples);
+  for (let i = 0; i < totalSamples; i++) {
+    const t = i / sr;
+    bassWave[i] = Math.sin(2 * Math.PI * 100 * t) * 0.8;
+    trebleWave[i] = Math.sin(2 * Math.PI * 4500 * t) * 0.8;
+  }
+  const bassBands = computeAudioReactiveFrames(bassWave, sr, fps, frames);
+  const trebBands = computeAudioReactiveFrames(trebleWave, sr, fps, frames);
+  assert.equal(bassBands.length, frames);
+  assert.ok(bassBands[4].bass > 0.7 && bassBands[4].treble < 0.25, `Expected bass-heavy frame, got ${JSON.stringify(bassBands[4])}`);
+  assert.ok(trebBands[4].treble > 0.7 && trebBands[4].bass < 0.25, `Expected treble-heavy frame, got ${JSON.stringify(trebBands[4])}`);
+});
+
+test('StreamInjectPixelFxSession applies all 10 pixel-buffer FX tags cleanly without underflow', () => {
+  const W = 96;
+  const H = 60;
+  const base = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      base[i] = (x * 5) & 255;
+      base[i + 1] = (y * 7) & 255;
+      base[i + 2] = ((x + y) * 3) & 255;
+      base[i + 3] = 255;
+    }
+  }
+  for (const tag of PIXEL_BUFFER_FX_TAGS) {
+    const session = new StreamInjectPixelFxSession(W, H);
+    let lastInput = new Uint8Array(base);
+    let frame = new Uint8Array(base);
+    for (let f = 0; f < 6; f++) {
+      const shiftX = f * 6;
+      const curr = new Uint8Array(W * H * 4);
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4;
+          const sx = (x + shiftX) % W;
+          curr[i] = (sx * 5) & 255;
+          curr[i + 1] = (y * 7 + f * 24) & 255;
+          curr[i + 2] = ((sx + y) * 3) & 255;
+          curr[i + 3] = 255;
+        }
+      }
+      lastInput = new Uint8Array(curr);
+      frame = curr;
+      session.applyStack(frame, [tag], f / 15, { subBass: 0.4, bass: 0.6, mid: 0.5, treble: 0.3, rms: 0.5 });
+    }
+    let changed = 0;
+    for (let i = 0; i < lastInput.length; i += 4) {
+      if (frame[i] !== lastInput[i] || frame[i + 1] !== lastInput[i + 1] || frame[i + 2] !== lastInput[i + 2]) changed++;
+    }
+    assert.ok(changed > 20, `Expected pixel-buffer FX ${tag} to modify pixels, changed=${changed}`);
+  }
+});
+
+test('applyPixelSortingInPlace sorts contiguous bright spans monotonically by luminance', () => {
+  const W = 8;
+  const H = 4;
+  const buf = new Uint8ClampedArray(W * H * 4);
+  const rowVals = [10, 220, 140, 240, 120, 190, 160, 10];
+  for (let x = 0; x < W; x++) {
+    const v = rowVals[x];
+    const i = x * 4;
+    buf[i] = v;
+    buf[i + 1] = v;
+    buf[i + 2] = v;
+    buf[i + 3] = 255;
+  }
+  applyPixelSortingInPlace(buf, W, H, {
+    direction: 'horizontal',
+    threshold: 0.3,
+    intensity: 1,
+    timeSec: 0,
+    speed: 1,
+  });
+  const after = [];
+  for (let x = 0; x < W; x++) after.push(buf[x * 4]);
+  assert.deepEqual(after, [10, 120, 140, 160, 190, 220, 240, 10]);
+});
+
+test('StreamInject renders real MP4 with piped physics simulations and 2-pass pixel sorting', async (t) => {
+  const caps = await probeStreamInjectCapabilities(true);
+  if (!caps.ffmpegAvailable || (!caps.encoders.libx264 && !caps.encoders.mpeg4)) {
+    t.skip('FFmpeg with libx264 or mpeg4 encoder is not available in this environment.');
+    return;
+  }
+
+  const tmpStream = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-si-sim-'));
+  const tmpAssets = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-ca-sim-'));
+  const prevStream = process.env.PANELFORGE_STREAM_INJECT_DIR;
+  const prevAssets = process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
+  process.env.PANELFORGE_STREAM_INJECT_DIR = tmpStream;
+  process.env.PANELFORGE_CREATIVE_ASSETS_DIR = tmpAssets;
+
+  const app = express();
+  app.use(express.json());
+  registerCreativeAssetServices(app, { isLocalRequest: () => true });
+  registerStreamInjectServices(app, { isLocalRequest: () => true });
+
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const base = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    const project = createDefaultStreamInjectProject('sim-render', 'Physics Sim Render');
+    project.durationSec = 1;
+    project.fps = 15;
+    project.captions = [];
+    project.vfx = {
+      physicsFx: ['volumetric_glow', 'temporal_rgb_echo', 'voronoi_shatter', 'motion_vectors', 'bitstream_datamosh'],
+      simulations: normalizeSimSettings({
+        enabled: ['water_buoyancy', 'ripple_tank', 'particle_boids', 'pressurized_jelly', 'pixel_sorting'],
+        intensity: 1,
+        speed: 1,
+        colorHex: '#22D3EE',
+        waterLevel: 0.3,
+        clothPinMode: 'both',
+        metaballCount: 5,
+        pixelSortDirection: 'vertical',
+        pixelSortThreshold: 0.4,
+        audioReactive: true,
+        audioReactiveGain: 1.1,
+      }),
+    };
+
+    const previewRes = await fetch(`${base}/api/stream-inject/preview-filtergraph`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(project),
+    });
+    assert.equal(previewRes.status, 200);
+    const previewJson = await previewRes.json();
+    assert.match(previewJson.filterComplex, /\[sim\d+\]/);
+
+    const renderRes = await fetch(`${base}/api/stream-inject/render`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(project),
+    });
+    const renderJson = await renderRes.json();
+    assert.equal(renderRes.status, 200, `Expected 200 from sim render, got ${renderRes.status}: ${JSON.stringify(renderJson)}`);
+    assert.equal(renderJson.job.status, 'completed');
+    assert.ok(renderJson.job.outputSizeBytes > 1000);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (prevStream === undefined) delete process.env.PANELFORGE_STREAM_INJECT_DIR;
+    else process.env.PANELFORGE_STREAM_INJECT_DIR = prevStream;
+    if (prevAssets === undefined) delete process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
+    else process.env.PANELFORGE_CREATIVE_ASSETS_DIR = prevAssets;
+    await fs.promises.rm(tmpStream, { recursive: true, force: true });
+    await fs.promises.rm(tmpAssets, { recursive: true, force: true });
   }
 });
 

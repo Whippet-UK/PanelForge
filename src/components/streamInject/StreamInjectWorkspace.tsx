@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUp,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Copy,
   Download,
@@ -41,15 +42,19 @@ import type {
   StreamInjectPhysicsFxTag,
   StreamInjectProject,
   StreamInjectRenderJob,
+  StreamInjectSimSettings,
+  StreamInjectSimulationTag,
   StreamInjectUploadLayerDefaults,
   StreamInjectVfxConfig,
   StreamInjectWatermarkCorner,
 } from '../../types/streamInject';
 import {
+  DEFAULT_STREAM_INJECT_SIM_SETTINGS,
   STREAM_INJECT_BACKGROUND_PALETTES,
   STREAM_INJECT_BACKGROUND_THEMES,
   STREAM_INJECT_FX_CATEGORIES,
   STREAM_INJECT_PHYSICS_FX_OPTIONS,
+  STREAM_INJECT_SIMULATION_OPTIONS,
   STREAM_INJECT_STUDIO_PRESETS,
   STREAM_INJECT_TEXT_SWATCHES,
   applyPresetToProject,
@@ -57,6 +62,7 @@ import {
 import { emitJobProgress } from '../../utils/globalShell';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
+import { StreamInjectSimCanvas } from './StreamInjectSimCanvas';
 
 type InspectorTab = 'studio' | 'layers' | 'captions' | 'audio' | 'render';
 
@@ -118,12 +124,16 @@ function getEffectiveCanvasConfig(project: StreamInjectProject): StreamInjectCan
 }
 
 function getEffectiveVfxConfig(project: StreamInjectProject): StreamInjectVfxConfig {
-  return project.vfx ?? {
-    glitchFlicker: false,
-    screenShake: false,
-    volumetricBloom: false,
-    chromaticAberration: false,
-    physicsFx: [],
+  const raw = project.vfx;
+  if (!raw) return { physicsFx: [] };
+  const merged = new Set<StreamInjectPhysicsFxTag>(raw.physicsFx ?? []);
+  if (raw.glitchFlicker) merged.add('glitch_flicker');
+  if (raw.screenShake) merged.add('screen_shake');
+  if (raw.volumetricBloom) merged.add('volumetric_glow');
+  if (raw.chromaticAberration) merged.add('chromatic_aberration');
+  return {
+    physicsFx: Array.from(merged),
+    ...(raw.simulations ? { simulations: raw.simulations } : {}),
   };
 }
 
@@ -317,6 +327,26 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
   const [dropActive, setDropActive] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [feedOpen, setFeedOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState<Record<'transform' | 'presets' | 'canvas' | 'part1' | 'part2' | 'typography', boolean>>({
+    transform: false,
+    presets: false,
+    canvas: false,
+    part1: false,
+    part2: false,
+    typography: false,
+  });
+  const [fxCatOpen, setFxCatOpen] = useState<Record<string, boolean>>({
+    optical: false,
+    distortion: false,
+    retro: false,
+    stylize: false,
+  });
+  const togglePanel = useCallback((key: 'transform' | 'presets' | 'canvas' | 'part1' | 'part2' | 'typography') => {
+    setPanelOpen((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
+  const toggleFxCat = useCallback((catId: string) => {
+    setFxCatOpen((prev) => ({ ...prev, [catId]: !prev[catId] }));
+  }, []);
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
@@ -963,6 +993,44 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
     [updateProject],
   );
 
+  const updateSimSettings = useCallback(
+    (patch: Partial<StreamInjectSimSettings>) => {
+      updateProject((prev) => {
+        const cur = getEffectiveVfxConfig(prev);
+        const curSim: StreamInjectSimSettings = {
+          ...DEFAULT_STREAM_INJECT_SIM_SETTINGS,
+          ...(cur.simulations ?? {}),
+          enabled: [...(cur.simulations?.enabled ?? [])],
+        };
+        const nextSim: StreamInjectSimSettings = {
+          ...curSim,
+          ...patch,
+          enabled: patch.enabled ? [...patch.enabled] : curSim.enabled,
+        };
+        return { ...prev, vfx: { ...cur, simulations: nextSim } };
+      });
+    },
+    [updateProject],
+  );
+
+  const toggleSimulation = useCallback(
+    (tag: StreamInjectSimulationTag) => {
+      updateProject((prev) => {
+        const cur = getEffectiveVfxConfig(prev);
+        const curSim: StreamInjectSimSettings = {
+          ...DEFAULT_STREAM_INJECT_SIM_SETTINGS,
+          ...(cur.simulations ?? {}),
+          enabled: [...(cur.simulations?.enabled ?? [])],
+        };
+        const nextEnabled = curSim.enabled.includes(tag)
+          ? curSim.enabled.filter((t) => t !== tag)
+          : [...curSim.enabled, tag];
+        return { ...prev, vfx: { ...cur, simulations: { ...curSim, enabled: nextEnabled } } };
+      });
+    },
+    [updateProject],
+  );
+
   const layerPills = useMemo(
     () => buildLayerPillLabels(project?.layers ?? []),
     [project?.layers],
@@ -991,11 +1059,17 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
   const effectiveVfx = getEffectiveVfxConfig(project);
   const canvasBgImage = computeCanvasBackgroundImage(project);
   const physicsTagSet = new Set(effectiveVfx.physicsFx ?? []);
-  const shakeActive = effectiveVfx.screenShake && playing;
+  const effectiveSims: StreamInjectSimSettings = {
+    ...DEFAULT_STREAM_INJECT_SIM_SETTINGS,
+    ...(effectiveVfx.simulations ?? {}),
+    enabled: effectiveVfx.simulations?.enabled ?? [],
+  };
+  const simTagSet = new Set(effectiveSims.enabled);
+  const shakeActive = physicsTagSet.has('screen_shake') && playing;
   const shakeX = shakeActive ? Math.sin(playheadSec * 47) * 3 : 0;
   const shakeY = shakeActive ? Math.cos(playheadSec * 53) * 2.2 : 0;
   const glitchFlickerOpacity =
-    effectiveVfx.glitchFlicker && Math.sin(playheadSec * 31) > 0.88 ? 0.78 : 1;
+    physicsTagSet.has('glitch_flicker') && Math.sin(playheadSec * 31) > 0.88 ? 0.78 : 1;
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#0A0C10] text-slate-100">
@@ -1263,7 +1337,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
               )}
 
               {/* Optional Volumetric Bloom Aura */}
-              {(effectiveVfx.volumetricBloom || physicsTagSet.has('volumetric_glow')) && (
+              {physicsTagSet.has('volumetric_glow') && (
                 <div
                   style={{
                     background: `radial-gradient(circle at 50% 45%, ${effectiveCanvas.centerGlowColor}88 0%, transparent 62%)`,
@@ -1384,7 +1458,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                       shadowParts.push(`0 0 ${layer.glowBlurPx}px ${layer.glowColor}`);
                       shadowParts.push(`0 0 ${Math.round((layer.glowBlurPx ?? 0) * 1.6)}px ${layer.glowColor}88`);
                     }
-                    if (effectiveVfx.chromaticAberration) {
+                    if (physicsTagSet.has('chromatic_aberration')) {
                       shadowParts.push('-2px 0 0 rgba(236,72,153,0.7)', '2px 0 0 rgba(34,211,238,0.7)');
                     }
 
@@ -1456,7 +1530,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                               backgroundColor: layer.backgroundColor ?? '#111827',
                               border: pulseBorder,
                               boxShadow:
-                                effectiveVfx.volumetricBloom && layer.kind !== 'solid'
+                                physicsTagSet.has('volumetric_glow') && layer.kind !== 'solid'
                                   ? `0 0 18px ${layer.color}44 inset`
                                   : undefined,
                             }}
@@ -1553,9 +1627,26 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                 />
               )}
 
-              {/* Active FFmpeg VFX Export Chips */}
-              {(effectiveVfx.physicsFx ?? []).length > 0 && (
-                <div className="pointer-events-none absolute bottom-2 right-2 z-[55] flex max-w-[75%] flex-wrap justify-end gap-1">
+              {/* Live True Physics & Pixel-Buffer Simulations Canvas */}
+              <StreamInjectSimCanvas
+                project={project}
+                canvasConfig={effectiveCanvas}
+                simulations={effectiveSims}
+                physicsFx={effectiveVfx.physicsFx}
+                playheadSec={playheadSec}
+              />
+
+              {/* Active FFmpeg VFX & Simulation Export Chips */}
+              {((effectiveVfx.physicsFx ?? []).length > 0 || effectiveSims.enabled.length > 0) && (
+                <div className="pointer-events-none absolute bottom-2 right-2 z-[55] flex max-w-[78%] flex-wrap justify-end gap-1">
+                  {effectiveSims.enabled.map((simTag) => (
+                    <span
+                      key={simTag}
+                      className="rounded bg-emerald-950/85 px-1.5 py-0.5 font-mono text-[8px] text-emerald-200 ring-1 ring-emerald-500/40"
+                    >
+                      sim:{simTag}
+                    </span>
+                  ))}
                   {(effectiveVfx.physicsFx ?? []).slice(0, 6).map((tag) => (
                     <span
                       key={tag}
@@ -1660,21 +1751,48 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
 
             {/* Layer Transform & Position Controls Dock */}
             <div className="mt-2 w-full max-w-[780px] rounded-lg border border-slate-800 bg-[#0F131A] p-3 text-[10px]">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-semibold uppercase tracking-wide text-slate-200">
-                    Layer Transform &amp; Position Controls
-                  </p>
-                  <p className="text-[9px] text-slate-400">
-                    Select any text layer, video box, or circle to interactively reposition or align
-                  </p>
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => togglePanel('transform')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    togglePanel('transform');
+                  }
+                }}
+                aria-expanded={panelOpen.transform}
+                className={`flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none ${
+                  panelOpen.transform ? 'mb-2' : ''
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  {panelOpen.transform ? (
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  )}
+                  <div>
+                    <p className="font-semibold uppercase tracking-wide text-slate-200">
+                      Layer Transform &amp; Position Controls
+                    </p>
+                    <p className="text-[9px] text-slate-400">
+                      Select any text layer, video box, or circle to interactively reposition or align
+                    </p>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1">
+                <div
+                  className="flex flex-wrap items-center gap-1"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   {project.layers.map((l) => (
                     <button
                       key={`pill-${l.id}`}
                       type="button"
-                      onClick={() => setSelectedLayerId(l.id)}
+                      onClick={() => {
+                        setSelectedLayerId(l.id);
+                        setPanelOpen((prev) => ({ ...prev, transform: true }));
+                      }}
                       className={`rounded border px-2 py-0.5 text-[10px] font-medium cursor-pointer ${
                         l.id === selectedLayerId
                           ? 'border-violet-500 bg-violet-600/30 text-violet-100'
@@ -1687,6 +1805,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                 </div>
               </div>
 
+              {panelOpen.transform && (
               <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
                 {/* D-Pad + Nudge Step */}
                 <div className="flex items-center gap-3 rounded border border-slate-800/80 bg-[#0A0C10]/70 p-2">
@@ -1845,6 +1964,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                   </div>
                 </div>
               </div>
+              )}
             </div>
 
             {/* Playback Controls */}
@@ -2121,11 +2241,36 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
               <div className="space-y-3">
                 {/* Studio Quick Presets */}
                 <section className="rounded-lg border border-slate-800 bg-[#121721] p-3">
-                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-[11px] font-bold uppercase tracking-wide text-violet-300">
-                      Studio Quick Presets ({STREAM_INJECT_STUDIO_PRESETS.length})
-                    </h3>
-                    <div className="flex items-center gap-1 rounded border border-slate-700/80 bg-[#0A0C10] p-0.5 text-[10px]">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => togglePanel('presets')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        togglePanel('presets');
+                      }
+                    }}
+                    aria-expanded={panelOpen.presets}
+                    className={`flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none ${
+                      panelOpen.presets ? 'mb-2.5' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      {panelOpen.presets ? (
+                        <ChevronDown className="h-3.5 w-3.5 text-violet-300" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5 text-violet-300" />
+                      )}
+                      <h3 className="text-[11px] font-bold uppercase tracking-wide text-violet-300">
+                        Studio Quick Presets ({STREAM_INJECT_STUDIO_PRESETS.length})
+                      </h3>
+                    </div>
+                    {panelOpen.presets && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex items-center gap-1 rounded border border-slate-700/80 bg-[#0A0C10] p-0.5 text-[10px]"
+                    >
                       {(
                         [
                           { id: 'all', label: `All (${STREAM_INJECT_STUDIO_PRESETS.length})` },
@@ -2153,7 +2298,9 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                         </button>
                       ))}
                     </div>
+                    )}
                   </div>
+                  {panelOpen.presets && (
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {filteredPresets.map((preset) => {
                       const active = project.presetId === preset.id;
@@ -2206,13 +2353,42 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                       );
                     })}
                   </div>
+                  )}
                 </section>
 
                 {/* Canvas & Duration Settings */}
                 <section className="rounded-lg border border-slate-800 bg-[#121721] p-3">
-                  <h3 className="mb-2.5 text-[11px] font-bold uppercase tracking-wide text-amber-300">
-                    Canvas &amp; Duration Settings
-                  </h3>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => togglePanel('canvas')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        togglePanel('canvas');
+                      }
+                    }}
+                    aria-expanded={panelOpen.canvas}
+                    className={`flex items-center justify-between gap-2 cursor-pointer select-none ${
+                      panelOpen.canvas ? 'mb-2.5' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      {panelOpen.canvas ? (
+                        <ChevronDown className="h-3.5 w-3.5 text-amber-300" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5 text-amber-300" />
+                      )}
+                      <h3 className="text-[11px] font-bold uppercase tracking-wide text-amber-300">
+                        Canvas &amp; Duration Settings
+                      </h3>
+                    </div>
+                    <span className="text-[10px] text-slate-400">
+                      {project.aspect} · {project.durationSec}s
+                    </span>
+                  </div>
+                  {panelOpen.canvas && (
+                  <>
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     <label className="text-[10px] text-slate-400">
                       Intro/Outro Duration (s)
@@ -2348,23 +2524,50 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                       </button>
                     ))}
                   </div>
+                  </>
+                  )}
                 </section>
 
                 {/* Part 1: Kinetic VFX Matrix */}
-                <section className="rounded-lg border border-slate-800 bg-[#121721] p-3">
-                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <h3 className="text-[11px] font-bold uppercase tracking-wide text-sky-300">
-                        Part 1: Kinetic VFX Matrix
-                      </h3>
+                <section className="rounded-lg border border-sky-900/60 bg-[#121721] p-3">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => togglePanel('part1')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        togglePanel('part1');
+                      }
+                    }}
+                    aria-expanded={panelOpen.part1}
+                    className={`flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none ${
+                      panelOpen.part1 ? 'mb-2.5' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => togglePanel('part1')}
+                        className="flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {panelOpen.part1 ? (
+                          <ChevronDown className="h-3.5 w-3.5 text-sky-300" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5 text-sky-300" />
+                        )}
+                        <h3 className="text-[11px] font-bold uppercase tracking-wide text-sky-300">
+                          Part 1: Kinetic VFX Matrix ({STREAM_INJECT_PHYSICS_FX_OPTIONS.length})
+                        </h3>
+                      </button>
                       <InfoTooltip
                         label="Kinetic VFX Matrix"
-                        description="All toggles and FFmpeg FX passes render directly into the exported MP4 via native FFmpeg filters. Effects marked with an amber dot use per-pixel math (geq) at half-resolution and take slightly longer at 1080p."
+                        description="All 55 unique FX share one unified Part 2-style card grid across 4 collapsible categories. Badges show each effect's execution engine: FFmpeg, Pixel Buffer, or 2-Pass Codec."
                       />
                     </div>
-                    <div className="flex items-center gap-2 text-[10px]">
+                    <div className="flex items-center gap-2 text-[10px]" onClick={(e) => e.stopPropagation()}>
                       <span className="text-slate-400">
-                        {(effectiveVfx.physicsFx ?? []).length} FX active
+                        {(effectiveVfx.physicsFx ?? []).length} active
                       </span>
                       {(effectiveVfx.physicsFx ?? []).length > 0 && (
                         <button
@@ -2377,80 +2580,410 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                       )}
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {(
-                      [
-                        { key: 'glitchFlicker', label: 'Glitch / Neon Flicker', tip: 'FFmpeg noise=alls=6:allf=t' },
-                        { key: 'screenShake', label: 'Screen Shake Rumble', tip: 'FFmpeg overscaled animated crop shake' },
-                        { key: 'volumetricBloom', label: 'Volumetric Bloom Glow', tip: 'FFmpeg lutrgb + gblur + screen blend' },
-                        { key: 'chromaticAberration', label: 'Chromatic Aberration', tip: 'FFmpeg rgbashift=rh=-3:bh=3' },
-                      ] as const
-                    ).map((item) => (
-                      <label
-                        key={item.key}
-                        title={item.tip}
-                        className="flex items-center gap-2 rounded border border-slate-800 bg-[#0A0C10] px-2.5 py-2 text-[11px] text-slate-200 cursor-pointer hover:border-violet-500/50"
+
+                  {panelOpen.part1 && (
+                    <div className="space-y-2">
+                      {STREAM_INJECT_FX_CATEGORIES.map((cat) => {
+                        const items = STREAM_INJECT_PHYSICS_FX_OPTIONS.filter((fx) => fx.category === cat.id);
+                        const activeInCat = items.filter((fx) => physicsTagSet.has(fx.id)).length;
+                        const catOpen = Boolean(fxCatOpen[cat.id]);
+                        return (
+                          <div
+                            key={cat.id}
+                            className="rounded-md border border-slate-800/90 bg-[#0A0C10]/60 p-2"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => toggleFxCat(cat.id)}
+                              aria-expanded={catOpen}
+                              className="flex w-full items-center justify-between gap-2 text-left cursor-pointer"
+                            >
+                              <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-200">
+                                {catOpen ? (
+                                  <ChevronDown className="h-3 w-3 text-sky-400" />
+                                ) : (
+                                  <ChevronRight className="h-3 w-3 text-sky-400" />
+                                )}
+                                {cat.label} ({items.length})
+                              </span>
+                              <span className="font-mono text-[9px] text-slate-400">
+                                {activeInCat > 0 ? (
+                                  <span className="text-cyan-300">{activeInCat} active</span>
+                                ) : (
+                                  '0 active'
+                                )}
+                              </span>
+                            </button>
+
+                            {catOpen && (
+                              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                {items.map((fx) => {
+                                  const active = physicsTagSet.has(fx.id);
+                                  const badgeText =
+                                    fx.engine === 'pixel-buffer'
+                                      ? 'Pixel Buffer'
+                                      : fx.engine === '2-pass'
+                                      ? '2-Pass Codec'
+                                      : fx.heavy
+                                      ? 'FFmpeg · Heavy'
+                                      : 'FFmpeg';
+                                  return (
+                                    <button
+                                      key={fx.id}
+                                      type="button"
+                                      onClick={() => togglePhysicsFx(fx.id)}
+                                      title={`${fx.description} — ${badgeText}: ${fx.ffmpegFilter}`}
+                                      className={`flex flex-col rounded-md border p-2 text-left transition cursor-pointer ${
+                                        active
+                                          ? 'border-cyan-500/80 bg-cyan-950/40 text-cyan-100'
+                                          : 'border-slate-800 bg-[#0A0C10] text-slate-300 hover:border-cyan-500/40'
+                                      }`}
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[11px] font-semibold">{fx.label}</span>
+                                        <span
+                                          className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[8px] ${
+                                            active
+                                              ? 'bg-cyan-900/70 text-cyan-200'
+                                              : fx.engine === 'pixel-buffer'
+                                              ? 'bg-cyan-950/70 text-cyan-300'
+                                              : fx.engine === '2-pass'
+                                              ? 'bg-violet-950/70 text-violet-300'
+                                              : fx.heavy
+                                              ? 'bg-amber-950/70 text-amber-300'
+                                              : 'bg-slate-800/90 text-slate-400'
+                                          }`}
+                                        >
+                                          {badgeText}
+                                        </span>
+                                      </div>
+                                      <p className="mt-1 text-[9px] leading-snug text-slate-400">
+                                        {fx.description}
+                                      </p>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {/* Part 2: True Physics & Pixel-Buffer Simulations */}
+                <section className="rounded-lg border border-emerald-900/60 bg-[#121721] p-3">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => togglePanel('part2')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        togglePanel('part2');
+                      }
+                    }}
+                    aria-expanded={panelOpen.part2}
+                    className={`flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none ${
+                      panelOpen.part2 ? 'mb-2.5' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => togglePanel('part2')}
+                        className="flex items-center gap-1.5 cursor-pointer"
                       >
-                        <input
-                          type="checkbox"
-                          checked={Boolean(effectiveVfx[item.key])}
-                          onChange={(e) => updateVfxConfig({ [item.key]: e.target.checked })}
-                          className="accent-violet-500"
-                        />
-                        <span>{item.label}</span>
-                      </label>
-                    ))}
+                        {panelOpen.part2 ? (
+                          <ChevronDown className="h-3.5 w-3.5 text-emerald-300" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5 text-emerald-300" />
+                        )}
+                        <h3 className="text-[11px] font-bold uppercase tracking-wide text-emerald-300">
+                          Part 2: Physics &amp; Pixel-Buffer Simulations ({STREAM_INJECT_SIMULATION_OPTIONS.length})
+                        </h3>
+                      </button>
+                      <InfoTooltip
+                        label="True Physics & Pixel-Buffer Simulations"
+                        description="All 10 deterministic zero-dependency simulations run identically in the live stage preview and headless FFmpeg export. Overlay sims pipe RGBA frames into FFmpeg; Pixel Sorting runs inside the 2-pass RGBA buffer pass alongside pixel-buffer FX while keeping audio intact."
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 text-[10px]" onClick={(e) => e.stopPropagation()}>
+                      <span className="text-slate-400">
+                        {effectiveSims.enabled.length} active
+                      </span>
+                      {effectiveSims.enabled.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => updateSimSettings({ enabled: [] })}
+                          className="rounded border border-slate-700 bg-[#0A0C10] px-1.5 py-0.5 text-[9px] text-slate-300 hover:border-red-500/60 hover:text-red-200 cursor-pointer"
+                        >
+                          Clear Sims
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="mt-3 space-y-2.5">
-                    {STREAM_INJECT_FX_CATEGORIES.map((cat) => {
-                      const items = STREAM_INJECT_PHYSICS_FX_OPTIONS.filter((fx) => fx.category === cat.id);
+                  {panelOpen.part2 && (
+                  <>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {STREAM_INJECT_SIMULATION_OPTIONS.map((sim) => {
+                      const active = simTagSet.has(sim.id);
                       return (
-                        <div key={cat.id}>
-                          <p className="mb-1 text-[9px] font-semibold uppercase tracking-wide text-slate-400">
-                            {cat.label} ({items.length})
-                          </p>
-                          <div className="flex flex-wrap gap-1.5">
-                            {items.map((fx) => {
-                              const active = physicsTagSet.has(fx.id);
-                              return (
-                                <button
-                                  key={fx.id}
-                                  type="button"
-                                  onClick={() => togglePhysicsFx(fx.id)}
-                                  title={`${fx.description} — FFmpeg: ${fx.ffmpegFilter}${fx.heavy ? ' (heavier CPU on export)' : ''}`}
-                                  className={`flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium cursor-pointer ${
-                                    active
-                                      ? 'border-cyan-500/80 bg-cyan-950/60 text-cyan-200'
-                                      : 'border-slate-800 bg-[#0A0C10] text-slate-400 hover:border-slate-600 hover:text-slate-200'
-                                  }`}
-                                >
-                                  {fx.heavy && (
-                                    <span
-                                      aria-hidden="true"
-                                      className="h-1.5 w-1.5 rounded-full bg-amber-400/90"
-                                    />
-                                  )}
-                                  {fx.label}
-                                </button>
-                              );
-                            })}
+                        <button
+                          key={sim.id}
+                          type="button"
+                          onClick={() => toggleSimulation(sim.id)}
+                          title={sim.description}
+                          className={`flex flex-col rounded-md border p-2 text-left transition cursor-pointer ${
+                            active
+                              ? 'border-emerald-500/80 bg-emerald-950/40 text-emerald-100'
+                              : 'border-slate-800 bg-[#0A0C10] text-slate-300 hover:border-emerald-500/40'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold">{sim.label}</span>
+                            <span
+                              className={`rounded px-1.5 py-0.5 font-mono text-[8px] ${
+                                active
+                                  ? 'bg-emerald-900/70 text-emerald-200'
+                                  : 'bg-slate-800/90 text-slate-400'
+                              }`}
+                            >
+                              {sim.badge}
+                            </span>
                           </div>
-                        </div>
+                          <p className="mt-1 text-[9px] leading-snug text-slate-400">
+                            {sim.description}
+                          </p>
+                        </button>
                       );
                     })}
                   </div>
+
+                  {effectiveSims.enabled.length > 0 && (
+                    <div className="mt-3 space-y-2.5 rounded-md border border-slate-800/90 bg-[#0A0C10]/80 p-2.5">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                        <label className="text-[10px] text-slate-400">
+                          <div className="flex justify-between">
+                            <span>Intensity</span>
+                            <span className="font-mono text-emerald-300">{effectiveSims.intensity.toFixed(2)}×</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0.2}
+                            max={2}
+                            step={0.05}
+                            value={effectiveSims.intensity}
+                            onChange={(e) => updateSimSettings({ intensity: Number(e.target.value) })}
+                            className="mt-0.5 w-full accent-emerald-400"
+                          />
+                        </label>
+                        <label className="text-[10px] text-slate-400">
+                          <div className="flex justify-between">
+                            <span>Speed</span>
+                            <span className="font-mono text-emerald-300">{effectiveSims.speed.toFixed(2)}×</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0.25}
+                            max={2.5}
+                            step={0.05}
+                            value={effectiveSims.speed}
+                            onChange={(e) => updateSimSettings({ speed: Number(e.target.value) })}
+                            className="mt-0.5 w-full accent-emerald-400"
+                          />
+                        </label>
+                        <label className="text-[10px] text-slate-400">
+                          Accent Color
+                          <div className="mt-0.5 flex items-center gap-1.5 rounded border border-slate-700 bg-[#0F131A] px-1.5 py-0.5">
+                            <input
+                              type="color"
+                              value={effectiveSims.colorHex}
+                              onChange={(e) => updateSimSettings({ colorHex: e.target.value })}
+                              className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent"
+                            />
+                            <input
+                              type="text"
+                              value={effectiveSims.colorHex}
+                              onChange={(e) => {
+                                if (/^#[0-9a-fA-F]{0,6}$/.test(e.target.value)) {
+                                  updateSimSettings({ colorHex: e.target.value });
+                                }
+                              }}
+                              className="w-full bg-transparent font-mono text-[10px] text-slate-100 focus:outline-none"
+                            />
+                          </div>
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        {simTagSet.has('water_buoyancy') && (
+                          <label className="text-[10px] text-slate-400">
+                            <div className="flex justify-between">
+                              <span>Water Level (from bottom)</span>
+                              <span className="font-mono text-cyan-300">{Math.round(effectiveSims.waterLevel * 100)}%</span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0.15}
+                              max={0.65}
+                              step={0.01}
+                              value={effectiveSims.waterLevel}
+                              onChange={(e) => updateSimSettings({ waterLevel: Number(e.target.value) })}
+                              className="mt-0.5 w-full accent-cyan-400"
+                            />
+                          </label>
+                        )}
+                        {simTagSet.has('verlet_cloth') && (
+                          <label className="text-[10px] text-slate-400">
+                            Cloth &amp; Rope Layout
+                            <select
+                              value={effectiveSims.clothPinMode}
+                              onChange={(e) =>
+                                updateSimSettings({
+                                  clothPinMode: e.target.value as StreamInjectSimSettings['clothPinMode'],
+                                })
+                              }
+                              className="mt-0.5 w-full rounded border border-slate-700 bg-[#0F131A] px-2 py-1 text-[11px] text-slate-100"
+                            >
+                              <option value="both">Banner + Swinging Ropes</option>
+                              <option value="banner">Hanging Banner Only</option>
+                              <option value="ropes">Swinging Ropes Only</option>
+                            </select>
+                          </label>
+                        )}
+                        {simTagSet.has('metaballs') && (
+                          <label className="text-[10px] text-slate-400">
+                            <div className="flex justify-between">
+                              <span>Metaball Count</span>
+                              <span className="font-mono text-pink-300">{effectiveSims.metaballCount}</span>
+                            </div>
+                            <input
+                              type="range"
+                              min={3}
+                              max={10}
+                              step={1}
+                              value={effectiveSims.metaballCount}
+                              onChange={(e) => updateSimSettings({ metaballCount: Number(e.target.value) })}
+                              className="mt-0.5 w-full accent-pink-400"
+                            />
+                          </label>
+                        )}
+                        {simTagSet.has('pixel_sorting') && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="text-[10px] text-slate-400">
+                              Sort Axis
+                              <select
+                                value={effectiveSims.pixelSortDirection}
+                                onChange={(e) =>
+                                  updateSimSettings({
+                                    pixelSortDirection: e.target.value as 'vertical' | 'horizontal',
+                                  })
+                                }
+                                className="mt-0.5 w-full rounded border border-slate-700 bg-[#0F131A] px-2 py-1 text-[11px] text-slate-100"
+                              >
+                                <option value="vertical">Vertical Drip</option>
+                                <option value="horizontal">Horizontal Melt</option>
+                              </select>
+                            </label>
+                            <label className="text-[10px] text-slate-400">
+                              <div className="flex justify-between">
+                                <span>Threshold</span>
+                                <span className="font-mono text-amber-300">
+                                  {Math.round(effectiveSims.pixelSortThreshold * 100)}%
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0.15}
+                                max={0.9}
+                                step={0.01}
+                                value={effectiveSims.pixelSortThreshold}
+                                onChange={(e) => updateSimSettings({ pixelSortThreshold: Number(e.target.value) })}
+                                className="mt-0.5 w-full accent-amber-400"
+                              />
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-[#0F131A]/80 px-2.5 py-2">
+                        <label className="flex items-center gap-2 text-[10px] text-slate-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={effectiveSims.audioReactive !== false}
+                            onChange={(e) => updateSimSettings({ audioReactive: e.target.checked })}
+                            className="accent-emerald-400"
+                          />
+                          <span className="font-semibold">Audio-Reactive FFT Bridge</span>
+                        </label>
+                        {effectiveSims.audioReactive !== false && (
+                          <label className="flex items-center gap-2 text-[10px] text-slate-400">
+                            <span>Gain</span>
+                            <input
+                              type="range"
+                              min={0.2}
+                              max={2.5}
+                              step={0.05}
+                              value={effectiveSims.audioReactiveGain ?? 1}
+                              onChange={(e) => updateSimSettings({ audioReactiveGain: Number(e.target.value) })}
+                              className="w-24 accent-emerald-400"
+                            />
+                            <span className="w-9 text-right font-mono text-emerald-300">
+                              {(effectiveSims.audioReactiveGain ?? 1).toFixed(2)}×
+                            </span>
+                          </label>
+                        )}
+                      </div>
+                      <p className="text-[9px] text-slate-500">
+                        {project.audio.primaryTrack || project.audio.bgmTrack
+                          ? `Audio source linked (${project.audio.primaryTrack ? 'Primary' : 'BGM'}). Export extracts 44.1 kHz mono PCM via FFmpeg and computes per-frame FFT sub-bass/bass/mid/treble bands to modulate waves, wind, vortices, ripples, and pixel-sorting thresholds.`
+                          : 'No primary or BGM audio track linked yet — simulations run deterministically without audio modulation until an audio track is attached.'}
+                      </p>
+                      <p className="text-[9px] text-slate-500">
+                        Export runs deterministic RGBA frames (640px edge) piped into FFmpeg; Pixel Sorting and cyan-dot Pixel-Buffer FX share a single 2-pass RGBA buffer loop while keeping audio intact.
+                      </p>
+                    </div>
+                  )}
+                  </>
+                  )}
                 </section>
 
                 {/* Kinetic Typography Layers */}
                 <section className="rounded-lg border border-slate-800 bg-[#121721] p-3">
-                  <div className="mb-2.5 flex items-center justify-between gap-2">
-                    <h3 className="text-[11px] font-bold uppercase tracking-wide text-pink-300">
-                      Kinetic Typography Layers ({textLayers.length})
-                    </h3>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => togglePanel('typography')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        togglePanel('typography');
+                      }
+                    }}
+                    aria-expanded={panelOpen.typography}
+                    className={`flex items-center justify-between gap-2 cursor-pointer select-none ${
+                      panelOpen.typography ? 'mb-2.5' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      {panelOpen.typography ? (
+                        <ChevronDown className="h-3.5 w-3.5 text-pink-300" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5 text-pink-300" />
+                      )}
+                      <h3 className="text-[11px] font-bold uppercase tracking-wide text-pink-300">
+                        Kinetic Typography Layers ({textLayers.length})
+                      </h3>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => addLayer('text')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        addLayer('text');
+                        setPanelOpen((prev) => ({ ...prev, typography: true }));
+                      }}
                       className="flex items-center gap-1 rounded border border-pink-500/60 bg-pink-950/40 px-2.5 py-1 text-[10px] font-semibold text-pink-200 hover:bg-pink-900/50 cursor-pointer"
                     >
                       <Plus className="h-3 w-3" />
@@ -2458,6 +2991,8 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                     </button>
                   </div>
 
+                  {panelOpen.typography && (
+                  <>
                   {textLayers.length === 0 ? (
                     <p className="rounded border border-slate-800 bg-[#0A0C10] px-3 py-4 text-center text-[11px] text-slate-500">
                       No text layers yet. Click + Add Layer to add kinetic typography.
@@ -2729,6 +3264,8 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                         );
                       })}
                     </div>
+                  )}
+                  </>
                   )}
                 </section>
               </div>

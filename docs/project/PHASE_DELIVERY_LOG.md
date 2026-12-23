@@ -2449,3 +2449,16 @@ The user has explicitly confirmed that the entire PanelForge build is complete, 
 - **Files:** `src/types/streamInject.ts`, `src/data/streamInjectPresets.ts`, `server/services/stream-inject-engine.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `tests/stream-inject.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
 
 
+
+
+### v1.6.390 — StreamInject true physics & pixel-buffer simulations (2026-12-22)
+- **Status:** Implemented locally; `test:stream-inject` (18/18, including real end-to-end FFmpeg render with all 4 simulations active), `tsc --noEmit`, and Vite build passed. Dev server restarted cleanly.
+- **Files:** `src/types/streamInject.ts`, `src/data/streamInjectPresets.ts`, `src/utils/streamInjectSimEngine.ts`, `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `src/components/streamInject/StreamInjectSimCanvas.tsx`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `tests/stream-inject.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+### v1.6.391 — StreamInject unified 55-FX matrix, Audio-Reactive FFT bridge, 10 physics simulations & Python sidecar (2026-12-22)
+- **Status:** Implemented locally; `test:stream-inject` (20/20), `compile_applet`, and `lint_applet` verification running. Companion Python worker included for workstations with NumPy/SciPy/OpenCV/ffmpeg-python installed; container executes natively in Node.js/TypeScript/FFmpeg.
+- **Files:** `src/types/streamInject.ts`, `src/data/streamInjectPresets.ts`, `src/utils/streamInjectAudioReactive.ts`, `src/utils/streamInjectPixelFx.ts`, `src/utils/streamInjectSimEngine.ts`, `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `server/services/stream-inject-py-worker.py`, `src/components/streamInject/StreamInjectSimCanvas.tsx`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `tests/stream-inject.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+### v1.6.392 — StreamInject Part 1 card redesign & collapsible Studio panels (2026-12-22)
+- **Status:** Implemented locally; `compile_applet` and `lint_applet` running.
+- **Files:** `src/components/streamInject/StreamInjectWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

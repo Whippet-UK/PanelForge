@@ -22,8 +22,26 @@ import {
   buildStreamInjectFfmpegArgs,
   buildStreamInjectFiltergraph,
   createDefaultStreamInjectProject,
+  hasTwoPassVfx,
   sanitizeStreamInjectProject,
 } from './stream-inject-engine.ts';
+import {
+  type AudioReactiveFrameFeatures,
+  computeAudioReactiveFrames,
+} from '../../src/utils/streamInjectAudioReactive.ts';
+import {
+  StreamInjectPixelFxSession,
+  PIXEL_BUFFER_FX_TAGS,
+  hasPixelBufferFx,
+} from '../../src/utils/streamInjectPixelFx.ts';
+import {
+  StreamInjectSimulationSession,
+  applyPixelSortingInPlace,
+  getSimRenderSize,
+  hasOverlaySimulations,
+  hasPixelSorting,
+  normalizeSimSettings,
+} from '../../src/utils/streamInjectSimEngine.ts';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -38,7 +56,21 @@ const RENDER_TIMEOUT_MS = 180_000;
 
 const events: StreamInjectEvent[] = [];
 const jobs: StreamInjectRenderJob[] = [];
-const activeProcesses = new Map<string, ChildProcess>();
+const activeProcesses = new Map<string, ChildProcess[]>();
+
+function trackJobProcess(jobId: string, child: ChildProcess): void {
+  const list = activeProcesses.get(jobId) ?? [];
+  list.push(child);
+  activeProcesses.set(jobId, list);
+}
+
+function untrackJobProcess(jobId: string, child: ChildProcess): void {
+  const list = activeProcesses.get(jobId);
+  if (!list) return;
+  const next = list.filter((p) => p !== child);
+  if (next.length === 0) activeProcesses.delete(jobId);
+  else activeProcesses.set(jobId, next);
+}
 
 let cachedCaps: StreamInjectCapabilities | null = null;
 let cachedCapsAt = 0;
@@ -514,6 +546,47 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
     await fs.promises.writeFile(srtFilePath, buildSrtContent(project.captions), 'utf8');
   }
 
+  const physicsFxTags = project.vfx?.physicsFx ?? [];
+  const fxSet = new Set(physicsFxTags);
+  const simSettings = normalizeSimSettings(project.vfx?.simulations);
+  const useSimOverlay = hasOverlaySimulations(simSettings);
+  const usePixelSort = hasPixelSorting(simSettings);
+  const usePixelFx = hasPixelBufferFx(physicsFxTags);
+  const usePostFramePass = usePixelSort || usePixelFx;
+  const useTwoPassCodec = hasTwoPassVfx(physicsFxTags);
+  const simSize = getSimRenderSize(project.width, project.height);
+  const pass1OutputPath = usePostFramePass || useTwoPassCodec
+    ? path.join(rendersDir(), `.pass1-${jobId}.mp4`)
+    : outputPath;
+  const pass2OutputPath = usePostFramePass && useTwoPassCodec
+    ? path.join(rendersDir(), `.pass2-${jobId}.mp4`)
+    : outputPath;
+  const tempFilesToClean: string[] = [];
+  if (pass1OutputPath !== outputPath) tempFilesToClean.push(pass1OutputPath);
+  if (pass2OutputPath !== outputPath) tempFilesToClean.push(pass2OutputPath);
+
+  // Global Audio-Reactive Bridge (FFmpeg mono 44.1 kHz f32le PCM -> FFT bands)
+  const audioSourcePath = primaryAudioFile ?? bgmAudioFile;
+  let audioFrames: AudioReactiveFrameFeatures[] | undefined;
+  const totalFrames = Math.max(1, Math.ceil(project.durationSec * project.fps));
+  if (simSettings.audioReactive && audioSourcePath && (useSimOverlay || usePostFramePass)) {
+    audioFrames = await extractAudioReactiveFeatures(audioSourcePath, project.fps, totalFrames);
+    if (audioFrames.length > 0) {
+      recordStreamInjectEvent({
+        severity: 'info',
+        stage: 'AudioFFT',
+        message: `Extracted ${audioFrames.length} FFT audio-reactive frames (${project.fps} fps, 44.1 kHz mono PCM)`,
+      });
+    } else {
+      audioFrames = undefined;
+      recordStreamInjectEvent({
+        severity: 'warn',
+        stage: 'AudioFFT',
+        message: 'Could not decode PCM audio for FFT modulation; running simulations without audio reactivity.',
+      });
+    }
+  }
+
   const videoEncoder: 'libx264' | 'mpeg4' = caps.encoders.libx264 ? 'libx264' : 'mpeg4';
   const { args, filterComplex } = buildStreamInjectFfmpegArgs(project, {
     layerFiles,
@@ -521,12 +594,13 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
     primaryAudioFile,
     bgmAudioFile,
     srtFilePath,
-    outputPath,
+    outputPath: pass1OutputPath,
     videoEncoder,
     supportsDrawtext: caps.filters.drawtext,
     fontFile: streamInjectDrawtextFontFile(),
     supportsSubtitles: caps.filters.subtitles,
     supportsSidechain: caps.filters.sidechaincompress,
+    ...(useSimOverlay ? { simOverlayPipe: simSize } : {}),
   });
 
   const job: StreamInjectRenderJob = {
@@ -543,10 +617,12 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
   jobs.unshift(job);
   if (jobs.length > MAX_JOBS) jobs.splice(MAX_JOBS);
 
+  const simLabels = simSettings.enabled.length ? ` · sims: ${simSettings.enabled.join(', ')}` : '';
+  const fxLabel = physicsFxTags.length ? ` · fx: ${physicsFxTags.length}` : '';
   recordStreamInjectEvent({
     severity: 'info',
     stage: 'Render',
-    message: `Started headless FFmpeg render (${project.width}×${project.height}, ${project.fps} fps, ${project.durationSec}s, ${videoEncoder})`,
+    message: `Started headless FFmpeg render (${project.width}×${project.height}, ${project.fps} fps, ${project.durationSec}s, ${videoEncoder}${fxLabel}${simLabels})`,
     detail: `Job ${jobId.slice(0, 8)}`,
   });
 
@@ -554,33 +630,127 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
 
   try {
     await new Promise<void>((resolve, reject) => {
-      const child = spawn(ffmpegBinary(), args, { stdio: ['ignore', 'ignore', 'pipe'] });
-      activeProcesses.set(jobId, child);
+      const child = spawn(ffmpegBinary(), args, {
+        stdio: [useSimOverlay ? 'pipe' : 'ignore', 'ignore', 'pipe'],
+      });
+      trackJobProcess(jobId, child);
       let stderr = '';
+      let settled = false;
+      const finish = (err?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        untrackJobProcess(jobId, child);
+        if (err) reject(err);
+        else resolve();
+      };
+
       const timer = setTimeout(() => {
         child.kill('SIGKILL');
-        reject(new Error(`Render timed out after ${RENDER_TIMEOUT_MS / 1000}s.`));
+        finish(new Error(`Render timed out after ${RENDER_TIMEOUT_MS / 1000}s.`));
       }, RENDER_TIMEOUT_MS);
 
-      child.stderr.on('data', (chunk: Buffer) => {
+      child.stderr?.on('data', (chunk: Buffer) => {
         if (stderr.length < 4000) stderr += chunk.toString('utf8');
       });
-      child.on('error', (err) => {
-        clearTimeout(timer);
-        activeProcesses.delete(jobId);
-        reject(err);
-      });
+      child.on('error', (err) => finish(err));
       child.on('close', (code, signal) => {
-        clearTimeout(timer);
-        activeProcesses.delete(jobId);
         if (job.status === 'cancelled') {
-          reject(new Error('Render cancelled by user.'));
+          finish(new Error('Render cancelled by user.'));
           return;
         }
-        if (code === 0) resolve();
-        else reject(new Error(`FFmpeg exited with code ${code ?? signal}: ${stderr.trim().slice(0, 300) || 'unknown error'}`));
+        if (code === 0) finish();
+        else finish(new Error(`FFmpeg exited with code ${code ?? signal}: ${stderr.trim().slice(0, 300) || 'unknown error'}`));
       });
+
+      // Stream deterministic RGBA physics overlay frames into FFmpeg stdin when active
+      if (useSimOverlay && child.stdin) {
+        child.stdin.on('error', () => {
+          // Ignore EPIPE when FFmpeg closes early (handled by close event).
+        });
+        void (async () => {
+          const frameBuf = Buffer.allocUnsafe(simSize.width * simSize.height * 4);
+          const session = new StreamInjectSimulationSession(simSize.width, simSize.height);
+          session.reset(simSettings);
+          recordStreamInjectEvent({
+            severity: 'info',
+            stage: 'PhysicsSim',
+            message: `Streaming ${totalFrames} RGBA frames (${simSize.width}×${simSize.height}) for ${simSettings.enabled.filter((t) => t !== 'pixel_sorting').join(', ')}${audioFrames ? ' [audio-reactive]' : ''}`,
+          });
+          for (let f = 0; f < totalFrames; f++) {
+            if (settled || job.status === 'cancelled' || child.stdin!.destroyed) break;
+            const audio = audioFrames && f < audioFrames.length ? audioFrames[f] : undefined;
+            session.renderOverlayFrame(frameBuf, f / project.fps, simSettings, audio);
+            const ok = child.stdin!.write(frameBuf);
+            if (!ok) {
+              await new Promise<void>((resDrain) => {
+                const onDone = () => {
+                  child.stdin?.off('drain', onDone);
+                  child.stdin?.off('close', onDone);
+                  child.stdin?.off('error', onDone);
+                  resDrain();
+                };
+                child.stdin?.once('drain', onDone);
+                child.stdin?.once('close', onDone);
+                child.stdin?.once('error', onDone);
+              });
+            }
+          }
+          if (!child.stdin!.destroyed) {
+            child.stdin!.end();
+          }
+        })();
+      }
     });
+
+    // Optional Pass 2: Unified RGBA Pixel-Buffer FX & Luminance Pixel Sorting
+    if (usePostFramePass) {
+      const activeBufferFx = physicsFxTags.filter((t) => PIXEL_BUFFER_FX_TAGS.has(t));
+      const stages = [
+        ...(activeBufferFx.length ? [`fx: ${activeBufferFx.join(', ')}`] : []),
+        ...(usePixelSort ? [`pixel_sorting (${simSettings.pixelSortDirection}, thr ${simSettings.pixelSortThreshold.toFixed(2)})`] : []),
+      ];
+      recordStreamInjectEvent({
+        severity: 'info',
+        stage: 'PixelBufferFX',
+        message: `Running 2-pass RGBA buffer pass (${simSize.width}×${simSize.height}) — ${stages.join(' + ')}`,
+      });
+      await runPostFrameBufferPass({
+        job,
+        project,
+        physicsFxTags,
+        simSettings,
+        usePixelSort,
+        usePixelFx,
+        bufferSize: simSize,
+        inputMp4Path: pass1OutputPath,
+        outputMp4Path: pass2OutputPath,
+        videoEncoder,
+        audioFrames,
+      });
+    }
+
+    // Optional Pass 3: 2-pass codec motion-vector overlay and/or bitstream macroblock datamosh
+    if (useTwoPassCodec) {
+      const codecInput = usePostFramePass ? pass2OutputPath : pass1OutputPath;
+      const runMosh = fxSet.has('bitstream_datamosh');
+      const runMv = fxSet.has('motion_vectors');
+      recordStreamInjectEvent({
+        severity: 'info',
+        stage: 'CodecPass',
+        message: `Running codec pass: ${[runMosh ? 'bitstream_datamosh' : '', runMv ? 'motion_vectors' : ''].filter(Boolean).join(' + ')}`,
+      });
+      await runCodecMotionOrMoshPass({
+        job,
+        project,
+        inputMp4Path: codecInput,
+        outputMp4Path: outputPath,
+        videoEncoder,
+        runMosh,
+        runMotionVectors: runMv,
+        tempFilesToClean,
+      });
+    }
 
     const stat = await fs.promises.stat(outputPath);
     if (!stat.isFile() || stat.size <= 0) {
@@ -654,18 +824,382 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
     if (srtFilePath) {
       await fs.promises.rm(srtFilePath, { force: true }).catch(() => undefined);
     }
+    for (const tmpPath of tempFilesToClean) {
+      await fs.promises.rm(tmpPath, { force: true }).catch(() => undefined);
+    }
   }
 
   return job;
 }
 
+async function extractAudioReactiveFeatures(
+  audioFilePath: string,
+  fps: number,
+  totalFrames: number,
+): Promise<AudioReactiveFrameFeatures[]> {
+  const sampleRate = 44100;
+  try {
+    const pcmBuf = await new Promise<Buffer>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+      const maxBytes = 64 * 1024 * 1024;
+      const child = spawn(
+        ffmpegBinary(),
+        [
+          '-hide_banner',
+          '-loglevel', 'error',
+          '-i', audioFilePath,
+          '-vn',
+          '-f', 'f32le',
+          '-ac', '1',
+          '-ar', String(sampleRate),
+          'pipe:1',
+        ],
+        { stdio: ['ignore', 'pipe', 'ignore'] },
+      );
+      const timer = setTimeout(() => {
+        child.kill('SIGKILL');
+        reject(new Error('Audio FFT extraction timed out'));
+      }, 20_000);
+      child.stdout.on('data', (chunk: Buffer) => {
+        if (totalBytes + chunk.length <= maxBytes) {
+          chunks.push(chunk);
+          totalBytes += chunk.length;
+        }
+      });
+      child.on('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        if (code === 0) resolve(Buffer.concat(chunks));
+        else reject(new Error(`Audio PCM extraction exited with code ${code}`));
+      });
+    });
+
+    if (pcmBuf.length < 4) return [];
+    const sampleCount = Math.floor(pcmBuf.length / 4);
+    const samples = new Float32Array(sampleCount);
+    for (let i = 0; i < sampleCount; i++) {
+      samples[i] = pcmBuf.readFloatLE(i * 4);
+    }
+    return computeAudioReactiveFrames(samples, sampleRate, fps, totalFrames);
+  } catch {
+    return [];
+  }
+}
+
+async function runPostFrameBufferPass(params: {
+  job: StreamInjectRenderJob;
+  project: StreamInjectProject;
+  physicsFxTags: NonNullable<StreamInjectProject['vfx']>['physicsFx'];
+  simSettings: ReturnType<typeof normalizeSimSettings>;
+  usePixelSort: boolean;
+  usePixelFx: boolean;
+  bufferSize: { width: number; height: number };
+  inputMp4Path: string;
+  outputMp4Path: string;
+  videoEncoder: 'libx264' | 'mpeg4';
+  audioFrames?: AudioReactiveFrameFeatures[];
+}): Promise<void> {
+  const {
+    job,
+    project,
+    physicsFxTags,
+    simSettings,
+    usePixelSort,
+    usePixelFx,
+    bufferSize,
+    inputMp4Path,
+    outputMp4Path,
+    videoEncoder,
+    audioFrames,
+  } = params;
+  const frameBytes = bufferSize.width * bufferSize.height * 4;
+  const pixelFxSession = usePixelFx ? new StreamInjectPixelFxSession(bufferSize.width, bufferSize.height) : null;
+  const decArgs = [
+    '-hide_banner',
+    '-loglevel', 'error',
+    '-i', inputMp4Path,
+    '-vf', `scale=${bufferSize.width}:${bufferSize.height}:flags=bilinear`,
+    '-f', 'rawvideo',
+    '-pix_fmt', 'rgba',
+    'pipe:1',
+  ];
+  const encArgs = [
+    '-y',
+    '-hide_banner',
+    '-loglevel', 'error',
+    '-f', 'rawvideo',
+    '-pix_fmt', 'rgba',
+    '-s', `${bufferSize.width}x${bufferSize.height}`,
+    '-r', String(project.fps),
+    '-i', 'pipe:0',
+    '-i', inputMp4Path,
+    '-map', '0:v',
+    '-map', '1:a?',
+    '-vf', `scale=${project.width}:${project.height}:flags=bilinear`,
+    ...(videoEncoder === 'libx264'
+      ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p']
+      : ['-c:v', 'mpeg4', '-q:v', '5', '-pix_fmt', 'yuv420p']),
+    '-c:a', 'copy',
+    '-movflags', '+faststart',
+    outputMp4Path,
+  ];
+
+  await new Promise<void>((resolve, reject) => {
+    const decoder = spawn(ffmpegBinary(), decArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const encoder = spawn(ffmpegBinary(), encArgs, { stdio: ['pipe', 'ignore', 'pipe'] });
+    trackJobProcess(job.id, decoder);
+    trackJobProcess(job.id, encoder);
+
+    let decErr = '';
+    let encErr = '';
+    let decCode: number | null = null;
+    let encCode: number | null = null;
+    let settled = false;
+
+    const cleanup = (err?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      untrackJobProcess(job.id, decoder);
+      untrackJobProcess(job.id, encoder);
+      if (err) {
+        decoder.kill('SIGKILL');
+        encoder.kill('SIGKILL');
+        reject(err);
+      } else {
+        resolve();
+      }
+    };
+
+    const timer = setTimeout(() => {
+      cleanup(new Error(`Pixel-buffer FX pass timed out after ${RENDER_TIMEOUT_MS / 1000}s.`));
+    }, RENDER_TIMEOUT_MS);
+
+    decoder.stderr.on('data', (c: Buffer) => {
+      if (decErr.length < 2000) decErr += c.toString('utf8');
+    });
+    encoder.stderr.on('data', (c: Buffer) => {
+      if (encErr.length < 2000) encErr += c.toString('utf8');
+    });
+    encoder.stdin.on('error', () => {
+      // Handled by encoder close event.
+    });
+
+    const frameBuf = Buffer.allocUnsafe(frameBytes);
+    let fill = 0;
+    let frameIndex = 0;
+
+    decoder.stdout.on('data', (chunk: Buffer) => {
+      if (settled || job.status === 'cancelled') return;
+      let offset = 0;
+      while (offset < chunk.length) {
+        const take = Math.min(frameBytes - fill, chunk.length - offset);
+        chunk.copy(frameBuf, fill, offset, offset + take);
+        fill += take;
+        offset += take;
+        if (fill === frameBytes) {
+          fill = 0;
+          const tSec = frameIndex / Math.max(1, project.fps);
+          const audio = audioFrames && frameIndex < audioFrames.length ? audioFrames[frameIndex] : undefined;
+          if (pixelFxSession && physicsFxTags?.length) {
+            pixelFxSession.applyStack(frameBuf, physicsFxTags, tSec, audio);
+          }
+          if (usePixelSort) {
+            const audioGain = simSettings.audioReactiveGain ?? 1;
+            const modThreshold = audio
+              ? Math.max(0.12, Math.min(0.92, simSettings.pixelSortThreshold - audio.bass * 0.18 * audioGain))
+              : simSettings.pixelSortThreshold;
+            applyPixelSortingInPlace(frameBuf, bufferSize.width, bufferSize.height, {
+              direction: simSettings.pixelSortDirection,
+              threshold: modThreshold,
+              intensity: simSettings.intensity,
+              timeSec: tSec,
+              speed: simSettings.speed,
+            });
+          }
+          frameIndex++;
+          if (!encoder.stdin.destroyed) {
+            const ok = encoder.stdin.write(frameBuf);
+            if (!ok) {
+              decoder.stdout.pause();
+              encoder.stdin.once('drain', () => {
+                if (!settled && !decoder.stdout.destroyed) decoder.stdout.resume();
+              });
+            }
+          }
+        }
+      }
+    });
+
+    const checkDone = () => {
+      if (decCode === null || encCode === null) return;
+      if (job.status === 'cancelled') {
+        cleanup(new Error('Render cancelled by user.'));
+        return;
+      }
+      if (decCode === 0 && encCode === 0) cleanup();
+      else {
+        const detail = (encErr || decErr).trim().slice(0, 300) || `decode=${decCode} encode=${encCode}`;
+        cleanup(new Error(`Pixel-buffer FX pass failed: ${detail}`));
+      }
+    };
+
+    decoder.on('error', (err) => cleanup(err));
+    encoder.on('error', (err) => cleanup(err));
+    decoder.on('close', (code) => {
+      decCode = code ?? 1;
+      if (!encoder.stdin.destroyed) encoder.stdin.end();
+      checkDone();
+    });
+    encoder.on('close', (code) => {
+      encCode = code ?? 1;
+      checkDone();
+    });
+  });
+}
+
+async function runCodecFfmpeg(job: StreamInjectRenderJob, args: string[], label: string): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(ffmpegBinary(), args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    trackJobProcess(job.id, child);
+    let stderr = '';
+    let settled = false;
+    const finish = (err?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      untrackJobProcess(job.id, child);
+      if (err) reject(err);
+      else resolve();
+    };
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      finish(new Error(`${label} timed out after ${RENDER_TIMEOUT_MS / 1000}s.`));
+    }, RENDER_TIMEOUT_MS);
+    child.stderr?.on('data', (c: Buffer) => {
+      if (stderr.length < 2000) stderr += c.toString('utf8');
+    });
+    child.on('error', (err) => finish(err));
+    child.on('close', (code, signal) => {
+      if (job.status === 'cancelled') finish(new Error('Render cancelled by user.'));
+      else if (code === 0) finish();
+      else finish(new Error(`${label} failed (${code ?? signal}): ${stderr.trim().slice(0, 260) || 'unknown error'}`));
+    });
+  });
+}
+
+async function runCodecMotionOrMoshPass(params: {
+  job: StreamInjectRenderJob;
+  project: StreamInjectProject;
+  inputMp4Path: string;
+  outputMp4Path: string;
+  videoEncoder: 'libx264' | 'mpeg4';
+  runMosh: boolean;
+  runMotionVectors: boolean;
+  tempFilesToClean: string[];
+}): Promise<void> {
+  const { job, project, inputMp4Path, outputMp4Path, videoEncoder, runMosh, runMotionVectors, tempFilesToClean } = params;
+  let currentPath = inputMp4Path;
+
+  const encodeFlags =
+    videoEncoder === 'libx264'
+      ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p']
+      : ['-c:v', 'mpeg4', '-q:v', '5', '-pix_fmt', 'yuv420p'];
+
+  if (runMosh) {
+    const moshIntermediate = path.join(rendersDir(), `.mosh-${job.id}.avi`);
+    tempFilesToClean.push(moshIntermediate);
+    const moshOut = runMotionVectors ? path.join(rendersDir(), `.mosh-out-${job.id}.mp4`) : outputMp4Path;
+    if (moshOut !== outputMp4Path) tempFilesToClean.push(moshOut);
+
+    // Long-GOP low-bitrate MPEG4 macroblock smear (portable across FFmpeg builds without bsf noise=drop)
+    await runCodecFfmpeg(
+      job,
+      [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-i', currentPath,
+        '-c:v', 'mpeg4',
+        '-g', '999',
+        '-keyint_min', '999',
+        '-sc_threshold', '0',
+        '-q:v', '22',
+        '-an',
+        moshIntermediate,
+      ],
+      'Bitstream datamosh encode',
+    );
+    await runCodecFfmpeg(
+      job,
+      [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-i', moshIntermediate,
+        '-i', currentPath,
+        '-map', '0:v',
+        '-map', '1:a?',
+        '-vf', 'lagfun=decay=0.9,chromashift=cbh=6:crh=-6,format=yuv420p',
+        ...encodeFlags,
+        '-c:a', 'copy',
+        '-movflags', '+faststart',
+        moshOut,
+      ],
+      'Bitstream datamosh composite',
+    );
+    currentPath = moshOut;
+  }
+
+  if (runMotionVectors) {
+    const mvSource = path.join(rendersDir(), `.mv-${job.id}.avi`);
+    tempFilesToClean.push(mvSource);
+    await runCodecFfmpeg(
+      job,
+      [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-i', currentPath,
+        '-c:v', 'mpeg4',
+        '-q:v', '5',
+        '-g', String(Math.max(12, project.fps)),
+        '-an',
+        mvSource,
+      ],
+      'Motion-vector analysis encode',
+    );
+    await runCodecFfmpeg(
+      job,
+      [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-flags2', '+export_mvs',
+        '-i', mvSource,
+        '-i', currentPath,
+        '-map', '0:v',
+        '-map', '1:a?',
+        '-vf', 'codecview=mv=pf+bf+bb,format=yuv420p',
+        ...encodeFlags,
+        '-c:a', 'copy',
+        '-movflags', '+faststart',
+        outputMp4Path,
+      ],
+      'Motion-vector overlay render',
+    );
+  }
+}
+
 export function cancelStreamInjectJob(jobId: string): boolean {
   const job = jobs.find((j) => j.id === jobId);
   if (!job || job.status !== 'running') return false;
-  const child = activeProcesses.get(jobId);
-  if (!child) return false;
+  const procs = activeProcesses.get(jobId);
+  if (!procs || procs.length === 0) return false;
   job.status = 'cancelled';
-  child.kill('SIGTERM');
+  for (const child of procs) {
+    try {
+      child.kill('SIGTERM');
+    } catch {
+      // Process may already have exited.
+    }
+  }
   return true;
 }
 
@@ -866,9 +1400,12 @@ export function registerStreamInjectServices(app: Express, deps: StreamInjectSer
       bgmAudioFile: project.audio.bgmTrack ? `<asset:${project.audio.bgmTrack.assetId}@v${project.audio.bgmTrack.version}>` : undefined,
       srtFilePath: project.captions.length > 0 ? '<captions.srt>' : undefined,
       supportsDrawtext: caps.filters.drawtext,
-    fontFile: streamInjectDrawtextFontFile(),
+      fontFile: streamInjectDrawtextFontFile(),
       supportsSubtitles: caps.filters.subtitles,
       supportsSidechain: caps.filters.sidechaincompress,
+      ...(hasOverlaySimulations(project.vfx?.simulations)
+        ? { simOverlayPipe: getSimRenderSize(project.width, project.height) }
+        : {}),
     });
     res.setHeader('Cache-Control', 'no-store');
     return res.json({

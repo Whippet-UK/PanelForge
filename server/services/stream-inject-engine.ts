@@ -7,9 +7,14 @@ import type {
   StreamInjectMotionPreset,
   StreamInjectPhysicsFxTag,
   StreamInjectProject,
+  StreamInjectSimSettings,
   StreamInjectVfxConfig,
   StreamInjectWatermarkCorner,
 } from '../../src/types/streamInject.ts';
+import {
+  hasOverlaySimulations,
+  normalizeSimSettings,
+} from '../../src/utils/streamInjectSimEngine.ts';
 
 const VALID_ASPECTS = new Set<StreamInjectAspect>(['16:9', '9:16']);
 const VALID_MOTIONS = new Set<StreamInjectMotionPreset>(['none', 'spring', 'bounce', 'drift', 'pulse', 'float', 'orbit']);
@@ -21,36 +26,76 @@ const VALID_BG_THEMES = new Set<StreamInjectBackgroundTheme>([
   'cyber-horizon',
 ]);
 const VALID_PHYSICS_FX = new Set<StreamInjectPhysicsFxTag>([
+  // Optical & Light (10)
   'volumetric_glow',
+  'chromatic_aberration',
   'anamorphic_flare',
+  'anamorphic_streak',
   'god_rays',
   'caustics',
+  'phosphor_persistence',
+  'temporal_rgb_echo',
+  'tilt_shift_bokeh',
+  'prism_dispersion',
+  // Distortion & Warp (15)
+  'screen_shake',
   'shockwave',
   'wave_line',
   'heat_haze',
   'liquid_flow',
   'pinch_bulge',
   'fisheye_wide',
+  'radial_lens',
   'vortex_swirl',
   'kaleidoscope',
+  'slit_scan',
+  'optical_flow_warp',
+  'tape_roll',
+  'droste_zoom',
+  'voronoi_shatter',
+  // Retro & Glitch (13)
+  'glitch_flicker',
   'crt_scanlines',
   'vhs_tracking',
+  'chroma_subsampling',
   'pixelate',
   'bayer_dither',
   'halftone_dots',
   'datamosh',
+  'bitstream_datamosh',
+  'motion_vectors',
+  'jpeg_dct_blocks',
+  'ascii_braille',
+  'temporal_echo_stutter',
+  // Stylize & Motion (17)
   'edge_glow',
+  'sobel_kirsch',
   'duotone_cyber',
-  'film_grain',
+  'dissolve_burn',
   'motion_trails',
+  'motion_amplify',
+  'temporal_median',
+  'film_grain',
+  'vignette_pulse',
   'posterize',
+  'bitplane_slicing',
+  'blue_noise_dither',
+  'kuwahara_oil',
   'solarize',
   'emboss_relief',
-  'dissolve_burn',
-  'vignette_pulse',
   'color_invert',
   'page_curl',
 ]);
+
+export const TWO_PASS_FX_TAGS: ReadonlySet<StreamInjectPhysicsFxTag> = new Set([
+  'bitstream_datamosh',
+  'motion_vectors',
+]);
+
+export function hasTwoPassVfx(tags?: readonly StreamInjectPhysicsFxTag[] | null): boolean {
+  if (!tags || tags.length === 0) return false;
+  return tags.some((t) => TWO_PASS_FX_TAGS.has(t));
+}
 const VALID_TRACKS = new Set(['background', 'media', 'pip', 'text', 'audio']);
 const VALID_KINDS = new Set(['solid', 'image', 'video', 'audio', 'pip-window', 'profile-circle', 'text']);
 const VALID_CORNERS = new Set<StreamInjectWatermarkCorner>(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
@@ -435,23 +480,27 @@ export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): 
     : undefined;
 
   const rawVfx = raw.vfx && typeof raw.vfx === 'object' ? (raw.vfx as Record<string, unknown>) : null;
-  const physicsFxList: StreamInjectPhysicsFxTag[] =
-    rawVfx && Array.isArray(rawVfx.physicsFx)
-      ? Array.from(
-          new Set(
-            rawVfx.physicsFx
-              .map((tag) => String(tag) as StreamInjectPhysicsFxTag)
-              .filter((tag) => VALID_PHYSICS_FX.has(tag)),
-          ),
-        )
-      : [];
+  const migratedSet = new Set<StreamInjectPhysicsFxTag>();
+  if (rawVfx && Array.isArray(rawVfx.physicsFx)) {
+    for (const entry of rawVfx.physicsFx) {
+      const tag = String(entry) as StreamInjectPhysicsFxTag;
+      if (VALID_PHYSICS_FX.has(tag)) migratedSet.add(tag);
+    }
+  }
+  // Seamless migration from legacy top-4 boolean checkboxes into unified physicsFx tags
+  if (rawVfx?.glitchFlicker) migratedSet.add('glitch_flicker');
+  if (rawVfx?.screenShake) migratedSet.add('screen_shake');
+  if (rawVfx?.volumetricBloom) migratedSet.add('volumetric_glow');
+  if (rawVfx?.chromaticAberration) migratedSet.add('chromatic_aberration');
+  const physicsFxList = Array.from(migratedSet);
+  const simulations: StreamInjectSimSettings | undefined =
+    rawVfx && rawVfx.simulations && typeof rawVfx.simulations === 'object'
+      ? normalizeSimSettings(rawVfx.simulations as Partial<StreamInjectSimSettings>)
+      : undefined;
   const vfx: StreamInjectVfxConfig | undefined = rawVfx
     ? {
-        glitchFlicker: Boolean(rawVfx.glitchFlicker),
-        screenShake: Boolean(rawVfx.screenShake),
-        volumetricBloom: Boolean(rawVfx.volumetricBloom),
-        chromaticAberration: Boolean(rawVfx.chromaticAberration),
         ...(physicsFxList.length > 0 ? { physicsFx: physicsFxList } : {}),
+        ...(simulations && simulations.enabled.length > 0 ? { simulations } : {}),
       }
     : undefined;
 
@@ -621,6 +670,8 @@ export interface StreamInjectResolvedMedia {
   fontFile?: string;
   supportsSubtitles: boolean;
   supportsSidechain: boolean;
+  /** When true, expects a rawvideo RGBA physics overlay piped on stdin (pipe:0). */
+  simOverlayPipe?: { width: number; height: number };
 }
 
 export function buildStreamInjectFiltergraph(
@@ -797,6 +848,24 @@ export function buildStreamInjectFiltergraph(
     currentVideo = subOut;
   }
 
+  // Optional True Physics Simulation RGBA overlay (piped live from Node.js pixel-buffer engine)
+  if (resolved.simOverlayPipe && hasOverlaySimulations(project.vfx?.simulations)) {
+    const simIdx = inputIdx++;
+    const { width: sw, height: sh } = resolved.simOverlayPipe;
+    inputs.push(
+      '-f', 'rawvideo',
+      '-pix_fmt', 'rgba',
+      '-s', `${sw}x${sh}`,
+      '-r', String(project.fps),
+      '-i', 'pipe:0',
+    );
+    const simScaled = nextLabel('sim');
+    const simOver = nextLabel('v');
+    chains.push(`[${simIdx}:v]scale=${project.width}:${project.height}:flags=bilinear,format=rgba${simScaled}`);
+    chains.push(`${currentVideo}${simScaled}overlay=0:0:eof_action=pass${simOver}`);
+    currentVideo = simOver;
+  }
+
   // Optional Kinetic VFX post-passes (all real native FFmpeg filters, label-safe for stacking)
   const fxSet = new Set<StreamInjectPhysicsFxTag>(project.vfx?.physicsFx ?? []);
   const W = project.width;
@@ -878,8 +947,15 @@ export function buildStreamInjectFiltergraph(
     currentVideo = out;
   }
 
+  if (fxSet.has('radial_lens')) {
+    applySimple('lenscorrection=cx=0.5:cy=0.5:k1=0.22:k2=0.05');
+  }
+  if (fxSet.has('tape_roll')) {
+    applySimple('scroll=v=0.14');
+  }
+
   // --- Camera Shake & Geometric Wave/Shockwave Overlays ---
-  if (project.vfx?.screenShake) {
+  if (fxSet.has('screen_shake')) {
     const shakeW = Math.round((W * 1.04) / 2) * 2;
     const shakeH = Math.round((H * 1.04) / 2) * 2;
     applySimple(
@@ -897,7 +973,7 @@ export function buildStreamInjectFiltergraph(
   }
 
   // --- Optical & Light Effects ---
-  if (project.vfx?.volumetricBloom || fxSet.has('volumetric_glow')) {
+  if (fxSet.has('volumetric_glow')) {
     applyScreenBlend(
       "lutrgb=r='if(gt(val,140),val,0)':g='if(gt(val,140),val,0)':b='if(gt(val,140),val,0)',gblur=sigma=14",
       0.62,
@@ -907,6 +983,12 @@ export function buildStreamInjectFiltergraph(
     applyScreenBlend(
       "lutrgb=r='if(gt(val,160),val,0)':g='if(gt(val,160),val,0)':b='if(gt(val,160),val,0)',gblur=sigma=38:sigmaV=2",
       0.75,
+    );
+  }
+  if (fxSet.has('anamorphic_streak')) {
+    applyScreenBlend(
+      "lutrgb=r='if(gt(val,175),val,0)':g='if(gt(val,175),val,0)':b='if(gt(val,175),val,0)',gblur=sigma=55:sigmaV=1.5",
+      0.82,
     );
   }
   if (fxSet.has('god_rays')) {
@@ -923,10 +1005,33 @@ export function buildStreamInjectFiltergraph(
       `scale=${hw}:${hh},format=gbrp,geq=r='clip(r(X,Y)+28*${wave},0,255)':g='clip(g(X,Y)+48*${wave},0,255)':b='clip(b(X,Y)+60*${wave},0,255)',scale=${W}:${H}`,
     );
   }
+  if (fxSet.has('phosphor_persistence')) {
+    applySimple('lagfun=decay=0.92');
+  }
+  if (fxSet.has('tilt_shift_bokeh')) {
+    const bandH = Math.max(16, Math.round((H * 0.36) / 2) * 2);
+    const bandY = Math.round((H - bandH) / 2);
+    const tsBase = nextLabel('fx');
+    const tsSharp = nextLabel('fx');
+    const tsBlur = nextLabel('fx');
+    const tsCrop = nextLabel('fx');
+    const out = nextLabel('v');
+    chains.push(`${currentVideo}split=2${tsBase}${tsSharp}`);
+    chains.push(`${tsBase}gblur=sigma=10${tsBlur}`);
+    chains.push(`${tsSharp}crop=${W}:${bandH}:0:${bandY}${tsCrop}`);
+    chains.push(`${tsBlur}${tsCrop}overlay=0:${bandY}${out}`);
+    currentVideo = out;
+  }
+  if (fxSet.has('prism_dispersion')) {
+    applySimple('rgbashift=rh=-9:rv=-2:gh=0:gv=1:bh=9:bv=2,eq=saturation=1.25');
+  }
 
   // --- Stylize & Motion ---
   if (fxSet.has('edge_glow')) {
     applyScreenBlend('edgedetect=mode=colormix:high=0.25:low=0.08,gblur=sigma=1.5', 0.8);
+  }
+  if (fxSet.has('sobel_kirsch')) {
+    applySimple("convolution='1 0 -1 2 0 -2 1 0 -1:1 2 1 0 0 0 -1 -2 -1:1 0 -1 2 0 -2 1 0 -1:0 0 0 0 1 0 0 0 0:1:1:1:1:128:128:128:0'");
   }
   if (fxSet.has('dissolve_burn')) {
     applyScreenBlend(
@@ -939,6 +1044,12 @@ export function buildStreamInjectFiltergraph(
   }
   if (fxSet.has('motion_trails')) {
     applySimple("format=gbrp,tmix=frames=3:weights='1 0.55 0.3',format=yuv420p");
+  }
+  if (fxSet.has('motion_amplify')) {
+    applySimple('amplify=radius=2:factor=6:threshold=10');
+  }
+  if (fxSet.has('temporal_median')) {
+    applySimple('tmedian=radius=2');
   }
   if (fxSet.has('posterize')) {
     applySimple('lutrgb=r=floor(val/64)*64:g=floor(val/64)*64:b=floor(val/64)*64');
@@ -964,6 +1075,12 @@ export function buildStreamInjectFiltergraph(
     const dw = Math.max(32, Math.round(W / 6));
     const dh = Math.max(18, Math.round(H / 6));
     applySimple(`lagfun=decay=0.88,chromashift=cbh=6:crh=-6,scale=${dw}:${dh}:flags=neighbor,scale=${W}:${H}:flags=neighbor`);
+  }
+  if (fxSet.has('chroma_subsampling')) {
+    applySimple('format=yuv410p,format=yuv420p');
+  }
+  if (fxSet.has('temporal_echo_stutter')) {
+    applySimple(`tmix=frames=4:weights='1 0.65 0.4 0.2',framestep=2,setpts=2*PTS,fps=${project.fps}`);
   }
   if (fxSet.has('pixelate')) {
     const pw = Math.max(24, Math.round(W / 12));
@@ -992,10 +1109,10 @@ export function buildStreamInjectFiltergraph(
   if (fxSet.has('film_grain')) {
     applySimple('noise=alls=12:allf=t+u');
   }
-  if (project.vfx?.chromaticAberration) {
+  if (fxSet.has('chromatic_aberration')) {
     applySimple('rgbashift=rh=-3:bh=3');
   }
-  if (project.vfx?.glitchFlicker) {
+  if (fxSet.has('glitch_flicker')) {
     applySimple('noise=alls=6:allf=t');
   }
 

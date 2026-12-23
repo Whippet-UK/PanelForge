@@ -10,12 +10,19 @@ export type StreamInjectBackgroundTheme =
   | 'cyber-horizon';
 
 export type StreamInjectPhysicsFxTag =
-  // Optical & Light
+  // Optical & Light (10)
   | 'volumetric_glow'
+  | 'chromatic_aberration'
   | 'anamorphic_flare'
   | 'god_rays'
   | 'caustics'
-  // Distortion & Warping
+  | 'phosphor_persistence'
+  | 'temporal_rgb_echo'
+  | 'anamorphic_streak'
+  | 'tilt_shift_bokeh'
+  | 'prism_dispersion'
+  // Distortion & Warp (15)
+  | 'screen_shake'
   | 'shockwave'
   | 'wave_line'
   | 'heat_haze'
@@ -24,24 +31,44 @@ export type StreamInjectPhysicsFxTag =
   | 'fisheye_wide'
   | 'vortex_swirl'
   | 'kaleidoscope'
-  // Retro, Glitch & Stylization
+  | 'slit_scan'
+  | 'optical_flow_warp'
+  | 'tape_roll'
+  | 'radial_lens'
+  | 'droste_zoom'
+  | 'voronoi_shatter'
+  // Retro & Glitch (13)
+  | 'glitch_flicker'
   | 'crt_scanlines'
   | 'vhs_tracking'
   | 'pixelate'
   | 'bayer_dither'
   | 'halftone_dots'
   | 'datamosh'
+  | 'bitstream_datamosh'
+  | 'motion_vectors'
+  | 'chroma_subsampling'
+  | 'jpeg_dct_blocks'
+  | 'ascii_braille'
+  | 'temporal_echo_stutter'
+  // Stylize & Motion (17)
   | 'edge_glow'
   | 'duotone_cyber'
-  | 'film_grain'
+  | 'dissolve_burn'
   | 'motion_trails'
+  | 'film_grain'
+  | 'vignette_pulse'
   | 'posterize'
   | 'solarize'
   | 'emboss_relief'
-  | 'dissolve_burn'
-  | 'vignette_pulse'
   | 'color_invert'
-  | 'page_curl';
+  | 'page_curl'
+  | 'kuwahara_oil'
+  | 'temporal_median'
+  | 'sobel_kirsch'
+  | 'bitplane_slicing'
+  | 'motion_amplify'
+  | 'blue_noise_dither';
 
 export type StreamInjectTrackKind =
   | 'background'
@@ -164,12 +191,50 @@ export interface StreamInjectCanvasConfig {
   overlayCyberGrid: boolean;
 }
 
+export type StreamInjectSimulationTag =
+  | 'water_buoyancy'
+  | 'verlet_cloth'
+  | 'metaballs'
+  | 'pixel_sorting'
+  | 'ripple_tank'
+  | 'gray_scott'
+  | 'falling_sand'
+  | 'particle_boids'
+  | 'eulerian_fluid'
+  | 'pressurized_jelly';
+
+export interface StreamInjectSimSettings {
+  enabled: StreamInjectSimulationTag[];
+  /** Global intensity multiplier (0.2..2.0, default 1.0) */
+  intensity: number;
+  /** Global simulation speed multiplier (0.25..2.5, default 1.0) */
+  speed: number;
+  /** Accent hex color for water, cloth, metaballs, fluid, and jelly */
+  colorHex: string;
+  /** Water height fraction measured from the bottom edge (0.15..0.65, default 0.28) */
+  waterLevel: number;
+  /** Cloth simulation layout */
+  clothPinMode: 'banner' | 'ropes' | 'both';
+  /** Number of SDF metaballs (3..10, default 6) */
+  metaballCount: number;
+  /** Pixel sorting scan axis */
+  pixelSortDirection: 'vertical' | 'horizontal';
+  /** Lower luminance threshold for pixel sorting spans (0.15..0.90, default 0.45) */
+  pixelSortThreshold: number;
+  /** Modulate physics/pixel-buffer parameters using real FFT audio bands from linked audio track */
+  audioReactive?: boolean;
+  /** Audio-reactive sensitivity multiplier (0.2..2.5, default 1.0) */
+  audioReactiveGain?: number;
+}
+
 export interface StreamInjectVfxConfig {
-  glitchFlicker: boolean;
-  screenShake: boolean;
-  volumetricBloom: boolean;
-  chromaticAberration: boolean;
+  /** Legacy core booleans retained only for backward-compatible project loading; normalized into physicsFx */
+  glitchFlicker?: boolean;
+  screenShake?: boolean;
+  volumetricBloom?: boolean;
+  chromaticAberration?: boolean;
   physicsFx?: StreamInjectPhysicsFxTag[];
+  simulations?: StreamInjectSimSettings;
 }
 
 export interface StreamInjectProject {

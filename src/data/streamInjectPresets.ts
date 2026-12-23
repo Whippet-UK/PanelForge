@@ -5,6 +5,8 @@ import type {
   StreamInjectLayer,
   StreamInjectPhysicsFxTag,
   StreamInjectProject,
+  StreamInjectSimSettings,
+  StreamInjectSimulationTag,
   StreamInjectVfxConfig,
 } from '../types/streamInject';
 
@@ -53,6 +55,7 @@ export interface StreamInjectPhysicsFxOption {
   category: StreamInjectFxCategory;
   description: string;
   ffmpegFilter: string;
+  engine?: 'ffmpeg' | 'pixel-buffer' | '2-pass';
   heavy?: boolean;
 }
 
@@ -64,13 +67,22 @@ export const STREAM_INJECT_FX_CATEGORIES: Array<{ id: StreamInjectFxCategory; la
 ];
 
 export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
-  // Optical & Light
+  // Optical & Light (10)
   {
     id: 'volumetric_glow',
     label: 'Volumetric Glow',
     category: 'optical',
     description: 'Bright-pass soft screen bloom around highlights and neon typography.',
     ffmpegFilter: 'lutrgb + gblur + blend(screen)',
+    engine: 'ffmpeg',
+  },
+  {
+    id: 'chromatic_aberration',
+    label: 'Chromatic Aberration',
+    category: 'optical',
+    description: 'Splits red and blue channels outward for lens fringing or impact hits.',
+    ffmpegFilter: 'rgbashift rh=-3 bh=3',
+    engine: 'ffmpeg',
   },
   {
     id: 'anamorphic_flare',
@@ -78,6 +90,15 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'optical',
     description: 'Wide horizontal cinema lens streak across bright highlights.',
     ffmpegFilter: 'lutrgb + gblur(h) + blend(screen)',
+    engine: 'ffmpeg',
+  },
+  {
+    id: 'anamorphic_streak',
+    label: 'Anamorphic Streak',
+    category: 'optical',
+    description: 'Ultra-wide high-threshold horizontal streak convolution over specular peaks.',
+    ffmpegFilter: 'lutrgb + gblur(sigmaH=55,V=1.5)',
+    engine: 'ffmpeg',
   },
   {
     id: 'god_rays',
@@ -85,6 +106,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'optical',
     description: 'Angled volumetric light beam wash blended from bright regions.',
     ffmpegFilter: 'lutrgb + gblur + rotate + blend(screen)',
+    engine: 'ffmpeg',
   },
   {
     id: 'caustics',
@@ -92,15 +114,57 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'optical',
     description: 'Animated cyan/blue refracted water light web overlay.',
     ffmpegFilter: 'geq wave mesh (half-res)',
+    engine: 'ffmpeg',
     heavy: true,
   },
-  // Distortion & Warp
+  {
+    id: 'phosphor_persistence',
+    label: 'Phosphor Persistence',
+    category: 'optical',
+    description: 'Exponential CRT decay trails where bright pixels slowly fade.',
+    ffmpegFilter: 'lagfun decay=0.92',
+    engine: 'ffmpeg',
+  },
+  {
+    id: 'temporal_rgb_echo',
+    label: 'Temporal RGB Echo',
+    category: 'optical',
+    description: 'Ring-buffer pass compositing R(t), G(t-2), and B(t-4) from past frames.',
+    ffmpegFilter: 'RGBA ring buffer (t, t-2, t-4)',
+    engine: 'pixel-buffer',
+  },
+  {
+    id: 'tilt_shift_bokeh',
+    label: 'Tilt-Shift Bokeh',
+    category: 'optical',
+    description: 'Selective horizontal focal band with soft top/bottom depth-of-field blur.',
+    ffmpegFilter: 'split + gblur + crop + overlay',
+    engine: 'ffmpeg',
+  },
+  {
+    id: 'prism_dispersion',
+    label: 'Prism Dispersion',
+    category: 'optical',
+    description: 'Multi-axis spectral channel refraction with boosted iridescent chroma.',
+    ffmpegFilter: 'rgbashift + eq(sat)',
+    engine: 'ffmpeg',
+  },
+  // Distortion & Warp (15)
+  {
+    id: 'screen_shake',
+    label: 'Screen Shake Rumble',
+    category: 'distortion',
+    description: 'Animated overscaled camera shake synchronized to playback time.',
+    ffmpegFilter: 'overscaled crop sin/cos',
+    engine: 'ffmpeg',
+  },
   {
     id: 'shockwave',
     label: 'Shockwave Ripple',
     category: 'distortion',
     description: 'Expanding radial energy ring pulse synced to the playhead.',
     ffmpegFilter: 'drawbox expanding ring',
+    engine: 'ffmpeg',
   },
   {
     id: 'wave_line',
@@ -108,6 +172,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'distortion',
     description: 'Rolling sinusoidal cyan scan beam sweeping vertically.',
     ffmpegFilter: 'drawbox sin wave',
+    engine: 'ffmpeg',
   },
   {
     id: 'heat_haze',
@@ -115,6 +180,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'distortion',
     description: 'Vertical-scrolling refraction shimmer using noise displacement.',
     ffmpegFilter: 'displace + scroll + gblur',
+    engine: 'ffmpeg',
   },
   {
     id: 'liquid_flow',
@@ -122,6 +188,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'distortion',
     description: 'Smooth organic fluid warping driven by blurred animated noise.',
     ffmpegFilter: 'displace + gblur + scroll',
+    engine: 'ffmpeg',
   },
   {
     id: 'pinch_bulge',
@@ -129,6 +196,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'distortion',
     description: 'Centered radial spherical lens pinch distortion.',
     ffmpegFilter: 'lenscorrection k1=+0.35',
+    engine: 'ffmpeg',
   },
   {
     id: 'fisheye_wide',
@@ -136,6 +204,15 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'distortion',
     description: 'Wide-angle barrel distortion mimicking action cameras.',
     ffmpegFilter: 'lenscorrection k1=-0.38',
+    engine: 'ffmpeg',
+  },
+  {
+    id: 'radial_lens',
+    label: 'Radial Lens Warp',
+    category: 'distortion',
+    description: 'Subtle quadratic barrel/pincushion lens curvature remap.',
+    ffmpegFilter: 'lenscorrection k1=+0.22',
+    engine: 'ffmpeg',
   },
   {
     id: 'vortex_swirl',
@@ -143,6 +220,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'distortion',
     description: 'Polar swirl distortion strongest toward the canvas center.',
     ffmpegFilter: 'geq polar twist (half-res)',
+    engine: 'ffmpeg',
     heavy: true,
   },
   {
@@ -151,14 +229,64 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'distortion',
     description: 'Fast 4-way mirrored symmetry fold from the top-left quadrant.',
     ffmpegFilter: 'crop + hflip + vflip + stack',
+    engine: 'ffmpeg',
   },
-  // Retro & Glitch
+  {
+    id: 'slit_scan',
+    label: 'Slit-Scan Time Warp',
+    category: 'distortion',
+    description: 'Samples horizontal scanlines from staggered past frames in a ring buffer.',
+    ffmpegFilter: 'RGBA temporal scanline map',
+    engine: 'pixel-buffer',
+  },
+  {
+    id: 'optical_flow_warp',
+    label: 'Optical Flow Warp',
+    category: 'distortion',
+    description: 'Dense frame-to-frame motion gradient driving velocity pixel advection.',
+    ffmpegFilter: 'gradient flow advection pass',
+    engine: 'pixel-buffer',
+  },
+  {
+    id: 'tape_roll',
+    label: 'Tape Roll / V-Sync',
+    category: 'distortion',
+    description: 'Continuous vertical frame wrap mimicking broken VHS vertical hold.',
+    ffmpegFilter: 'scroll v=0.14',
+    engine: 'ffmpeg',
+  },
+  {
+    id: 'droste_zoom',
+    label: 'Droste Infinite Zoom',
+    category: 'distortion',
+    description: 'Precomputed log-polar coordinate map recursively tiling the frame inside itself.',
+    ffmpegFilter: 'log-polar LUT remap',
+    engine: 'pixel-buffer',
+  },
+  {
+    id: 'voronoi_shatter',
+    label: 'Voronoi Glass Shatter',
+    category: 'distortion',
+    description: 'Procedural Voronoi cells with per-shard UV offsets and specular bevels.',
+    ffmpegFilter: 'Voronoi cell LUT + bevel',
+    engine: 'pixel-buffer',
+  },
+  // Retro & Glitch (13)
+  {
+    id: 'glitch_flicker',
+    label: 'Glitch / Neon Flicker',
+    category: 'retro',
+    description: 'High-frequency temporal static noise and flicker shimmer.',
+    ffmpegFilter: 'noise alls=6 allf=t',
+    engine: 'ffmpeg',
+  },
   {
     id: 'crt_scanlines',
     label: 'CRT Scanlines',
     category: 'retro',
     description: 'Classic horizontal phosphor monitor scanlines.',
     ffmpegFilter: 'drawgrid h=4',
+    engine: 'ffmpeg',
   },
   {
     id: 'vhs_tracking',
@@ -166,6 +294,15 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'retro',
     description: 'Chroma bleed, analog snow noise, and CRT scanlines combined.',
     ffmpegFilter: 'chromashift + noise + drawgrid',
+    engine: 'ffmpeg',
+  },
+  {
+    id: 'chroma_subsampling',
+    label: '4:1:0 Chroma Bleed',
+    category: 'retro',
+    description: 'Authentic VHS analog color smear via yuv410p chroma subsampling.',
+    ffmpegFilter: 'format=yuv410p,yuv420p',
+    engine: 'ffmpeg',
   },
   {
     id: 'pixelate',
@@ -173,6 +310,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'retro',
     description: 'Coarse retro block grid via nearest-neighbor downscale/upscale.',
     ffmpegFilter: 'scale neighbor down/up',
+    engine: 'ffmpeg',
   },
   {
     id: 'bayer_dither',
@@ -180,6 +318,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'retro',
     description: 'True 16-color ordered Bayer matrix dithering for retro aesthetics.',
     ffmpegFilter: 'palettegen + paletteuse(bayer)',
+    engine: 'ffmpeg',
   },
   {
     id: 'halftone_dots',
@@ -187,6 +326,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'retro',
     description: 'High-contrast monochrome print screen grid texture.',
     ffmpegFilter: 'gray + drawgrid + eq',
+    engine: 'ffmpeg',
   },
   {
     id: 'datamosh',
@@ -194,14 +334,64 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'retro',
     description: 'Lagged frame smearing, chroma shift, and block glitch grit.',
     ffmpegFilter: 'lagfun + chromashift + scale',
+    engine: 'ffmpeg',
   },
-  // Stylize & Motion
+  {
+    id: 'bitstream_datamosh',
+    label: 'Bitstream Datamosh',
+    category: 'retro',
+    description: '2-pass long-GOP MPEG4 macroblock smear mimicking stripped I-frames.',
+    ffmpegFilter: 'mpeg4 GOP=999 q=22 + lagfun',
+    engine: '2-pass',
+  },
+  {
+    id: 'motion_vectors',
+    label: 'Motion Vector Overlay',
+    category: 'retro',
+    description: '2-pass decode-time FFmpeg codecview rendering real P/B-frame motion arrows.',
+    ffmpegFilter: 'export_mvs + codecview',
+    engine: '2-pass',
+  },
+  {
+    id: 'jpeg_dct_blocks',
+    label: 'JPEG / DCT Blocks',
+    category: 'retro',
+    description: '8×8 macroblock quantization, coarse chroma blocks, and edge ringing.',
+    ffmpegFilter: '8×8 RGBA block quantizer',
+    engine: 'pixel-buffer',
+  },
+  {
+    id: 'ascii_braille',
+    label: 'ASCII / Braille Matrix',
+    category: 'retro',
+    description: 'Downsampled phosphor dot-matrix glyphs derived from frame luminance.',
+    ffmpegFilter: '2×3 Braille luminance pass',
+    engine: 'pixel-buffer',
+  },
+  {
+    id: 'temporal_echo_stutter',
+    label: 'Echo & Stutter',
+    category: 'retro',
+    description: 'Weighted 4-frame trailing echo combined with 2x frame-hold stutter.',
+    ffmpegFilter: 'tmix(4) + framestep=2',
+    engine: 'ffmpeg',
+  },
+  // Stylize & Motion (17)
   {
     id: 'edge_glow',
     label: 'Neon Edge Glow',
     category: 'stylize',
     description: 'Detects bright silhouettes and adds a glowing neon contour pass.',
     ffmpegFilter: 'edgedetect + gblur + blend',
+    engine: 'ffmpeg',
+  },
+  {
+    id: 'sobel_kirsch',
+    label: 'Sobel / Kirsch Matrix',
+    category: 'stylize',
+    description: '3×3 directional edge/relief convolution kernel.',
+    ffmpegFilter: 'convolution Sobel 3×3',
+    engine: 'ffmpeg',
   },
   {
     id: 'duotone_cyber',
@@ -209,6 +399,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'stylize',
     description: 'Cool cyan shadows pushed against warm magenta/pink highlights.',
     ffmpegFilter: 'colorbalance + eq',
+    engine: 'ffmpeg',
   },
   {
     id: 'dissolve_burn',
@@ -216,6 +407,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'stylize',
     description: 'Glowing amber/fire emissive contour edges blended over the scene.',
     ffmpegFilter: 'edgedetect + colorbalance + blend',
+    engine: 'ffmpeg',
   },
   {
     id: 'motion_trails',
@@ -223,6 +415,23 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'stylize',
     description: 'Blends recent frames together for smooth ghosted motion echoes.',
     ffmpegFilter: 'tmix 3 frames',
+    engine: 'ffmpeg',
+  },
+  {
+    id: 'motion_amplify',
+    label: 'Motion Amplify',
+    category: 'stylize',
+    description: 'Exaggerates subtle micro-movements between consecutive frames.',
+    ffmpegFilter: 'amplify radius=2 factor=6',
+    engine: 'ffmpeg',
+  },
+  {
+    id: 'temporal_median',
+    label: 'Temporal Median',
+    category: 'stylize',
+    description: 'Sliding-window median filter erasing fast movers while preserving static scenes.',
+    ffmpegFilter: 'tmedian radius=2',
+    engine: 'ffmpeg',
   },
   {
     id: 'film_grain',
@@ -230,6 +439,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'stylize',
     description: 'Temporal + uniform organic cinema grain overlay.',
     ffmpegFilter: 'noise alls=12',
+    engine: 'ffmpeg',
   },
   {
     id: 'vignette_pulse',
@@ -237,6 +447,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'stylize',
     description: 'Softly pulsing dark cinema border synchronized to time.',
     ffmpegFilter: 'vignette eval=frame',
+    engine: 'ffmpeg',
   },
   {
     id: 'posterize',
@@ -244,6 +455,31 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'stylize',
     description: 'Quantizes RGB bands into bold flat comic-book color steps.',
     ffmpegFilter: 'lutrgb floor/64',
+    engine: 'ffmpeg',
+  },
+  {
+    id: 'bitplane_slicing',
+    label: 'Bitplane Slicing',
+    category: 'stylize',
+    description: 'Masks and XORs upper RGB bitplanes for harsh digital posterization.',
+    ffmpegFilter: 'RGBA bitwise plane slice',
+    engine: 'pixel-buffer',
+  },
+  {
+    id: 'blue_noise_dither',
+    label: 'Blue-Noise Stipple',
+    category: 'stylize',
+    description: 'High-frequency tileable blue-noise threshold stipple dithering.',
+    ffmpegFilter: '64×64 interleaved gradient noise',
+    engine: 'pixel-buffer',
+  },
+  {
+    id: 'kuwahara_oil',
+    label: 'Kuwahara Oil Paint',
+    category: 'stylize',
+    description: 'Edge-preserving 4-quadrant variance-minimizing painterly smoothing.',
+    ffmpegFilter: 'Kuwahara 4-quadrant pass',
+    engine: 'pixel-buffer',
   },
   {
     id: 'solarize',
@@ -251,6 +487,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'stylize',
     description: 'Midtone-peaked curves inversion for psychedelic chrome contrast.',
     ffmpegFilter: 'curves 0/0 0.5/1 1/0',
+    engine: 'ffmpeg',
   },
   {
     id: 'emboss_relief',
@@ -258,6 +495,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'stylize',
     description: '3×3 directional convolution kernel producing sculpted relief.',
     ffmpegFilter: 'convolution 3×3',
+    engine: 'ffmpeg',
   },
   {
     id: 'color_invert',
@@ -265,6 +503,7 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'stylize',
     description: 'Negative film color inversion across all channels.',
     ffmpegFilter: 'negate',
+    engine: 'ffmpeg',
   },
   {
     id: 'page_curl',
@@ -272,8 +511,114 @@ export const STREAM_INJECT_PHYSICS_FX_OPTIONS: StreamInjectPhysicsFxOption[] = [
     category: 'stylize',
     description: 'Subtle folded-corner shading vignette preview & export accent.',
     ffmpegFilter: 'vignette corner accent',
+    engine: 'ffmpeg',
   },
 ];
+
+export interface StreamInjectSimulationOption {
+  id: StreamInjectSimulationTag;
+  label: string;
+  badge: string;
+  description: string;
+  mode: 'overlay' | 'pixel-buffer';
+}
+
+export const STREAM_INJECT_SIMULATION_OPTIONS: StreamInjectSimulationOption[] = [
+  {
+    id: 'water_buoyancy',
+    label: '2D Water & Buoyancy',
+    badge: 'Gerstner + Archimedes',
+    description:
+      'Multi-harmonic Gerstner waves with Fresnel depth fog, caustic filaments, glowing foam crest, and floating beacon buoys using real buoyancy and slope-torque physics.',
+    mode: 'overlay',
+  },
+  {
+    id: 'verlet_cloth',
+    label: 'Verlet Cloth & Rope',
+    badge: 'Point-Mass Solver',
+    description:
+      'True Verlet-integrated hanging banner cloth and swinging cables driven by turbulent wind gusts and iterative distance constraint relaxation.',
+    mode: 'overlay',
+  },
+  {
+    id: 'metaballs',
+    label: 'Metaballs (2D SDF)',
+    badge: 'Fluid Field',
+    description:
+      'Smooth inverse-square signed distance field blobs with analytical normal Fresnel lighting, specular liquid sheen, and soft plasma halos.',
+    mode: 'overlay',
+  },
+  {
+    id: 'pixel_sorting',
+    label: 'Pixel Sorting',
+    badge: '2-Pass RGBA Buffer',
+    description:
+      'Sorts contiguous bright pixel runs along rows or columns by luminance using a fast O(N) counting sort directly inside the rendered frame buffer.',
+    mode: 'pixel-buffer',
+  },
+  {
+    id: 'ripple_tank',
+    label: '2D Ripple Tank',
+    badge: 'Wave Equation',
+    description:
+      'Dual float32 heightfields updated via discrete 2D Laplacian with damping; renders caustic surface normals and reacts to audio sub-bass drops.',
+    mode: 'overlay',
+  },
+  {
+    id: 'gray_scott',
+    label: 'Gray-Scott Reaction',
+    badge: 'Turing Patterns',
+    description:
+      'Ping-pong float32 chemical U/V concentration grids running Laplacian sub-steps to grow organic coral and maze patterns.',
+    mode: 'overlay',
+  },
+  {
+    id: 'falling_sand',
+    label: 'Falling Sand CA',
+    badge: 'Cellular Automata',
+    description:
+      'Bottom-to-top material grid (Sand, Water, Fire, Acid, Wood) with gravity piling, liquid dispersion, rising sparks, and acid erosion.',
+    mode: 'overlay',
+  },
+  {
+    id: 'particle_boids',
+    label: 'Particles & Boids',
+    badge: 'Flocking Field',
+    description:
+      'High-count float32 agent flock with separation/alignment/cohesion steering, curl-field advection, and decaying glowing velocity trails.',
+    mode: 'overlay',
+  },
+  {
+    id: 'eulerian_fluid',
+    label: 'Eulerian Fluid Smoke',
+    badge: 'Navier-Stokes',
+    description:
+      'Grid-based semi-Lagrangian advection + Jacobi pressure projection swirling luminous ink/smoke driven by vortices and audio impulses.',
+    mode: 'overlay',
+  },
+  {
+    id: 'pressurized_jelly',
+    label: 'Pressurized Jelly',
+    badge: 'Soft-Body Mesh',
+    description:
+      'Closed Verlet polygon rings with perimeter springs, cross-brace shear constraints, and internal area-pressure forces bouncing off screen edges.',
+    mode: 'overlay',
+  },
+];
+
+export const DEFAULT_STREAM_INJECT_SIM_SETTINGS: StreamInjectSimSettings = {
+  enabled: [],
+  intensity: 1,
+  speed: 1,
+  colorHex: '#22D3EE',
+  waterLevel: 0.28,
+  clothPinMode: 'both',
+  metaballCount: 6,
+  pixelSortDirection: 'vertical',
+  pixelSortThreshold: 0.45,
+  audioReactive: true,
+  audioReactiveGain: 1,
+};
 
 export interface StreamInjectStudioPreset {
   id: string;
@@ -307,10 +652,6 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
       overlayCyberGrid: true,
     },
     vfx: {
-      glitchFlicker: false,
-      screenShake: false,
-      volumetricBloom: true,
-      chromaticAberration: false,
       physicsFx: ['volumetric_glow'],
     },
     layers: [
@@ -364,7 +705,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
     category: 'classic',
     aspect: '16:9',
     durationSec: 10,
-    fxTags: [],
+    fxTags: ['glitch_flicker', 'screen_shake', 'volumetric_glow', 'chromatic_aberration'],
     description:
       '10-second kinetic loop with radial crimson glow (capped <= 5s), dual 16:9 video boxes, subscribe pulse circle, and glitch/shake/bloom VFX matrix.',
     canvas: {
@@ -374,11 +715,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
       overlayCyberGrid: true,
     },
     vfx: {
-      glitchFlicker: true,
-      screenShake: true,
-      volumetricBloom: true,
-      chromaticAberration: true,
-      physicsFx: [],
+      physicsFx: ['glitch_flicker', 'screen_shake', 'volumetric_glow', 'chromatic_aberration'],
     },
     layers: [
       {
@@ -478,7 +815,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
     category: 'classic',
     aspect: '9:16',
     durationSec: 12,
-    fxTags: [],
+    fxTags: ['volumetric_glow', 'chromatic_aberration'],
     description:
       'Vertical 1080×1920 portrait format with center spotlight, blurred kinetic sidebars, top & bottom banner cards, and subscribe CTA.',
     canvas: {
@@ -488,11 +825,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
       overlayCyberGrid: true,
     },
     vfx: {
-      glitchFlicker: false,
-      screenShake: false,
-      volumetricBloom: true,
-      chromaticAberration: true,
-      physicsFx: [],
+      physicsFx: ['volumetric_glow', 'chromatic_aberration'],
     },
     layers: [
       {
@@ -569,10 +902,6 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
       overlayCyberGrid: false,
     },
     vfx: {
-      glitchFlicker: false,
-      screenShake: false,
-      volumetricBloom: false,
-      chromaticAberration: false,
       physicsFx: [],
     },
     layers: [
@@ -635,7 +964,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
     category: 'classic',
     aspect: '16:9',
     durationSec: 5,
-    fxTags: [],
+    fxTags: ['glitch_flicker', 'screen_shake', 'volumetric_glow', 'chromatic_aberration'],
     description:
       'Fast 5-second high-energy intro hook with aggressive shake, chromatic aberration, and neon flicker headers.',
     canvas: {
@@ -645,11 +974,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
       overlayCyberGrid: true,
     },
     vfx: {
-      glitchFlicker: true,
-      screenShake: true,
-      volumetricBloom: true,
-      chromaticAberration: true,
-      physicsFx: [],
+      physicsFx: ['glitch_flicker', 'screen_shake', 'volumetric_glow', 'chromatic_aberration'],
     },
     layers: [
       {
@@ -703,7 +1028,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
     aspect: '16:9',
     durationSec: 6,
     badge: 'GMPE Physics',
-    fxTags: ['volumetric_glow', 'shockwave'],
+    fxTags: ['volumetric_glow', 'shockwave', 'screen_shake'],
     description:
       'Physics-driven intro featuring native gravitational drop, impact squash/stretch deformation, harmonic spring settling, and luminous volumetric glow aura.',
     canvas: {
@@ -713,11 +1038,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
       overlayCyberGrid: true,
     },
     vfx: {
-      glitchFlicker: false,
-      screenShake: true,
-      volumetricBloom: true,
-      chromaticAberration: false,
-      physicsFx: ['volumetric_glow', 'shockwave'],
+      physicsFx: ['volumetric_glow', 'shockwave', 'screen_shake'],
     },
     layers: [
       {
@@ -749,7 +1070,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
     aspect: '16:9',
     durationSec: 10,
     badge: 'GMPE Physics',
-    fxTags: ['wave_line', 'shockwave'],
+    fxTags: ['wave_line', 'shockwave', 'volumetric_glow', 'chromatic_aberration'],
     description:
       'High-impact video endscreen with rolling sinusoidal wave line, radial shockwave refractive displacement, dual 16:9 video slots, and harmonic CTA.',
     canvas: {
@@ -759,11 +1080,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
       overlayCyberGrid: true,
     },
     vfx: {
-      glitchFlicker: false,
-      screenShake: false,
-      volumetricBloom: true,
-      chromaticAberration: true,
-      physicsFx: ['wave_line', 'shockwave'],
+      physicsFx: ['wave_line', 'shockwave', 'volumetric_glow', 'chromatic_aberration'],
     },
     layers: [
       {
@@ -827,7 +1144,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
     aspect: '16:9',
     durationSec: 8,
     badge: 'GMPE Physics',
-    fxTags: ['crt_scanlines', 'liquid_flow'],
+    fxTags: ['crt_scanlines', 'liquid_flow', 'glitch_flicker', 'volumetric_glow', 'chromatic_aberration'],
     description:
       'Atmospheric cyber-retro studio template utilizing fluid dynamic liquid flow warping, phosphor CRT scanline separation, and kinetic character dispersion.',
     canvas: {
@@ -837,11 +1154,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
       overlayCyberGrid: true,
     },
     vfx: {
-      glitchFlicker: true,
-      screenShake: false,
-      volumetricBloom: true,
-      chromaticAberration: true,
-      physicsFx: ['crt_scanlines', 'liquid_flow'],
+      physicsFx: ['crt_scanlines', 'liquid_flow', 'glitch_flicker', 'volumetric_glow', 'chromatic_aberration'],
     },
     layers: [
       {
@@ -891,7 +1204,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
     aspect: '9:16',
     durationSec: 8,
     badge: 'GMPE Physics',
-    fxTags: ['datamosh', 'page_curl'],
+    fxTags: ['datamosh', 'page_curl', 'glitch_flicker', 'screen_shake', 'volumetric_glow', 'chromatic_aberration'],
     description:
       'High-retention 9:16 vertical shorts layout with H.264 macroblock corruption datamosh glitch, rubber-band spring tracked CTA, and 3D page curl roll transition.',
     canvas: {
@@ -901,11 +1214,7 @@ export const STREAM_INJECT_STUDIO_PRESETS: StreamInjectStudioPreset[] = [
       overlayCyberGrid: true,
     },
     vfx: {
-      glitchFlicker: true,
-      screenShake: true,
-      volumetricBloom: true,
-      chromaticAberration: true,
-      physicsFx: ['datamosh', 'page_curl'],
+      physicsFx: ['datamosh', 'page_curl', 'glitch_flicker', 'screen_shake', 'volumetric_glow', 'chromatic_aberration'],
     },
     layers: [
       {
@@ -996,8 +1305,8 @@ export function applyPresetToProject(
     presetId: preset.id,
     canvas: { ...preset.canvas },
     vfx: {
-      ...preset.vfx,
       physicsFx: preset.vfx.physicsFx ? [...preset.vfx.physicsFx] : [],
+      ...(prev.vfx?.simulations ? { simulations: { ...prev.vfx.simulations, enabled: [...prev.vfx.simulations.enabled] } } : {}),
     },
     layers: clonePresetLayers(preset, preset.durationSec),
   };
