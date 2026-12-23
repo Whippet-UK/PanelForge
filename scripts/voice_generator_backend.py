@@ -497,7 +497,7 @@ def bark_generate(text: str, options: dict[str, Any], output_wav: Path, progress
                 if re.match(r"^[a-z]{2}_speaker_\d+$", voice):
                     voice = f"v2/{voice}"
 
-            is_valid_bark_prompt = voice in ALLOWED_PROMPTS or os.path.isfile(voice)
+            is_valid_bark_prompt = voice in ALLOWED_PROMPTS or os.path.normpath(voice) in ALLOWED_PROMPTS or os.path.isfile(voice)
             if not is_valid_bark_prompt:
                 raise ValueError(
                     "Bark voice preset '" + voice + "' is not supported by the installed Bark model. "
