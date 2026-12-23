@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight, Clock3, GitCompareArrows, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ChevronDown, ChevronRight, Clock3, GitCompareArrows, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { InfoTooltip } from '../help/InfoTooltip';
 
 type TaskStatus = 'running' | 'completed' | 'failed' | 'cancelled';
@@ -119,6 +119,10 @@ export const JinkyTaskHistoryPanel: React.FC = () => {
   const [runningResumeId, setRunningResumeId] = useState<string | null>(null);
   const [resumeStatusMessage, setResumeStatusMessage] = useState<Record<string, string>>({});
   const [resumeError, setResumeError] = useState<Record<string, string>>({});
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
+  const [historyNotice, setHistoryNotice] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -136,6 +140,68 @@ export const JinkyTaskHistoryPanel: React.FC = () => {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const clearHistory = async () => {
+    setClearing(true);
+    setError(null);
+    setHistoryNotice(null);
+    try {
+      const response = await fetch('/api/jinky/tasks/jobs/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const data = await response.json() as { clearedCount?: number; keptRunningCount?: number; error?: string };
+      if (!response.ok) throw new Error(data.error || 'Task history could not be cleared.');
+      setConfirmClear(false);
+      setExpandedJobId(null);
+      setPlans({});
+      setPlanErrors({});
+      setCompareBaseId('');
+      setCompareCandidateId('');
+      setComparison(null);
+      setCompareError(null);
+      setPreparedContinuations({});
+      setResumeStatusMessage({});
+      setResumeError({});
+      const clearedCount = data.clearedCount ?? 0;
+      const keptCount = data.keptRunningCount ?? 0;
+      setHistoryNotice(
+        keptCount > 0
+          ? `Cleared ${clearedCount} task history record${clearedCount === 1 ? '' : 's'} (kept ${keptCount} running).`
+          : `Cleared ${clearedCount} task history record${clearedCount === 1 ? '' : 's'}.`,
+      );
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Task history could not be cleared.');
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  const deleteJob = async (jobId: string) => {
+    setDeletingJobId(jobId);
+    setError(null);
+    setHistoryNotice(null);
+    try {
+      const response = await fetch(`/api/jinky/tasks/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+      const data = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(data.error || 'Task history record could not be deleted.');
+      setJobs(current => current.filter(item => item.id !== jobId));
+      if (expandedJobId === jobId) setExpandedJobId(null);
+      setPlans(current => { const next = { ...current }; delete next[jobId]; return next; });
+      setPlanErrors(current => { const next = { ...current }; delete next[jobId]; return next; });
+      setPreparedContinuations(current => { const next = { ...current }; delete next[jobId]; return next; });
+      if (compareBaseId === jobId) setCompareBaseId('');
+      if (compareCandidateId === jobId) setCompareCandidateId('');
+      if (compareBaseId === jobId || compareCandidateId === jobId) setComparison(null);
+      setHistoryNotice('Deleted task history record.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Task history record could not be deleted.');
+    } finally {
+      setDeletingJobId(null);
+    }
+  };
 
   const togglePlan = async (jobId: string) => {
     if (expandedJobId === jobId) {
@@ -275,10 +341,44 @@ export const JinkyTaskHistoryPanel: React.FC = () => {
           </div>
           <p className="mt-1 text-xs text-slate-400">Review recorded Jinky task runs, inspect read-only continuation plans with retained public asset references, and compare two runs side by side.</p>
         </div>
-        <button type="button" onClick={() => void refresh()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50" title="Refresh task history">
-          <RefreshCw className={'h-3.5 w-3.5 ' + (loading ? 'animate-spin' : '')} /> Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {confirmClear ? (
+            <div className="inline-flex items-center gap-1.5 rounded-md border border-red-500/50 bg-red-950/40 px-2.5 py-1 text-xs">
+              <span className="text-red-100">Clear all finished runs?</span>
+              <button
+                type="button"
+                disabled={clearing}
+                onClick={() => void clearHistory()}
+                className="rounded bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+              >
+                {clearing ? 'Clearing…' : 'Confirm'}
+              </button>
+              <button
+                type="button"
+                disabled={clearing}
+                onClick={() => setConfirmClear(false)}
+                className="rounded border border-slate-600 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              disabled={loading || clearing || jobs.every(job => job.status === 'running')}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:border-red-500/50 hover:text-red-200 disabled:opacity-40"
+              title="Clear all non-running task history records from this PC (running jobs are kept)"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Clear history
+            </button>
+          )}
+          <button type="button" onClick={() => void refresh()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50" title="Refresh task history">
+            <RefreshCw className={'h-3.5 w-3.5 ' + (loading ? 'animate-spin' : '')} /> Refresh
+          </button>
+        </div>
       </div>
+      {historyNotice && <p className="mt-3 rounded border border-emerald-500/30 bg-emerald-950/30 px-2.5 py-1.5 text-xs text-emerald-200">{historyNotice}</p>}
       {jobs.length >= 2 && (
         <div className="mt-3 rounded-lg border border-slate-800 bg-[#111720] p-3 space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-medium text-slate-200">
@@ -342,10 +442,24 @@ export const JinkyTaskHistoryPanel: React.FC = () => {
                       <p className="mt-1 truncate text-xs font-medium text-slate-200">{job.summary || 'Untitled task'}</p>
                       <p className="mt-1 flex items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3" /> {formatDate(job.createdAt)}</p>
                     </div>
-                    <button type="button" onClick={() => void togglePlan(job.id)} aria-expanded={expanded} className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:border-red-400/40 hover:text-white">
-                      {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                      {expanded ? 'Hide plan' : 'Inspect plan'}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button type="button" onClick={() => void togglePlan(job.id)} aria-expanded={expanded} className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:border-red-400/40 hover:text-white">
+                        {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                        {expanded ? 'Hide plan' : 'Inspect plan'}
+                      </button>
+                      {job.status !== 'running' && (
+                        <button
+                          type="button"
+                          disabled={deletingJobId === job.id || clearing}
+                          onClick={() => void deleteJob(job.id)}
+                          aria-label={`Delete task history entry ${job.summary || job.id}`}
+                          title="Delete this task history record"
+                          className="inline-flex items-center justify-center rounded-md border border-slate-700 p-1.5 text-slate-400 hover:border-red-500/50 hover:text-red-300 disabled:opacity-40"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {expanded && <div className="border-t border-slate-800 p-3">
                     {loadingPlanId === job.id && <p className="text-xs text-slate-400">Preparing read-only plan…</p>}

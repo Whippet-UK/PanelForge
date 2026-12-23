@@ -1,14 +1,56 @@
 import type {
   StreamInjectAspect,
+  StreamInjectBackgroundTheme,
+  StreamInjectCanvasConfig,
   StreamInjectCaptionCue,
   StreamInjectLayer,
   StreamInjectMotionPreset,
+  StreamInjectPhysicsFxTag,
   StreamInjectProject,
+  StreamInjectVfxConfig,
   StreamInjectWatermarkCorner,
 } from '../../src/types/streamInject.ts';
 
 const VALID_ASPECTS = new Set<StreamInjectAspect>(['16:9', '9:16']);
-const VALID_MOTIONS = new Set<StreamInjectMotionPreset>(['none', 'spring', 'drift', 'pulse', 'float', 'orbit']);
+const VALID_MOTIONS = new Set<StreamInjectMotionPreset>(['none', 'spring', 'bounce', 'drift', 'pulse', 'float', 'orbit']);
+const VALID_BG_THEMES = new Set<StreamInjectBackgroundTheme>([
+  'solid',
+  'kinetic-dark-radial',
+  'spotlight',
+  'linear-diagonal',
+  'cyber-horizon',
+]);
+const VALID_PHYSICS_FX = new Set<StreamInjectPhysicsFxTag>([
+  'volumetric_glow',
+  'anamorphic_flare',
+  'god_rays',
+  'caustics',
+  'shockwave',
+  'wave_line',
+  'heat_haze',
+  'liquid_flow',
+  'pinch_bulge',
+  'fisheye_wide',
+  'vortex_swirl',
+  'kaleidoscope',
+  'crt_scanlines',
+  'vhs_tracking',
+  'pixelate',
+  'bayer_dither',
+  'halftone_dots',
+  'datamosh',
+  'edge_glow',
+  'duotone_cyber',
+  'film_grain',
+  'motion_trails',
+  'posterize',
+  'solarize',
+  'emboss_relief',
+  'dissolve_burn',
+  'vignette_pulse',
+  'color_invert',
+  'page_curl',
+]);
 const VALID_TRACKS = new Set(['background', 'media', 'pip', 'text', 'audio']);
 const VALID_KINDS = new Set(['solid', 'image', 'video', 'audio', 'pip-window', 'profile-circle', 'text']);
 const VALID_CORNERS = new Set<StreamInjectWatermarkCorner>(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
@@ -267,6 +309,21 @@ export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): 
       backgroundColor: l.backgroundColor ? safeHex(l.backgroundColor, '#0F172A') : undefined,
       text: typeof l.text === 'string' ? l.text.slice(0, 160) : undefined,
       fontSize: l.fontSize !== undefined ? Math.round(clamp(Number(l.fontSize), 12, 160, 48)) : undefined,
+      ...(typeof l.strokeColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(l.strokeColor.trim())
+        ? { strokeColor: l.strokeColor.trim() }
+        : {}),
+      ...(l.strokeWidthPx !== undefined && Number.isFinite(Number(l.strokeWidthPx))
+        ? { strokeWidthPx: Math.round(clamp(Number(l.strokeWidthPx), 0, 12, 0)) }
+        : {}),
+      ...(typeof l.glowColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(l.glowColor.trim())
+        ? { glowColor: l.glowColor.trim() }
+        : {}),
+      ...(l.glowBlurPx !== undefined && Number.isFinite(Number(l.glowBlurPx))
+        ? { glowBlurPx: Math.round(clamp(Number(l.glowBlurPx), 0, 40, 0)) }
+        : {}),
+      ...(l.trackingPx !== undefined && Number.isFinite(Number(l.trackingPx))
+        ? { trackingPx: Math.round(clamp(Number(l.trackingPx), -4, 24, 0)) }
+        : {}),
       ...(timing && l.startSec !== undefined ? { startSec: timing.startSec } : {}),
       ...(timing && l.endSec !== undefined ? { endSec: timing.endSec } : {}),
       ...(timing && l.inPointSec !== undefined ? { inPointSec: timing.inPointSec } : {}),
@@ -360,6 +417,44 @@ export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): 
       ? round3(clamp(Number(rawAudio.bgmOffsetSec), 0, durationSec, 0))
       : undefined;
 
+  const presetId =
+    typeof raw.presetId === 'string' && raw.presetId.trim()
+      ? raw.presetId.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || undefined
+      : undefined;
+
+  const rawCanvas = raw.canvas && typeof raw.canvas === 'object' ? (raw.canvas as Record<string, unknown>) : null;
+  const canvas: StreamInjectCanvasConfig | undefined = rawCanvas
+    ? {
+        theme: VALID_BG_THEMES.has(String(rawCanvas.theme) as StreamInjectBackgroundTheme)
+          ? (String(rawCanvas.theme) as StreamInjectBackgroundTheme)
+          : 'kinetic-dark-radial',
+        centerGlowColor: safeHex(rawCanvas.centerGlowColor, '#370812'),
+        outerEdgeColor: safeHex(rawCanvas.outerEdgeColor, backgroundColor),
+        overlayCyberGrid: Boolean(rawCanvas.overlayCyberGrid),
+      }
+    : undefined;
+
+  const rawVfx = raw.vfx && typeof raw.vfx === 'object' ? (raw.vfx as Record<string, unknown>) : null;
+  const physicsFxList: StreamInjectPhysicsFxTag[] =
+    rawVfx && Array.isArray(rawVfx.physicsFx)
+      ? Array.from(
+          new Set(
+            rawVfx.physicsFx
+              .map((tag) => String(tag) as StreamInjectPhysicsFxTag)
+              .filter((tag) => VALID_PHYSICS_FX.has(tag)),
+          ),
+        )
+      : [];
+  const vfx: StreamInjectVfxConfig | undefined = rawVfx
+    ? {
+        glitchFlicker: Boolean(rawVfx.glitchFlicker),
+        screenShake: Boolean(rawVfx.screenShake),
+        volumetricBloom: Boolean(rawVfx.volumetricBloom),
+        chromaticAberration: Boolean(rawVfx.chromaticAberration),
+        ...(physicsFxList.length > 0 ? { physicsFx: physicsFxList } : {}),
+      }
+    : undefined;
+
   return {
     id,
     name,
@@ -369,6 +464,9 @@ export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): 
     fps,
     durationSec,
     backgroundColor,
+    ...(presetId ? { presetId } : {}),
+    ...(canvas ? { canvas } : {}),
+    ...(vfx ? { vfx } : {}),
     layers,
     captions,
     watermark,
@@ -405,6 +503,14 @@ export function computeMotionOffset(
     case 'spring': {
       const damping = Math.exp(-Math.min(timeSec, 6) * 1.4);
       return { dx: 0, dy: -amp * 1.6 * damping * Math.cos(w * timeSec * 1.8), scale: 1 + 0.04 * damping * Math.sin(w * timeSec) };
+    }
+    case 'bounce': {
+      const bounce = Math.abs(Math.sin(w * timeSec * 0.5));
+      return {
+        dx: 0,
+        dy: -amp * 1.4 * bounce,
+        scale: 1 + Math.min(0.08, amp / 200) * (1 - bounce),
+      };
     }
     case 'drift':
       return { dx: amp * Math.sin(w * timeSec), dy: amp * 0.35 * Math.cos(w * timeSec * 0.7), scale: 1 };
@@ -473,6 +579,11 @@ function buildMotionExpr(
         xExpr: `${baseX}`,
         yExpr: `${baseY}-(${amp}*1.6*exp(-min(t\\,6)*1.4)*cos(${omega}*1.8*t))`,
       };
+    case 'bounce':
+      return {
+        xExpr: `${baseX}`,
+        yExpr: `${baseY}-(${(amplitude * 1.4).toFixed(1)}*abs(sin(${omega}*0.5*t)))`,
+      };
     case 'drift':
       return {
         xExpr: `${baseX}+(${amp}*sin(${omega}*t))`,
@@ -531,6 +642,18 @@ export function buildStreamInjectFiltergraph(
   let stageIdx = 0;
   const nextLabel = (prefix: string) => `[${prefix}${++stageIdx}]`;
 
+  if (project.canvas?.overlayCyberGrid) {
+    const gridOut = nextLabel('v');
+    const gridHex = ffmpegHex(safeHex(project.canvas.centerGlowColor, '#38BDF8'));
+    chains.push(`${currentVideo}drawgrid=w=96:h=96:t=1:c=${gridHex}@0.35${gridOut}`);
+    currentVideo = gridOut;
+  }
+  if (project.canvas && (project.canvas.theme === 'kinetic-dark-radial' || project.canvas.theme === 'spotlight')) {
+    const vigOut = nextLabel('v');
+    chains.push(`${currentVideo}vignette=PI/4${vigOut}`);
+    currentVideo = vigOut;
+  }
+
   const layerAudioEntries: Array<{
     inputIndex: number;
     startSec: number;
@@ -576,8 +699,12 @@ export function buildStreamInjectFiltergraph(
         const txtX = Math.round(layer.x * project.width);
         const txtY = Math.round(layer.y * project.height);
         const textPos = buildMotionExpr(layer.motion.preset, txtX, txtY, layer.motion.amplitude, layer.motion.frequencyHz);
+        const strokePart =
+          layer.strokeColor && (layer.strokeWidthPx ?? 0) > 0
+            ? `:bordercolor=${ffmpegHex(layer.strokeColor)}:borderw=${Math.round(layer.strokeWidthPx ?? 0)}`
+            : '';
         chains.push(
-          `${currentVideo}drawtext=text='${escapeDrawtext(layer.text)}'${resolved.fontFile ? `:fontfile='${escapeFilterPath(resolved.fontFile)}'` : ''}:fontsize=${fontSize}:fontcolor=${ffmpegHex(layer.color)}@${layer.opacity.toFixed(2)}:x=${textPos.xExpr}-text_w/2:y=${textPos.yExpr}-text_h/2${enableExpr}${textOut}`,
+          `${currentVideo}drawtext=text='${escapeDrawtext(layer.text)}'${resolved.fontFile ? `:fontfile='${escapeFilterPath(resolved.fontFile)}'` : ''}:fontsize=${fontSize}:fontcolor=${ffmpegHex(layer.color)}@${layer.opacity.toFixed(2)}${strokePart}:x=${textPos.xExpr}-text_w/2:y=${textPos.yExpr}-text_h/2${enableExpr}${textOut}`,
         );
         currentVideo = textOut;
       }
@@ -668,6 +795,208 @@ export function buildStreamInjectFiltergraph(
     const subOut = nextLabel('v');
     chains.push(`${currentVideo}subtitles='${escapeFilterPath(resolved.srtFilePath)}'${subOut}`);
     currentVideo = subOut;
+  }
+
+  // Optional Kinetic VFX post-passes (all real native FFmpeg filters, label-safe for stacking)
+  const fxSet = new Set<StreamInjectPhysicsFxTag>(project.vfx?.physicsFx ?? []);
+  const W = project.width;
+  const H = project.height;
+  const applySimple = (filterExpr: string) => {
+    const out = nextLabel('v');
+    chains.push(`${currentVideo}${filterExpr}${out}`);
+    currentVideo = out;
+  };
+  const applyScreenBlend = (branchFilters: string, opacity: number) => {
+    const base = nextLabel('fx');
+    const br = nextLabel('fx');
+    const proc = nextLabel('fx');
+    const out = nextLabel('v');
+    chains.push(`${currentVideo}format=gbrp,split=2${base}${br}`);
+    chains.push(`${br}${branchFilters}${proc}`);
+    chains.push(`${base}${proc}blend=all_mode=screen:all_opacity=${opacity.toFixed(2)},format=yuv420p${out}`);
+    currentVideo = out;
+  };
+
+  // --- Distortion & Warping ---
+  if (fxSet.has('heat_haze')) {
+    const h1 = nextLabel('fx');
+    const hx = nextLabel('fx');
+    const hy = nextLabel('fx');
+    const hxm = nextLabel('fx');
+    const hym = nextLabel('fx');
+    const out = nextLabel('v');
+    chains.push(`${currentVideo}format=yuv420p,split=3${h1}${hx}${hy}`);
+    chains.push(`${hx}drawbox=x=0:y=0:w=iw:h=ih:color=gray:t=fill,noise=alls=45:allf=t,gblur=sigma=6,scroll=v=0.05${hxm}`);
+    chains.push(`${hy}drawbox=x=0:y=0:w=iw:h=ih:color=gray:t=fill,noise=alls=45:allf=t,gblur=sigma=6,scroll=v=0.08${hym}`);
+    chains.push(`${h1}${hxm}${hym}displace=edge=mirror${out}`);
+    currentVideo = out;
+  }
+  if (fxSet.has('liquid_flow')) {
+    const l1 = nextLabel('fx');
+    const lx = nextLabel('fx');
+    const ly = nextLabel('fx');
+    const lxm = nextLabel('fx');
+    const lym = nextLabel('fx');
+    const out = nextLabel('v');
+    chains.push(`${currentVideo}format=yuv420p,split=3${l1}${lx}${ly}`);
+    chains.push(`${lx}drawbox=x=0:y=0:w=iw:h=ih:color=gray:t=fill,noise=alls=30:allf=t,gblur=sigma=14,scroll=h=0.04:v=0.03${lxm}`);
+    chains.push(`${ly}drawbox=x=0:y=0:w=iw:h=ih:color=gray:t=fill,noise=alls=30:allf=t,gblur=sigma=14,scroll=h=-0.03:v=0.04${lym}`);
+    chains.push(`${l1}${lxm}${lym}displace=edge=mirror${out}`);
+    currentVideo = out;
+  }
+  if (fxSet.has('pinch_bulge')) {
+    applySimple('lenscorrection=cx=0.5:cy=0.5:k1=0.35:k2=0.1');
+  }
+  if (fxSet.has('fisheye_wide')) {
+    applySimple('lenscorrection=cx=0.5:cy=0.5:k1=-0.38:k2=-0.08');
+  }
+  if (fxSet.has('vortex_swirl')) {
+    const hw = Math.max(160, Math.floor(W / 4) * 2);
+    const hh = Math.max(90, Math.floor(H / 4) * 2);
+    const rad = '1.8*(1-min(1,hypot(X-W/2,Y-H/2)/hypot(W/2,H/2)))';
+    const sx = `clip(W/2+(X-W/2)*cos(${rad})-(Y-H/2)*sin(${rad}),0,W-1)`;
+    const sy = `clip(H/2+(X-W/2)*sin(${rad})+(Y-H/2)*cos(${rad}),0,H-1)`;
+    applySimple(
+      `scale=${hw}:${hh},format=gbrp,geq=r='r(${sx},${sy})':g='g(${sx},${sy})':b='b(${sx},${sy})',scale=${W}:${H}`,
+    );
+  }
+  if (fxSet.has('kaleidoscope')) {
+    const qW = Math.floor(W / 2);
+    const qH = Math.floor(H / 2);
+    const q1 = nextLabel('fx');
+    const q2 = nextLabel('fx');
+    const q2f = nextLabel('fx');
+    const top = nextLabel('fx');
+    const bot = nextLabel('fx');
+    const botf = nextLabel('fx');
+    const out = nextLabel('v');
+    chains.push(`${currentVideo}crop=${qW}:${qH}:0:0,split=2${q1}${q2}`);
+    chains.push(`${q2}hflip${q2f}`);
+    chains.push(`${q1}${q2f}hstack=inputs=2,split=2${top}${bot}`);
+    chains.push(`${bot}vflip${botf}`);
+    chains.push(`${top}${botf}vstack=inputs=2,scale=${W}:${H}${out}`);
+    currentVideo = out;
+  }
+
+  // --- Camera Shake & Geometric Wave/Shockwave Overlays ---
+  if (project.vfx?.screenShake) {
+    const shakeW = Math.round((W * 1.04) / 2) * 2;
+    const shakeH = Math.round((H * 1.04) / 2) * 2;
+    applySimple(
+      `scale=${shakeW}:${shakeH},crop=${W}:${H}:(iw-ow)/2+sin(t*47)*8:(ih-oh)/2+cos(t*53)*6`,
+    );
+  }
+  if (fxSet.has('wave_line')) {
+    applySimple(`drawbox=x=0:y=ih/2+sin(t*4)*${Math.max(18, Math.round(H * 0.08))}:w=iw:h=4:color=0x22D3EE@0.70:t=fill`);
+  }
+  if (fxSet.has('shockwave')) {
+    const maxR = Math.round(Math.min(W, H) * 0.45);
+    applySimple(
+      `drawbox=x='iw/2-mod(t*${Math.round(maxR * 0.9)},${maxR})':y='ih/2-mod(t*${Math.round(maxR * 0.55)},${Math.round(maxR * 0.65)})':w='2*mod(t*${Math.round(maxR * 0.9)},${maxR})+8':h='2*mod(t*${Math.round(maxR * 0.55)},${Math.round(maxR * 0.65)})+8':color=0x22D3EE@0.50:t=4`,
+    );
+  }
+
+  // --- Optical & Light Effects ---
+  if (project.vfx?.volumetricBloom || fxSet.has('volumetric_glow')) {
+    applyScreenBlend(
+      "lutrgb=r='if(gt(val,140),val,0)':g='if(gt(val,140),val,0)':b='if(gt(val,140),val,0)',gblur=sigma=14",
+      0.62,
+    );
+  }
+  if (fxSet.has('anamorphic_flare')) {
+    applyScreenBlend(
+      "lutrgb=r='if(gt(val,160),val,0)':g='if(gt(val,160),val,0)':b='if(gt(val,160),val,0)',gblur=sigma=38:sigmaV=2",
+      0.75,
+    );
+  }
+  if (fxSet.has('god_rays')) {
+    applyScreenBlend(
+      "lutrgb=r='if(gt(val,140),val,0)':g='if(gt(val,140),val,0)':b='if(gt(val,140),val,0)',gblur=sigma=26:sigmaV=8,rotate=angle=-0.45:fillcolor=black@0",
+      0.65,
+    );
+  }
+  if (fxSet.has('caustics')) {
+    const hw = Math.max(160, Math.floor(W / 4) * 2);
+    const hh = Math.max(90, Math.floor(H / 4) * 2);
+    const wave = 'max(0,sin(X*0.07+T*3)*sin(Y*0.07-T*2.2))';
+    applySimple(
+      `scale=${hw}:${hh},format=gbrp,geq=r='clip(r(X,Y)+28*${wave},0,255)':g='clip(g(X,Y)+48*${wave},0,255)':b='clip(b(X,Y)+60*${wave},0,255)',scale=${W}:${H}`,
+    );
+  }
+
+  // --- Stylize & Motion ---
+  if (fxSet.has('edge_glow')) {
+    applyScreenBlend('edgedetect=mode=colormix:high=0.25:low=0.08,gblur=sigma=1.5', 0.8);
+  }
+  if (fxSet.has('dissolve_burn')) {
+    applyScreenBlend(
+      'edgedetect=mode=colormix:high=0.2:low=0.06,colorbalance=rs=0.7:gs=0.15:bs=-0.5:rh=0.8:gh=0.2:bh=-0.5,gblur=sigma=2',
+      0.78,
+    );
+  }
+  if (fxSet.has('duotone_cyber')) {
+    applySimple('colorbalance=rs=-0.12:gs=0.05:bs=0.25:rh=0.25:gh=-0.08:bh=0.18,eq=contrast=1.18:saturation=1.25');
+  }
+  if (fxSet.has('motion_trails')) {
+    applySimple("format=gbrp,tmix=frames=3:weights='1 0.55 0.3',format=yuv420p");
+  }
+  if (fxSet.has('posterize')) {
+    applySimple('lutrgb=r=floor(val/64)*64:g=floor(val/64)*64:b=floor(val/64)*64');
+  }
+  if (fxSet.has('solarize')) {
+    applySimple("curves=all='0/0 0.5/1 1/0'");
+  }
+  if (fxSet.has('emboss_relief')) {
+    applySimple("convolution='-2 -1 0 -1 1 1 0 1 2:-2 -1 0 -1 1 1 0 1 2:-2 -1 0 -1 1 1 0 1 2:0 0 0 0 1 0 0 0 0:1:1:1:1:128:128:128:0'");
+  }
+  if (fxSet.has('color_invert')) {
+    applySimple('negate');
+  }
+  if (fxSet.has('vignette_pulse')) {
+    applySimple('vignette=angle=PI/4+0.12*sin(t*2.4):eval=frame');
+  }
+  if (fxSet.has('page_curl')) {
+    applySimple(`vignette=angle=PI/3.2:x0=${Math.round(W * 0.88)}:y0=${Math.round(H * 0.88)}`);
+  }
+
+  // --- Retro, Glitch & Scanlines ---
+  if (fxSet.has('datamosh')) {
+    const dw = Math.max(32, Math.round(W / 6));
+    const dh = Math.max(18, Math.round(H / 6));
+    applySimple(`lagfun=decay=0.88,chromashift=cbh=6:crh=-6,scale=${dw}:${dh}:flags=neighbor,scale=${W}:${H}:flags=neighbor`);
+  }
+  if (fxSet.has('pixelate')) {
+    const pw = Math.max(24, Math.round(W / 12));
+    const ph = Math.max(14, Math.round(H / 12));
+    applySimple(`scale=${pw}:${ph}:flags=neighbor,scale=${W}:${H}:flags=neighbor`);
+  }
+  if (fxSet.has('halftone_dots')) {
+    applySimple('format=gray,drawgrid=w=6:h=6:t=2:c=black@0.35,eq=contrast=1.65:brightness=-0.05,format=yuv420p');
+  }
+  if (fxSet.has('bayer_dither')) {
+    const d1 = nextLabel('fx');
+    const d2 = nextLabel('fx');
+    const pal = nextLabel('fx');
+    const out = nextLabel('v');
+    chains.push(`${currentVideo}split=2${d1}${d2}`);
+    chains.push(`${d1}palettegen=max_colors=16${pal}`);
+    chains.push(`${d2}${pal}paletteuse=dither=bayer:bayer_scale=3,format=yuv420p${out}`);
+    currentVideo = out;
+  }
+  if (fxSet.has('vhs_tracking')) {
+    applySimple('chromashift=cbh=4:crh=-4,noise=alls=10:allf=t,drawgrid=w=iw:h=4:t=1:c=black@0.22');
+  }
+  if (fxSet.has('crt_scanlines')) {
+    applySimple('drawgrid=w=iw:h=4:t=1:c=black@0.25');
+  }
+  if (fxSet.has('film_grain')) {
+    applySimple('noise=alls=12:allf=t+u');
+  }
+  if (project.vfx?.chromaticAberration) {
+    applySimple('rgbashift=rh=-3:bh=3');
+  }
+  if (project.vfx?.glitchFlicker) {
+    applySimple('noise=alls=6:allf=t');
   }
 
   // Ensure standard yuv420p output format

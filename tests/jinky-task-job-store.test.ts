@@ -184,3 +184,47 @@ test('stores sanitized planSnapshot and continuation lineage without secrets or 
   }
 });
 
+test('deleteJinkyTaskJob and clearJinkyTaskJobs remove finished jobs while keeping running jobs', async () => {
+  const { clearJinkyTaskJobs, deleteJinkyTaskJob } = await import('../server/services/jinky-task-job-store.ts');
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-task-clear-'));
+  const previous = process.env.JINKY_TASK_HISTORY_DIR;
+  process.env.JINKY_TASK_HISTORY_DIR = directory;
+  try {
+    const runningJob = await createJinkyTaskJob({
+      summary: 'Active job',
+      capabilityIds: ['image-studio'],
+      nodeIds: ['n1'],
+    });
+    const doneA = await createJinkyTaskJob({
+      summary: 'Completed job A',
+      capabilityIds: ['image-studio'],
+      nodeIds: ['n1'],
+    });
+    const doneB = await createJinkyTaskJob({
+      summary: 'Completed job B',
+      capabilityIds: ['image-studio'],
+      nodeIds: ['n1'],
+    });
+    await finishJinkyTaskJob(doneA.id, 'completed', { completedNodeIds: ['n1'], message: 'Done A' });
+    await finishJinkyTaskJob(doneB.id, 'failed', { completedNodeIds: [], message: 'Failed B', errorCode: 'err' });
+
+    assert.equal(await deleteJinkyTaskJob(runningJob.id), 'running');
+    assert.equal(await deleteJinkyTaskJob(doneA.id), 'deleted');
+    assert.equal(await deleteJinkyTaskJob(doneA.id), 'not-found');
+    assert.equal(await getJinkyTaskJob(doneA.id), null);
+
+    const summary = await clearJinkyTaskJobs();
+    assert.equal(summary.clearedCount, 1);
+    assert.equal(summary.keptRunningCount, 1);
+
+    const remaining = await listJinkyTaskJobs(10);
+    assert.equal(remaining.length, 1);
+    assert.equal(remaining[0].id, runningJob.id);
+  } finally {
+    if (previous === undefined) delete process.env.JINKY_TASK_HISTORY_DIR;
+    else process.env.JINKY_TASK_HISTORY_DIR = previous;
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+

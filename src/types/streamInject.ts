@@ -1,6 +1,47 @@
 export type StreamInjectAspect = '16:9' | '9:16';
 
-export type StreamInjectMotionPreset = 'none' | 'spring' | 'drift' | 'pulse' | 'float' | 'orbit';
+export type StreamInjectMotionPreset = 'none' | 'spring' | 'bounce' | 'drift' | 'pulse' | 'float' | 'orbit';
+
+export type StreamInjectBackgroundTheme =
+  | 'solid'
+  | 'kinetic-dark-radial'
+  | 'spotlight'
+  | 'linear-diagonal'
+  | 'cyber-horizon';
+
+export type StreamInjectPhysicsFxTag =
+  // Optical & Light
+  | 'volumetric_glow'
+  | 'anamorphic_flare'
+  | 'god_rays'
+  | 'caustics'
+  // Distortion & Warping
+  | 'shockwave'
+  | 'wave_line'
+  | 'heat_haze'
+  | 'liquid_flow'
+  | 'pinch_bulge'
+  | 'fisheye_wide'
+  | 'vortex_swirl'
+  | 'kaleidoscope'
+  // Retro, Glitch & Stylization
+  | 'crt_scanlines'
+  | 'vhs_tracking'
+  | 'pixelate'
+  | 'bayer_dither'
+  | 'halftone_dots'
+  | 'datamosh'
+  | 'edge_glow'
+  | 'duotone_cyber'
+  | 'film_grain'
+  | 'motion_trails'
+  | 'posterize'
+  | 'solarize'
+  | 'emboss_relief'
+  | 'dissolve_burn'
+  | 'vignette_pulse'
+  | 'color_invert'
+  | 'page_curl';
 
 export type StreamInjectTrackKind =
   | 'background'
@@ -37,6 +78,12 @@ export interface StreamInjectLayer {
   backgroundColor?: string;
   text?: string;
   fontSize?: number;
+  /** Kinetic typography styling */
+  strokeColor?: string;
+  strokeWidthPx?: number;
+  glowColor?: string;
+  glowBlurPx?: number;
+  trackingPx?: number;
   /** Optional timeline placement in seconds (defaults to 0..project.durationSec) */
   startSec?: number;
   endSec?: number;
@@ -110,6 +157,21 @@ export interface StreamInjectAudioConfig {
   };
 }
 
+export interface StreamInjectCanvasConfig {
+  theme: StreamInjectBackgroundTheme;
+  centerGlowColor: string;
+  outerEdgeColor: string;
+  overlayCyberGrid: boolean;
+}
+
+export interface StreamInjectVfxConfig {
+  glitchFlicker: boolean;
+  screenShake: boolean;
+  volumetricBloom: boolean;
+  chromaticAberration: boolean;
+  physicsFx?: StreamInjectPhysicsFxTag[];
+}
+
 export interface StreamInjectProject {
   id: string;
   name: string;
@@ -119,6 +181,9 @@ export interface StreamInjectProject {
   fps: number;
   durationSec: number;
   backgroundColor: string;
+  presetId?: string;
+  canvas?: StreamInjectCanvasConfig;
+  vfx?: StreamInjectVfxConfig;
   layers: StreamInjectLayer[];
   captions: StreamInjectCaptionCue[];
   watermark: StreamInjectWatermarkConfig;

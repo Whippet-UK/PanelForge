@@ -379,3 +379,34 @@ async function pruneJinkyTaskJobs(): Promise<void> {
     try { await fs.rm(path.join(root, record.id + '.json'), { force: true }); } catch { /* pruning is best effort */ }
   }
 }
+
+export async function deleteJinkyTaskJob(id: string): Promise<'deleted' | 'running' | 'not-found'> {
+  if (!JOB_ID.test(id)) return 'not-found';
+  const existing = await getJinkyTaskJob(id);
+  if (!existing) return 'not-found';
+  if (existing.status === 'running') return 'running';
+  jobs.delete(id);
+  await fs.rm(jobPath(id), { force: true });
+  return 'deleted';
+}
+
+export async function clearJinkyTaskJobs(): Promise<{ clearedCount: number; keptRunningCount: number }> {
+  const records = await listJinkyTaskJobs(1000);
+  const root = storageRoot();
+  let clearedCount = 0;
+  let keptRunningCount = 0;
+  for (const record of records) {
+    if (record.status === 'running') {
+      keptRunningCount += 1;
+      continue;
+    }
+    jobs.delete(record.id);
+    try {
+      await fs.rm(path.join(root, record.id + '.json'), { force: true });
+      clearedCount += 1;
+    } catch {
+      // Leave record count truthful if filesystem deletion fails.
+    }
+  }
+  return { clearedCount, keptRunningCount };
+}

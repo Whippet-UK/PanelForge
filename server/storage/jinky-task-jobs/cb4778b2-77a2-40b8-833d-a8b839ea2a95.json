@@ -1,0 +1,107 @@
+{
+  "id": "cb4778b2-77a2-40b8-833d-a8b839ea2a95",
+  "processId": 1687,
+  "summary": "Stream one approved test node.",
+  "capabilityIds": [
+    "stream-test"
+  ],
+  "nodeIds": [
+    "stream-node"
+  ],
+  "status": "completed",
+  "createdAt": "2026-12-23T04:05:38.635Z",
+  "updatedAt": "2026-12-23T04:05:38.656Z",
+  "finishedAt": "2026-12-23T04:05:38.656Z",
+  "completedNodeIds": [
+    "stream-node"
+  ],
+  "totalNodes": 1,
+  "events": [
+    {
+      "sequence": 1,
+      "at": "2026-12-23T04:05:38.649Z",
+      "stage": "preflight",
+      "nodeId": null,
+      "message": "Checking capability availability and live resource telemetry before dispatch.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    },
+    {
+      "sequence": 2,
+      "at": "2026-12-23T04:05:38.652Z",
+      "stage": "preflight",
+      "nodeId": null,
+      "message": "RAM demand is not declared; this task cannot be checked against a known estimate.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    },
+    {
+      "sequence": 3,
+      "at": "2026-12-23T04:05:38.652Z",
+      "stage": "running",
+      "nodeId": "stream-node",
+      "message": "Starting stream-test:run.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    },
+    {
+      "sequence": 4,
+      "at": "2026-12-23T04:05:38.653Z",
+      "stage": "running",
+      "nodeId": "stream-node",
+      "message": "Test executor reached its work stage.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    },
+    {
+      "sequence": 5,
+      "at": "2026-12-23T04:05:38.655Z",
+      "stage": "completed",
+      "nodeId": "stream-node",
+      "message": "Completed stream-test:run.",
+      "completedNodeIds": [
+        "stream-node"
+      ],
+      "totalNodes": 1
+    },
+    {
+      "sequence": 6,
+      "at": "2026-12-23T04:05:38.656Z",
+      "stage": "completed",
+      "nodeId": null,
+      "message": "Task execution completed.",
+      "completedNodeIds": [
+        "stream-node"
+      ],
+      "totalNodes": 1
+    }
+  ],
+  "errorCode": null,
+  "planSnapshot": {
+    "schemaVersion": 1,
+    "summary": "Stream one approved test node.",
+    "nodes": [
+      {
+        "id": "stream-node",
+        "capabilityId": "stream-test",
+        "operation": "run",
+        "purpose": "Emit test progress.",
+        "dependsOn": [],
+        "inputAssets": [],
+        "outputFormats": [
+          "result"
+        ],
+        "inputs": {}
+      }
+    ]
+  },
+  "nodeOutputs": {
+    "stream-node": {
+      "capabilityId": "stream-test",
+      "operation": "run",
+      "recordedAt": "2026-12-23T04:05:38.649Z",
+      "message": "streamed-result",
+      "assets": []
+    }
+  }
+}

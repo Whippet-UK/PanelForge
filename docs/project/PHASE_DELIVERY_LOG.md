@@ -2439,3 +2439,13 @@ The user has explicitly confirmed that the entire PanelForge build is complete, 
 ### v1.6.387 — Expanded Music Studio voice & style presets (2026-12-22)
 - **Status:** Implemented locally; `tsc --noEmit`, Vite build, and preset uniqueness check passed. Local Windows/model generation acceptance not run in this container.
 - **Files:** `src/data/musicStudioPresets.ts`, `src/components/musicStudio/MusicStudioWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+### v1.6.388 — Jinky Task History clear/delete & StreamInject Studio parity (2026-12-22)
+- **Status:** Implemented locally; `test:stream-inject` (13/13), `test:jinky-task-job-store` (5/5), `test:jinky-task-services` (5/5), `tsc --noEmit`, and Vite build passed. Dev server restarted cleanly.
+- **Files:** `server/services/jinky-task-job-store.ts`, `server/services/jinky-task-services.ts`, `src/components/jinky/JinkyTaskHistoryPanel.tsx`, `src/types/streamInject.ts`, `src/data/streamInjectPresets.ts`, `server/services/stream-inject-engine.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `tests/jinky-task-job-store.test.ts`, `tests/stream-inject.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+### v1.6.389 — StreamInject native FFmpeg VFX expansion (2026-12-22)
+- **Status:** Implemented locally; `test:stream-inject` (14/14, verifying all 29 VFX tags directly in FFmpeg), `tsc --noEmit`, and Vite build passed. Dev server restarted cleanly.
+- **Files:** `src/types/streamInject.ts`, `src/data/streamInjectPresets.ts`, `server/services/stream-inject-engine.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`, `tests/stream-inject.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+

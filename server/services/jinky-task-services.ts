@@ -69,7 +69,7 @@ import { registerJinkyGifStoryCancelExportExecutor } from './jinky-gif-story-can
 import { registerJinkyGifStoryInterpolateExecutor } from './jinky-gif-story-interpolate-adapter.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError, listRegisteredJinkyTaskExecutors } from './jinky-task-execution.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
-import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs, recordJinkyTaskNodeOutput, sanitizeJinkyNodeOutputSummary } from './jinky-task-job-store.ts';
+import { appendJinkyTaskJobProgress, clearJinkyTaskJobs, createJinkyTaskJob, deleteJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs, recordJinkyTaskNodeOutput, sanitizeJinkyNodeOutputSummary } from './jinky-task-job-store.ts';
 
 let audioDeckExecutorUnregister: (() => void) | null = null;
 let audioDeckSummaryExecutorUnregister: (() => void) | null = null;
@@ -357,6 +357,21 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history is available only on this PC.' });
     const limit = Number(req.query.limit);
     return res.json({ jobs: await listJinkyTaskJobs(Number.isFinite(limit) && limit > 0 ? limit : 30) });
+  });
+
+  app.post('/api/jinky/tasks/jobs/clear', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history controls are available only on this PC.' });
+    const result = await clearJinkyTaskJobs();
+    deps.appendDebugLog?.('Jinky / Project tools', 'info', `Cleared ${result.clearedCount} task history record(s).`, result.keptRunningCount > 0 ? `Kept ${result.keptRunningCount} running job(s).` : undefined);
+    return res.json({ cleared: true, ...result });
+  });
+
+  app.delete('/api/jinky/tasks/jobs/:jobId', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history controls are available only on this PC.' });
+    const result = await deleteJinkyTaskJob(req.params.jobId);
+    if (result === 'not-found') return res.status(404).json({ error: 'Task history record was not found.' });
+    if (result === 'running') return res.status(409).json({ error: 'Cannot delete a running task job.' });
+    return res.json({ deleted: true, jobId: req.params.jobId });
   });
 
   app.get('/api/jinky/tasks/jobs/:jobId', async (req, res) => {

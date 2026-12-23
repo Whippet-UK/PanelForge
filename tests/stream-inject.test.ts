@@ -874,3 +874,139 @@ test('sanitizeStreamInjectProject and buildStreamInjectFiltergraph support fitMo
   assert.equal(graph.audioMap, '[aout]');
 });
 
+test('sanitizeStreamInjectProject and buildStreamInjectFiltergraph support bounce motion, canvas themes, VFX, and kinetic text styling', () => {
+  const bounceOffset = computeMotionOffset('bounce', 0.25, 10, 2);
+  assert.ok(bounceOffset.dy < 0);
+  assert.ok(Number.isFinite(bounceOffset.scale));
+
+  const project = sanitizeStreamInjectProject(
+    {
+      id: 'studio-parity',
+      name: 'Studio Parity',
+      aspect: '16:9',
+      durationSec: 10,
+      presetId: 'cyberpunk-crimson-outro',
+      canvas: {
+        theme: 'kinetic-dark-radial',
+        centerGlowColor: '#370812',
+        outerEdgeColor: '#030005',
+        overlayCyberGrid: true,
+      },
+      vfx: {
+        glitchFlicker: true,
+        screenShake: true,
+        volumetricBloom: true,
+        chromaticAberration: true,
+        physicsFx: ['crt_scanlines', 'crt_scanlines', 'invalid_tag'],
+      },
+      layers: [
+        {
+          id: 'txt-1',
+          track: 'text',
+          kind: 'text',
+          label: 'T1',
+          visible: true,
+          x: 0.5,
+          y: 0.2,
+          width: 0.7,
+          height: 0.14,
+          opacity: 1,
+          zIndex: 30,
+          color: '#FFFFFF',
+          text: 'THANKS FOR WATCHING',
+          fontSize: 68,
+          strokeColor: '#22D3EE',
+          strokeWidthPx: 20,
+          glowColor: '#EC4899',
+          glowBlurPx: 14,
+          trackingPx: 4,
+          motion: { preset: 'bounce', amplitude: 10, frequencyHz: 1 },
+        },
+      ],
+    },
+    'studio-parity',
+  );
+
+  assert.equal(project.presetId, 'cyberpunk-crimson-outro');
+  assert.equal(project.canvas?.overlayCyberGrid, true);
+  assert.equal(project.canvas?.theme, 'kinetic-dark-radial');
+  assert.deepEqual(project.vfx?.physicsFx, ['crt_scanlines']);
+  assert.equal(project.layers[0].strokeWidthPx, 12);
+  assert.equal(project.layers[0].glowColor, '#EC4899');
+  assert.equal(project.layers[0].trackingPx, 4);
+  assert.equal(project.layers[0].motion.preset, 'bounce');
+
+  const graph = buildStreamInjectFiltergraph(project, {
+    layerFiles: {},
+    supportsDrawtext: true,
+    supportsSubtitles: false,
+    supportsSidechain: false,
+  });
+
+  assert.match(graph.filterComplex, /drawgrid=w=96:h=96/);
+  assert.match(graph.filterComplex, /vignette=PI\/4/);
+  assert.match(graph.filterComplex, /bordercolor=0x22D3EE:borderw=12/);
+  assert.match(graph.filterComplex, /abs\(sin\(/);
+  assert.match(graph.filterComplex, /drawgrid=w=iw:h=4/);
+  assert.match(graph.filterComplex, /rgbashift=rh=-3:bh=3/);
+  assert.match(graph.filterComplex, /noise=alls=6:allf=t/);
+});
+
+test('all 29 StreamInject FFmpeg VFX tags execute cleanly in FFmpeg when available', async (t) => {
+  const caps = await probeStreamInjectCapabilities(true);
+  if (!caps.ffmpegAvailable) {
+    t.skip('FFmpeg is not available in this environment.');
+    return;
+  }
+  const { execFileSync } = await import('node:child_process');
+  const allTags = [
+    'volumetric_glow', 'anamorphic_flare', 'god_rays', 'caustics',
+    'shockwave', 'wave_line', 'heat_haze', 'liquid_flow',
+    'pinch_bulge', 'fisheye_wide', 'vortex_swirl', 'kaleidoscope',
+    'crt_scanlines', 'vhs_tracking', 'pixelate', 'bayer_dither',
+    'halftone_dots', 'datamosh', 'edge_glow', 'duotone_cyber',
+    'film_grain', 'motion_trails', 'posterize', 'solarize',
+    'emboss_relief', 'dissolve_burn', 'vignette_pulse', 'color_invert',
+    'page_curl',
+  ] as const;
+
+  for (const tag of allTags) {
+    const p = sanitizeStreamInjectProject({
+      id: `fx-${tag}`,
+      name: `FX ${tag}`,
+      aspect: '16:9',
+      durationSec: 1,
+      fps: 15,
+      layers: [],
+      captions: [],
+      watermark: { enabled: false, text: '', corner: 'top-right', opacity: 0.7, fontSize: 22 },
+      vfx: {
+        glitchFlicker: false,
+        screenShake: false,
+        volumetricBloom: false,
+        chromaticAberration: false,
+        physicsFx: [tag],
+      },
+    }, `fx-${tag}`);
+    // Downscale test canvas dimensions so 29 real renders finish fast in CI
+    p.width = 320;
+    p.height = 180;
+    p.durationSec = 0.2;
+    const graph = buildStreamInjectFiltergraph(p, {
+      layerFiles: {},
+      supportsDrawtext: false,
+      supportsSubtitles: false,
+      supportsSidechain: false,
+    });
+    execFileSync('ffmpeg', [
+      '-y', '-hide_banner', '-loglevel', 'error',
+      ...graph.inputs,
+      '-filter_complex', graph.filterComplex,
+      '-map', graph.videoMap,
+      '-f', 'null', '-',
+    ]);
+  }
+});
+
+
+
