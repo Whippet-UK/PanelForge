@@ -2477,3 +2477,8 @@ The user has explicitly confirmed that the entire PanelForge build is complete, 
 ### v1.6.395 — Jinky vibe-coding generation/truncation fixes & Blender 5.3 path support (2026-12-23)
 - **Status:** Implemented locally; 42/42 Jinky & Blender unit tests and Python syntax check passed; `compile_applet` and `lint_applet` running. Live Windows verification pending for `llama-server.exe` and `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`.
 - **Files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyBlenderPreset.tsx`, `server/services/jinky-blender-presets.ts`, `server/services/scripts/jinky_blender_primitive.py`, `server/services/scripts/jinky_blender_styled_asset.py`, `server/services/scripts/jinky_blender_scene_preset.py`, `.env.example`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.396 — Expose Auto-preview HTML toggle in Jinky composer bar (2026-12-23)
+- **Status:** Implemented locally; `compile_applet` and `lint_applet` running.
+- **Files:** `src/components/jinky/JinkyServiceWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

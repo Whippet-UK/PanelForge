@@ -4036,6 +4036,18 @@ export const JinkyServiceWorkspace: React.FC = () => {
                       description="Available on every GGUF (native on Qwen3/3.5, OmniCoder, Gemma 4, QwQ, and DeepSeek-R1; ignored safely by non-thinking templates). Leave unchecked — and automatically off in Voice Mode — for fast direct answers and clean diffs."
                     />
                   </label>
+                  <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
+                    <input
+                      type="checkbox"
+                      checked={autoPreview}
+                      onChange={(event) => setAutoPreview(event.target.checked)}
+                    />
+                    <span>Auto-preview HTML</span>
+                    <InfoTooltip
+                      label="Auto-open Live App Preview"
+                      description="Automatically opens single-file HTML, HTML+CSS/JS, or SVG output in the sandboxed Live App Preview panel as soon as Jinky finishes responding."
+                    />
+                  </label>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {voiceSpeaking && !generating && (

@@ -762,3 +762,10 @@
 - **Validation:** 42/42 Jinky & Blender unit tests passed (`npx tsx --test`); `python3 -m py_compile` passed for all 3 Blender scripts. Live `llama-server.exe` inference and Windows Blender 5.3 runtime execution could not be executed in this Linux container and remain pending verification on the user's Windows PC.
 - **Dependencies:** none added, removed or upgraded.
 - **Affected files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyBlenderPreset.tsx`, `server/services/jinky-blender-presets.ts`, `server/services/scripts/jinky_blender_primitive.py`, `server/services/scripts/jinky_blender_styled_asset.py`, `server/services/scripts/jinky_blender_scene_preset.py`, `.env.example`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.396 — Expose Auto-preview HTML toggle in Jinky composer bar (2026-12-23)
+- **Discoverability fix (`src/components/jinky/JinkyServiceWorkspace.tsx`):** Exposed the existing `autoPreview` checkbox (which defaulted to `true` but was previously visible only after Live App Preview was already open inside `JinkyCodePreviewPanel.tsx`) right next to **Model thinking (`<think>`)** in the composer controls bar, with a tooltip explaining what opens automatically.
+- **Validation:** Verified via `compile_applet` and `lint_applet` (`tsc --noEmit`).
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** `src/components/jinky/JinkyServiceWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
