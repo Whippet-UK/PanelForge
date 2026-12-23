@@ -2497,3 +2497,8 @@ The user has explicitly confirmed that the entire PanelForge build is complete, 
 ### v1.6.399 — Ignore pasted AI Studio chat screenshots and remove session screenshots (2026-12-23)
 - **Status:** Implemented locally; no source code modified (only `.gitignore`, deletion of 4 unreferenced session screenshots, and documentation records).
 - **Files:** `.gitignore`, `public/assets/aistudio/image_d93efa1d.png` (deleted), `public/assets/aistudio/image_84f3c5a5.png` (deleted), `public/assets/aistudio/image_fe826432.png` (deleted), `public/assets/aistudio/image_a8316873.png` (deleted), `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.400 — Wire creative toolchain detection & launcher + offline Phaser folder (2026-12-23)
+- **Status:** Implemented locally; unit tests, `compile_applet`, and `lint_applet` running. Live Windows executable launch verification pending on the user's Windows PC.
+- **Files:** `server/services/jinky-external-tools.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyExternalToolsPanel.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `public/vendor/phaser/README.txt`, `.env.example`, `tests/jinky-external-tools.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

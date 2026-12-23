@@ -1,5 +1,6 @@
 import { runProjectTool } from './jinky-tool-runner.ts';
 import { blenderPresetStatus, createBlenderPreset } from './jinky-blender-presets.ts';
+import { getAllExternalToolsStatus, isExternalToolId, launchExternalTool } from './jinky-external-tools.ts';
 import { buildGameStarter, sanitizeGameAssetPlan, sanitizeGameStarterConfig, type GameAssetRole } from './jinky-game-starter.ts';
 import { validateCustomGameJs } from '../../src/utils/jinkyGameCodeEdit.ts';
 import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText, workspaceRelativePath, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
@@ -827,6 +828,17 @@ export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyPro
   app.get('/api/jinky/blender/preset-status', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
     return res.json(await blenderPresetStatus());
+  });
+  app.get('/api/jinky/external-tools/status', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    return res.json(await getAllExternalToolsStatus());
+  });
+  app.post('/api/jinky/external-tools/launch', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    const toolId = req.body?.toolId;
+    if (!isExternalToolId(toolId)) return res.status(400).json({ error: 'Unsupported external tool ID.' });
+    try { return res.json(await launchExternalTool(toolId)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not launch external tool.' }); }
   });
   app.post('/api/jinky/projects/:projectId/blender/preset', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
