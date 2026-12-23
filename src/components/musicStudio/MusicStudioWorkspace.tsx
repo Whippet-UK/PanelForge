@@ -4,6 +4,10 @@ import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
 import { selectMusicStudioEngine } from '../../utils/musicStudioEngineRouter';
 import { InfoTooltip } from '../help/InfoTooltip';
+import {
+  MUSIC_STUDIO_STYLE_PRESET_GROUPS,
+  MUSIC_STUDIO_VOCAL_PRESETS,
+} from '../../data/musicStudioPresets';
 
 const modes = ['Text to Song', 'Sound Effects', 'Stem Separator', 'AI Lyrics Generator', 'Song Cover', 'Extend', 'Edit', 'Track Library'] as const;
 type Mode = typeof modes[number];
@@ -25,11 +29,6 @@ interface MusicJob {
   logs: string[]; outputFiles: Array<{ name: string; url: string }>; error: string | null;
 }
 interface Track { name: string; url: string; path?: string; source: 'import' | 'generated' | 'stem'; }
-
-const genrePresets = ['Pop', 'Rock', 'Alternative Rock', 'Indie', 'Synthwave', 'Electronic', 'EDM', 'House', 'Techno', 'Ambient', 'Cinematic', 'Orchestral', 'Hip-Hop', 'Trap', 'R&B', 'Soul', 'Funk', 'Jazz', 'Blues', 'Country', 'Folk', 'Metal', 'Reggae', 'Classical'] as const;
-const moodPresets = ['Uplifting', 'Euphoric', 'Hopeful', 'Triumphant', 'Relaxed', 'Dreamy', 'Melancholic', 'Nostalgic', 'Dark', 'Mysterious', 'Tense', 'Aggressive', 'Romantic', 'Playful', 'Reflective', 'Epic'] as const;
-const vocalPresets = ['Female Pop Lead', 'Male Pop Lead', 'Female Soul Lead', 'Male Soul Lead', 'Female Rock Lead', 'Male Rock Lead', 'Soft Female Vocal', 'Soft Male Vocal', 'Powerful Female Vocal', 'Powerful Male Vocal', 'Choir', 'Rap / Spoken Vocal'] as const;
-const tempoPresets = ['60 BPM', '75 BPM', '90 BPM', '100 BPM', '110 BPM', '120 BPM', '130 BPM', '140 BPM'] as const;
 
 const modelLabels: Record<EngineModel, string> = {
   'facebook/musicgen-small': 'MusicGen Small · fastest / lowest memory',
@@ -59,6 +58,7 @@ export function MusicStudioWorkspace() {
   const [lyricTheme, setLyricTheme] = useState('');
   const [writingLyrics, setWritingLyrics] = useState(false);
   const [style, setStyle] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
   const [mood, setMood] = useState('');
   const [negative, setNegative] = useState('');
   const [duration, setDuration] = useState(20);
@@ -226,6 +226,44 @@ export function MusicStudioWorkspace() {
     () => tracks.some(item => item.url === selectedTrack && Boolean(item.path)),
     [selectedTrack, tracks],
   );
+  const selectedStyleTags = useMemo(
+    () => new Set(style.split(',').map(item => item.trim()).filter(Boolean)),
+    [style],
+  );
+  const normalizedTagFilter = tagFilter.trim().toLowerCase();
+  const filteredVocalPresets = useMemo(
+    () =>
+      normalizedTagFilter
+        ? MUSIC_STUDIO_VOCAL_PRESETS.filter(value => value.toLowerCase().includes(normalizedTagFilter))
+        : MUSIC_STUDIO_VOCAL_PRESETS,
+    [normalizedTagFilter],
+  );
+  const filteredStyleGroups = useMemo(
+    () =>
+      MUSIC_STUDIO_STYLE_PRESET_GROUPS.map(group => ({
+        ...group,
+        filteredTags: normalizedTagFilter
+          ? group.tags.filter(
+              value =>
+                value.toLowerCase().includes(normalizedTagFilter) ||
+                group.label.toLowerCase().includes(normalizedTagFilter),
+            )
+          : group.tags,
+        selectedCount: group.tags.reduce(
+          (count, value) => count + (selectedStyleTags.has(value) ? 1 : 0),
+          0,
+        ),
+      })).filter(group => !normalizedTagFilter || group.filteredTags.length > 0),
+    [normalizedTagFilter, selectedStyleTags],
+  );
+  const selectedVocalCount = useMemo(
+    () =>
+      MUSIC_STUDIO_VOCAL_PRESETS.reduce(
+        (count, value) => count + (selectedStyleTags.has(value) ? 1 : 0),
+        0,
+      ),
+    [selectedStyleTags],
+  );
   const availableAudioCraftModels = useMemo(
     () => (inventory?.models ?? []).filter(item => item.available).map(item => item.id),
     [inventory],
@@ -367,7 +405,7 @@ export function MusicStudioWorkspace() {
   }, [lyricTheme, mood, style, vocalLanguage]);
 
   const modeInfo: Record<Mode, string> = {
-    'Text to Song': 'Use the editable style prompt with multi-select Genre/Mood/Voice/Tempo tag trays, then insert lyric sections quickly. Instrumental routes to MusicGen; supplied lyrics route to the connected ACE-Step singing API.',
+    'Text to Song': 'Use the editable style prompt with searchable multi-select tag trays (voice delivery, genres, moods, BPM, pacing, instruments, drums/bass, groove, mix aesthetic, era, structure, atmosphere and use case), then insert lyric sections quickly. Instrumental routes to MusicGen; supplied lyrics route to the connected ACE-Step singing API.',
     'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium using the CPU profile on the 8 GB GPU system.',
     'Stem Separator': 'Split an imported track into vocals and instrumental stems using an already-cached Demucs checkpoint.',
     'AI Lyrics Generator': 'Generate original lyrics with your configured local Jinky model, edit them, then send them to Text to Song for ACE-Step singing.',
@@ -432,32 +470,128 @@ export function MusicStudioWorkspace() {
                 {['Verse 1', 'Chorus', 'Verse 2', 'Bridge', 'Drop', 'Outro'].map(section => <button key={section} type="button" className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:border-red-500/60" onClick={() => setLyrics(current => (current.trimEnd() ? current.trimEnd() + '\n\n' : '') + '[' + section + ']\n')}>{section}</button>)}
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <p className="text-sm">Voice / delivery tags · multi-select (added to the editable style prompt)</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {vocalPresets.map(value => { const selected = style.split(',').map(item => item.trim()).includes(value); return <button key={value} type="button" aria-pressed={selected} onClick={() => setStyle(current => togglePresetText(current, value))} className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>; })}
+                <details
+                  key={`voice-${Boolean(normalizedTagFilter)}`}
+                  open={Boolean(normalizedTagFilter && filteredVocalPresets.length > 0)}
+                  className="rounded border border-slate-800 bg-slate-950/60 p-2"
+                >
+                  <summary className="cursor-pointer text-xs font-medium text-slate-300">
+                    Voice / delivery tags · {filteredVocalPresets.length}
+                    {selectedVocalCount > 0 ? ` (${selectedVocalCount} selected)` : ''}
+                  </summary>
+                  <p className="mt-1 text-[11px] text-slate-500">Multi-select vocal styles appended to the editable style prompt.</p>
+                  <div className="mt-2 flex max-h-56 flex-wrap gap-1.5 overflow-y-auto pr-1">
+                    {filteredVocalPresets.length > 0 ? (
+                      filteredVocalPresets.map(value => {
+                        const selected = selectedStyleTags.has(value);
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setStyle(current => togglePresetText(current, value))}
+                            className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'}`}
+                          >
+                            {value}
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <p className="text-[11px] text-slate-500">No matching voice tags.</p>
+                    )}
                   </div>
-                </div>
+                </details>
                 <label className="block text-sm">Vocal language<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
               </div>
             </div>
           </div>}
           <div className="space-y-3">
-            <label className="block text-sm">Style prompt · genre, mood, voice and tempo tags<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="Pop, Dreamy, Female Soul Lead, Mid-tempo…" /></label>
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <label className="block flex-1 text-sm">
+                Style prompt · genre, mood, voice, instruments, mix and era tags
+                <input
+                  className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2"
+                  value={style}
+                  onChange={event => setStyle(event.target.value)}
+                  placeholder="Pop, Dreamy, Female Soul Lead, Warm Analog, Mid-Tempo Groove…"
+                />
+              </label>
+              {style.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setStyle('')}
+                  className="rounded border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-300 hover:border-red-500/60 hover:text-red-200"
+                >
+                  Clear style
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={tagFilter}
+                onChange={event => setTagFilter(event.target.value)}
+                placeholder="Filter tags across all categories…"
+                aria-label="Filter Music Studio style and voice tags"
+                className="w-full rounded border border-slate-800 bg-slate-950/80 px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 sm:max-w-xs"
+              />
+              {normalizedTagFilter && (
+                <button
+                  type="button"
+                  onClick={() => setTagFilter('')}
+                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-300 hover:border-slate-500"
+                >
+                  Reset filter
+                </button>
+              )}
+              <span className="text-[11px] text-slate-500">
+                {selectedStyleTags.size} tag{selectedStyleTags.size === 1 ? '' : 's'} in style prompt
+              </span>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <details className="rounded border border-slate-800 bg-slate-950/60 p-2">
-                <summary className="cursor-pointer text-xs font-medium text-slate-300">Genre presets · multi-select</summary>
-                <div className="mt-2 flex flex-wrap gap-1.5">{genrePresets.map(value => { const selected = style.split(',').map(item => item.trim()).includes(value); return <button key={value} type="button" aria-pressed={selected} onClick={() => setStyle(current => togglePresetText(current, value))} className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>; })}</div>
-              </details>
-              <details className="rounded border border-slate-800 bg-slate-950/60 p-2">
-                <summary className="cursor-pointer text-xs font-medium text-slate-300">Mood presets · multi-select (added to Style)</summary>
-                <div className="mt-2 flex flex-wrap gap-1.5">{moodPresets.map(value => { const selected = style.split(',').map(item => item.trim()).includes(value); return <button key={value} type="button" aria-pressed={selected} onClick={() => setStyle(current => togglePresetText(current, value))} className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>; })}</div>
-              </details>
-              <details className="rounded border border-slate-800 bg-slate-950/60 p-2">
-                <summary className="cursor-pointer text-xs font-medium text-slate-300">Tempo presets · multi-select (added to Style)</summary>
-                <div className="mt-2 flex flex-wrap gap-1.5">{tempoPresets.map(value => { const selected = style.split(',').map(item => item.trim()).includes(value); return <button key={value} type="button" aria-pressed={selected} onClick={() => setStyle(current => togglePresetText(current, value))} className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>; })}</div>
-              </details>
-              {textToSongMode === 'Expert' && <label className="block text-sm">Avoid / negative style<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={negative} onChange={event => setNegative(event.target.value)} placeholder="e.g. distortion, crowd noise" /></label>}
+              {filteredStyleGroups.map(group => (
+                <details
+                  key={`${group.id}-${Boolean(normalizedTagFilter)}`}
+                  open={Boolean(normalizedTagFilter)}
+                  className="rounded border border-slate-800 bg-slate-950/60 p-2"
+                >
+                  <summary className="cursor-pointer text-xs font-medium text-slate-300">
+                    {group.label} · {group.filteredTags.length}
+                    {group.selectedCount > 0 ? ` (${group.selectedCount} selected)` : ''}
+                  </summary>
+                  <p className="mt-1 text-[11px] text-slate-500">{group.summary}</p>
+                  <div className="mt-2 flex max-h-56 flex-wrap gap-1.5 overflow-y-auto pr-1">
+                    {group.filteredTags.map(value => {
+                      const selected = selectedStyleTags.has(value);
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setStyle(current => togglePresetText(current, value))}
+                          className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'}`}
+                        >
+                          {value}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </details>
+              ))}
+              {normalizedTagFilter && filteredStyleGroups.length === 0 && (
+                <p className="text-xs text-slate-500 sm:col-span-2">No style tags match &ldquo;{tagFilter}&rdquo;.</p>
+              )}
+              {textToSongMode === 'Expert' && (
+                <label className="block text-sm sm:col-span-2">
+                  Avoid / negative style
+                  <input
+                    className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2"
+                    value={negative}
+                    onChange={event => setNegative(event.target.value)}
+                    placeholder="e.g. distortion, crowd noise"
+                  />
+                </label>
+              )}
             </div>
           </div>
         </div>}
