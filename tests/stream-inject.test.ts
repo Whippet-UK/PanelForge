@@ -1464,6 +1464,123 @@ test('Part 3 Phase 1 serves HTTP 206 byte ranges, enforces media allowlist, prob
   }
 });
 
+test('Part 3 Phase 3 assembles procedural + video segments with crossfade, anchored despill overlay, audio ducking, and downloads MP4', async () => {
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'si-asm-'));
+  const prevStream = process.env.PANELFORGE_STREAM_INJECT_DIR;
+  process.env.PANELFORGE_STREAM_INJECT_DIR = tmpDir;
+
+  const clipPath = path.join(tmpDir, 'clip.mp4');
+  const overlayPath = path.join(tmpDir, 'overlay.mp4');
+  const bgmPath = path.join(tmpDir, 'bgm.wav');
+
+  execFileSync('ffmpeg', [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'color=c=navy:s=320x180:d=2:r=24',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-shortest',
+    clipPath,
+  ]);
+  execFileSync('ffmpeg', [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'color=c=lime:s=96x96:d=1:r=24',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+    overlayPath,
+  ]);
+  execFileSync('ffmpeg', [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'sine=frequency=220:duration=4',
+    bgmPath,
+  ]);
+
+  const app = express();
+  app.use(express.json());
+  registerStreamInjectServices(app, { isLocalRequest: () => true });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const port = (server.address() as { port: number }).port;
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const res = await fetch(`${base}/api/master-project/assemble`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: 'asm-e2e',
+        name: 'Assembly E2E',
+        projectSettings: { width: 320, height: 180, fps: 24, loudnessTargetLufs: -14 },
+        segments: [
+          {
+            id: 'intro',
+            label: 'Intro Card',
+            type: 'procedural',
+            transitionOut: { type: 'crossfade', durationSec: 0.4 },
+            proceduralConfig: { durationSec: 1.5, backgroundColor: '#111827' },
+          },
+          {
+            id: 'clip',
+            label: 'Main Clip',
+            type: 'video_file',
+            transitionOut: { type: 'cut', durationSec: 0 },
+            videoConfig: { path: clipPath, trimStartSec: 0, trimEndSec: 2, sourceDurationSec: 2, volume: 1 },
+          },
+        ],
+        overlays: [
+          {
+            id: 'ov1',
+            label: 'Green Badge',
+            targetSegmentId: 'clip',
+            anchorTo: 'segment_end',
+            offsetSec: 0.1,
+            durationSec: 0.8,
+            path: overlayPath,
+            x: 0.8,
+            y: 0.25,
+            width: 0.25,
+            height: 0.25,
+            opacity: 0.9,
+            fadeInSec: 0.1,
+            fadeOutSec: 0.1,
+            playbackMode: 'once',
+            despill: { enabled: true, keyColorHex: '#00FF00', similarity: 0.3, blend: 0.08, despillStrength: 0.5 },
+          },
+        ],
+        subtitles: [],
+        audioTracks: [
+          {
+            id: 'bgm1',
+            label: 'Music Bed',
+            targetSegmentId: 'global',
+            path: bgmPath,
+            startSec: 0,
+            volume: 0.3,
+            fadeInSec: 0.2,
+            fadeOutSec: 0.3,
+            autoDuck: true,
+          },
+        ],
+      }),
+    });
+    const json = await res.json();
+    assert.equal(res.status, 200, `Assembly failed: ${JSON.stringify(json)}`);
+    assert.equal(json.job.status, 'completed');
+    assert.equal(json.job.progress, 1);
+    assert.ok(json.job.outputSizeBytes > 1000);
+    assert.ok(json.job.events.some((e: { stage: string }) => e.stage === 'Complete'));
+
+    const dlRes = await fetch(`${base}/api/master-project/assemblies/${encodeURIComponent(json.job.id)}/download`);
+    assert.equal(dlRes.status, 200);
+    assert.equal(dlRes.headers.get('content-type'), 'video/mp4');
+    const mp4Bytes = await dlRes.arrayBuffer();
+    assert.ok(mp4Bytes.byteLength > 1000);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (prevStream === undefined) delete process.env.PANELFORGE_STREAM_INJECT_DIR;
+    else process.env.PANELFORGE_STREAM_INJECT_DIR = prevStream;
+    await fs.promises.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

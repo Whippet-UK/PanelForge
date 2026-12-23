@@ -165,3 +165,26 @@ export interface ProbedMasterMedia {
   browserCompatible: boolean;
   compatibilityNote?: string;
 }
+
+export interface MasterAssemblyEvent {
+  timestamp: string;
+  stage: string;
+  severity: 'info' | 'success' | 'warn' | 'error';
+  message: string;
+  progress?: number;
+}
+
+export interface MasterAssemblyJob {
+  id: string;
+  projectId: string;
+  projectName: string;
+  status: 'running' | 'completed' | 'failed' | 'cancelled';
+  progress: number;
+  createdAt: string;
+  finishedAt?: string;
+  durationMs?: number;
+  outputFileName?: string;
+  outputSizeBytes?: number;
+  error?: string;
+  events: MasterAssemblyEvent[];
+}

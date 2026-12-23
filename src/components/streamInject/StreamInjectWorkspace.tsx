@@ -71,8 +71,9 @@ import {
   buildIntroSpanStyle,
   computeIntroPreviewStyle,
 } from '../../utils/streamInjectIntroEffects';
+import { MasterPipelinePanel } from './MasterPipelinePanel';
 
-type InspectorTab = 'studio' | 'layers' | 'captions' | 'audio' | 'render';
+type InspectorTab = 'studio' | 'layers' | 'captions' | 'audio' | 'render' | 'pipeline';
 
 const NUDGE_STEPS = [1, 5, 10, 25, 50] as const;
 
@@ -2231,7 +2232,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
 
         {/* Right Inspector Panel */}
         <aside className="flex w-full shrink-0 flex-col border-t border-slate-800 bg-[#0E1219] lg:w-[min(45vw,44rem)] lg:border-l lg:border-t-0">
-          <div className="grid grid-cols-5 border-b border-slate-800 bg-[#121721] text-[11px]">
+          <div className="grid grid-cols-6 border-b border-slate-800 bg-[#121721] text-[11px]">
             {(
               [
                 { id: 'studio', label: 'Studio', icon: Sliders },
@@ -2239,6 +2240,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                 { id: 'captions', label: 'Brand', icon: Subtitles },
                 { id: 'audio', label: 'Audio', icon: Volume2 },
                 { id: 'render', label: 'Render', icon: Sparkles },
+                { id: 'pipeline', label: 'Assemble', icon: Film },
               ] as const
             ).map((t) => {
               const Icon = t.icon;
@@ -4536,6 +4538,8 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                 </div>
               </div>
             )}
+
+            {tab === 'pipeline' && <MasterPipelinePanel currentScene={project} />}
           </div>
         </aside>
       </div>

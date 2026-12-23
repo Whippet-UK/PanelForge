@@ -1,10 +1,13 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import type { Express, Request } from 'express';
 import type {
+  MasterAssemblyEvent,
+  MasterAssemblyJob,
   MasterAudioTrack,
   MasterOverlay,
   MasterOverlayAnchor,
@@ -17,6 +20,8 @@ import type {
   ShowPackageTemplate,
 } from '../../src/types/streamInjectMaster.ts';
 import { sanitizeStreamInjectProject } from './stream-inject-engine.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const execFileAsync = promisify(execFile);
 
@@ -521,6 +526,161 @@ export function instantiateShowPackageTemplate(
 }
 
 let activeMasterProject: MasterProject = createDefaultMasterProject();
+const MAX_ASSEMBLY_JOBS = 20;
+const assemblyJobs: MasterAssemblyJob[] = [];
+const activeAssemblyProcs = new Map<string, ChildProcess>();
+
+function assembliesDir(): string {
+  const base = path.resolve(process.env.PANELFORGE_STREAM_INJECT_DIR || path.join(__dirname, 'storage', 'stream-inject'));
+  return path.join(base, 'assemblies');
+}
+
+function assemblerScriptPath(): string {
+  return path.join(__dirname, 'assembler.py');
+}
+
+function appendAssemblyEvent(job: MasterAssemblyJob, evt: Omit<MasterAssemblyEvent, 'timestamp'>): void {
+  job.events.push({
+    timestamp: new Date().toISOString(),
+    stage: evt.stage.slice(0, 40),
+    severity: evt.severity,
+    message: evt.message.slice(0, 400),
+    ...(evt.progress !== undefined ? { progress: Math.max(0, Math.min(1, evt.progress)) } : {}),
+  });
+  if (evt.progress !== undefined) {
+    job.progress = Math.max(0, Math.min(1, evt.progress));
+  }
+  if (job.events.length > 120) {
+    job.events.splice(0, job.events.length - 120);
+  }
+}
+
+export async function runMasterAssembly(
+  projectInput: MasterProject,
+  options?: { proceduralRenders?: Record<string, string> },
+): Promise<MasterAssemblyJob> {
+  const project = sanitizeMasterProject(projectInput, projectInput.id);
+  if (project.segments.length === 0) {
+    throw new Error('Add at least one procedural or video segment before assembling.');
+  }
+  await fs.promises.mkdir(assembliesDir(), { recursive: true });
+  const jobId = crypto.randomUUID();
+  const outputFileName = `assembly-${project.id}-${Date.now()}.mp4`;
+  const outputPath = path.join(assembliesDir(), outputFileName);
+  const manifestPath = path.join(assembliesDir(), `.manifest-${jobId}.json`);
+  await fs.promises.writeFile(manifestPath, JSON.stringify(project, null, 2), 'utf8');
+
+  const job: MasterAssemblyJob = {
+    id: jobId,
+    projectId: project.id,
+    projectName: project.name,
+    status: 'running',
+    progress: 0.02,
+    createdAt: new Date().toISOString(),
+    outputFileName,
+    events: [],
+  };
+  assemblyJobs.unshift(job);
+  if (assemblyJobs.length > MAX_ASSEMBLY_JOBS) assemblyJobs.splice(MAX_ASSEMBLY_JOBS);
+  appendAssemblyEvent(job, {
+    stage: 'Queue',
+    severity: 'info',
+    message: `Starting master assembly (${project.segments.length} segment(s), ${project.projectSettings.width}×${project.projectSettings.height} @ ${project.projectSettings.fps}fps)`,
+    progress: 0.02,
+  });
+
+  const startedMs = Date.now();
+  const pythonBin = process.platform === 'win32' ? 'python' : 'python3';
+  const args = [
+    assemblerScriptPath(),
+    '--manifest', manifestPath,
+    '--output', outputPath,
+    '--ffmpeg-bin', (process.env.FFMPEG_BIN || 'ffmpeg').trim() || 'ffmpeg',
+    '--ffprobe-bin', ffprobeBinary(),
+    '--procedural-renders', JSON.stringify(options?.proceduralRenders ?? {}),
+  ];
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(pythonBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      activeAssemblyProcs.set(jobId, child);
+      let stdoutBuf = '';
+      let stderrBuf = '';
+      let settled = false;
+      const finish = (err?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        activeAssemblyProcs.delete(jobId);
+        if (err) reject(err);
+        else resolve();
+      };
+      const timer = setTimeout(() => {
+        child.kill('SIGTERM');
+        finish(new Error('Master assembly timed out after 5 minutes.'));
+      }, 300_000);
+
+      child.stdout.on('data', (chunk: Buffer) => {
+        stdoutBuf += chunk.toString('utf8');
+        const lines = stdoutBuf.split(/\r?\n/);
+        stdoutBuf = lines.pop() ?? '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          try {
+            const parsed = JSON.parse(trimmed) as { stage?: string; severity?: string; message?: string; progress?: number };
+            const sev =
+              parsed.severity === 'success' || parsed.severity === 'warn' || parsed.severity === 'error'
+                ? parsed.severity
+                : 'info';
+            appendAssemblyEvent(job, {
+              stage: String(parsed.stage || 'Assembler'),
+              severity: sev,
+              message: String(parsed.message || trimmed),
+              ...(typeof parsed.progress === 'number' && Number.isFinite(parsed.progress) ? { progress: parsed.progress } : {}),
+            });
+          } catch {
+            appendAssemblyEvent(job, { stage: 'Assembler', severity: 'info', message: trimmed });
+          }
+        }
+      });
+      child.stderr.on('data', (chunk: Buffer) => {
+        if (stderrBuf.length < 4000) stderrBuf += chunk.toString('utf8');
+      });
+      child.on('error', (err) => finish(err));
+      child.on('close', (code, signal) => {
+        if (job.status === 'cancelled') {
+          finish(new Error('Assembly cancelled by user.'));
+        } else if (code === 0) {
+          finish();
+        } else {
+          const lastErr = [...job.events].reverse().find((e) => e.severity === 'error')?.message;
+          finish(new Error(lastErr || `assembler.py exited (${code ?? signal}): ${stderrBuf.trim().slice(0, 260) || 'unknown error'}`));
+        }
+      });
+    });
+
+    const stat = await fs.promises.stat(outputPath);
+    if (!stat.isFile() || stat.size <= 0) {
+      throw new Error('Assembly completed, but output MP4 is missing or empty.');
+    }
+    job.status = 'completed';
+    job.progress = 1;
+    job.finishedAt = new Date().toISOString();
+    job.durationMs = Date.now() - startedMs;
+    job.outputSizeBytes = stat.size;
+  } catch (err) {
+    if (job.status !== 'cancelled') job.status = 'failed';
+    job.finishedAt = new Date().toISOString();
+    job.durationMs = Date.now() - startedMs;
+    job.error = err instanceof Error ? err.message : 'Master assembly failed.';
+    appendAssemblyEvent(job, { stage: 'Error', severity: job.status === 'cancelled' ? 'warn' : 'error', message: job.error });
+    await fs.promises.rm(outputPath, { force: true }).catch(() => undefined);
+  } finally {
+    await fs.promises.rm(manifestPath, { force: true }).catch(() => undefined);
+  }
+  return job;
+}
 
 async function pickFilesWithOsDialog(options: {
   multiple: boolean;
@@ -776,5 +936,64 @@ export function registerStreamInjectMasterServices(
       ? body.videoSlotPaths
       : {}) as Record<string, string>;
     return res.json({ project: instantiateShowPackageTemplate(tpl, slots) });
+  });
+
+  // Part 3 — Phase 3 Master Assembly job routes
+  app.post('/api/master-project/assemble', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local workstation access only.' });
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+      const payload = body.project && typeof body.project === 'object' ? body.project : body;
+      const project = sanitizeMasterProject(payload);
+      activeMasterProject = project;
+      const job = await runMasterAssembly(project);
+      return res.status(job.status === 'completed' ? 200 : job.status === 'cancelled' ? 409 : 500).json({ job });
+    } catch (err) {
+      return res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to start master assembly.' });
+    }
+  });
+
+  app.get('/api/master-project/assemblies', (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local workstation access only.' });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ jobs: assemblyJobs });
+  });
+
+  app.post('/api/master-project/assemblies/:id/cancel', (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local workstation access only.' });
+    res.setHeader('Cache-Control', 'no-store');
+    const job = assemblyJobs.find((j) => j.id === req.params.id);
+    const proc = activeAssemblyProcs.get(req.params.id);
+    if (!job || job.status !== 'running' || !proc) {
+      return res.json({ cancelled: false });
+    }
+    job.status = 'cancelled';
+    try {
+      proc.kill('SIGTERM');
+    } catch {
+      // Already exited.
+    }
+    return res.json({ cancelled: true });
+  });
+
+  app.get('/api/master-project/assemblies/:id/download', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local workstation access only.' });
+    const job = assemblyJobs.find((j) => j.id === req.params.id);
+    if (!job || !job.outputFileName || job.status !== 'completed') {
+      return res.status(404).json({ error: 'Assembled MP4 not found.' });
+    }
+    const resolvedDir = await fs.promises.realpath(assembliesDir()).catch(() => null);
+    if (!resolvedDir) return res.status(404).json({ error: 'Assemblies directory missing.' });
+    const target = path.join(resolvedDir, path.basename(job.outputFileName));
+    const realTarget = await fs.promises.realpath(target).catch(() => null);
+    const rel = realTarget ? path.relative(resolvedDir, realTarget) : '..';
+    if (!realTarget || rel === '' || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
+      return res.status(403).json({ error: 'Invalid assembly output path.' });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'video/mp4');
+    res.setHeader('Content-Disposition', `attachment; filename="${path.basename(job.outputFileName)}"`);
+    return res.sendFile(realTarget);
   });
 }
