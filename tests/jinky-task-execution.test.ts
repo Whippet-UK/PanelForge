@@ -148,9 +148,19 @@ test('blocks dispatch when a capability reports insufficient live ComfyUI VRAM',
   try {
     await assert.rejects(
       executeJinkyTaskPlan(plan, { approvedNodeIds: ['first'] }),
-      (error: unknown) => error instanceof JinkyTaskExecutionError && error.code === 'resource-unavailable',
+      (error: unknown) => error instanceof JinkyTaskExecutionError && error.code === 'resource-unavailable' && error.canOverrideResources === true,
     );
     assert.equal(calls, 0);
+
+    const events: string[] = [];
+    const result = await executeJinkyTaskPlan(plan, {
+      approvedNodeIds: ['first'],
+      allowLowResources: true,
+      onProgress: event => events.push(event.message),
+    });
+    assert.equal(calls, 1);
+    assert.deepEqual(result.completedNodeIds, ['first']);
+    assert.ok(events.some(msg => msg.includes('Proceeding below declared RAM/VRAM estimate')));
   } finally { unregisterExecutor(); unregisterCapability(); }
 });
 

@@ -192,7 +192,7 @@ type CuaRuntimeStatus = {
   approvalNote: string;
 };
 
-export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string; autoPrepareImage?: boolean; autoPrepareTask?: JinkyDirectCreativeJob | null; autoProposeDag?: boolean }> = ({ initialBrief, projectId, autoPrepareImage = false, autoPrepareTask = null, autoProposeDag = false }) => {
+export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string; autoPrepareImage?: boolean; autoPrepareTask?: JinkyDirectCreativeJob | null; autoProposeDag?: boolean; showBriefControls?: boolean }> = ({ initialBrief, projectId, autoPrepareImage = false, autoPrepareTask = null, autoProposeDag = false, showBriefControls = false }) => {
   const [brief, setBrief] = useState(initialBrief);
   const [generationPrompts, setGenerationPrompts] = useState<string[]>([initialBrief]);
   const [routes, setRoutes] = useState<ReturnType<typeof planCreativeRequest> | null>(() => planCreativeRequest(initialBrief));
@@ -201,6 +201,8 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [taskBusy, setTaskBusy] = useState(false);
   const [taskMessage, setTaskMessage] = useState('');
   const [taskError, setTaskError] = useState('');
+  const [allowLowResources, setAllowLowResources] = useState(false);
+  const [lastBlockedPlan, setLastBlockedPlan] = useState<PreparedTask['preview']['plan'] | null>(null);
   const [images, setImages] = useState<GeneratedImage[]>([]);
   const [assets, setAssets] = useState<RegisteredAsset[]>([]);
   const [projectLinkBusyId, setProjectLinkBusyId] = useState('');
@@ -719,6 +721,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const submitPreparedPlan = async (plan: unknown, reviewMessage: string, fallbackError: string) => {
     setTaskBusy(true);
     setTaskError('');
+    setLastBlockedPlan(null);
     setTaskMessage('');
     setImages([]);
     setAssets([]);
@@ -939,38 +942,25 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     }
   };
 
-  const decideTask = async (approved: boolean) => {
-    if (!prepared) return;
-    setTaskBusy(true);
-    setTaskError('');
-    setTaskProgress([]);
-    setTaskJobId('');
-    setTaskMessage(approved ? 'Approval accepted. Checking resources and local studio health…' : 'Declining the task…');
+  const executeApprovedTicket = async (
+    approvalId: string,
+    planSnapshot: PreparedTask['preview']['plan'],
+    overrideLowResources: boolean,
+  ) => {
+    const controller = new AbortController();
+    taskAbortRef.current = controller;
+    setCanCancelTask(true);
+    let canOverrideThisError = false;
     try {
-      if (!approved) {
-        const response = await fetch('/api/jinky/tasks/approve', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ approvalId: prepared.approvalId, approved: false }),
-        });
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload?.error || 'The task could not be declined.');
-        setTaskMessage('Declined. The one-use approval ticket has been consumed; no nodes were started.');
-        setPrepared(null);
-        return;
-      }
-
-      const controller = new AbortController();
-      taskAbortRef.current = controller;
-      setCanCancelTask(true);
       const response = await fetch('/api/jinky/tasks/approve/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ approvalId: prepared.approvalId, approved: true }),
+        body: JSON.stringify({ approvalId, approved: true, allowLowResources: overrideLowResources }),
         signal: controller.signal,
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
+        canOverrideThisError = payload?.code === 'resource-unavailable' && payload?.canOverrideResources === true;
         throw new Error(payload?.error || 'The task could not be completed.');
       }
       if (!response.body) throw new Error('The task progress stream is unavailable.');
@@ -995,6 +985,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
           completedPayload = payload;
           if (typeof payload.jobId === 'string') setTaskJobId(payload.jobId);
         } else if (event === 'error') {
+          canOverrideThisError = payload?.code === 'resource-unavailable' && payload?.canOverrideResources === true;
           streamError = new Error(payload.error || 'The task failed.');
         }
       };
@@ -1020,8 +1011,8 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       const outputList = outputs && typeof outputs === 'object' ? Object.values(outputs) as any[] : [];
       const generatedImages = outputList.flatMap((output: any) => Array.isArray(output?.images) ? output.images : []);
       const generatedAssets = outputList.flatMap((output: any) => Array.isArray(output?.assets) ? output.assets : []);
-      const isImageGenPlan = prepared.preview.plan.nodes.every(node => node.capabilityId === 'image-studio' && node.operation === 'generate');
-      if (isImageGenPlan && generatedImages.length !== generationPrompts.length) {
+      const isImageGenPlan = planSnapshot.nodes.every(node => node.capabilityId === 'image-studio' && node.operation === 'generate');
+      if (isImageGenPlan && generatedImages.length !== planSnapshot.nodes.length) {
         throw new Error('The task stream ended without all expected image results.');
       }
       setImages(generatedImages);
@@ -1032,7 +1023,8 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
           ? `Image Studio completed ${generatedImages.length} sequential image step(s). Each PNG is registered as a versioned shared asset.`
           : customMessage || `Task completed (${outputList.length} node result${outputList.length === 1 ? '' : 's'}).`,
       );
-      const touchedAudioDeck = prepared.preview.plan.nodes.some(node => node.capabilityId === 'audio-deck');
+      const touchedAudioDeck = planSnapshot.nodes.some(node => node.capabilityId === 'audio-deck');
+      setLastBlockedPlan(null);
       setPrepared(null);
       await loadTaskHistory();
       if (touchedAudioDeck) {
@@ -1041,12 +1033,69 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       }
     } catch (error) {
       const aborted = error instanceof Error && error.name === 'AbortError';
+      setLastBlockedPlan(!aborted && canOverrideThisError ? planSnapshot : null);
       setTaskError(aborted ? 'Cancellation requested. The server has been notified to stop the active task.' : error instanceof Error ? error.message : 'The task could not be completed.');
       setPrepared(null);
       await loadTaskHistory();
     } finally {
       taskAbortRef.current = null;
       setCanCancelTask(false);
+    }
+  };
+
+  const decideTask = async (approved: boolean) => {
+    if (!prepared) return;
+    setTaskBusy(true);
+    setTaskError('');
+    setLastBlockedPlan(null);
+    setTaskProgress([]);
+    setTaskJobId('');
+    setTaskMessage(approved ? 'Approval accepted. Checking resources and local studio health…' : 'Declining the task…');
+    try {
+      if (!approved) {
+        const response = await fetch('/api/jinky/tasks/approve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approvalId: prepared.approvalId, approved: false }),
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload?.error || 'The task could not be declined.');
+        setTaskMessage('Declined. The one-use approval ticket has been consumed; no nodes were started.');
+        setPrepared(null);
+        return;
+      }
+      await executeApprovedTicket(prepared.approvalId, prepared.preview.plan, allowLowResources);
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'The task could not be completed.');
+      setPrepared(null);
+    } finally {
+      setTaskBusy(false);
+    }
+  };
+
+  const retryWithLowResources = async () => {
+    if (!lastBlockedPlan || taskBusy) return;
+    const planSnapshot = lastBlockedPlan;
+    setTaskBusy(true);
+    setTaskError('');
+    setLastBlockedPlan(null);
+    setTaskProgress([]);
+    setTaskJobId('');
+    setTaskMessage('Re-preparing plan and running below the declared RAM/VRAM estimate at your request…');
+    try {
+      const response = await fetch('/api/jinky/tasks/prepare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan: planSnapshot }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload?.approvalId || !payload?.preview) {
+        throw new Error(payload?.error || payload?.errors?.join(' ') || 'Unable to re-prepare the task.');
+      }
+      await executeApprovedTicket(payload.approvalId, payload.preview.plan, true);
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'The task could not be completed.');
+    } finally {
       setTaskBusy(false);
     }
   };
@@ -1081,14 +1130,17 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const hasMusicStudio = Boolean(routes?.some(route => route.id === 'music-studio'));
   const hasApprovalWorkflow = hasImageStudio || hasRenderStudio || hasGifStory || hasAudioDeck || hasBlender || hasMusicStudio;
 
-  return <details open={Boolean(routes)} className="mt-3 rounded border border-slate-700 p-2">
-    <summary className="cursor-pointer text-xs text-slate-200">Creative route planner</summary>
+  const hasVisibleContent = showBriefControls || hasApprovalWorkflow || Boolean(prepared) || taskProgress.length > 0 || Boolean(taskMessage) || Boolean(taskError) || assets.length > 0 || images.length > 0 || Boolean(dagProposal) || Boolean(dagError);
+  if (!hasVisibleContent) return null;
+
+  const plannerBody = <>
+    {showBriefControls && <>
     <p className="mt-2 text-[10px] text-slate-400">Suggest compatible studio capabilities for a mixed-media brief. Suggestions do not start engines or modify files. Availability describes implementation state, not live engine health.</p>
     <label className="mt-2 block text-[10px] text-slate-400">Creative brief
-      <textarea value={brief} onChange={e => { setBrief(e.target.value); setGenerationPrompts([e.target.value]); setRoutes(null); setPrepared(null); setImages([]); setAssets([]); setTaskMessage(''); setTaskError(''); setProjectLinkMessages({}); setProjectLinkErrors({}); setTaskProgress([]); }} maxLength={6000} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+      <textarea value={brief} onChange={e => { setBrief(e.target.value); setGenerationPrompts([e.target.value]); setRoutes(null); setPrepared(null); setImages([]); setAssets([]); setTaskMessage(''); setTaskError(''); setLastBlockedPlan(null); setProjectLinkMessages({}); setProjectLinkErrors({}); setTaskProgress([]); }} maxLength={6000} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
     </label>
     <div className="mt-2 flex flex-wrap items-center gap-2">
-      <button type="button" disabled={!brief.trim() || taskBusy} onClick={() => { setRoutes(planCreativeRequest(brief)); setPrepared(null); setImages([]); setTaskMessage(''); setTaskError(''); }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Suggest routes</button>
+      <button type="button" disabled={!brief.trim() || taskBusy} onClick={() => { setRoutes(planCreativeRequest(brief)); setPrepared(null); setImages([]); setTaskMessage(''); setTaskError(''); setLastBlockedPlan(null); }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Suggest routes</button>
       <button type="button" disabled={!brief.trim() || dagBusy || taskBusy} onClick={() => void proposeAllInOneDag(brief)} className="rounded border border-cyan-600/60 bg-cyan-950/40 px-2 py-1 text-[10px] text-cyan-100 hover:bg-cyan-900/50 disabled:opacity-40">
         {dagBusy ? 'Building DAG…' : 'Propose All-in-One DAG'}
       </button>
@@ -1119,6 +1171,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         description="Checks live local status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, StreamInject Studio, AudioDeck, and the Shared Creative Asset Registry on demand, plus read-only GIF Story projects and live run progress, AudioDeck project counts, cached Music Studio engines/tracks, StreamInject FFmpeg/project summaries, and Computer-Use Agent (CUA) safeguard/driver status. Never starts services, moves the pointer, installs native packages, loads models, creates default projects, exposes local file paths, or modifies assets."
       />
     </div>
+    </>}
     {dagError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{dagError}</p>}
     {dagProposal && (
       <section className="mt-2 rounded border border-cyan-700/50 bg-[#0B0F15] p-2 space-y-2" aria-label="Proposed All-in-One DAG">
@@ -1617,7 +1670,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         )}
       </section>
     )}
-    {routes && (routes.length ? <ul className="mt-2 space-y-1 text-[10px] text-slate-300">{routes.map(route => { const operations = route.operations.map(operation => ({ id: operation, connected: Boolean(taskRouteCatalogue?.capabilities.find(item => item.id === route.id)?.operations.find(item => item.id === operation)?.executorRegistered) })); return <li key={route.id} className="rounded border border-slate-700 p-2"><strong>{route.purpose}</strong> · catalogue: {route.availability} · {route.resource}<p>{route.notes}</p><p className="mt-1 text-[10px]">{operations.map(item => `${item.id}: ${taskRouteCatalogue ? (item.connected ? 'executor connected' : 'no task executor') : 'connection not verified'}`).join(' · ')}</p></li>; })}</ul> : <p className="mt-2 text-[10px] text-slate-400">No matching capability found. Refine the brief.</p>)}
+    {showBriefControls && routes && (routes.length ? <ul className="mt-2 space-y-1 text-[10px] text-slate-300">{routes.map(route => { const operations = route.operations.map(operation => ({ id: operation, connected: Boolean(taskRouteCatalogue?.capabilities.find(item => item.id === route.id)?.operations.find(item => item.id === operation)?.executorRegistered) })); return <li key={route.id} className="rounded border border-slate-700 p-2"><strong>{route.purpose}</strong> · catalogue: {route.availability} · {route.resource}<p>{route.notes}</p><p className="mt-1 text-[10px]">{operations.map(item => `${item.id}: ${taskRouteCatalogue ? (item.connected ? 'executor connected' : 'no task executor') : 'connection not verified'}`).join(' · ')}</p></li>; })}</ul> : <p className="mt-2 text-[10px] text-slate-400">No matching capability found. Refine the brief.</p>)}
     {routes && hasImageStudio && <section className="mt-3 rounded border border-sky-800/60 bg-sky-950/20 p-2 space-y-2">
       <h4 className="text-xs font-semibold text-slate-100">Approval-gated Image Studio generation</h4>
       <p className="text-[10px] text-slate-300">Prepare a one-image task using the existing ComfyUI generation route. Defaults: 1024×1024, 25 steps, CFG 6.5. The adapter does not upload references, change models or purge VRAM. Generation starts only after you review and approve the exact plan.</p>
@@ -2028,6 +2081,16 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         <p className="mt-1 text-[10px] text-amber-200">Requires explicit approval ({prepared.preview.approvalsRequired.map(item => item.permission).join(', ') || 'review'}). Estimated VRAM metadata: {prepared.preview.declaredPeakDemand.estimatedVramMb === null ? 'unknown' : prepared.preview.declaredPeakDemand.estimatedVramMb + ' MB'}; this is a declared estimate, not live telemetry.</p>
         {prepared.preview.warnings.map((warning, index) => <p key={index} className="mt-1 text-[10px] text-slate-400">{warning}</p>)}
         <JinkyAgentFlowCanvas nodes={prepared.preview.plan.nodes} executionOrder={prepared.preview.executionOrder} progress={taskProgress} />
+        <label className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-300">
+          <input
+            type="checkbox"
+            checked={allowLowResources}
+            disabled={taskBusy}
+            onChange={e => setAllowLowResources(e.target.checked)}
+            className="h-3 w-3 rounded border-slate-600 bg-[#0B0F15] accent-amber-500"
+          />
+          <span>Allow running below RAM/VRAM estimate (local engines like ComfyUI manage memory offloading)</span>
+        </label>
         <div className="mt-2 flex gap-2">
           <button type="button" disabled={taskBusy} onClick={() => decideTask(true)} className="rounded border border-emerald-700 px-2 py-1 text-[10px] text-emerald-100 disabled:opacity-40">Approve and run</button>
           <button type="button" disabled={taskBusy} onClick={() => decideTask(false)} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Decline</button>
@@ -2037,7 +2100,21 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       {canCancelTask && <button type="button" onClick={() => taskAbortRef.current?.abort()} className="mt-2 rounded border border-rose-800 px-2 py-1 text-[10px] text-rose-200">Stop task</button>}
       {taskProgress.length > 0 && <section className="mt-3 rounded border border-slate-700 p-2" aria-live="polite"><h4 className="text-xs font-semibold text-slate-100">Live Agent Flow</h4><ol className="mt-2 space-y-1">{taskProgress.map((event, index) => <li key={index} className="flex gap-2 text-[10px] text-slate-300"><span className={event.stage === 'failed' ? 'text-rose-300' : event.stage === 'completed' ? 'text-emerald-300' : 'text-sky-300'}>{event.stage}</span><span className="min-w-0 break-words">{event.nodeId ? event.nodeId + ' · ' : ''}{event.message}<span className="ml-1 text-slate-500">({event.completedNodeIds.length}/{event.totalNodes})</span></span></li>)}</ol>{taskJobId && <p className="mt-2 break-all text-[10px] text-slate-500">Saved task record: {taskJobId}</p>}</section>}
       <section className="mt-3 rounded border border-slate-700 p-2"><div className="flex items-center justify-between"><h4 className="text-xs font-semibold text-slate-100">Recent task history</h4><button type="button" onClick={() => void loadTaskHistory()} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-300">Refresh</button></div>{taskHistory.length ? <ul className="mt-2 space-y-1">{taskHistory.map(job => <li key={job.id} className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-300"><span>{job.summary} · {job.completedNodeIds.length}/{job.totalNodes} nodes · {new Date(job.createdAt).toLocaleString()}</span><span className={job.status === 'completed' ? 'text-emerald-300' : job.status === 'failed' ? 'text-rose-300' : job.status === 'cancelled' ? 'text-amber-300' : 'text-sky-300'}>{job.status}</span></li>)}</ul> : <p className="mt-2 text-[10px] text-slate-500">No approved task history yet.</p>}</section>
-      {taskError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{taskError}</p>}
+      {taskError && (
+        <div role="alert" className="mt-2 space-y-1.5 rounded border border-rose-800/60 bg-rose-950/25 p-2">
+          <p className="text-[10px] text-rose-300">{taskError}</p>
+          {lastBlockedPlan && (
+            <button
+              type="button"
+              disabled={taskBusy}
+              onClick={() => void retryWithLowResources()}
+              className="rounded border border-amber-600 bg-amber-950/50 px-2 py-1 text-[10px] font-medium text-amber-100 hover:bg-amber-900/60 disabled:opacity-40"
+            >
+              Run anyway (ignore RAM/VRAM estimate)
+            </button>
+          )}
+        </div>
+      )}
       {assets.map(asset => {
         const key = `${asset.assetId}:${asset.version}`;
         return <div key={key} className="mt-2 rounded border border-emerald-900/60 p-2">
@@ -2054,5 +2131,15 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         <figcaption className="mt-1 text-[10px] text-slate-400">{image.filename} · <a href={image.dataUrl} download={image.filename} className="text-sky-300 underline">Save PNG</a></figcaption>
       </figure>)}
     </section>}
-  </details>;
+  </>;
+
+  if (showBriefControls) {
+    return (
+      <details open={Boolean(routes)} className="mt-3 rounded border border-slate-700 p-2">
+        <summary className="cursor-pointer text-xs text-slate-200">Creative route planner</summary>
+        {plannerBody}
+      </details>
+    );
+  }
+  return <div className="mt-3 space-y-2">{plannerBody}</div>;
 };

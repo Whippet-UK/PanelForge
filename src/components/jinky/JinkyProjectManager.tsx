@@ -692,7 +692,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           <JinkyGameStarter key={activeProject.id + '@' + activeSessionId} projectId={activeProject.id} sessionId={activeSessionId} assets={assets} loadHistory={loadHistory} record={recordAssetHistory} />
           <JinkyWorkspaceBrowser key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyGitRepositoryPanel key={activeProject.id + '-git'} projectId={activeProject.id} record={recordAssetHistory} />
-          <JinkyCreativeRoutePlanner key={activeProject.id} initialBrief={activeProject.originalBrief} />
+          <JinkyCreativeRoutePlanner key={activeProject.id} initialBrief={activeProject.originalBrief} showBriefControls />
           <JinkyWebsiteAssetPlanner
             key={activeProject.id + '@' + activeSessionId}
             projectId={activeProject.id}

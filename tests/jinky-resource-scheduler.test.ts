@@ -40,6 +40,7 @@ test('blocks dispatch when declared RAM demand exceeds measured headroom', () =>
     profile: profile(), now: 1_000_000,
   });
   assert.equal(result.status, 'blocked');
+  assert.equal(result.canOverride, true);
   assert.match(result.blockers.join(' '), /requires 9000 MB RAM/);
 });
 
@@ -49,6 +50,7 @@ test('blocks dispatch when measured free VRAM is below declared demand', () => {
   });
   const result = assessJinkyTaskResources(demand, { profile: measured, now: 1_000_000 });
   assert.equal(result.status, 'blocked');
+  assert.equal(result.canOverride, true);
   assert.match(result.blockers.join(' '), /requires 4096 MB VRAM/);
 });
 
@@ -68,6 +70,7 @@ test('rejects plans that are not explicitly sequential-only', () => {
     profile: profile(), now: 1_000_000,
   });
   assert.equal(result.status, 'blocked');
+  assert.equal(result.canOverride, false);
   assert.match(result.blockers.join(' '), /not marked sequential-only/);
 });
 

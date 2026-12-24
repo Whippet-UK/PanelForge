@@ -17,6 +17,7 @@ export interface JinkyResourceAssessment {
   requiredVramMb: number | null;
   warnings: string[];
   blockers: string[];
+  canOverride: boolean;
 }
 
 export interface JinkyResourceAssessmentOptions {
@@ -39,18 +40,27 @@ export function assessJinkyTaskResources(
   const profile = options.profile ?? getJinkyHardwareProfile();
   const warnings: string[] = [];
   const blockers: string[] = [];
+  const hardBlockers: string[] = [];
   const now = options.now ?? Date.now();
   const measuredAt = Date.parse(profile.measuredAt);
   const maxAge = options.maxMeasurementAgeMs ?? 60_000;
   const fresh = Number.isFinite(measuredAt) && measuredAt <= now + 5_000 && now - measuredAt <= maxAge;
 
   if (!fresh) warnings.push('Hardware measurements are stale or have an invalid timestamp; capacity cannot be confirmed.');
-  if (!demand.sequentialOnly) blockers.push('The task plan is not marked sequential-only; parallel resource demand is not supported.');
+  if (!demand.sequentialOnly) {
+    const msg = 'The task plan is not marked sequential-only; parallel resource demand is not supported.';
+    blockers.push(msg);
+    hardBlockers.push(msg);
+  }
   if (demand.estimatedRamMb !== null && (!Number.isFinite(demand.estimatedRamMb) || demand.estimatedRamMb < 0)) {
-    blockers.push('The declared RAM demand is invalid.');
+    const msg = 'The declared RAM demand is invalid.';
+    blockers.push(msg);
+    hardBlockers.push(msg);
   }
   if (demand.estimatedVramMb !== null && (!Number.isFinite(demand.estimatedVramMb) || demand.estimatedVramMb < 0)) {
-    blockers.push('The declared VRAM demand is invalid.');
+    const msg = 'The declared VRAM demand is invalid.';
+    blockers.push(msg);
+    hardBlockers.push(msg);
   }
 
   const totalRamMb = Number.isFinite(profile.memory.totalBytes) && profile.memory.totalBytes > 0
@@ -90,6 +100,7 @@ export function assessJinkyTaskResources(
     requiredVramMb: demand.estimatedVramMb,
     warnings: [...new Set(warnings)],
     blockers,
+    canOverride: blockers.length > 0 && hardBlockers.length === 0,
   };
 }
 

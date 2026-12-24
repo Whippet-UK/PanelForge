@@ -7,6 +7,16 @@
 
 ---
 
+## v1.6.396 — 2026-12-24 — Jinky Low RAM/VRAM Override & Decluttered Chat Approval Preview
+
+- **Problem 1 (`resource-unavailable` blocking approved Image Studio runs)**: `image-studio` declares worst-case `4096 MB RAM` / `7000 MB VRAM` estimates. When a user explicitly approved running `"create an image of a mage"` with Jinky/Windows/browser already using part of RAM/VRAM, `executeJinkyTaskPlan` hard-blocked execution with no way to proceed even though ComfyUI manages its own VRAM offloading.
+- **Fix**: Added `canOverride` on `JinkyResourceAssessment` (`true` only for soft RAM/VRAM estimate blockers, `false` for structural blockers like `sequentialOnly: false` or invalid demand), added opt-in `allowLowResources?: boolean` on `executeJinkyTaskPlan` and `/api/jinky/tasks/approve{,/stream}`, surfaced `canOverrideResources` on `resource-unavailable` errors, and added both an **"Allow running below RAM/VRAM estimate"** checkbox next to **Approve and run** and a one-click **"Run anyway (ignore RAM/VRAM estimate)"** recovery button (which re-prepares a fresh one-use ticket for the exact plan and executes with `allowLowResources: true`). Truthful preflight warnings are still emitted; default behavior stays strict and no measurements are fabricated.
+- **Problem 2 (Cluttered Creative Brief toolbar in Jinky chat preview)**: Jinky's chat preview always displayed the **Creative route planner** summary, **Creative brief** textarea, and 9 studio/status buttons (`Suggest routes`, `Propose All-in-One DAG`, `Check studio health`, `Inspect shared assets`, `GIF Story status`, `AudioDeck projects`, `Music inventory`, `StreamInject summary`, `CUA status`).
+- **Fix**: Added `showBriefControls` prop (default `false`) to `JinkyCreativeRoutePlanner`. Chat preview now hides the Creative Brief header, textarea, 9-button toolbar, and redundant catalogue list while keeping the streamlined approval-gated studio workflow, Agent Flow graph, and output preview directly visible. `JinkyProjectManager` passes `showBriefControls` so project-manager controls remain accessible there.
+- Files: `server/services/jinky-resource-scheduler.ts`, `server/services/jinky-task-execution.ts`, `server/services/jinky-task-services.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `tests/jinky-resource-scheduler.test.ts`, `tests/jinky-task-execution.test.ts`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: targeted unit tests, TypeScript lint, and Vite production build run in Linux container; live Windows ComfyUI generation re-test pending on host.
+- Dependencies: none.
+
 ## v1.6.395 — 2026-12-23 — One-Click "Send Mesh to Blender" (.glb → Framed Material Preview .blend)
 
 - Added a **Send Mesh to Blender** button right inside the **Image to 3D** result panel (`src/components/imageStudio/ImageStudioWorkspace.tsx`) that imports the actual generated `.glb` 3D mesh (not a flat image plane) into Blender via new headless script `server/services/scripts/jinky_blender_open_glb.py`.

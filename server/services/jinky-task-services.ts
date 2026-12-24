@@ -568,9 +568,11 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     const controller = new AbortController();
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
     res.on('close', abortIfClosed);
+    const allowLowResources = req.body?.allowLowResources === true;
     try {
       const result = await executeJinkyTaskPlan(approval.preview, {
         approvedNodeIds: approval.preview.approvalsRequired.map(item => item.nodeId),
+        allowLowResources,
         signal: controller.signal,
         onNodeComplete: info => {
           const summary = sanitizeJinkyNodeOutputSummary(info);
@@ -611,13 +613,14 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
         : taskError?.code === 'cancelled' ? 409
           : taskError?.code === 'node-failed' ? 502 : 400;
       const message = taskError?.message || 'Jinky task execution failed.';
+      const canOverrideResources = Boolean(taskError?.code === 'resource-unavailable' && taskError.canOverrideResources);
       deps.appendDebugLog?.('Jinky / Project tools', 'error', message, taskError?.code || 'unexpected-error');
       if (stream) {
-        sendEvent('error', { ok: false, approved: true, jobId: job.id, error: message, code: taskError?.code || 'execution-failed' });
+        sendEvent('error', { ok: false, approved: true, jobId: job.id, error: message, code: taskError?.code || 'execution-failed', canOverrideResources });
         res.end();
         return;
       }
-      return res.status(status).json({ ok: false, approved: true, jobId: job.id, error: message, code: taskError?.code || 'execution-failed' });
+      return res.status(status).json({ ok: false, approved: true, jobId: job.id, error: message, code: taskError?.code || 'execution-failed', canOverrideResources });
     } finally {
       res.off('close', abortIfClosed);
     }

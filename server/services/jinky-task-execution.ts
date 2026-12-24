@@ -27,6 +27,7 @@ export type JinkyTaskNodeExecutor = (
 
 export interface JinkyTaskExecutionOptions {
   approvedNodeIds: readonly string[];
+  allowLowResources?: boolean;
   signal?: AbortSignal;
   onProgress?: (progress: JinkyTaskExecutionProgress) => void;
   onNodeComplete?: (info: { nodeId: string; capabilityId: string; operation: string; output: unknown }) => void;
@@ -45,18 +46,21 @@ export class JinkyTaskExecutionError extends Error {
   public readonly code: 'invalid-plan' | 'approval-required' | 'approval-mismatch' | 'executor-unavailable' | 'capability-unavailable' | 'resource-unavailable' | 'cancelled' | 'node-failed';
   public readonly nodeId?: string;
   public readonly causeValue?: unknown;
+  public readonly canOverrideResources: boolean;
 
   constructor(
     code: 'invalid-plan' | 'approval-required' | 'approval-mismatch' | 'executor-unavailable' | 'capability-unavailable' | 'resource-unavailable' | 'cancelled' | 'node-failed',
     message: string,
     nodeId?: string,
     causeValue?: unknown,
+    canOverrideResources = false,
   ) {
     super(message);
     this.name = 'JinkyTaskExecutionError';
     this.code = code;
     this.nodeId = nodeId;
     this.causeValue = causeValue;
+    this.canOverrideResources = canOverrideResources;
   }
 }
 
@@ -174,7 +178,17 @@ export async function executeJinkyTaskPlan(
     profile: { ...baseProfile, gpu },
   });
   if (resourceAssessment.status === 'blocked') {
-    throw new JinkyTaskExecutionError('resource-unavailable', resourceAssessment.blockers.join(' '));
+    if (options.allowLowResources && resourceAssessment.canOverride) {
+      emit(
+        options,
+        'preflight',
+        `Proceeding below declared RAM/VRAM estimate at your request: ${resourceAssessment.blockers.join(' ')} Your local engine may offload memory or fail if capacity runs out.`,
+        completedNodeIds,
+        nodes.size,
+      );
+    } else {
+      throw new JinkyTaskExecutionError('resource-unavailable', resourceAssessment.blockers.join(' '), undefined, undefined, resourceAssessment.canOverride);
+    }
   }
   if (resourceAssessment.warnings.length) {
     emit(options, 'preflight', resourceAssessment.warnings.join(' '), completedNodeIds, nodes.size);
