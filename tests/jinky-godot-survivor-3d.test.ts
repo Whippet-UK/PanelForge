@@ -44,6 +44,9 @@ test('buildSurvivor3dGodotFiles generates Forward+ 3D game with PBR maps, boss, 
   assert.ok(files['project.godot'].includes('Forward Plus'));
   assert.ok(files['project.godot'].includes('dash='));
   assert.ok(files['project.godot'].includes('pause='));
+  assert.ok(files['project.godot'].includes('turn_left='));
+  assert.ok(files['project.godot'].includes('turn_right='));
+  assert.ok(files['project.godot'].includes('window/stretch/mode="canvas_items"'));
   assert.ok(files['Main.tscn'].includes('type="Node3D"'));
 
   const gd = files['main.gd'];
@@ -60,6 +63,28 @@ test('buildSurvivor3dGodotFiles generates Forward+ 3D game with PBR maps, boss, 
   assert.ok(!gd.includes('tboss_label'));
   assert.ok(!gd.includes('tboss_bar'));
   assert.ok(!gd.includes('boss_active_index'));
+  assert.ok(!gd.includes('\\t'));
+
+  // Camera framing & orbit/zoom regressions
+  const addCameraIdx = gd.indexOf('add_child(camera)');
+  const firstLookAtIdx = gd.indexOf('camera.look_at(');
+  assert.ok(addCameraIdx > 0, 'camera must be added to scene tree');
+  assert.ok(firstLookAtIdx > addCameraIdx, 'camera.look_at must only run after add_child(camera)');
+  assert.ok(gd.includes('func _update_camera('));
+  assert.ok(gd.includes('camera_yaw'));
+  assert.ok(gd.includes('camera_distance'));
+  assert.ok(gd.includes('MOUSE_BUTTON_WHEEL_UP'));
+  assert.ok(gd.includes('MOUSE_BUTTON_RIGHT'));
+  assert.ok(gd.includes('player_ring'));
+  assert.ok(gd.includes('player_leg_l'));
+
+  // Responsive HUD anchoring & mouse pass-through
+  assert.ok(gd.includes('PRESET_FULL_RECT'));
+  assert.ok(gd.includes('PRESET_TOP_RIGHT'));
+  assert.ok(gd.includes('PRESET_CENTER_TOP'));
+  assert.ok(gd.includes('PRESET_CENTER_BOTTOM'));
+  assert.ok(gd.includes('CenterContainer.new()'));
+  assert.ok(gd.includes('MOUSE_FILTER_IGNORE'));
 });
 
 test('runSurvivor3dPipeline creates PBR textures and Godot 3D files inside target directory', async () => {

@@ -7,6 +7,16 @@
 
 ---
 
+## v1.6.388 — 2026-12-23 — Fix 3D Nightfall Survivor camera, hero readability, turning & HUD anchors
+
+- Fixed root cause of elevated sky-only view / missing hero / hidden ground & projectiles reported from live Godot 4.8 screenshot: `camera.look_at()` was previously called **before** `add_child(camera)` and never updated per frame. Moved initial framing into `_snap_camera()` after `add_child(camera)` and added per-frame `_update_camera()` tracking looking down at `(player_pos.x, 1.0, player_pos.z)` (including while paused or on Game Over).
+- Added interactive camera rotation and zoom: `turn_left`/`turn_right` (`Q`/`E`), right- or middle-mouse drag orbit, and mouse-wheel zoom (`8.5..24.0`), with camera-relative WASD movement and camera-rotated mini-radar.
+- Improved hero readability & animation: scaled hunter (`1.18`), brighter rim-lit steel-blue armor/cloak & gold pauldrons, cyan glowing ground halo ring (`player_ring`), hip lantern orb, articulated swinging boots (`player_leg_l`/`player_leg_r`), smooth aim-turning toward the nearest enemy while idle, and slightly larger bolts with muzzle spark puffs.
+- Replaced hardcoded 1280×720 HUD pixel coordinates with full-rect responsive Godot `Control` anchors (`PRESET_TOP_LEFT`, `PRESET_TOP_RIGHT`, `PRESET_CENTER_TOP`, `PRESET_CENTER_BOTTOM`), `CenterContainer` modals for Level-Up / Pause / Game Over, `MOUSE_FILTER_IGNORE` pass-through so camera drag/scroll works everywhere, a bottom control-hint bar, and `window/stretch/mode="canvas_items"` / `aspect="expand"` in `project.godot`.
+- Files: `server/services/jinky-godot-survivor-3d.ts`, `tests/jinky-godot-survivor-3d.test.ts`, `src/components/jinky/JinkyGodotPipelinePanel.tsx`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: unit tests, TypeScript lint, and Vite production build run in Linux container; live Godot 4.8 runtime re-test pending on Windows host after rebuilding the 3D project (Godot binary is not installed in the container).
+- Dependencies: none.
+
 ## v1.6.387 — 2026-12-23 — Auto-run Godot for GDScript replies & 3D Nightfall Survivor (PBR)
 
 - Recreated Jinky's automatic GDScript workflow: added an **Auto-run Godot** toggle (ON by default, persisted in UI preferences) next to **Auto-preview HTML** in the composer bar. When a reply finishes with a ```` ```gdscript ```` (or ```` ```gd ````) block, PanelForge generates a complete Godot 4.8 project (`project.godot` with WASD/Arrow/Space/Shift Input Maps, `Main.tscn` matching the script's `extends` node type, and `main.gd`), runs Godot `--headless --check-only --log-file`, and launches the game window directly when clean.

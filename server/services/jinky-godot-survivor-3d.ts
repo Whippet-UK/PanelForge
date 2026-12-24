@@ -391,6 +391,8 @@ config/features=PackedStringArray("4.8", "${featureLabel}")
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [input]
 
@@ -409,6 +411,14 @@ move_up={
 move_down={
 "deadzone": 0.5,
 "events": [${keyEventEntry(83)}, ${keyEventEntry(4194322)}]
+}
+turn_left={
+"deadzone": 0.5,
+"events": [${keyEventEntry(81)}]
+}
+turn_right={
+"deadzone": 0.5,
+"events": [${keyEventEntry(69)}]
 }
 dash={
 "deadzone": 0.5,
@@ -436,13 +446,16 @@ script = ExtResource("1_main")
 
 # ${opts.title} — 3D PBR Gothic Horde Survivor (Godot 4.8)
 # Atmosphere: ${pal.label}
-# Controls: WASD / Arrows to move · Space / Shift to Arcane Dash · 1/2/3 to upgrade · Esc / P to pause.
+# Controls: WASD / Arrows to move · Q/E or Right-Drag to rotate camera · Scroll to zoom · Space / Shift to Arcane Dash · 1/2/3 to upgrade · Esc / P to pause.
 
 const BASE_SPAWN_INTERVAL: float = ${spawnInterval.toFixed(2)}
 const ENEMY_SPEED_SCALE: float = ${enemySpeedScale.toFixed(2)}
 const MAX_ENEMIES: int = 110
 const ARENA_HALF: float = 38.0
-const CAMERA_OFFSET: Vector3 = Vector3(0.0, 14.5, 13.5)
+const CAMERA_DIST_DEFAULT: float = 14.5
+const CAMERA_DIST_MIN: float = 8.5
+const CAMERA_DIST_MAX: float = 24.0
+const CAMERA_LOOK_HEIGHT: float = 1.0
 
 # Loaded procedural PBR textures
 var tex_cobble_albedo: Texture2D
@@ -489,8 +502,15 @@ var fx_layer: Node3D
 var player: Node3D
 var player_body: Node3D
 var player_cape: MeshInstance3D
+var player_leg_l: MeshInstance3D
+var player_leg_r: MeshInstance3D
+var player_ring: MeshInstance3D
 var player_lantern: OmniLight3D
 var camera: Camera3D
+var camera_base_pos: Vector3 = Vector3(0.0, 13.34, 14.5)
+var camera_yaw: float = 0.0
+var camera_distance: float = CAMERA_DIST_DEFAULT
+var camera_dragging: bool = false
 var dust_particles: CPUParticles3D
 var brazier_lights: Array[Dictionary] = []
 var nova_ring_node: MeshInstance3D
@@ -500,12 +520,14 @@ var level_pillar_life: float = 0.0
 
 # HUD nodes
 var hud_layer: CanvasLayer
+var hud_root: Control
 var hp_bar: ProgressBar
 var dash_bar: ProgressBar
 var xp_bar: ProgressBar
 var stats_label: Label
 var timer_label: Label
 var weapon_label: Label
+var controls_hint_label: Label
 var boss_panel: PanelContainer
 var boss_bar: ProgressBar
 var boss_label: Label
@@ -701,9 +723,9 @@ func _build_materials() -> void:
 	mat_hit_flash = _make_emissive_mat(Color(1.0, 0.95, 0.95), Color(1.0, 0.95, 0.95), 3.0)
 
 	mesh_bolt = CylinderMesh.new()
-	mesh_bolt.top_radius = 0.04
-	mesh_bolt.bottom_radius = 0.11
-	mesh_bolt.height = 1.15
+	mesh_bolt.top_radius = 0.06
+	mesh_bolt.bottom_radius = 0.15
+	mesh_bolt.height = 1.45
 	mesh_bolt.radial_segments = 8
 
 	mesh_orb = BoxMesh.new()
@@ -950,30 +972,82 @@ func _build_player() -> void:
 	add_child(player)
 
 	player_body = Node3D.new()
+	player_body.scale = Vector3(1.18, 1.18, 1.18)
 	player.add_child(player_body)
 
 	var mat_armor := StandardMaterial3D.new()
-	mat_armor.albedo_color = Color(0.22, 0.32, 0.5)
+	mat_armor.albedo_color = Color(0.32, 0.48, 0.72)
 	mat_armor.metallic = 0.65
-	mat_armor.roughness = 0.32
+	mat_armor.roughness = 0.3
+	mat_armor.emission_enabled = true
+	mat_armor.emission = Color(0.12, 0.24, 0.42)
+	mat_armor.emission_energy_multiplier = 0.65
 
 	var mat_cloak := StandardMaterial3D.new()
-	mat_cloak.albedo_color = Color(0.14, 0.22, 0.38)
-	mat_cloak.roughness = 0.8
+	mat_cloak.albedo_color = Color(0.2, 0.4, 0.68)
+	mat_cloak.roughness = 0.68
+	mat_cloak.emission_enabled = true
+	mat_cloak.emission = Color(0.08, 0.2, 0.38)
+	mat_cloak.emission_energy_multiplier = 0.42
+
+	var mat_boots := StandardMaterial3D.new()
+	mat_boots.albedo_color = Color(0.18, 0.22, 0.3)
+	mat_boots.roughness = 0.55
 
 	var mat_trim := StandardMaterial3D.new()
-	mat_trim.albedo_color = Color(0.92, 0.72, 0.24)
+	mat_trim.albedo_color = Color(0.96, 0.78, 0.28)
 	mat_trim.metallic = 0.85
-	mat_trim.roughness = 0.28
+	mat_trim.roughness = 0.24
+	mat_trim.emission_enabled = true
+	mat_trim.emission = Color(0.7, 0.52, 0.12)
+	mat_trim.emission_energy_multiplier = 0.45
+
+	# Subtle glowing ground halo so hero stays unmistakable in huge hordes
+	player_ring = MeshInstance3D.new()
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.86
+	ring_mesh.outer_radius = 1.0
+	ring_mesh.rings = 32
+	ring_mesh.ring_segments = 10
+	player_ring.mesh = ring_mesh
+	var mat_ring := StandardMaterial3D.new()
+	mat_ring.albedo_color = Color(0.4, 0.88, 1.0, 0.68)
+	mat_ring.emission_enabled = true
+	mat_ring.emission = Color(0.32, 0.84, 1.0)
+	mat_ring.emission_energy_multiplier = 2.2
+	mat_ring.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	player_ring.material_override = mat_ring
+	player_ring.scale = Vector3(1.0, 0.25, 1.0)
+	player_ring.position = Vector3(0.0, 0.08, 0.0)
+	player.add_child(player_ring)
+
+	# Articulated boots / legs
+	var leg_mesh := BoxMesh.new()
+	leg_mesh.size = Vector3(0.24, 0.62, 0.28)
+	player_leg_l = MeshInstance3D.new()
+	player_leg_l.mesh = leg_mesh
+	player_leg_l.material_override = mat_boots
+	player_leg_l.position = Vector3(-0.19, 0.34, 0.0)
+	player_body.add_child(player_leg_l)
+	player_tint_meshes.append(player_leg_l)
+	player_base_mats.append(mat_boots)
+
+	player_leg_r = MeshInstance3D.new()
+	player_leg_r.mesh = leg_mesh
+	player_leg_r.material_override = mat_boots
+	player_leg_r.position = Vector3(0.19, 0.34, 0.0)
+	player_body.add_child(player_leg_r)
+	player_tint_meshes.append(player_leg_r)
+	player_base_mats.append(mat_boots)
 
 	# Armored torso
 	var torso := MeshInstance3D.new()
 	var torso_mesh := CapsuleMesh.new()
 	torso_mesh.radius = 0.42
-	torso_mesh.height = 1.35
+	torso_mesh.height = 1.25
 	torso.mesh = torso_mesh
 	torso.material_override = mat_armor
-	torso.position = Vector3(0.0, 1.05, 0.0)
+	torso.position = Vector3(0.0, 1.12, 0.0)
 	player_body.add_child(torso)
 	player_tint_meshes.append(torso)
 	player_base_mats.append(mat_armor)
@@ -982,11 +1056,11 @@ func _build_player() -> void:
 	for sx in [-0.48, 0.48]:
 		var p := MeshInstance3D.new()
 		var pm := SphereMesh.new()
-		pm.radius = 0.24
-		pm.height = 0.38
+		pm.radius = 0.25
+		pm.height = 0.4
 		p.mesh = pm
 		p.material_override = mat_trim
-		p.position = Vector3(sx, 1.48, 0.0)
+		p.position = Vector3(sx, 1.54, 0.0)
 		player_body.add_child(p)
 		player_tint_meshes.append(p)
 		player_base_mats.append(mat_trim)
@@ -994,11 +1068,11 @@ func _build_player() -> void:
 	# Hooded helm
 	var head := MeshInstance3D.new()
 	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.31
-	head_mesh.height = 0.62
+	head_mesh.radius = 0.32
+	head_mesh.height = 0.64
 	head.mesh = head_mesh
 	head.material_override = mat_cloak
-	head.position = Vector3(0.0, 1.92, 0.0)
+	head.position = Vector3(0.0, 1.98, 0.0)
 	player_body.add_child(head)
 	player_tint_meshes.append(head)
 	player_base_mats.append(mat_cloak)
@@ -1010,16 +1084,16 @@ func _build_player() -> void:
 		em.size = Vector3(0.09, 0.05, 0.06)
 		eye.mesh = em
 		eye.material_override = mat_spark_cyan
-		eye.position = Vector3(ex, 1.94, -0.27)
+		eye.position = Vector3(ex, 2.0, -0.28)
 		player_body.add_child(eye)
 
 	# Flowing rear cape
 	player_cape = MeshInstance3D.new()
 	var cape_mesh := BoxMesh.new()
-	cape_mesh.size = Vector3(0.76, 1.28, 0.09)
+	cape_mesh.size = Vector3(0.82, 1.32, 0.1)
 	player_cape.mesh = cape_mesh
 	player_cape.material_override = mat_cloak
-	player_cape.position = Vector3(0.0, 1.08, 0.44)
+	player_cape.position = Vector3(0.0, 1.12, 0.44)
 	player_cape.rotation_degrees = Vector3(16.0, 0.0, 0.0)
 	player_body.add_child(player_cape)
 	player_tint_meshes.append(player_cape)
@@ -1028,38 +1102,48 @@ func _build_player() -> void:
 	# Glowing silver crossbow/staff in right hand
 	var staff := MeshInstance3D.new()
 	var staff_mesh := CylinderMesh.new()
-	staff_mesh.top_radius = 0.04
-	staff_mesh.bottom_radius = 0.06
-	staff_mesh.height = 1.45
+	staff_mesh.top_radius = 0.045
+	staff_mesh.bottom_radius = 0.065
+	staff_mesh.height = 1.55
 	staff.mesh = staff_mesh
 	staff.material_override = mat_metal
-	staff.position = Vector3(0.56, 1.22, -0.45)
+	staff.position = Vector3(0.56, 1.24, -0.48)
 	staff.rotation_degrees = Vector3(82.0, 0.0, 0.0)
 	player_body.add_child(staff)
 
 	var tip := MeshInstance3D.new()
 	tip.mesh = mesh_gem
 	tip.material_override = mat_bolt
-	tip.scale = Vector3(0.45, 0.45, 0.45)
-	tip.position = Vector3(0.56, 1.28, -1.16)
+	tip.scale = Vector3(0.5, 0.5, 0.5)
+	tip.position = Vector3(0.56, 1.3, -1.24)
 	player_body.add_child(tip)
 
-	# Warm hip lantern casting dynamic light across wet flagstones
+	# Hip lantern visual + warm dynamic light across wet flagstones
+	var lantern_orb := MeshInstance3D.new()
+	var lantern_mesh := SphereMesh.new()
+	lantern_mesh.radius = 0.16
+	lantern_mesh.height = 0.32
+	lantern_orb.mesh = lantern_mesh
+	lantern_orb.material_override = mat_spark_cyan
+	lantern_orb.position = Vector3(-0.46, 1.05, 0.08)
+	player_body.add_child(lantern_orb)
+
 	player_lantern = OmniLight3D.new()
-	player_lantern.light_color = Color(0.55, 0.85, 1.0)
-	player_lantern.light_energy = 2.8
-	player_lantern.omni_range = 10.5
-	player_lantern.omni_attenuation = 1.3
-	player_lantern.position = Vector3(-0.35, 1.7, 0.0)
+	player_lantern.light_color = Color(0.58, 0.88, 1.0)
+	player_lantern.light_energy = 3.8
+	player_lantern.omni_range = 12.5
+	player_lantern.omni_attenuation = 1.25
+	player_lantern.position = Vector3(-0.42, 1.85, 0.0)
 	player.add_child(player_lantern)
 
-	# Angled tactical 3D camera
+	# Angled tactical 3D camera — add_child MUST happen before look_at()
 	camera = Camera3D.new()
-	camera.fov = 48.0
-	camera.position = CAMERA_OFFSET
-	camera.look_at(Vector3.ZERO, Vector3.UP)
-	camera.current = true
+	camera.fov = 50.0
+	camera.near = 0.2
+	camera.far = 180.0
 	add_child(camera)
+	camera.current = true
+	_snap_camera()
 
 	# Drifting moonlit dust motes
 	dust_particles = CPUParticles3D.new()
@@ -1109,27 +1193,58 @@ func _make_card_style(border_color: Color) -> StyleBoxFlat:
 	s.set_content_margin_all(12)
 	return s
 
+func _get_camera_offset() -> Vector3:
+	var height: float = camera_distance * 0.92
+	return Vector3(sin(camera_yaw) * camera_distance, height, cos(camera_yaw) * camera_distance)
+
+func _snap_camera() -> void:
+	if camera == null:
+		return
+	camera_base_pos = player_pos + _get_camera_offset()
+	camera.position = camera_base_pos
+	camera.look_at(player_pos + Vector3(0.0, CAMERA_LOOK_HEIGHT, 0.0), Vector3.UP)
+
+func _wrap_centered(panel: Control) -> CenterContainer:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(center)
+	center.add_child(panel)
+	return center
+
 func _build_hud() -> void:
 	hud_layer = CanvasLayer.new()
 	add_child(hud_layer)
 
+	hud_root = Control.new()
+	hud_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_layer.add_child(hud_root)
+
+	# Top-left stats card (anchored to top-left corner at any resolution)
 	var top_card := PanelContainer.new()
-	top_card.position = Vector2(18, 16)
+	top_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	top_card.offset_left = 18.0
+	top_card.offset_top = 16.0
 	top_card.custom_minimum_size = Vector2(360, 0)
+	top_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_card.add_theme_stylebox_override("panel", _make_card_style(Color(0.28, 0.42, 0.64, 0.72)))
-	hud_layer.add_child(top_card)
+	hud_root.add_child(top_card)
 
 	var top_box := VBoxContainer.new()
+	top_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_box.add_theme_constant_override("separation", 6)
 	top_card.add_child(top_box)
 
 	stats_label = Label.new()
 	stats_label.add_theme_font_size_override("font_size", 17)
+	stats_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_box.add_child(stats_label)
 
 	hp_bar = ProgressBar.new()
 	hp_bar.custom_minimum_size = Vector2(320, 16)
 	hp_bar.show_percentage = false
+	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hp_fill := StyleBoxFlat.new()
 	hp_fill.bg_color = Color(0.92, 0.2, 0.28)
 	hp_fill.set_corner_radius_all(4)
@@ -1139,6 +1254,7 @@ func _build_hud() -> void:
 	dash_bar = ProgressBar.new()
 	dash_bar.custom_minimum_size = Vector2(320, 8)
 	dash_bar.show_percentage = false
+	dash_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dash_fill := StyleBoxFlat.new()
 	dash_fill.bg_color = Color(0.28, 0.84, 1.0)
 	dash_fill.set_corner_radius_all(3)
@@ -1148,6 +1264,7 @@ func _build_hud() -> void:
 	xp_bar = ProgressBar.new()
 	xp_bar.custom_minimum_size = Vector2(320, 10)
 	xp_bar.show_percentage = false
+	xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var xp_fill := StyleBoxFlat.new()
 	xp_fill.bg_color = Color(0.2, 0.9, 0.56)
 	xp_fill.set_corner_radius_all(3)
@@ -1157,59 +1274,100 @@ func _build_hud() -> void:
 	weapon_label = Label.new()
 	weapon_label.add_theme_font_size_override("font_size", 12)
 	weapon_label.modulate = Color(0.75, 0.86, 0.98)
+	weapon_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_box.add_child(weapon_label)
 
+	# Center-top survival timer
 	timer_label = Label.new()
-	timer_label.position = Vector2(582, 18)
-	timer_label.add_theme_font_size_override("font_size", 30)
-	hud_layer.add_child(timer_label)
+	timer_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	timer_label.offset_left = -90.0
+	timer_label.offset_right = 90.0
+	timer_label.offset_top = 14.0
+	timer_label.offset_bottom = 58.0
+	timer_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	timer_label.add_theme_font_size_override("font_size", 32)
+	timer_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(timer_label)
 
-	# Boss health bar
+	# Boss health bar (anchored top-center beneath timer)
 	boss_panel = PanelContainer.new()
-	boss_panel.position = Vector2(380, 62)
+	boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_panel.offset_left = -260.0
+	boss_panel.offset_right = 260.0
+	boss_panel.offset_top = 64.0
+	boss_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	boss_panel.custom_minimum_size = Vector2(520, 0)
 	boss_panel.visible = false
+	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.95, 0.2, 0.28, 0.9)))
-	hud_layer.add_child(boss_panel)
+	hud_root.add_child(boss_panel)
 
 	var boss_box := VBoxContainer.new()
+	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_panel.add_child(boss_box)
 	boss_label = Label.new()
 	boss_label.text = "DREAD LORD"
 	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	boss_label.add_theme_font_size_override("font_size", 15)
+	boss_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_box.add_child(boss_label)
 	boss_bar = ProgressBar.new()
 	boss_bar.custom_minimum_size = Vector2(490, 14)
 	boss_bar.show_percentage = false
+	boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var b_fill := StyleBoxFlat.new()
 	b_fill.bg_color = Color(0.98, 0.16, 0.22)
 	boss_bar.add_theme_stylebox_override("fill", b_fill)
 	boss_box.add_child(boss_bar)
 
-	# Center event banner
+	# Center-top event banner
 	banner_label = Label.new()
-	banner_label.position = Vector2(340, 130)
-	banner_label.custom_minimum_size = Vector2(600, 40)
+	banner_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	banner_label.offset_left = -360.0
+	banner_label.offset_right = 360.0
+	banner_label.offset_top = 132.0
+	banner_label.offset_bottom = 176.0
+	banner_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner_label.add_theme_font_size_override("font_size", 26)
 	banner_label.modulate = Color(1.0, 0.82, 0.34, 0.0)
-	hud_layer.add_child(banner_label)
+	banner_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(banner_label)
 
-	# Live mini-radar (top-right)
+	# Live mini-radar (anchored top-right)
 	radar_control = Control.new()
-	radar_control.position = Vector2(1118, 18)
+	radar_control.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	radar_control.offset_left = -164.0
+	radar_control.offset_right = -20.0
+	radar_control.offset_top = 16.0
+	radar_control.offset_bottom = 160.0
 	radar_control.custom_minimum_size = Vector2(144, 144)
+	radar_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	radar_control.draw.connect(_draw_radar)
-	hud_layer.add_child(radar_control)
+	hud_root.add_child(radar_control)
 
-	# Level-up card overlay
+	# Bottom-center controls hint
+	controls_hint_label = Label.new()
+	controls_hint_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	controls_hint_label.offset_left = -420.0
+	controls_hint_label.offset_right = 420.0
+	controls_hint_label.offset_top = -34.0
+	controls_hint_label.offset_bottom = -10.0
+	controls_hint_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	controls_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	controls_hint_label.add_theme_font_size_override("font_size", 13)
+	controls_hint_label.modulate = Color(0.82, 0.9, 1.0, 0.82)
+	controls_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	controls_hint_label.text = "WASD Move  ·  Q/E or Right-Drag Rotate  ·  Scroll Zoom  ·  Space Dash  ·  Esc Pause"
+	hud_root.add_child(controls_hint_label)
+
+	# Level-up card overlay (dead-center at any resolution)
 	level_panel = PanelContainer.new()
-	level_panel.position = Vector2(350, 175)
 	level_panel.custom_minimum_size = Vector2(580, 320)
 	level_panel.visible = false
 	level_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.28, 0.8, 1.0, 0.92)))
-	hud_layer.add_child(level_panel)
+	_wrap_centered(level_panel)
 
 	var lv_vbox := VBoxContainer.new()
 	lv_vbox.add_theme_constant_override("separation", 12)
@@ -1228,13 +1386,12 @@ func _build_hud() -> void:
 		lv_vbox.add_child(btn)
 		level_buttons.append(btn)
 
-	# Pause panel
+	# Pause panel (dead-center)
 	pause_panel = PanelContainer.new()
-	pause_panel.position = Vector2(460, 265)
-	pause_panel.custom_minimum_size = Vector2(360, 130)
+	pause_panel.custom_minimum_size = Vector2(380, 140)
 	pause_panel.visible = false
 	pause_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.6, 0.72, 0.9, 0.8)))
-	hud_layer.add_child(pause_panel)
+	_wrap_centered(pause_panel)
 	var p_lbl := Label.new()
 	p_lbl.text = "PAUSED\\nPress Esc / P to resume"
 	p_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1242,13 +1399,12 @@ func _build_hud() -> void:
 	p_lbl.add_theme_font_size_override("font_size", 24)
 	pause_panel.add_child(p_lbl)
 
-	# Game over panel
+	# Game over panel (dead-center)
 	gameover_panel = PanelContainer.new()
-	gameover_panel.position = Vector2(380, 235)
 	gameover_panel.custom_minimum_size = Vector2(520, 195)
 	gameover_panel.visible = false
 	gameover_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.95, 0.25, 0.3, 0.92)))
-	hud_layer.add_child(gameover_panel)
+	_wrap_centered(gameover_panel)
 
 	var go_vbox := VBoxContainer.new()
 	go_vbox.add_theme_constant_override("separation", 16)
@@ -1275,13 +1431,13 @@ func _draw_radar() -> void:
 
 	for g in gems:
 		var gp: Vector3 = g["pos"]
-		var rel := Vector2(gp.x - player_pos.x, gp.z - player_pos.z) / radar_range * (radius - 6.0)
+		var rel: Vector2 = Vector2(gp.x - player_pos.x, gp.z - player_pos.z).rotated(camera_yaw) / radar_range * (radius - 6.0)
 		if rel.length() < radius - 5.0:
 			radar_control.draw_circle(center + rel, 2.0, Color(0.24, 0.94, 0.62, 0.85))
 
 	for e in enemies:
 		var ep: Vector3 = e["pos"]
-		var rel := Vector2(ep.x - player_pos.x, ep.z - player_pos.z) / radar_range * (radius - 6.0)
+		var rel: Vector2 = Vector2(ep.x - player_pos.x, ep.z - player_pos.z).rotated(camera_yaw) / radar_range * (radius - 6.0)
 		if rel.length() < radius - 4.0:
 			var is_boss: bool = bool(e["boss"])
 			var dot_col: Color = Color(1.0, 0.2, 0.28) if is_boss else Color(0.95, 0.42, 0.34, 0.9)
@@ -1306,6 +1462,10 @@ func _reset_game() -> void:
 	player_pos = Vector3.ZERO
 	player.position = player_pos
 	player_facing = 0.0
+	player_body.rotation.y = player_facing
+	player_body.position.y = 0.0
+	player_leg_l.rotation.x = 0.0
+	player_leg_r.rotation.x = 0.0
 	player_max_hp = 120.0
 	player_hp = 120.0
 	player_speed = 8.4
@@ -1314,7 +1474,11 @@ func _reset_game() -> void:
 	dash_timer = 0.0
 	dash_cooldown = 0.0
 	dash_cooldown_max = 2.4
+	camera_yaw = 0.0
+	camera_distance = CAMERA_DIST_DEFAULT
+	camera_dragging = false
 	camera_shake = 0.0
+	_snap_camera()
 
 	level = 1
 	xp = 0.0
@@ -1359,6 +1523,21 @@ func _show_banner(text: String, duration: float) -> void:
 	banner_life = duration
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+			camera_dragging = mb.pressed
+			return
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			camera_distance = clampf(camera_distance - 1.4, CAMERA_DIST_MIN, CAMERA_DIST_MAX)
+			return
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			camera_distance = clampf(camera_distance + 1.4, CAMERA_DIST_MIN, CAMERA_DIST_MAX)
+			return
+	if event is InputEventMouseMotion and camera_dragging:
+		var mm := event as InputEventMouseMotion
+		camera_yaw = wrapf(camera_yaw - mm.relative.x * 0.0065, -PI, PI)
+		return
 	if event.is_action_pressed("pause") and not is_leveling_up and not is_game_over:
 		is_paused = not is_paused
 		pause_panel.visible = is_paused
@@ -1375,9 +1554,33 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif is_game_over and event.is_action_pressed("ui_accept"):
 		_reset_game()
 
+func _update_camera(delta: float, apply_shake: bool) -> void:
+	if camera == null:
+		return
+	var turn_input: float = Input.get_axis("turn_left", "turn_right")
+	if absf(turn_input) > 0.01:
+		camera_yaw = wrapf(camera_yaw + turn_input * 1.9 * delta, -PI, PI)
+	var target_fov: float = 55.0 if (apply_shake and dash_timer > 0.0) else 50.0
+	camera.fov = lerpf(camera.fov, target_fov, minf(1.0, delta * 10.0))
+	var desired_pos: Vector3 = player_pos + _get_camera_offset()
+	camera_base_pos = camera_base_pos.lerp(desired_pos, minf(1.0, delta * 8.0))
+	var shake_vec := Vector3.ZERO
+	if apply_shake:
+		camera_shake = maxf(0.0, camera_shake - delta * 2.6)
+		if camera_shake > 0.001:
+			shake_vec = Vector3(
+				(randf() - 0.5) * camera_shake * 0.65,
+				(randf() - 0.5) * camera_shake * 0.35,
+				(randf() - 0.5) * camera_shake * 0.65
+			)
+	camera.position = camera_base_pos + shake_vec
+	camera.look_at(player_pos + Vector3(0.0, CAMERA_LOOK_HEIGHT, 0.0), Vector3.UP)
+	dust_particles.position = Vector3(player_pos.x, 3.2, player_pos.z)
+
 func _process(delta: float) -> void:
 	_animate_atmosphere(delta)
 	if is_game_over or is_leveling_up or is_paused:
+		_update_camera(delta, false)
 		return
 
 	elapsed_time += delta
@@ -1386,9 +1589,14 @@ func _process(delta: float) -> void:
 		banner_life = maxf(0.0, banner_life - delta)
 		banner_label.modulate.a = clampf(banner_life, 0.0, 1.0)
 
-	# 1. Player movement & Arcane Dash
+	# 1. Camera-relative player movement & Arcane Dash
 	var move_2d: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	var move_dir := Vector3(move_2d.x, 0.0, move_2d.y)
+	var cam_forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
+	var cam_right := Vector3(cos(camera_yaw), 0.0, -sin(camera_yaw))
+	var move_dir: Vector3 = cam_right * move_2d.x - cam_forward * move_2d.y
+	if move_dir.length_squared() > 1.0:
+		move_dir = move_dir.normalized()
+
 	if dash_cooldown > 0.0:
 		dash_cooldown = maxf(0.0, dash_cooldown - delta)
 	if Input.is_action_just_pressed("dash") and dash_cooldown <= 0.0 and dash_timer <= 0.0:
@@ -1412,26 +1620,37 @@ func _process(delta: float) -> void:
 
 	if step_vec.length_squared() > 0.01:
 		var target_angle: float = atan2(-step_vec.x, -step_vec.z)
-		player_facing = lerp_angle(player_facing, target_angle, minf(1.0, delta * 12.0))
-		walk_phase += delta * (14.0 if dash_timer > 0.0 else 9.5)
+		player_facing = lerp_angle(player_facing, target_angle, minf(1.0, delta * 14.0))
+		walk_phase += delta * (14.0 if dash_timer > 0.0 else 10.5)
 		player_body.position.y = absf(sin(walk_phase)) * 0.14
+		player_leg_l.rotation.x = sin(walk_phase) * 0.55
+		player_leg_r.rotation.x = -sin(walk_phase) * 0.55
 		player_cape.rotation_degrees.x = 24.0 + sin(walk_phase * 2.0) * 6.0 + (18.0 if dash_timer > 0.0 else 0.0)
 	else:
 		player_body.position.y = lerpf(player_body.position.y, 0.0, minf(1.0, delta * 10.0))
+		player_leg_l.rotation.x = lerpf(player_leg_l.rotation.x, 0.0, minf(1.0, delta * 10.0))
+		player_leg_r.rotation.x = lerpf(player_leg_r.rotation.x, 0.0, minf(1.0, delta * 10.0))
 		player_cape.rotation_degrees.x = lerpf(player_cape.rotation_degrees.x, 12.0 + sin(elapsed_time * 2.5) * 3.0, minf(1.0, delta * 6.0))
+		# Aim toward nearest enemy while standing still
+		if not enemies.is_empty():
+			var aim_idx: int = -1
+			var aim_d2: float = INF
+			for e_i in range(enemies.size()):
+				var ep: Vector3 = enemies[e_i]["pos"]
+				var dd: float = player_pos.distance_squared_to(ep)
+				if dd < aim_d2:
+					aim_d2 = dd
+					aim_idx = e_i
+			if aim_idx >= 0:
+				var aim_dir: Vector3 = (enemies[aim_idx]["pos"] as Vector3) - player_pos
+				aim_dir.y = 0.0
+				if aim_dir.length_squared() > 0.01:
+					player_facing = lerp_angle(player_facing, atan2(-aim_dir.x, -aim_dir.z), minf(1.0, delta * 10.0))
 	player_body.rotation.y = player_facing
+	player_ring.rotation.y += delta * 1.4
 
-	# Smooth follow camera with dash FOV kick & trauma shake
-	var target_fov: float = 54.0 if dash_timer > 0.0 else 48.0
-	camera.fov = lerpf(camera.fov, target_fov, minf(1.0, delta * 10.0))
-	camera_shake = maxf(0.0, camera_shake - delta * 2.6)
-	var shake_vec := Vector3(
-		(randf() - 0.5) * camera_shake * 0.65,
-		(randf() - 0.5) * camera_shake * 0.35,
-		(randf() - 0.5) * camera_shake * 0.65
-	)
-	camera.position = camera.position.lerp(player_pos + CAMERA_OFFSET, minf(1.0, delta * 6.5)) + shake_vec
-	dust_particles.position = Vector3(player_pos.x, 3.2, player_pos.z)
+	# Smooth orbit-follow camera with dash FOV kick & trauma shake
+	_update_camera(delta, true)
 
 	# Player hit-flash
 	if player_invuln > 0.0:
@@ -1703,6 +1922,8 @@ func _fire_bolts() -> void:
 	to_target.y = 0.0
 	var base_angle: float = atan2(to_target.x, to_target.z)
 	var spread: float = 0.16
+	var muzzle_pos := player_pos + Vector3(0.0, 1.25, 0.0) + Vector3(sin(base_angle), 0.0, cos(base_angle)) * 0.65
+	_spawn_burst(muzzle_pos, mat_spark_cyan, 2, 2.2)
 	for i in range(bolt_count):
 		var offset: float = (float(i) - float(bolt_count - 1) * 0.5) * spread
 		var a: float = base_angle + offset
@@ -2076,7 +2297,7 @@ func _update_hud() -> void:
 	xp_bar.max_value = xp_to_next
 	xp_bar.value = xp
 	stats_label.text = "HP %d/%d   LVL %d   Kills %d" % [int(player_hp), int(player_max_hp), level, kills]
-	weapon_label.text = "Bolts: %d (P:%d) | Orbs: %d | Nova Lv.%d | WASD · Space Dash" % [bolt_count, bolt_pierce, orb_count, nova_level]
+	weapon_label.text = "Bolts: %d (P:%d) | Orbs: %d | Nova Lv.%d" % [bolt_count, bolt_pierce, orb_count, nova_level]
 	var mins: int = floori(elapsed_time / 60.0)
 	var secs: int = int(elapsed_time) % 60
 	timer_label.text = "%02d:%02d" % [mins, secs]
@@ -2093,7 +2314,9 @@ func _update_hud() -> void:
 Generated automatically by PanelForge Jinky with zero-dependency procedural PBR textures (albedo, tangent-space normal maps, and roughness maps), Forward+ lighting, atmospheric fog, flickering braziers, and multi-part 3D characters.
 
 ## Controls
-- **W / A / S / D** or **Arrow Keys**: Move
+- **W / A / S / D** or **Arrow Keys**: Move (camera-relative)
+- **Q / E** or **Right-Mouse / Middle-Mouse Drag**: Rotate camera
+- **Mouse Wheel**: Zoom in / out
 - **Space / Shift**: Arcane Dash (brief invulnerability + speed burst)
 - **1 / 2 / 3** (or click card): Choose a Level-Up upgrade
 - **Esc / P**: Pause / Resume

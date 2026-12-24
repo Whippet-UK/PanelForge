@@ -313,7 +313,7 @@ export const JinkyGodotPipelinePanel: React.FC<{
       {template === 'survivor3d' ? (
         <div className="mt-2 space-y-2">
           <p className="text-[10px] text-slate-300">
-            Advanced 3D gothic horde survivor with <strong>procedural PBR textures</strong> (albedo, normal &amp; roughness maps), Forward+ shadows/bloom/fog/ACES tonemapping, flickering flame braziers, armored hunter with dynamic cape &amp; lantern, 4 enemy archetypes (Shadow Bats, Crypt Brutes, Lantern Wraiths &amp; <strong>Dread Lord mini-bosses</strong>), <strong>Arcane Dash</strong> (<code>Space/Shift</code>), <strong>Consecrated Nova</strong>, floating 3D damage numbers, and live mini-radar.
+            Advanced 3D gothic horde survivor with <strong>procedural PBR textures</strong> (albedo, normal &amp; roughness maps), Forward+ shadows/bloom/fog/ACES tonemapping, flickering flame braziers, armored hunter with ground halo, dynamic cape &amp; lantern, orbit/zoom camera (<code>Q/E</code> or <code>Right-Drag</code> rotate, <code>Scroll</code> zoom), 4 enemy archetypes (Shadow Bats, Crypt Brutes, Lantern Wraiths &amp; <strong>Dread Lord mini-bosses</strong>), <strong>Arcane Dash</strong> (<code>Space/Shift</code>), <strong>Consecrated Nova</strong>, floating 3D damage numbers, and live radar.
           </p>
           <div className="grid gap-2 sm:grid-cols-4">
             <label className="block text-[11px] text-slate-300">
