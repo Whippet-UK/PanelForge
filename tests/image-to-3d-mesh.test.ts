@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import {
   buildGlbBuffer,
   generateLocal3dMeshFromBuffer,
+  getMesh3dEngineStatus,
   resolveMesh3dJobFilePath,
   runImageTo3dMeshJob,
   sendMesh3dJobToBlender,
@@ -157,3 +158,92 @@ test('sendMesh3dJobToBlender validates .glb filename and returns honest status w
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('triposr engine validates parameters and reports honest error when sidecar is offline', async () => {
+  const png = await makeSyntheticCharacterPng();
+  const dataUrl = `data:image/png;base64,${png.toString('base64')}`;
+
+  await assert.rejects(
+    () => runImageTo3dMeshJob({ imageDataUrl: dataUrl, engine: 'unknown_ai' as any }),
+    /Unsupported 3D meshing engine/i,
+  );
+  await assert.rejects(
+    () => runImageTo3dMeshJob({ imageDataUrl: dataUrl, engine: 'triposr', mcResolution: 64 }),
+    /marching cubes resolution must be between/i,
+  );
+  await assert.rejects(
+    () => runImageTo3dMeshJob({ imageDataUrl: dataUrl, engine: 'triposr', foregroundRatio: 0.2 }),
+    /foreground ratio must be between/i,
+  );
+
+  const offlineFetch = (async () => {
+    throw new TypeError('fetch failed');
+  }) as unknown as typeof fetch;
+
+  await assert.rejects(
+    () =>
+      runImageTo3dMeshJob(
+        { imageDataUrl: dataUrl, engine: 'triposr', mcResolution: 192 },
+        { fetchImpl: offlineFetch, sidecarUrl: 'http://127.0.0.1:8195' },
+      ),
+    /Install-TripoSR\.bat/i,
+  );
+
+  const status = await getMesh3dEngineStatus({
+    fetchImpl: offlineFetch,
+    sidecarUrl: 'http://127.0.0.1:8195',
+  });
+  assert.equal(status.builtinReady, true);
+  assert.equal(status.triposr.online, false);
+  assert.equal(status.triposr.ready, false);
+  assert.equal(status.triposr.url, 'http://127.0.0.1:8195');
+});
+
+test('triposr engine persists valid returned .glb, .obj, .png and previewTriangles', async () => {
+  const png = await makeSyntheticCharacterPng();
+  const dataUrl = `data:image/png;base64,${png.toString('base64')}`;
+  const built = await generateLocal3dMeshFromBuffer(
+    png,
+    validateMesh3dOptions({ imageDataUrl: '', name: 'triposr_stub', resolution: 24 }),
+  );
+  const fakeFetch = (async () =>
+    new Response(
+      JSON.stringify({
+        ok: true,
+        engine: 'triposr',
+        device: 'cuda:0',
+        elapsedMs: 4200,
+        vertexCount: 4000,
+        triangleCount: 8000,
+        widthMeters: 1.1,
+        heightMeters: 1.8,
+        depthMeters: 0.9,
+        bgRemoved: true,
+        glbBase64: built.glbBuffer.toString('base64'),
+        objBase64: Buffer.from(built.objText, 'utf8').toString('base64'),
+        pngBase64: png.toString('base64'),
+        previewTriangles: [{ v: [0, 0, 0, 1, 0, 0, 0, 1, 0], c: [120, 180, 240] }],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )) as unknown as typeof fetch;
+
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pf-triposr-'));
+  try {
+    const res = await runImageTo3dMeshJob(
+      { imageDataUrl: dataUrl, name: 'Wizard 360', engine: 'triposr', mcResolution: 256, foregroundRatio: 0.85 },
+      { jobsRoot: tmpDir, fetchImpl: fakeFetch, sidecarUrl: 'http://127.0.0.1:8195' },
+    );
+    assert.equal(res.ok, true);
+    assert.equal(res.engine, 'triposr');
+    assert.equal(res.triangleCount, 8000);
+    assert.equal(res.previewTriangles.length, 1);
+    assert.ok(res.note.includes('TripoSR 360°'));
+    const savedGlb = await fs.readFile(path.join(tmpDir, res.jobId, res.glbFilename));
+    assertValidGlb(savedGlb);
+    const objStat = await fs.stat(path.join(tmpDir, res.jobId, res.objFilename));
+    assert.ok(objStat.size > 100);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+

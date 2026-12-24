@@ -23,6 +23,9 @@ import {
   resolveMesh3dJobFilePath,
   runImageTo3dMeshJob,
   sendMesh3dJobToBlender,
+  startTriposrSidecar,
+  stopTriposrSidecar,
+  unloadTriposrVram,
 } from './image-to-3d-mesh.ts';
 
 type LogSource = 'service' | 'comfy' | 'graph' | 'vision';
@@ -1719,18 +1722,62 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
     }
   });
 
+  app.post(`${base}/mesh3d/triposr/start`, async (req, res) => {
+    if (!guard(req, res)) return;
+    pushLog('service', 'info', 'Starting local TripoSR 360° AI sidecar...');
+    try {
+      const result = await startTriposrSidecar();
+      pushLog('service', result.ok ? 'success' : 'warn', result.note || result.error || 'TripoSR start returned.');
+      return res.status(result.ok ? 200 : 400).json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not start TripoSR sidecar.';
+      pushLog('service', 'error', msg);
+      return res.status(500).json({ ok: false, error: msg });
+    }
+  });
+
+  app.post(`${base}/mesh3d/triposr/stop`, async (req, res) => {
+    if (!guard(req, res)) return;
+    try {
+      const result = await stopTriposrSidecar();
+      pushLog('service', 'info', result.note);
+      return res.json(result);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Could not stop TripoSR.' });
+    }
+  });
+
+  app.post(`${base}/mesh3d/triposr/unload`, async (req, res) => {
+    if (!guard(req, res)) return;
+    try {
+      const result = await unloadTriposrVram();
+      pushLog('service', result.ok ? 'info' : 'warn', result.note || result.error || 'Unload complete.');
+      return res.status(result.ok ? 200 : 503).json(result);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Could not unload TripoSR VRAM.' });
+    }
+  });
+
   app.post(`${base}/mesh3d/generate`, async (req, res) => {
     if (!guard(req, res)) return;
     const imageDataUrl = req.body?.imageDataUrl;
     if (!isSafeDataImageUrl(imageDataUrl)) {
       return res.status(400).json({ error: 'Provide a valid PNG, JPEG, or WebP image data URL.' });
     }
+    const engine = typeof req.body?.engine === 'string' ? req.body.engine : 'builtin';
     const mode = typeof req.body?.mode === 'string' ? req.body.mode : 'inflated_character';
-    pushLog('service', 'info', `Meshing active image to 3D GLB (${mode}, grid ${req.body?.resolution ?? 72})...`);
+    pushLog(
+      'service',
+      'info',
+      engine === 'triposr'
+        ? `Generating TripoSR 360° AI mesh (MC res ${req.body?.mcResolution ?? 256})...`
+        : `Meshing active image to 3D GLB (${mode}, grid ${req.body?.resolution ?? 72})...`,
+    );
     try {
       const result = await runImageTo3dMeshJob({
         imageDataUrl,
         name: typeof req.body?.name === 'string' ? req.body.name : undefined,
+        engine: engine as any,
         mode: mode as any,
         resolution: req.body?.resolution !== undefined ? Number(req.body.resolution) : undefined,
         heightMeters: req.body?.heightMeters !== undefined ? Number(req.body.heightMeters) : undefined,
@@ -1741,14 +1788,18 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
         doubleSided: req.body?.doubleSided !== undefined ? Boolean(req.body.doubleSided) : true,
         invertRelief: Boolean(req.body?.invertRelief),
         smoothPasses: req.body?.smoothPasses !== undefined ? Number(req.body.smoothPasses) : undefined,
+        mcResolution: req.body?.mcResolution !== undefined ? Number(req.body.mcResolution) : undefined,
+        foregroundRatio: req.body?.foregroundRatio !== undefined ? Number(req.body.foregroundRatio) : undefined,
+        chunkSize: req.body?.chunkSize !== undefined ? Number(req.body.chunkSize) : undefined,
       });
       pushLog('service', 'success', result.note);
       return res.json(result);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '3D mesh generation failed.';
       const isClientErr = /invalid|unsupported|must be between|exceeds|empty|only base64|foreground pixels/i.test(msg);
-      pushLog('service', isClientErr ? 'warn' : 'error', `Image to 3D failed: ${msg}`);
-      return res.status(isClientErr ? 400 : 500).json({ error: msg });
+      const isSidecarOffline = /not reachable|not installed|exited/i.test(msg);
+      pushLog('service', isClientErr || isSidecarOffline ? 'warn' : 'error', `Image to 3D failed: ${msg}`);
+      return res.status(isClientErr ? 400 : isSidecarOffline ? 503 : 500).json({ error: msg });
     }
   });
 

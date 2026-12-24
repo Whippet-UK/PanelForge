@@ -182,8 +182,11 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     note: string;
   } | null>(null);
   const [meshPanelOpen, setMeshPanelOpen] = useState(false);
+  const [meshEngine, setMeshEngine] = useState<'builtin' | 'triposr'>('builtin');
   const [meshMode, setMeshMode] = useState<'inflated_character' | 'extruded_cutout' | 'height_relief'>('inflated_character');
   const [meshResolution, setMeshResolution] = useState<number>(72);
+  const [meshMcResolution, setMeshMcResolution] = useState<number>(256);
+  const [meshFgRatio, setMeshFgRatio] = useState<number>(0.85);
   const [meshHeight, setMeshHeight] = useState<number>(1.8);
   const [meshThickness, setMeshThickness] = useState<number>(0.36);
   const [meshRemoveBg, setMeshRemoveBg] = useState<boolean>(true);
@@ -191,11 +194,27 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
   const [meshDoubleSided, setMeshDoubleSided] = useState<boolean>(true);
   const [meshBusy, setMeshBusy] = useState(false);
   const [meshError, setMeshError] = useState<string | null>(null);
+  const [triposrActionBusy, setTriposrActionBusy] = useState(false);
+  const [triposrStatus, setTriposrStatus] = useState<{
+    url: string;
+    installScript: string;
+    installed: boolean;
+    online: boolean;
+    ready: boolean;
+    modelLoaded: boolean;
+    cudaAvailable: boolean;
+    device: string;
+    marchingCubesBackend: string;
+    vramAllocatedMb: number;
+    managedProcessRunning: boolean;
+    error: string | null;
+  } | null>(null);
   const [meshBlenderBusy, setMeshBlenderBusy] = useState(false);
   const [meshBlenderNote, setMeshBlenderNote] = useState<{ text: string; ok: boolean; blendUrl?: string; blendFilename?: string } | null>(null);
   const [meshResult, setMeshResult] = useState<{
     jobId: string;
     stem: string;
+    engine?: string;
     mode: string;
     elapsedMs: number;
     vertexCount: number;
@@ -760,6 +779,18 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     });
   };
 
+  const refreshMesh3dStatus = useCallback(async () => {
+    try {
+      const resp = await fetch('/api/image-studio/mesh3d/status');
+      const data = await resp.json().catch(() => null);
+      if (resp.ok && data?.triposr) {
+        setTriposrStatus(data.triposr);
+      }
+    } catch {
+      // keep previous state on transient network error
+    }
+  }, []);
+
   const handleToggleMeshPanel = () => {
     setMeshPanelOpen((open) => {
       const next = !open;
@@ -767,25 +798,63 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
         setSvgPanelOpen(false);
         setBlenderPanelOpen(false);
         setMeshError(null);
+        void refreshMesh3dStatus();
       }
       return next;
     });
+  };
+
+  const handleTriposrAction = async (action: 'start' | 'stop' | 'unload') => {
+    if (triposrActionBusy) return;
+    setTriposrActionBusy(true);
+    setMeshError(null);
+    logEvent(`TripoSR ${action}`, 'http://127.0.0.1:8195');
+    try {
+      const resp = await fetch(`/api/image-studio/mesh3d/triposr/${action}`, { method: 'POST' });
+      const payload = await resp.json().catch(() => ({}));
+      if (payload?.status?.triposr) {
+        setTriposrStatus(payload.status.triposr);
+      } else {
+        await refreshMesh3dStatus();
+      }
+      if (!resp.ok || !payload?.ok) {
+        const msg = typeof payload?.error === 'string' ? payload.error : `TripoSR ${action} failed (HTTP ${resp.status}).`;
+        setMeshError(msg);
+        logEvent(`TripoSR ${action} notice`, msg, 'warn');
+      } else {
+        logEvent(`TripoSR ${action}`, payload.note || 'Done', 'success');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `Could not ${action} TripoSR.`;
+      setMeshError(msg);
+      logEvent(`TripoSR ${action} failed`, msg, 'error');
+    } finally {
+      setTriposrActionBusy(false);
+    }
   };
 
   const handleGenerateMesh3d = async () => {
     if (!activeAsset || meshBusy) return;
     setMeshBusy(true);
     setMeshError(null);
-    logEvent('Generating 3D mesh (.glb)', `${meshMode} · grid ${meshResolution} · bgRemove=${meshRemoveBg}`);
+    logEvent(
+      meshEngine === 'triposr' ? 'Generating 360° mesh (TripoSR AI)' : 'Generating 3D mesh (.glb)',
+      meshEngine === 'triposr'
+        ? `MC res ${meshMcResolution} · fgRatio ${meshFgRatio} · bgRemove=${meshRemoveBg}`
+        : `${meshMode} · grid ${meshResolution} · bgRemove=${meshRemoveBg}`,
+    );
     try {
       const resp = await fetch('/api/image-studio/mesh3d/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           imageDataUrl: activeAsset.dataUrl,
-          name: `jinkymark_mesh_${activeAsset.seed}`,
+          name: meshEngine === 'triposr' ? `triposr_mesh_${activeAsset.seed}` : `jinkymark_mesh_${activeAsset.seed}`,
+          engine: meshEngine,
           mode: meshMode,
           resolution: meshResolution,
+          mcResolution: meshMcResolution,
+          foregroundRatio: meshFgRatio,
           heightMeters: meshHeight,
           thickness: meshThickness,
           removeBackground: meshRemoveBg,
@@ -801,6 +870,9 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
       }
       setMeshResult(payload);
       setMeshBlenderNote(null);
+      if (meshEngine === 'triposr') {
+        void refreshMesh3dStatus();
+      }
       logEvent(
         '3D mesh ready (.glb)',
         `${payload.triangleCount.toLocaleString()} tris · ${(payload.glbBytes / 1024).toFixed(1)} KB (${payload.elapsedMs}ms)`,
@@ -1513,9 +1585,103 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
 
               {activeAsset && viewportMode === 'render' && meshPanelOpen && (
                 <div className="border-b border-slate-800 bg-[#0D1017] px-3 py-2.5 space-y-2.5 text-[11px]">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  {/* Engine selector + truthful TripoSR status strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium text-cyan-200 mr-1">Image to 3D Engine</span>
+                      <button
+                        type="button"
+                        onClick={() => { setMeshEngine('builtin'); setMeshError(null); }}
+                        className={`rounded px-2 py-0.5 text-[11px] border cursor-pointer ${
+                          meshEngine === 'builtin'
+                            ? 'border-cyan-500/60 bg-cyan-600/20 text-cyan-100'
+                            : 'border-slate-700 bg-[#0A0C10] text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Built-in Fast (2.5D)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setMeshEngine('triposr'); setMeshError(null); void refreshMesh3dStatus(); }}
+                        className={`rounded px-2 py-0.5 text-[11px] border cursor-pointer flex items-center gap-1 ${
+                          meshEngine === 'triposr'
+                            ? 'border-purple-500/60 bg-purple-600/20 text-purple-100'
+                            : 'border-slate-700 bg-[#0A0C10] text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        <span>TripoSR AI (360°)</span>
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {triposrStatus && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] border ${
+                            triposrStatus.online && triposrStatus.ready
+                              ? 'border-emerald-500/40 bg-emerald-600/15 text-emerald-200'
+                              : triposrStatus.online
+                                ? 'border-amber-500/40 bg-amber-600/15 text-amber-200'
+                                : triposrStatus.installed
+                                  ? 'border-sky-500/40 bg-sky-600/15 text-sky-200'
+                                  : 'border-slate-700 bg-slate-800/70 text-slate-300'
+                          }`}
+                        >
+                          {triposrStatus.online && triposrStatus.ready
+                            ? `TripoSR Online · ${triposrStatus.device}`
+                            : triposrStatus.online
+                              ? 'TripoSR Online (Missing weights)'
+                              : triposrStatus.installed
+                                ? 'TripoSR Installed (Stopped)'
+                                : 'TripoSR Not Installed'}
+                        </span>
+                      )}
+                      {triposrStatus && !triposrStatus.online && triposrStatus.installed && (
+                        <button
+                          type="button"
+                          disabled={triposrActionBusy}
+                          onClick={() => void handleTriposrAction('start')}
+                          className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-600/20 hover:bg-emerald-600/30 disabled:opacity-60 px-2 py-0.5 text-[10px] text-emerald-200 cursor-pointer"
+                        >
+                          {triposrActionBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Power className="w-3 h-3" />}
+                          <span>Start TripoSR</span>
+                        </button>
+                      )}
+                      {triposrStatus?.online && triposrStatus.modelLoaded && (
+                        <button
+                          type="button"
+                          disabled={triposrActionBusy}
+                          onClick={() => void handleTriposrAction('unload')}
+                          title="Free GPU VRAM used by TripoSR so ComfyUI can run cleanly on an 8 GB GPU."
+                          className="rounded border border-amber-500/40 bg-amber-600/15 hover:bg-amber-600/25 disabled:opacity-60 px-2 py-0.5 text-[10px] text-amber-200 cursor-pointer"
+                        >
+                          Free VRAM{triposrStatus.vramAllocatedMb > 0 ? ` (${triposrStatus.vramAllocatedMb} MB)` : ''}
+                        </button>
+                      )}
+                      {triposrStatus?.online && triposrStatus.managedProcessRunning && (
+                        <button
+                          type="button"
+                          disabled={triposrActionBusy}
+                          onClick={() => void handleTriposrAction('stop')}
+                          className="flex items-center gap-1 rounded border border-red-500/40 bg-red-600/15 hover:bg-red-600/25 disabled:opacity-60 px-2 py-0.5 text-[10px] text-red-200 cursor-pointer"
+                        >
+                          <Square className="w-2.5 h-2.5" />
+                          <span>Stop</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void refreshMesh3dStatus()}
+                        title="Refresh TripoSR sidecar status"
+                        className="rounded border border-slate-700 bg-[#0A0C10] hover:bg-slate-800 p-1 text-slate-300 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {meshEngine === 'builtin' ? (
                     <div className="flex flex-wrap items-center gap-2 text-slate-300">
-                      <span className="font-medium text-cyan-200">Local Image-to-3D Mesher</span>
                       <label className="flex items-center gap-1">
                         <span className="text-slate-400">Mode</span>
                         <select
@@ -1619,10 +1785,90 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                         <span>{meshBusy ? 'Meshing…' : 'Build 3D Mesh (.glb)'}</span>
                       </button>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2 text-slate-300">
+                        <label className="flex items-center gap-1">
+                          <span className="text-slate-400">MC Res</span>
+                          <select
+                            aria-label="TripoSR marching cubes resolution"
+                            value={meshMcResolution}
+                            onChange={(e) => setMeshMcResolution(Number(e.target.value))}
+                            className="rounded border border-slate-700 bg-[#0A0C10] px-1.5 py-0.5 text-[11px] text-slate-200"
+                          >
+                            <option value={128}>128 (Fast / Low VRAM)</option>
+                            <option value={192}>192 (Balanced)</option>
+                            <option value={256}>256 (Detailed · 8 GB OK)</option>
+                          </select>
+                        </label>
+                        <label className="flex items-center gap-1" title="How tightly to frame the foreground subject before running TripoSR.">
+                          <span className="text-slate-400">FG Ratio</span>
+                          <input
+                            type="number"
+                            min={0.5}
+                            max={0.95}
+                            step={0.05}
+                            aria-label="TripoSR foreground ratio"
+                            value={meshFgRatio}
+                            onChange={(e) => setMeshFgRatio(Math.max(0.5, Math.min(0.95, Number(e.target.value) || 0.85)))}
+                            className="w-12 rounded border border-slate-700 bg-[#0A0C10] px-1 py-0.5 text-[11px] text-slate-200 tabular-nums"
+                          />
+                        </label>
+                        <label className="flex items-center gap-1">
+                          <span className="text-slate-400">Height</span>
+                          <input
+                            type="number"
+                            min={0.3}
+                            max={6}
+                            step={0.1}
+                            aria-label="TripoSR mesh height in meters"
+                            value={meshHeight}
+                            onChange={(e) => setMeshHeight(Math.max(0.3, Math.min(6, Number(e.target.value) || 1.8)))}
+                            className="w-12 rounded border border-slate-700 bg-[#0A0C10] px-1 py-0.5 text-[11px] text-slate-200 tabular-nums"
+                          />
+                          <span className="text-slate-500">m</span>
+                        </label>
+                        <label className="flex items-center gap-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={meshRemoveBg}
+                            onChange={(e) => setMeshRemoveBg(e.target.checked)}
+                            className="accent-purple-500"
+                          />
+                          <span>Auto Remove BG (rembg)</span>
+                        </label>
+                        <button
+                          type="button"
+                          disabled={meshBusy}
+                          onClick={() => void handleGenerateMesh3d()}
+                          className="flex items-center gap-1 rounded bg-purple-600 hover:bg-purple-500 disabled:opacity-60 px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer"
+                        >
+                          {meshBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                          <span>{meshBusy ? 'Running TripoSR…' : 'Build 360° Mesh (TripoSR)'}</span>
+                        </button>
+                      </div>
+                      {triposrStatus && !triposrStatus.installed && (
+                        <p className="text-[10px] text-amber-200">
+                          First-time Windows setup: double-click <code className="text-amber-100">scripts\Install-TripoSR.bat</code> to create an isolated Python venv and download <code>stabilityai/TripoSR</code> (~1.7 GB). After setup, click <strong>Start TripoSR</strong> above (or run <code className="text-amber-100">scripts\Start-TripoSR.bat</code>).
+                        </p>
+                      )}
+                      {triposrStatus && triposrStatus.installed && !triposrStatus.online && (
+                        <p className="text-[10px] text-sky-200">
+                          TripoSR is installed and ready — click <strong>Start TripoSR</strong> above (or double-click <code>scripts\Start-TripoSR.bat</code>) to start the local GPU sidecar.
+                        </p>
+                      )}
+                      {triposrStatus?.online && triposrStatus.marchingCubesBackend === 'scikit-image' && (
+                        <p className="text-[10px] text-slate-400">
+                          Using pure-Python <code>scikit-image</code> marching cubes fallback (no Visual C++ Build Tools needed).
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <p className="text-[10px] text-slate-400">
-                    Builds a real, watertight, UV-textured <strong>.glb</strong> (glTF 2.0) and <strong>.obj</strong> right here—zero cloud or Blender required. <strong>Volumetric Inflated</strong> rounds the silhouette on both sides like a 3D figure; for full AI-hallucinated back/side geometry (e.g. TripoSR / TRELLIS on your GPU), plug in a local Image-to-3D sidecar via <code className="text-slate-300">IMAGE_TO_3D_URL</code>.
+                    {meshEngine === 'builtin'
+                      ? 'Built-in Fast creates an instant watertight UV-textured .glb locally (zero GPU needed). Switch to TripoSR AI (360°) for real AI-predicted backs, sides, robes & silhouettes.'
+                      : 'TripoSR runs 100% locally on your GPU (RTX 3070 Ti 8 GB OK — free ComfyUI VRAM first if tight) and outputs a real 360° vertex-colored .glb ready for Blender or Godot 4.8.'}
                   </p>
 
                   {meshError && <p className="text-[11px] text-red-300">{meshError}</p>}

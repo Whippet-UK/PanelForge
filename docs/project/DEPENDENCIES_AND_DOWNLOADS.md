@@ -703,3 +703,25 @@ User explicitly approved installing the CUA packages. Pre-install npm registry r
 - **`@nut-tree-fork/nut-js` (`4.2.6`, `Apache-2.0`):** Registry `https://registry.npmjs.org/`. Destination: `package.json` and `node_modules/@nut-tree-fork/nut-js`. Reason: Replaces removed `@nut-tree/nut-js` (404) for OS mouse & keyboard execution obeying the strict 9-action allowlist. State: **Installed in `node_modules`**, requires Windows GUI runtime (or Linux X11 `libXtst.so.6`); truthfully reports `loadable: false` on headless Linux.
 - **`uiohook-napi` (`1.5.5`, `MIT`):** Registry `https://registry.npmjs.org/`. Destination: `package.json` and `node_modules/uiohook-napi`. Reason: Global emergency-stop hotkey (`Ctrl+Shift+Escape`) and user pointer-movement interruption hook. State: **Installed in `node_modules`**, requires Windows GUI runtime (or Linux X11 `libXtst.so.6`); truthfully reports `loadable: false` on headless Linux.
 - **No model download, external file transfer, or `C:\Gina_AI` change.**
+
+
+## Local TripoSR 360° AI Image-to-3D Sidecar (`v1.6.405` — 2026-12-23)
+
+- **`VAST-AI-Research/TripoSR` repository:**
+  - Source: `https://github.com/VAST-AI-Research/TripoSR.git` (cloned by `scripts/Install-TripoSR.bat`).
+  - Destination: `triposr-runtime\TripoSR` on Windows host.
+  - Reason: Local 360-degree single-image-to-3D mesh inference used by `scripts/triposr_sidecar.py`.
+  - State: **Declared in `scripts/Install-TripoSR.bat` only — NOT cloned or downloaded in this Linux preview container.**
+- **Isolated Python sidecar packages (`triposr-runtime\venv`):**
+  - Packages: `torch`, `torchvision` (CUDA 12.1 index `https://download.pytorch.org/whl/cu121`, PyPI fallback), `fastapi`, `uvicorn[standard]`, `pydantic`, `pillow`, `numpy`, `scipy`, `trimesh`, `einops`, `transformers`, `omegaconf`, `huggingface_hub`, `rembg`, `onnxruntime`, `imageio`, `scikit-image`, and optional `torchmcubes` (`git+https://github.com/tatsy/torchmcubes.git`).
+  - Source: PyTorch CUDA wheel index / `https://pypi.org/` / GitHub.
+  - Destination: Isolated `triposr-runtime\venv` on Windows host (does NOT modify `forge-webui\venv`, ComfyUI, or root `package.json`).
+  - Reason: Run TripoSR locally on 8 GB RTX 3070 Ti (with pure-Python `scikit-image` marching cubes fallback if C++ Build Tools are absent).
+  - State: **Declared in `scripts/Install-TripoSR.bat` only — NOT installed in this Linux preview container.**
+- **`stabilityai/TripoSR` model weights (`config.yaml`, `model.ckpt`, ~1.7 GB):**
+  - Source: `https://huggingface.co/stabilityai/TripoSR` (via `huggingface_hub.snapshot_download` in `scripts/Install-TripoSR.bat`).
+  - Destination: `triposr-runtime\models\TripoSR\` on Windows host.
+  - Reason: Local offline inference weights for TripoSR 360° mesh generation.
+  - State: **Declared in `scripts/Install-TripoSR.bat` only — NOT downloaded in this Linux preview container.**
+- **No npm dependency changed:** `package.json` and `node_modules` are unchanged.
+

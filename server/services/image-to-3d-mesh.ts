@@ -15,7 +15,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -46,11 +46,17 @@ export const MESH_3D_JOBS_ROOT = path.resolve(
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SAFE_MESH_FILE_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,96}\.(?:glb|obj|png|blend)$/i;
 
+export const MESH_3D_ENGINES = ['builtin', 'triposr'] as const;
+export type Mesh3dEngine = (typeof MESH_3D_ENGINES)[number];
+
+export const DEFAULT_TRIPOSR_PORT = 8195;
+
 export interface Mesh3dOptions {
   imageDataUrl: string;
   name?: string;
+  engine?: Mesh3dEngine;
   mode?: Mesh3dMode;
-  resolution?: number; // max grid side (32..128)
+  resolution?: number; // max grid side (32..128) for builtin
   heightMeters?: number; // 0.3..6.0
   thickness?: number; // depth ratio relative to height (0.04..0.8)
   reliefStrength?: number; // 0..0.4
@@ -59,6 +65,9 @@ export interface Mesh3dOptions {
   doubleSided?: boolean; // for height_relief
   invertRelief?: boolean;
   smoothPasses?: number; // 0..4
+  mcResolution?: number; // 96..320 for TripoSR marching cubes
+  foregroundRatio?: number; // 0.5..0.95 for TripoSR
+  chunkSize?: number; // 1024..16384 for TripoSR VRAM tuning
 }
 
 export interface PreviewTriangle {
@@ -72,6 +81,7 @@ export interface Mesh3dJobResult {
   ok: true;
   jobId: string;
   stem: string;
+  engine: Mesh3dEngine;
   mode: Mesh3dMode;
   elapsedMs: number;
   vertexCount: number;
@@ -1106,39 +1116,434 @@ export async function generateLocal3dMeshFromBuffer(
   };
 }
 
-export async function getMesh3dEngineStatus() {
-  const blender = await resolveBlenderExecutablePath();
-  const sidecarUrl = process.env.IMAGE_TO_3D_URL?.trim() || '';
-  let sidecarOnline = false;
-  if (sidecarUrl) {
+interface TripoSRPaths {
+  runtimeDir: string;
+  repoDir: string;
+  venvPython: string;
+  modelDir: string;
+  sidecarScript: string;
+  installScript: string;
+  port: number;
+  baseUrl: string;
+}
+
+export function getTriposrPaths(): TripoSRPaths {
+  const portRaw = Number(process.env.TRIPOSR_PORT ?? DEFAULT_TRIPOSR_PORT);
+  const port = Number.isFinite(portRaw) && portRaw >= 1024 && portRaw <= 65535 ? Math.round(portRaw) : DEFAULT_TRIPOSR_PORT;
+  const envUrl = process.env.IMAGE_TO_3D_URL?.trim();
+  let baseUrl = `http://127.0.0.1:${port}`;
+  if (envUrl) {
     try {
-      const resp = await fetch(`${sidecarUrl.replace(/\/+$/, '')}/health`, {
-        signal: AbortSignal.timeout(1200),
-      });
-      sidecarOnline = resp.ok;
+      const parsed = new URL(envUrl);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        baseUrl = envUrl.replace(/\/+$/, '');
+      }
     } catch {
-      sidecarOnline = false;
+      // Ignore malformed env var and keep safe loopback default
     }
   }
+  const runtimeDir = path.resolve(process.env.TRIPOSR_DIR?.trim() || path.join(process.cwd(), 'triposr-runtime'));
+  const repoDir = path.join(runtimeDir, 'TripoSR');
+  const modelDir = path.join(runtimeDir, 'models', 'TripoSR');
+  const venvPython = process.platform === 'win32'
+    ? path.join(runtimeDir, 'venv', 'Scripts', 'python.exe')
+    : path.join(runtimeDir, 'venv', 'bin', 'python');
+  const sidecarScript = path.resolve(process.cwd(), 'scripts', 'triposr_sidecar.py');
+  return {
+    runtimeDir,
+    repoDir,
+    venvPython,
+    modelDir,
+    sidecarScript,
+    installScript: 'scripts\\Install-TripoSR.bat',
+    port,
+    baseUrl,
+  };
+}
+
+let triposrChild: ChildProcess | null = null;
+let triposrLastStderr = '';
+
+async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    const stat = await fs.stat(filePath);
+    return stat.isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function probeTriposrHealth(baseUrl: string, fetchImpl: typeof fetch = fetch) {
+  try {
+    const resp = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/health`, {
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!resp.ok) {
+      return { online: false as const, error: `HTTP ${resp.status}` };
+    }
+    const data = await resp.json().catch(() => ({} as Record<string, unknown>));
+    return {
+      online: true as const,
+      ready: Boolean(data?.ready),
+      modelLoaded: Boolean(data?.modelLoaded),
+      repoReady: Boolean(data?.repoReady),
+      weightsReady: Boolean(data?.weightsReady),
+      torchReady: Boolean(data?.torchReady),
+      cudaAvailable: Boolean(data?.cudaAvailable),
+      device: typeof data?.device === 'string' ? data.device : 'cpu',
+      marchingCubesBackend: typeof data?.marchingCubesBackend === 'string' ? data.marchingCubesBackend : 'none',
+      vramAllocatedMb: Number(data?.vramAllocatedMb ?? 0) || 0,
+      error: typeof data?.error === 'string' ? data.error : null,
+    };
+  } catch {
+    return { online: false as const, error: null };
+  }
+}
+
+export async function getMesh3dEngineStatus(deps?: { fetchImpl?: typeof fetch; sidecarUrl?: string }) {
+  const blender = await resolveBlenderExecutablePath();
+  const paths = getTriposrPaths();
+  const baseUrl = deps?.sidecarUrl?.replace(/\/+$/, '') || paths.baseUrl;
+  const [venvReady, repoReady, weightsCfg, weightsCkpt, health] = await Promise.all([
+    fileExists(paths.venvPython),
+    fileExists(path.join(paths.repoDir, 'tsr', 'system.py')),
+    fileExists(path.join(paths.modelDir, 'config.yaml')),
+    fileExists(path.join(paths.modelDir, 'model.ckpt')),
+    probeTriposrHealth(baseUrl, deps?.fetchImpl ?? fetch),
+  ]);
+  const weightsReady = weightsCfg && weightsCkpt;
+  const installed = venvReady && repoReady && weightsReady;
+  const managedProcessRunning = Boolean(triposrChild && triposrChild.exitCode === null && !triposrChild.killed);
+
   return {
     ok: true,
     builtinReady: true,
+    engines: MESH_3D_ENGINES,
     modes: MESH_3D_MODES,
     blenderAvailable: blender.ok,
     blenderPath: blender.ok ? blender.executablePath : undefined,
-    aiSidecarConfigured: Boolean(sidecarUrl),
-    aiSidecarOnline: sidecarOnline,
+    aiSidecarConfigured: Boolean(baseUrl),
+    aiSidecarOnline: health.online,
+    triposr: {
+      url: baseUrl,
+      installScript: paths.installScript,
+      runtimeDir: paths.runtimeDir,
+      installed,
+      venvReady,
+      repoReady: health.online ? health.repoReady : repoReady,
+      weightsReady: health.online ? health.weightsReady : weightsReady,
+      online: health.online,
+      ready: health.online ? health.ready : false,
+      modelLoaded: health.online ? health.modelLoaded : false,
+      cudaAvailable: health.online ? health.cudaAvailable : false,
+      device: health.online ? health.device : 'offline',
+      marchingCubesBackend: health.online ? health.marchingCubesBackend : 'none',
+      vramAllocatedMb: health.online ? health.vramAllocatedMb : 0,
+      managedProcessRunning,
+      error: (health.online ? health.error : null) || (!managedProcessRunning && triposrLastStderr ? triposrLastStderr : null),
+    },
+  };
+}
+
+export async function startTriposrSidecar() {
+  const paths = getTriposrPaths();
+  const existing = await probeTriposrHealth(paths.baseUrl);
+  if (existing.online) {
+    return {
+      ok: true,
+      started: false,
+      alreadyRunning: true,
+      note: 'TripoSR sidecar is already running.',
+      status: await getMesh3dEngineStatus(),
+    };
+  }
+
+  const venvReady = await fileExists(paths.venvPython);
+  if (!venvReady) {
+    return {
+      ok: false,
+      started: false,
+      alreadyRunning: false,
+      error: `TripoSR is not installed yet (${paths.venvPython} not found). Run ${paths.installScript} once on your PC to install PyTorch & download stabilityai/TripoSR.`,
+      status: await getMesh3dEngineStatus(),
+    };
+  }
+
+  const scriptReady = await fileExists(paths.sidecarScript);
+  if (!scriptReady) {
+    return {
+      ok: false,
+      started: false,
+      alreadyRunning: false,
+      error: `Sidecar script missing at ${paths.sidecarScript}.`,
+      status: await getMesh3dEngineStatus(),
+    };
+  }
+
+  if (triposrChild && triposrChild.exitCode === null && !triposrChild.killed) {
+    return {
+      ok: true,
+      started: false,
+      alreadyRunning: true,
+      note: 'TripoSR sidecar process is starting up…',
+      status: await getMesh3dEngineStatus(),
+    };
+  }
+
+  triposrLastStderr = '';
+  const child = spawn(
+    paths.venvPython,
+    [
+      paths.sidecarScript,
+      '--host', '127.0.0.1',
+      '--port', String(paths.port),
+      '--repo', paths.repoDir,
+      '--model-dir', paths.modelDir,
+    ],
+    {
+      cwd: process.cwd(),
+      stdio: ['ignore', 'ignore', 'pipe'],
+      windowsHide: true,
+    },
+  );
+  triposrChild = child;
+  child.stderr?.on('data', (chunk) => {
+    const line = String(chunk).trim();
+    if (line) {
+      triposrLastStderr = line.slice(-500);
+    }
+  });
+  child.once('exit', () => {
+    if (triposrChild === child) {
+      triposrChild = null;
+    }
+  });
+  child.once('error', (err) => {
+    triposrLastStderr = err.message;
+    if (triposrChild === child) {
+      triposrChild = null;
+    }
+  });
+
+  // Poll briefly for FastAPI boot so UI transitions straight to online when ready.
+  const deadline = Date.now() + 9000;
+  let online = false;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) break;
+    const h = await probeTriposrHealth(paths.baseUrl);
+    if (h.online) {
+      online = true;
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 450));
+  }
+
+  return {
+    ok: online || child.exitCode === null,
+    started: true,
+    alreadyRunning: false,
+    note: online
+      ? `TripoSR sidecar online at ${paths.baseUrl}.`
+      : child.exitCode !== null
+        ? `TripoSR sidecar exited early: ${triposrLastStderr || 'unknown error'}`
+        : `TripoSR sidecar launching at ${paths.baseUrl} — check status in a few seconds.`,
+    error: !online && child.exitCode !== null ? (triposrLastStderr || 'TripoSR exited during startup.') : undefined,
+    status: await getMesh3dEngineStatus(),
+  };
+}
+
+export async function stopTriposrSidecar() {
+  const paths = getTriposrPaths();
+  if (triposrChild && triposrChild.exitCode === null && !triposrChild.killed) {
+    const proc = triposrChild;
+    triposrChild = null;
+    try {
+      proc.kill();
+    } catch {
+      // ignore if already gone
+    }
+    await new Promise((r) => setTimeout(r, 400));
+    return {
+      ok: true,
+      stopped: true,
+      note: 'Stopped managed TripoSR sidecar.',
+      status: await getMesh3dEngineStatus(),
+    };
+  }
+  const h = await probeTriposrHealth(paths.baseUrl);
+  return {
+    ok: true,
+    stopped: false,
+    note: h.online
+      ? 'TripoSR is running in an external window — close scripts\\Start-TripoSR.bat to stop it, or click Free VRAM.'
+      : 'TripoSR sidecar is already stopped.',
+    status: await getMesh3dEngineStatus(),
+  };
+}
+
+export async function unloadTriposrVram(deps?: { fetchImpl?: typeof fetch; sidecarUrl?: string }) {
+  const paths = getTriposrPaths();
+  const baseUrl = deps?.sidecarUrl?.replace(/\/+$/, '') || paths.baseUrl;
+  const fetchImpl = deps?.fetchImpl ?? fetch;
+  try {
+    const resp = await fetchImpl(`${baseUrl}/unload`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    return {
+      ok: true,
+      note: 'Unloaded TripoSR weights from GPU VRAM.',
+      status: await getMesh3dEngineStatus(deps),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not reach TripoSR sidecar.',
+      status: await getMesh3dEngineStatus(deps),
+    };
+  }
+}
+
+async function runTriposrSidecarJob(
+  input: Mesh3dOptions,
+  decoded: { buffer: Buffer; ext: string; mime: string },
+  opts: ValidatedMesh3dOptions,
+  deps?: { jobsRoot?: string; fetchImpl?: typeof fetch; sidecarUrl?: string },
+): Promise<Mesh3dJobResult> {
+  const mcResolution = Math.round(Number(input.mcResolution ?? 256));
+  if (!Number.isFinite(mcResolution) || mcResolution < 96 || mcResolution > 320) {
+    throw new Error('TripoSR marching cubes resolution must be between 96 and 320.');
+  }
+  const foregroundRatio = Number(input.foregroundRatio ?? 0.85);
+  if (!Number.isFinite(foregroundRatio) || foregroundRatio < 0.5 || foregroundRatio > 0.95) {
+    throw new Error('TripoSR foreground ratio must be between 0.50 and 0.95.');
+  }
+  const chunkSize = Math.round(Number(input.chunkSize ?? 8192));
+  if (!Number.isFinite(chunkSize) || chunkSize < 1024 || chunkSize > 16384) {
+    throw new Error('TripoSR chunk size must be between 1024 and 16384.');
+  }
+
+  const paths = getTriposrPaths();
+  const baseUrl = deps?.sidecarUrl?.replace(/\/+$/, '') || paths.baseUrl;
+  const fetchImpl = deps?.fetchImpl ?? fetch;
+
+  let resp: Response;
+  try {
+    resp = await fetchImpl(`${baseUrl}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: decoded.buffer.toString('base64'),
+        name: opts.stem,
+        mcResolution,
+        foregroundRatio,
+        removeBg: opts.removeBackground,
+        heightMeters: opts.heightMeters,
+        chunkSize,
+      }),
+      signal: AbortSignal.timeout(300_000),
+    });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : 'connection refused';
+    throw new Error(
+      `TripoSR sidecar is not reachable at ${baseUrl} (${reason}). Click "Start TripoSR" (or run scripts\\Start-TripoSR.bat). If not installed yet, run scripts\\Install-TripoSR.bat once on your PC.`,
+    );
+  }
+
+  const payload = await resp.json().catch(() => ({} as Record<string, any>));
+  if (!resp.ok || !payload?.ok) {
+    const detail =
+      typeof payload?.detail === 'string'
+        ? payload.detail
+        : typeof payload?.error === 'string'
+          ? payload.error
+          : `TripoSR sidecar returned HTTP ${resp.status}.`;
+    throw new Error(detail);
+  }
+
+  const glbBuffer = Buffer.from(String(payload.glbBase64 || ''), 'base64');
+  if (glbBuffer.length < 28 || glbBuffer.readUInt32LE(0) !== 0x46546c67) {
+    throw new Error('TripoSR sidecar did not return a valid glTF 2.0 (.glb) binary.');
+  }
+  const objBuffer = Buffer.from(String(payload.objBase64 || ''), 'base64');
+  const pngBuffer = payload.pngBase64
+    ? Buffer.from(String(payload.pngBase64), 'base64')
+    : decoded.buffer;
+
+  const jobsRoot = deps?.jobsRoot ?? MESH_3D_JOBS_ROOT;
+  const jobId = randomUUID();
+  const jobDir = path.resolve(jobsRoot, jobId);
+  await fs.mkdir(jobDir, { recursive: true });
+
+  const glbFilename = `${opts.stem}.glb`;
+  const objFilename = `${opts.stem}.obj`;
+  const pngFilename = `${opts.stem}.png`;
+
+  await Promise.all([
+    fs.writeFile(path.join(jobDir, glbFilename), glbBuffer),
+    fs.writeFile(path.join(jobDir, objFilename), objBuffer),
+    fs.writeFile(path.join(jobDir, pngFilename), pngBuffer),
+  ]);
+
+  const previewTriangles: PreviewTriangle[] = Array.isArray(payload.previewTriangles)
+    ? payload.previewTriangles
+    : [];
+  const baseFileUrl = `/api/image-studio/mesh3d/jobs/${encodeURIComponent(jobId)}/file`;
+  const blender = await resolveBlenderExecutablePath();
+  const triCount = Number(payload.triangleCount ?? 0);
+  const vertCount = Number(payload.vertexCount ?? 0);
+  const elapsedMs = Number(payload.elapsedMs ?? 0);
+  const deviceLabel = typeof payload.device === 'string' ? payload.device : 'GPU';
+
+  return {
+    ok: true,
+    jobId,
+    stem: opts.stem,
+    engine: 'triposr',
+    mode: opts.mode,
+    elapsedMs,
+    vertexCount: vertCount,
+    triangleCount: triCount,
+    widthMeters: Number(payload.widthMeters ?? 1),
+    heightMeters: Number(payload.heightMeters ?? opts.heightMeters),
+    depthMeters: Number(payload.depthMeters ?? 1),
+    bgRemovedPct: payload.bgRemoved ? 100 : 0,
+    gridWidth: mcResolution,
+    gridHeight: mcResolution,
+    glbFilename,
+    glbUrl: `${baseFileUrl}/${encodeURIComponent(glbFilename)}`,
+    glbBytes: glbBuffer.length,
+    objFilename,
+    objUrl: `${baseFileUrl}/${encodeURIComponent(objFilename)}`,
+    objBytes: objBuffer.length,
+    pngFilename,
+    pngUrl: `${baseFileUrl}/${encodeURIComponent(pngFilename)}`,
+    previewTriangles,
+    blenderAvailable: blender.ok,
+    note: `TripoSR 360° AI mesh built on ${deviceLabel} (${triCount.toLocaleString()} tris, ${(glbBuffer.length / 1024).toFixed(1)} KB .glb) in ${(elapsedMs / 1000).toFixed(1)}s — ready for Blender or Godot 4.8.`,
   };
 }
 
 export async function runImageTo3dMeshJob(
   input: Mesh3dOptions,
-  deps?: { jobsRoot?: string },
+  deps?: { jobsRoot?: string; fetchImpl?: typeof fetch; sidecarUrl?: string },
 ): Promise<Mesh3dJobResult> {
   const decoded = decodeImageDataUrl(input.imageDataUrl);
+  const engineRaw = String(input.engine ?? 'builtin').trim().toLowerCase();
+  if (!(MESH_3D_ENGINES as readonly string[]).includes(engineRaw)) {
+    throw new Error(`Unsupported 3D meshing engine "${engineRaw}".`);
+  }
+  const engine = engineRaw as Mesh3dEngine;
   const opts = validateMesh3dOptions(input);
-  const jobsRoot = deps?.jobsRoot ?? MESH_3D_JOBS_ROOT;
 
+  if (engine === 'triposr') {
+    return runTriposrSidecarJob(input, decoded, opts, deps);
+  }
+
+  const jobsRoot = deps?.jobsRoot ?? MESH_3D_JOBS_ROOT;
   const built = await generateLocal3dMeshFromBuffer(decoded.buffer, opts);
   const jobId = randomUUID();
   const jobDir = path.resolve(jobsRoot, jobId);
@@ -1168,6 +1573,7 @@ export async function runImageTo3dMeshJob(
     ok: true,
     jobId,
     stem: opts.stem,
+    engine: 'builtin',
     mode: opts.mode,
     elapsedMs: built.elapsedMs,
     vertexCount: built.geom.positions.length / 3,
