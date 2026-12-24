@@ -812,11 +812,14 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     });
   };
 
-  const handleTriposrAction = async (action: 'start' | 'stop' | 'unload') => {
+  const handleTriposrAction = async (action: 'start' | 'stop' | 'unload' | 'download-weights') => {
     if (triposrActionBusy) return;
     setTriposrActionBusy(true);
     setMeshError(null);
-    logEvent(`TripoSR ${action}`, 'http://127.0.0.1:8195');
+    logEvent(
+      action === 'download-weights' ? 'Downloading TripoSR weights (~1.7 GB)' : `TripoSR ${action}`,
+      triposrStatus?.modelDir || 'http://127.0.0.1:8195',
+    );
     try {
       const resp = await fetch(`/api/image-studio/mesh3d/triposr/${action}`, { method: 'POST' });
       const payload = await resp.json().catch(() => ({}));
@@ -1876,19 +1879,32 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                         </p>
                       )}
                       {triposrStatus?.online && !triposrStatus.ready && (
-                        <p className="text-[10px] text-amber-200">
-                          Sidecar is running, missing:{' '}
-                          <strong>{triposrStatus.missing?.join(', ') || 'runtime component'}</strong>.
+                        <div className="flex flex-wrap items-center gap-2 text-[10px] text-amber-200">
+                          <p className="flex-1 min-w-[220px]">
+                            Sidecar is running, missing:{' '}
+                            <strong>{triposrStatus.missing?.join(', ') || 'runtime component'}</strong>.
+                            {triposrStatus.weightsReady === false && (
+                              <> Expected <code>config.yaml</code> &amp; <code>model.ckpt</code> in <code>{triposrStatus.modelDir || 'triposr-runtime\\models\\TripoSR'}</code>.</>
+                            )}
+                            {triposrStatus.repoReady === false && (
+                              <> Expected TripoSR repo in <code>{triposrStatus.repoDir || 'triposr-runtime\\TripoSR'}</code>.</>
+                            )}
+                            {triposrStatus.error && (
+                              <> Details: <code>{triposrStatus.error}</code></>
+                            )}
+                          </p>
                           {triposrStatus.weightsReady === false && (
-                            <> Expected <code>config.yaml</code> &amp; <code>model.ckpt</code> in <code>{triposrStatus.modelDir || 'triposr-runtime\\models\\TripoSR'}</code>.</>
+                            <button
+                              type="button"
+                              disabled={triposrActionBusy}
+                              onClick={() => void handleTriposrAction('download-weights')}
+                              className="flex items-center gap-1 rounded border border-purple-500/50 bg-purple-600/25 hover:bg-purple-600/35 disabled:opacity-60 px-2.5 py-1 text-[11px] font-medium text-purple-100 cursor-pointer whitespace-nowrap"
+                            >
+                              {triposrActionBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                              <span>{triposrActionBusy ? 'Downloading (~1.7 GB)…' : 'Download Weights (~1.7 GB)'}</span>
+                            </button>
                           )}
-                          {triposrStatus.repoReady === false && (
-                            <> Expected TripoSR repo in <code>{triposrStatus.repoDir || 'triposr-runtime\\TripoSR'}</code>.</>
-                          )}
-                          {triposrStatus.error && (
-                            <> Details: <code>{triposrStatus.error}</code></>
-                          )}
-                        </p>
+                        </div>
                       )}
                       {triposrStatus?.online && triposrStatus.marchingCubesBackend === 'scikit-image' && (
                         <p className="text-[10px] text-slate-400">

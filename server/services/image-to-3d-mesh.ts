@@ -1440,6 +1440,38 @@ export async function unloadTriposrVram(deps?: { fetchImpl?: typeof fetch; sidec
   }
 }
 
+export async function downloadTriposrWeights(deps?: { fetchImpl?: typeof fetch; sidecarUrl?: string }) {
+  const paths = getTriposrPaths();
+  const baseUrl = deps?.sidecarUrl?.replace(/\/+$/, '') || paths.baseUrl;
+  const fetchImpl = deps?.fetchImpl ?? fetch;
+  try {
+    const resp = await fetchImpl(`${baseUrl}/download-weights`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(900_000),
+    });
+    const data = await resp.json().catch(() => ({} as Record<string, any>));
+    if (!resp.ok) {
+      const msg = typeof data?.detail === 'string' ? data.detail : `HTTP ${resp.status}`;
+      return {
+        ok: false,
+        error: msg,
+        status: await getMesh3dEngineStatus(deps),
+      };
+    }
+    return {
+      ok: true,
+      note: 'Downloaded stabilityai/TripoSR weights (config.yaml + model.ckpt). TripoSR is ready!',
+      status: await getMesh3dEngineStatus(deps),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not reach TripoSR sidecar to download weights.',
+      status: await getMesh3dEngineStatus(deps),
+    };
+  }
+}
+
 async function runTriposrSidecarJob(
   input: Mesh3dOptions,
   decoded: { buffer: Buffer; ext: string; mime: string },

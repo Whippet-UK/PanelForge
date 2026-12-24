@@ -26,6 +26,7 @@ import {
   startTriposrSidecar,
   stopTriposrSidecar,
   unloadTriposrVram,
+  downloadTriposrWeights,
 } from './image-to-3d-mesh.ts';
 
 type LogSource = 'service' | 'comfy' | 'graph' | 'vision';
@@ -1755,6 +1756,18 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
       return res.status(result.ok ? 200 : 503).json(result);
     } catch (err) {
       return res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Could not unload TripoSR VRAM.' });
+    }
+  });
+
+  app.post(`${base}/mesh3d/triposr/download-weights`, async (req, res) => {
+    if (!guard(req, res)) return;
+    pushLog('service', 'info', 'Downloading stabilityai/TripoSR weights (~1.7 GB) into local model folder...');
+    try {
+      const result = await downloadTriposrWeights();
+      pushLog('service', result.ok ? 'success' : 'warn', result.note || result.error || 'Weight download finished.');
+      return res.status(result.ok ? 200 : 500).json(result);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Could not download TripoSR weights.' });
     }
   });
 

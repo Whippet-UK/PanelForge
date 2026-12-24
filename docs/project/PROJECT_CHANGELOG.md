@@ -977,4 +977,21 @@
 - **Affected files:** `scripts/triposr_sidecar.py`, `server/services/image-to-3d-mesh.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`.
 
 
+### v1.6.408 — Add one-click Download Weights button for TripoSR (~1.7 GB) (2026-12-24)
+- **Feature:** Added `TripoSRRuntime.download_weights()` + `POST /download-weights` in `scripts/triposr_sidecar.py` (using `huggingface_hub.hf_hub_download` for `config.yaml` and `model.ckpt`), `downloadTriposrWeights()` + `POST /api/image-studio/mesh3d/triposr/download-weights`, and a **Download Weights (~1.7 GB)** button directly in the Image to 3D banner when the sidecar is online with missing weights.
+- **Validation:** Verified Python `py_compile`, tests, `compile_applet`, and `lint_applet`. Live Hugging Face download requires user clicking the button on their Windows PC after restarting `scripts\Start-TripoSR.bat`.
+- **Dependencies:** none added, removed or upgraded (`stabilityai/TripoSR` remains declared for user-triggered local host download only).
+- **Affected files:** `scripts/triposr_sidecar.py`, `server/services/image-to-3d-mesh.ts`, `server/services/image-studio-services.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`.
+
+
+### v1.6.409 — Harden Start-PanelForge.bat Forge detection & diagnostics (2026-12-24)
+- **Root-cause check:** Confirmed `scripts/Install-TripoSR.bat`, `scripts/Start-TripoSR.bat`, and recent commits never modified `Start-PanelForge.bat` or `forge-webui\`. However, `Start-PanelForge.bat` previously checked only `forge-webui\webui-user.bat` (ignoring `forge-webui\webui.bat` even though `:write_forge_cfg` can recreate `webui-user.bat`) and did not print the exact `%ROOT%\forge-webui` path it checked.
+- **Change (`Start-PanelForge.bat`):** If `forge-webui\webui.bat` exists without `webui-user.bat`, automatically recreate `webui-user.bat` and launch Forge; otherwise print the exact checked `%ROOT%\forge-webui` directory path so folder mismatches after re-extracting are obvious.
+- **Validation:** Static batch syntax inspection only (cannot execute Windows `.bat` inside Linux container).
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** `Start-PanelForge.bat`, `docs/project/PROJECT_CHANGELOG.md`.
+
+
+
+
 

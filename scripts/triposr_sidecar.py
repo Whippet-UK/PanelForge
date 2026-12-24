@@ -301,6 +301,25 @@ class TripoSRRuntime:
                 pass
         return self.status()
 
+    def download_weights(self) -> dict[str, Any]:
+        with self.lock:
+            self.model_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                from huggingface_hub import hf_hub_download
+                for fname in ("config.yaml", "model.ckpt"):
+                    dest = self.model_dir / fname
+                    if not dest.is_file():
+                        hf_hub_download(
+                            repo_id="stabilityai/TripoSR",
+                            filename=fname,
+                            local_dir=str(self.model_dir),
+                        )
+                self.last_error = None
+            except Exception as exc:
+                self.last_error = f"Weight download failed: {exc}"
+                raise
+        return self.status()
+
     def generate(
         self,
         image_bytes: bytes,
@@ -430,6 +449,13 @@ def build_app(runtime: TripoSRRuntime):
     @app.post("/unload")
     def unload():
         return runtime.unload()
+
+    @app.post("/download-weights")
+    def download_weights():
+        try:
+            return runtime.download_weights()
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Could not download stabilityai/TripoSR weights: {exc}") from exc
 
     @app.post("/generate")
     def generate(req: GenerateRequest):

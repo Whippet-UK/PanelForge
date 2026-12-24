@@ -31,7 +31,13 @@ if %errorlevel% neq 0 goto :npm_err
 :deps_ok
 echo [1/4] Node dependencies verified.
 
-if not exist "%ROOT%\forge-webui\webui-user.bat" goto :no_forge
+if not exist "%ROOT%\forge-webui\webui.bat" (
+  if not exist "%ROOT%\forge-webui\webui-user.bat" goto :no_forge
+)
+if not exist "%ROOT%\forge-webui\webui-user.bat" (
+  echo [2/4] Found forge-webui\webui.bat without webui-user.bat - recreating webui-user.bat...
+  goto :write_forge_cfg
+)
 powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 3; if ($r.StatusCode -eq 200) { exit 0 } } catch {}; exit 1" >nul 2>nul
 if %errorlevel% equ 0 goto :forge_running
 
@@ -88,7 +94,7 @@ echo [2/4] SD WebUI Forge API already running on http://127.0.0.1:7860.
 goto :open_browser
 
 :no_forge
-echo [2/4] SD WebUI Forge not installed yet - run Install-PanelForge.bat for SDXL rendering.
+echo [2/4] SD WebUI Forge not found at "%ROOT%\forge-webui" - run Install-PanelForge.bat for SDXL rendering (or ensure Start-PanelForge.bat is inside the folder containing forge-webui).
 
 :open_browser
 if not exist "%ROOT%\server.ts" goto :missing_server
