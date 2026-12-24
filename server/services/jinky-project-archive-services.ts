@@ -1,6 +1,13 @@
 import { runProjectTool } from './jinky-tool-runner.ts';
 import { blenderPresetStatus, createBlenderPreset } from './jinky-blender-presets.ts';
-import { getAllExternalToolsStatus, isExternalToolId, launchExternalTool } from './jinky-external-tools.ts';
+import {
+  closeAllExternalTools,
+  closeExternalTool,
+  getAllExternalToolsStatus,
+  isExternalToolId,
+  launchExternalTool,
+} from './jinky-external-tools.ts';
+import { openRoverPipelineTool, runRoverDeliveryPipeline } from './jinky-godot-pipeline.ts';
 import { buildGameStarter, sanitizeGameAssetPlan, sanitizeGameStarterConfig, type GameAssetRole } from './jinky-game-starter.ts';
 import { validateCustomGameJs } from '../../src/utils/jinkyGameCodeEdit.ts';
 import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText, workspaceRelativePath, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
@@ -837,8 +844,37 @@ export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyPro
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
     const toolId = req.body?.toolId;
     if (!isExternalToolId(toolId)) return res.status(400).json({ error: 'Unsupported external tool ID.' });
-    try { return res.json(await launchExternalTool(toolId)); }
+    const closeOthers = req.body?.closeOthers === true;
+    try { return res.json(await launchExternalTool(toolId, { closeOthers })); }
     catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not launch external tool.' }); }
+  });
+  app.post('/api/jinky/external-tools/close', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    const toolId = req.body?.toolId;
+    if (!isExternalToolId(toolId)) return res.status(400).json({ error: 'Unsupported external tool ID.' });
+    const force = req.body?.force === true;
+    try { return res.json(await closeExternalTool(toolId, { force })); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not close external tool.' }); }
+  });
+  app.post('/api/jinky/external-tools/close-all', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    const force = req.body?.force === true;
+    try { return res.json(await closeAllExternalTools({ force })); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not close external tools.' }); }
+  });
+  app.post('/api/jinky/projects/:projectId/godot-pipeline/rover', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project ID.' });
+    try { return res.json(await runRoverDeliveryPipeline(req.params.projectId, req.body)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Automated game pipeline failed.' }); }
+  });
+  app.post('/api/jinky/projects/:projectId/godot-pipeline/open', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project ID.' });
+    const toolId = req.body?.toolId;
+    if (toolId !== 'godot' && toolId !== 'vscode') return res.status(400).json({ error: 'Choose godot or vscode.' });
+    try { return res.json(await openRoverPipelineTool(req.params.projectId, toolId)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not open project tool.' }); }
   });
   app.post('/api/jinky/projects/:projectId/blender/preset', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });

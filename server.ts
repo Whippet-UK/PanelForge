@@ -18,6 +18,7 @@ import { registerMusicStudioServices } from './server/services/music-studio-serv
 import { getJinkyProjectRecord, getJinkyProjectWorkspaceRoot, registerJinkyProjectServices } from './server/services/jinky-project-services.ts';
 import { registerJinkyProjectArchiveServices } from './server/services/jinky-project-archive-services.ts';
 import { registerJinkyProjectToolServices } from './server/services/jinky-project-tool-services.ts';
+import { executeExternalToolCommand, matchExternalToolCommand } from './server/services/jinky-external-tools.ts';
 import { registerJinkyGitRepositoryServices } from './server/services/jinky-git-repository-services.ts';
 import { registerJinkyTaskServices } from './server/services/jinky-task-services.ts';
 import { runProjectTool } from './server/services/jinky-tool-runner.ts';
@@ -3038,6 +3039,21 @@ async function startServer() {
       return res.status(413).json({ error: 'Conversation context exceeds the 20,000 character limit.' });
     }
     const latestRawInput = messages[messages.length - 1].content;
+    const matchedToolCommand = matchExternalToolCommand(latestRawInput);
+    if (matchedToolCommand && isLocalRequest(req)) {
+      const toolOutcome = await executeExternalToolCommand(matchedToolCommand);
+      appendDebugLog('Jinky / Project tools', toolOutcome.ok ? 'info' : 'warn', `Handled "${matchedToolCommand.action}" command directly (0 LLM tokens).`, toolOutcome.message);
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.write(`data: ${JSON.stringify({
+        choices: [{ delta: { content: toolOutcome.message } }],
+      })}\n\n`);
+      res.write('data: [DONE]\n\n');
+      res.end();
+      return;
+    }
     const explicitScrape = matchScrapeCommand(latestRawInput);
     const websiteReferenceRequest = explicitScrape ? null : matchWebsiteReferenceRequest(latestRawInput);
     const githubRepositoryRequest = explicitScrape || websiteReferenceRequest ? null : matchGitHubRepositoryRequest(latestRawInput);

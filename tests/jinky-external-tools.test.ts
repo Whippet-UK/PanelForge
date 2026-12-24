@@ -5,6 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   isExternalToolId,
+  matchExternalToolCommand,
+  parsePosixPsOutput,
+  parseWindowsTasklistCsv,
+  processNameMatchesTool,
   resolveExternalToolPath,
   resolvePhaserLibraryStatus,
 } from '../server/services/jinky-external-tools.ts';
@@ -101,4 +105,46 @@ test('resolvePhaserLibraryStatus rejects relative PHASER_JS_PATH', async () => {
     if (prev === undefined) delete process.env.PHASER_JS_PATH;
     else process.env.PHASER_JS_PATH = prev;
   }
+});
+
+test('parseWindowsTasklistCsv and processNameMatchesTool match allowlisted executables accurately', () => {
+  const rows = parseWindowsTasklistCsv([
+    '"Godot_v4.8-stable_win64.exe","4120","Console","1","180,000 K"',
+    '"Godot_v4.8-stable_win64_console.exe","4121","Console","1","12,000 K"',
+    '"Pixelorama.exe","5200","Console","1","90,000 K"',
+    '"Code.exe","7000","Console","1","220,000 K"',
+    '"notepad.exe","8000","Console","1","8,000 K"',
+  ].join('\r\n'));
+
+  assert.equal(rows.length, 5);
+  assert.equal(processNameMatchesTool('godot', rows[0].name), true);
+  assert.equal(processNameMatchesTool('godot', rows[1].name), false);
+  assert.equal(processNameMatchesTool('pixelorama', rows[2].name), true);
+  assert.equal(processNameMatchesTool('vscode', rows[3].name), true);
+  assert.equal(processNameMatchesTool('krita', rows[4].name), false);
+});
+
+test('parsePosixPsOutput parses pid and command name', () => {
+  const rows = parsePosixPsOutput('  123 blender\n 456 /usr/bin/krita\n');
+  assert.deepEqual(rows, [
+    { pid: 123, name: 'blender' },
+    { pid: 456, name: 'krita' },
+  ]);
+});
+
+test('matchExternalToolCommand matches short explicit lifecycle commands and ignores coding prompts', () => {
+  assert.deepEqual(matchExternalToolCommand('open godot'), { action: 'open', toolId: 'godot' });
+  assert.deepEqual(matchExternalToolCommand('Jinky, please switch to Pixelorama!'), { action: 'switch', toolId: 'pixelorama' });
+  assert.deepEqual(matchExternalToolCommand('close krita'), { action: 'close', toolId: 'krita', force: false });
+  assert.deepEqual(matchExternalToolCommand('force close blender'), { action: 'close', toolId: 'blender', force: true });
+  assert.deepEqual(matchExternalToolCommand('close all tools'), { action: 'close-all' });
+  assert.deepEqual(matchExternalToolCommand('/tools'), { action: 'status' });
+  assert.deepEqual(matchExternalToolCommand('which tools are running?'), { action: 'status' });
+  assert.deepEqual(matchExternalToolCommand('open vs code'), { action: 'open', toolId: 'vscode' });
+
+  // Normal coding prompts must still go to the LLM.
+  assert.equal(matchExternalToolCommand('Write a Godot 4.8 GDScript player movement script'), null);
+  assert.equal(matchExternalToolCommand('Build a simple web app to open and close modals'), null);
+  assert.equal(matchExternalToolCommand('open notepad'), null);
+  assert.equal(matchExternalToolCommand('close chrome'), null);
 });

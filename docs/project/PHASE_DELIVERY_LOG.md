@@ -2502,3 +2502,13 @@ The user has explicitly confirmed that the entire PanelForge build is complete, 
 ### v1.6.400 — Wire creative toolchain detection & launcher + offline Phaser folder (2026-12-23)
 - **Status:** Implemented locally; unit tests, `compile_applet`, and `lint_applet` running. Live Windows executable launch verification pending on the user's Windows PC.
 - **Files:** `server/services/jinky-external-tools.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyExternalToolsPanel.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `public/vendor/phaser/README.txt`, `.env.example`, `tests/jinky-external-tools.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.401 — On-demand open/close/switch lifecycle control for Jinky's creative tools (2026-12-23)
+- **Status:** Implemented locally; unit tests, `compile_applet`, and `lint_applet` running. Live Windows `tasklist` / `taskkill` verification pending on the user's Windows PC.
+- **Files:** `server/services/jinky-external-tools.ts`, `server/services/jinky-project-archive-services.ts`, `server.ts`, `src/components/jinky/JinkyExternalToolsPanel.tsx`, `tests/jinky-external-tools.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.402 — Automated headless Blender 5.3 -> Godot 4.8 Rover Delivery pipeline (2026-12-23)
+- **Status:** Implemented locally; `py_compile`, unit tests, `compile_applet`, and `lint_applet` running. Live Windows Blender 5.3 / Godot 4.8 headless verification pending on the user's Windows PC.
+- **Files:** `server/services/scripts/jinky_blender_rover_pack.py`, `server/services/jinky-godot-pipeline.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyGodotPipelinePanel.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `tests/jinky-godot-pipeline.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

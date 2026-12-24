@@ -828,3 +828,7 @@ Exact historical snapshots previously stored in the repository root are retained
 - **v1.6.399 (2026-12-23):** Added `public/assets/aistudio/image_*.png` and `public/assets/aistudio/Screenshot_*.png` to `.gitignore` and removed the 4 unreferenced chat screenshots from this session while keeping `aida64_panel_redesign_1440p_ef9fa00c.png` intact.
 
 - **v1.6.400 (2026-12-23):** Wired local detection and safe allowlisted launch controls for Blender 5.3, Godot 4.8 (including `C:\Tools\Godbot`), Pixelorama, Krita, and VS Code inside Jinky's **Creative toolchain** panel, plus created `public/vendor/phaser/` with offline Phaser JS auto-detection and `.env.example` overrides.
+
+- **v1.6.401 (2026-12-23):** Added live process detection, graceful **Close** / conditional **Force** close, **Close all**, **Auto-close others when opening**, and zero-LLM Jinky chat commands (`open godot`, `switch to pixelorama`, `close krita`, `close all tools`, `/tools`) for the 5 allowlisted creative tools.
+
+- **v1.6.402 (2026-12-23):** Built a one-click automated headless **Blender 5.3 → Godot 4.8** Rover Delivery game pipeline (`jinky_blender_rover_pack.py`, `jinky-godot-pipeline.ts`, `JinkyGodotPipelinePanel.tsx`) that exports `rover.glb` / `ground_block.glb` / `package.glb` + `.blend` and closes Blender, writes the full Godot 4.8 project (Input Map, scenes, GDScript), runs Godot headless asset import and closes it, and optionally opens the finished game in Godot or VS Code.

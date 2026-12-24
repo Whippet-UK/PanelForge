@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ExternalLink, RefreshCw } from 'lucide-react';
+import { ExternalLink, RefreshCw, Square, XCircle } from 'lucide-react';
 import { InfoTooltip } from '../help/InfoTooltip';
 
 type ExternalToolId = 'blender' | 'godot' | 'pixelorama' | 'krita' | 'vscode';
@@ -12,6 +12,9 @@ interface ExternalToolStatus {
   available: boolean;
   executablePath?: string;
   source?: 'env' | 'env-dir' | 'windows-default' | 'path';
+  running: boolean;
+  runningPids: number[];
+  managedByPanelForge: boolean;
   reason: string;
 }
 
@@ -39,9 +42,23 @@ export const JinkyExternalToolsPanel: React.FC<{
 }> = ({ record }) => {
   const [status, setStatus] = useState<ExternalToolsStatusResponse | null>(null);
   const [checking, setChecking] = useState(false);
-  const [launchingId, setLaunchingId] = useState<ExternalToolId | null>(null);
+  const [busyId, setBusyId] = useState<ExternalToolId | 'all' | null>(null);
+  const [autoCloseOthers, setAutoCloseOthers] = useState(false);
+  const [stuckTools, setStuckTools] = useState<Set<ExternalToolId>>(() => new Set());
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+
+  const fetchStatusQuietly = async (): Promise<ExternalToolsStatusResponse | null> => {
+    try {
+      const response = await fetch('/api/jinky/external-tools/status');
+      if (!response.ok) return null;
+      const payload = (await response.json()) as ExternalToolsStatusResponse;
+      setStatus(payload);
+      return payload;
+    } catch {
+      return null;
+    }
+  };
 
   const checkTools = async () => {
     setChecking(true);
@@ -53,13 +70,22 @@ export const JinkyExternalToolsPanel: React.FC<{
       if (!response.ok) throw new Error(payload.error || 'Could not inspect local creative tools.');
       setStatus(payload);
       const found = payload.tools.filter((tool) => tool.available).map((tool) => tool.name);
+      const running = payload.tools.filter((tool) => tool.running).map((tool) => tool.name);
+      setStuckTools((prev) => {
+        const next = new Set<ExternalToolId>();
+        for (const tool of payload.tools) {
+          if (prev.has(tool.id) && tool.running) next.add(tool.id);
+        }
+        return next;
+      });
       const summary = found.length > 0
-        ? `Detected ${found.length}/${payload.tools.length} tool(s): ${found.join(', ')}. Phaser offline file: ${payload.phaser.available ? 'ready' : 'not added yet'}.`
-        : `No external tools detected automatically yet. Check your .env overrides if installed elsewhere.`;
+        ? `Detected ${found.length}/${payload.tools.length} tool(s). Running now: ${running.length > 0 ? running.join(', ') : 'none'}. Phaser offline file: ${payload.phaser.available ? 'ready' : 'not added yet'}.`
+        : 'No external tools detected automatically yet. Check your .env overrides if installed elsewhere.';
       setNotice(summary);
       try {
         await record('external_tools.checked', {
           availableTools: found,
+          runningTools: running,
           phaserAvailable: payload.phaser.available,
           phaserUrl: payload.phaser.publicUrl ?? null,
         });
@@ -74,57 +100,153 @@ export const JinkyExternalToolsPanel: React.FC<{
   };
 
   const launchTool = async (tool: ExternalToolStatus) => {
-    setLaunchingId(tool.id);
+    setBusyId(tool.id);
     setNotice('');
     setError('');
     try {
       const response = await fetch('/api/jinky/external-tools/launch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ toolId: tool.id }),
+        body: JSON.stringify({ toolId: tool.id, closeOthers: autoCloseOthers }),
       });
-      const payload = (await response.json()) as { message?: string; executablePath?: string; error?: string };
-      if (!response.ok) throw new Error(payload.error || `Could not launch ${tool.name}.`);
-      setNotice(payload.message || `Launched ${tool.name}.`);
+      const payload = (await response.json()) as {
+        message?: string;
+        executablePath?: string;
+        closedOthers?: Array<{ name: string; stillRunning: boolean }>;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(payload.error || `Could not open ${tool.name}.`);
+      setNotice(payload.message || `Opened ${tool.name}.`);
+      await fetchStatusQuietly();
       try {
         await record('external_tools.launched', {
           toolId: tool.id,
           toolName: tool.name,
+          closeOthers: autoCloseOthers,
           executablePath: payload.executablePath ?? tool.executablePath ?? null,
         });
       } catch {
         // Do not mask a successful launch if history recording fails.
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : `Could not launch ${tool.name}.`);
+      setError(cause instanceof Error ? cause.message : `Could not open ${tool.name}.`);
     } finally {
-      setLaunchingId(null);
+      setBusyId(null);
     }
   };
+
+  const closeTool = async (tool: ExternalToolStatus, force = false) => {
+    setBusyId(tool.id);
+    setNotice('');
+    setError('');
+    try {
+      const response = await fetch('/api/jinky/external-tools/close', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ toolId: tool.id, force }),
+      });
+      const payload = (await response.json()) as {
+        message?: string;
+        stillRunning?: boolean;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(payload.error || `Could not close ${tool.name}.`);
+      setNotice(payload.message || `Closed ${tool.name}.`);
+      setStuckTools((prev) => {
+        const next = new Set(prev);
+        if (payload.stillRunning) next.add(tool.id);
+        else next.delete(tool.id);
+        return next;
+      });
+      await fetchStatusQuietly();
+      try {
+        await record('external_tools.closed', {
+          toolId: tool.id,
+          toolName: tool.name,
+          force,
+          stillRunning: Boolean(payload.stillRunning),
+        });
+      } catch {
+        // Do not mask a close result if history recording fails.
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `Could not close ${tool.name}.`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const closeAllTools = async () => {
+    setBusyId('all');
+    setNotice('');
+    setError('');
+    try {
+      const response = await fetch('/api/jinky/external-tools/close-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force: false }),
+      });
+      const payload = (await response.json()) as { message?: string; error?: string };
+      if (!response.ok) throw new Error(payload.error || 'Could not close running tools.');
+      setNotice(payload.message || 'Closed running creative tools.');
+      await fetchStatusQuietly();
+      try {
+        await record('external_tools.closed_all', { message: payload.message ?? null });
+      } catch {
+        // Ignore history logging failures.
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not close running tools.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const runningCount = status ? status.tools.filter((tool) => tool.running).length : 0;
 
   return (
     <details className="mt-3 rounded border border-slate-700 p-2">
       <summary className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-200">
-        <span>Creative toolchain (Godot, Blender, Pixelorama, Krita, VS Code &amp; Phaser)</span>
+        <span>Creative toolchain (open / close on demand)</span>
         <InfoTooltip
           label="Creative toolchain"
-          description="Checks the real local filesystem on this PC for your installed game and art tools plus an optional offline Phaser JS file. Only allowlisted executables found on disk can be launched—nothing is simulated or run through a shell."
+          description="Checks the real local OS process list and disk paths for Blender 5.3, Godot 4.8, Pixelorama, Krita, VS Code, and optional offline Phaser JS. Open and Close act only on allowlisted tools (graceful close first so apps can ask to save unsaved work). You can also tell Jinky in chat: 'open godot', 'switch to pixelorama', 'close krita', or 'close all tools'."
         />
       </summary>
       <p className="mt-2 text-[10px] text-slate-400">
-        Auto-checks common Windows paths (including <code>C:\Tools\Godot</code>, <code>C:\Tools\Godbot</code>, <code>C:\Tools\Pixelorama</code>, Blender 5.3, Krita, and VS Code) or your <code>.env</code> overrides. Asset hand-off: export sprites from Pixelorama/Krita as PNG and 3D models from Blender as <code>.glb</code> into Godot&apos;s <code>res://</code> folder.
+        Let Jinky open and close apps only when needed instead of keeping everything open. Chat commands (0 tokens): <code>open godot</code>, <code>switch to pixelorama</code>, <code>close krita</code>, <code>close all tools</code>, or <code>/tools</code>.
       </p>
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          disabled={checking}
+          disabled={checking || busyId !== null}
           onClick={() => void checkTools()}
           className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-600 px-2.5 py-1 text-xs text-slate-100 hover:bg-slate-800 disabled:opacity-50"
         >
           <RefreshCw className={`h-3 w-3 ${checking ? 'animate-spin' : ''}`} />
           {checking ? 'Checking…' : 'Check installed tools'}
         </button>
+        {runningCount > 0 && (
+          <button
+            type="button"
+            disabled={busyId !== null}
+            onClick={() => void closeAllTools()}
+            className="inline-flex cursor-pointer items-center gap-1 rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-200 hover:bg-amber-500/20 disabled:opacity-40"
+          >
+            <Square className="h-3 w-3" />
+            {busyId === 'all' ? 'Closing…' : `Close all (${runningCount})`}
+          </button>
+        )}
+        <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10px] text-slate-300" title="When turned on, clicking Open gracefully closes any other running creative tool first to save RAM/VRAM on your PC.">
+          <input
+            type="checkbox"
+            checked={autoCloseOthers}
+            onChange={(event) => setAutoCloseOthers(event.target.checked)}
+            className="accent-sky-400"
+          />
+          <span>Auto-close others when opening</span>
+        </label>
         {status && (
           <span className="text-[10px] text-slate-500">
             Last checked {new Date(status.checkedAt).toLocaleTimeString()}
@@ -134,40 +256,74 @@ export const JinkyExternalToolsPanel: React.FC<{
 
       {status && (
         <div className="mt-2 space-y-1.5">
-          {status.tools.map((tool) => (
-            <div
-              key={tool.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-[#0B0F15] px-2 py-1.5"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-medium text-slate-100">{tool.name}</span>
-                  <span className="text-[10px] text-slate-400">{tool.role}</span>
-                  <span
-                    className={
-                      tool.available
-                        ? 'text-[10px] font-medium text-emerald-300'
-                        : 'text-[10px] font-medium text-amber-300'
-                    }
-                  >
-                    {tool.available ? 'Detected' : 'Not found'}
-                  </span>
-                </div>
-                <p className="mt-0.5 truncate text-[10px] text-slate-500" title={tool.reason}>
-                  {tool.reason}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={!tool.available || launchingId !== null}
-                onClick={() => void launchTool(tool)}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+          {status.tools.map((tool) => {
+            const isBusy = busyId === tool.id || busyId === 'all';
+            const showForceClose = tool.running && stuckTools.has(tool.id);
+            return (
+              <div
+                key={tool.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-[#0B0F15] px-2 py-1.5"
               >
-                <ExternalLink className="h-3 w-3" />
-                {launchingId === tool.id ? 'Opening…' : 'Open'}
-              </button>
-            </div>
-          ))}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-medium text-slate-100">{tool.name}</span>
+                    <span className="text-[10px] text-slate-400">{tool.role}</span>
+                    <span
+                      className={
+                        tool.running
+                          ? 'text-[10px] font-semibold text-sky-300'
+                          : tool.available
+                            ? 'text-[10px] font-medium text-emerald-300'
+                            : 'text-[10px] font-medium text-amber-300'
+                      }
+                    >
+                      {tool.running ? `Running (${tool.runningPids.length})` : tool.available ? 'Closed (ready)' : 'Not found'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-[10px] text-slate-500" title={tool.reason}>
+                    {tool.reason}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {tool.running ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void closeTool(tool, false)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-100 hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Square className="h-3 w-3" />
+                        {busyId === tool.id ? 'Closing…' : 'Close'}
+                      </button>
+                      {showForceClose && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          title="Terminates the process immediately without saving unsaved work."
+                          onClick={() => void closeTool(tool, true)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] text-rose-200 hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <XCircle className="h-3 w-3" />
+                          Force
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!tool.available || isBusy}
+                      onClick={() => void launchTool(tool)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      {busyId === tool.id ? 'Opening…' : 'Open'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
 
           <div className="rounded border border-slate-800 bg-[#0B0F15] px-2 py-1.5">
             <div className="flex flex-wrap items-center gap-2">
