@@ -2512,3 +2512,8 @@ The user has explicitly confirmed that the entire PanelForge build is complete, 
 ### v1.6.402 — Automated headless Blender 5.3 -> Godot 4.8 Rover Delivery pipeline (2026-12-23)
 - **Status:** Implemented locally; `py_compile`, unit tests, `compile_applet`, and `lint_applet` running. Live Windows Blender 5.3 / Godot 4.8 headless verification pending on the user's Windows PC.
 - **Files:** `server/services/scripts/jinky_blender_rover_pack.py`, `server/services/jinky-godot-pipeline.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyGodotPipelinePanel.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `tests/jinky-godot-pipeline.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.403 — Automated 2D Nightfall Survivor (Vampire Survivors-style) Godot 4.8 pipeline (2026-12-23)
+- **Status:** Implemented locally; unit tests, `compile_applet`, and `lint_applet` running. Live Windows Godot verification pending on the user's Windows PC.
+- **Files:** `server/services/jinky-godot-survivor.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyGodotPipelinePanel.tsx`, `tests/jinky-godot-survivor.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

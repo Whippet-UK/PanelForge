@@ -8,6 +8,7 @@ import {
   launchExternalTool,
 } from './jinky-external-tools.ts';
 import { openRoverPipelineTool, runRoverDeliveryPipeline } from './jinky-godot-pipeline.ts';
+import { openSurvivorPipelineTool, runSurvivorPipeline } from './jinky-godot-survivor.ts';
 import { buildGameStarter, sanitizeGameAssetPlan, sanitizeGameStarterConfig, type GameAssetRole } from './jinky-game-starter.ts';
 import { validateCustomGameJs } from '../../src/utils/jinkyGameCodeEdit.ts';
 import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText, workspaceRelativePath, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
@@ -875,6 +876,22 @@ export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyPro
     if (toolId !== 'godot' && toolId !== 'vscode') return res.status(400).json({ error: 'Choose godot or vscode.' });
     try { return res.json(await openRoverPipelineTool(req.params.projectId, toolId)); }
     catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not open project tool.' }); }
+  });
+  app.post('/api/jinky/projects/:projectId/godot-pipeline/survivor', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project ID.' });
+    try { return res.json(await runSurvivorPipeline(req.params.projectId, req.body)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Nightfall Survivor build failed.' }); }
+  });
+  app.post('/api/jinky/projects/:projectId/godot-pipeline/survivor/open', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project ID.' });
+    const mode = req.body?.mode;
+    if (mode !== 'play' && mode !== 'godot' && mode !== 'vscode') {
+      return res.status(400).json({ error: 'Choose play, godot, or vscode.' });
+    }
+    try { return res.json(await openSurvivorPipelineTool(req.params.projectId, mode)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not open Nightfall Survivor.' }); }
   });
   app.post('/api/jinky/projects/:projectId/blender/preset', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
