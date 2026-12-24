@@ -159,32 +159,45 @@ class TripoSRRuntime:
         self.device: str = "cpu"
         self.last_error: Optional[str] = None
         self.rembg_session: Any = None
-        self._env_cache: Optional[tuple[bool, bool, str, str]] = None
+        self._env_cache: Optional[tuple[bool, bool, str, str, Optional[str], Optional[str]]] = None
 
-    def _inspect_env_once(self) -> tuple[bool, bool, str, str]:
+    def _find_weights_dir(self) -> Optional[Path]:
+        if (self.model_dir / "model.ckpt").is_file() and (self.model_dir / "config.yaml").is_file():
+            return self.model_dir
+        hf_snapshots = Path.home() / ".cache" / "huggingface" / "hub" / "models--stabilityai--TripoSR" / "snapshots"
+        if hf_snapshots.is_dir():
+            for snap in sorted(hf_snapshots.iterdir(), reverse=True):
+                if (snap / "model.ckpt").is_file() and (snap / "config.yaml").is_file():
+                    return snap
+        return None
+
+    def _inspect_env_once(self) -> tuple[bool, bool, str, str, Optional[str], Optional[str]]:
         if self._env_cache is not None:
             return self._env_cache
         torch_ready = False
         cuda_avail = False
         dev = "cpu"
+        torch_error: Optional[str] = None
         try:
             import torch
             torch_ready = True
             cuda_avail = bool(torch.cuda.is_available())
             dev = "cuda:0" if (cuda_avail and self.device_pref in ("auto", "cuda", "cuda:0")) else "cpu"
-        except Exception:
-            pass
+        except Exception as exc:
+            torch_error = f"{type(exc).__name__}: {exc}"
         mc_backend = "none"
+        mc_error: Optional[str] = None
         try:
             import torchmcubes  # noqa: F401
             mc_backend = "torchmcubes"
-        except Exception:
+        except Exception as tmc_exc:
             try:
                 import skimage.measure  # noqa: F401
                 mc_backend = "scikit-image"
-            except Exception:
+            except Exception as sk_exc:
                 mc_backend = "none"
-        self._env_cache = (torch_ready, cuda_avail, dev, mc_backend)
+                mc_error = f"torchmcubes ({type(tmc_exc).__name__}: {tmc_exc}); scikit-image ({type(sk_exc).__name__}: {sk_exc})"
+        self._env_cache = (torch_ready, cuda_avail, dev, mc_backend, torch_error, mc_error)
         return self._env_cache
 
     def _vram_allocated_mb(self) -> int:
@@ -197,14 +210,26 @@ class TripoSRRuntime:
             return 0
 
     def status(self) -> dict[str, Any]:
-        torch_ready, cuda_avail, dev, mc_backend = self._inspect_env_once()
+        torch_ready, cuda_avail, dev, mc_backend, torch_error, mc_error = self._inspect_env_once()
         vram_mb = self._vram_allocated_mb()
         repo_ready = (self.repo_dir / "tsr" / "system.py").is_file()
-        weights_ready = (self.model_dir / "model.ckpt").is_file() and (self.model_dir / "config.yaml").is_file()
+        resolved_weights = self._find_weights_dir()
+        weights_ready = resolved_weights is not None
+        missing: list[str] = []
+        if not torch_ready:
+            missing.append("PyTorch")
+        if not repo_ready:
+            missing.append("TripoSR repo")
+        if not weights_ready:
+            missing.append("model weights")
+        if mc_backend == "none":
+            missing.append("marching cubes")
+        diag_error = self.last_error or torch_error or mc_error
         return {
             "ok": True,
             "engine": "triposr",
-            "ready": bool(torch_ready and repo_ready and weights_ready and mc_backend != "none"),
+            "ready": len(missing) == 0,
+            "missing": missing,
             "modelLoaded": self.model is not None,
             "repoReady": repo_ready,
             "weightsReady": weights_ready,
@@ -213,9 +238,11 @@ class TripoSRRuntime:
             "marchingCubesBackend": mc_backend,
             "device": self.device if self.model is not None else dev,
             "repoDir": str(self.repo_dir),
-            "modelDir": str(self.model_dir),
+            "modelDir": str(resolved_weights or self.model_dir),
             "vramAllocatedMb": vram_mb,
-            "error": self.last_error,
+            "torchError": torch_error,
+            "mcError": mc_error,
+            "error": diag_error,
         }
 
     def _ensure_loaded(self, chunk_size: int) -> None:
@@ -230,9 +257,10 @@ class TripoSRRuntime:
             raise RuntimeError(
                 f"TripoSR repository not found at {self.repo_dir}. Run scripts\\Install-TripoSR.bat once on your PC."
             )
-        if not ((self.model_dir / "model.ckpt").is_file() and (self.model_dir / "config.yaml").is_file()):
+        resolved_weights = self._find_weights_dir()
+        if resolved_weights is None:
             raise RuntimeError(
-                f"TripoSR model weights not found at {self.model_dir}. Run scripts\\Install-TripoSR.bat to download stabilityai/TripoSR."
+                f"TripoSR model weights (config.yaml + model.ckpt) not found in {self.model_dir} or HF cache. Run scripts\\Install-TripoSR.bat to download stabilityai/TripoSR."
             )
         if not _install_skimage_torchmcubes_fallback():
             raise RuntimeError(
@@ -251,7 +279,7 @@ class TripoSRRuntime:
             else "cpu"
         )
         model = TSR.from_pretrained(
-            str(self.model_dir),
+            str(resolved_weights),
             config_name="config.yaml",
             weight_name="model.ckpt",
         )

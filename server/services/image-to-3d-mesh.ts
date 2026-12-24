@@ -1198,6 +1198,7 @@ async function probeTriposrHealth(baseUrl: string, fetchImpl: typeof fetch = fet
     return {
       online: true as const,
       ready: Boolean(data?.ready),
+      missing: Array.isArray(data?.missing) ? data.missing.map(String) : [],
       modelLoaded: Boolean(data?.modelLoaded),
       repoReady: Boolean(data?.repoReady),
       weightsReady: Boolean(data?.weightsReady),
@@ -1205,6 +1206,10 @@ async function probeTriposrHealth(baseUrl: string, fetchImpl: typeof fetch = fet
       cudaAvailable: Boolean(data?.cudaAvailable),
       device: typeof data?.device === 'string' ? data.device : 'cpu',
       marchingCubesBackend: typeof data?.marchingCubesBackend === 'string' ? data.marchingCubesBackend : 'none',
+      repoDir: typeof data?.repoDir === 'string' ? data.repoDir : undefined,
+      modelDir: typeof data?.modelDir === 'string' ? data.modelDir : undefined,
+      torchError: typeof data?.torchError === 'string' ? data.torchError : null,
+      mcError: typeof data?.mcError === 'string' ? data.mcError : null,
       vramAllocatedMb: Number(data?.vramAllocatedMb ?? 0) || 0,
       error: typeof data?.error === 'string' ? data.error : null,
     };
@@ -1228,6 +1233,17 @@ export async function getMesh3dEngineStatus(deps?: { fetchImpl?: typeof fetch; s
   const installed = venvReady && repoReady && weightsReady;
   const managedProcessRunning = Boolean(triposrChild && triposrChild.exitCode === null && !triposrChild.killed);
 
+  const onlineMissing = health.online
+    ? health.missing.length > 0
+      ? health.missing
+      : [
+          ...(!health.torchReady ? ['PyTorch'] : []),
+          ...(!health.repoReady ? ['TripoSR repo'] : []),
+          ...(!health.weightsReady ? ['model weights'] : []),
+          ...(health.marchingCubesBackend === 'none' ? ['marching cubes'] : []),
+        ]
+    : [];
+
   return {
     ok: true,
     builtinReady: true,
@@ -1241,10 +1257,14 @@ export async function getMesh3dEngineStatus(deps?: { fetchImpl?: typeof fetch; s
       url: baseUrl,
       installScript: paths.installScript,
       runtimeDir: paths.runtimeDir,
+      repoDir: health.online ? health.repoDir || paths.repoDir : paths.repoDir,
+      modelDir: health.online ? health.modelDir || paths.modelDir : paths.modelDir,
       installed,
       venvReady,
+      torchReady: health.online ? health.torchReady : false,
       repoReady: health.online ? health.repoReady : repoReady,
       weightsReady: health.online ? health.weightsReady : weightsReady,
+      missing: onlineMissing,
       online: health.online,
       ready: health.online ? health.ready : false,
       modelLoaded: health.online ? health.modelLoaded : false,
@@ -1253,7 +1273,7 @@ export async function getMesh3dEngineStatus(deps?: { fetchImpl?: typeof fetch; s
       marchingCubesBackend: health.online ? health.marchingCubesBackend : 'none',
       vramAllocatedMb: health.online ? health.vramAllocatedMb : 0,
       managedProcessRunning,
-      error: (health.online ? health.error : null) || (!managedProcessRunning && triposrLastStderr ? triposrLastStderr : null),
+      error: (health.online ? (health.error || health.torchError || health.mcError) : null) || (!managedProcessRunning && triposrLastStderr ? triposrLastStderr : null),
     },
   };
 }

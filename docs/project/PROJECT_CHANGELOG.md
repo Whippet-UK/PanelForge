@@ -966,3 +966,15 @@
 - **Affected files:** `scripts/triposr_sidecar.py`, `server/services/image-to-3d-mesh.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `tests/image-to-3d-mesh.test.ts`, `docs/project/PROJECT_CHANGELOG.md`.
 
 
+### v1.6.407 — Replace misleading "Missing weights" TripoSR label with exact readiness diagnostics (2026-12-24)
+- **Root cause:** `ImageStudioWorkspace.tsx` displayed a hardcoded `TripoSR Online (Missing weights)` badge whenever `triposrStatus.online && !triposrStatus.ready`, even if the actual failure was `torchReady === false`, `repoReady === false`, or `marchingCubesBackend === 'none'`. `scripts/triposr_sidecar.py` also swallowed PyTorch/marching-cubes import exceptions and only checked `self.model_dir` without checking the Hugging Face snapshot cache.
+- **Fixes:**
+  - `scripts/triposr_sidecar.py`: Captured exact `torchError` and `mcError`, returned `missing: string[]`, and added fallback lookup under `~/.cache/huggingface/hub/models--stabilityai--TripoSR/snapshots/`.
+  - `server/services/image-to-3d-mesh.ts`: Forwarded `missing`, `torchReady`, `repoDir`, `modelDir`, `torchError`, and `mcError` from `/health`.
+  - `src/components/imageStudio/ImageStudioWorkspace.tsx`: Displayed the exact `missing` list in the badge and rendered an inline diagnostic line showing the expected paths and underlying error when online but not ready.
+- **Validation:** Verified Python `py_compile`, `tests/image-to-3d-mesh.test.ts`, `tests/jinky-blender-image-bridge.test.ts`, `compile_applet`, and `lint_applet`. Live Windows check pending restarting `scripts\Start-TripoSR.bat`.
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** `scripts/triposr_sidecar.py`, `server/services/image-to-3d-mesh.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`.
+
+
+

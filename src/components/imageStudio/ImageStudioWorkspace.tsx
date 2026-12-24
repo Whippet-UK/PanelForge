@@ -199,10 +199,14 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     url: string;
     installScript: string;
     runtimeDir?: string;
+    repoDir?: string;
+    modelDir?: string;
     installed: boolean;
     venvReady?: boolean;
+    torchReady?: boolean;
     repoReady?: boolean;
     weightsReady?: boolean;
+    missing?: string[];
     online: boolean;
     ready: boolean;
     modelLoaded: boolean;
@@ -1634,7 +1638,7 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                           {triposrStatus.online && triposrStatus.ready
                             ? `TripoSR Online · ${triposrStatus.device}`
                             : triposrStatus.online
-                              ? 'TripoSR Online (Missing weights)'
+                              ? `TripoSR Online (Missing: ${triposrStatus.missing && triposrStatus.missing.length > 0 ? triposrStatus.missing.join(', ') : 'check setup'})`
                               : triposrStatus.installed
                                 ? 'TripoSR Installed (Stopped)'
                                 : 'TripoSR Not Installed'}
@@ -1869,6 +1873,21 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                       {triposrStatus && triposrStatus.installed && !triposrStatus.online && (
                         <p className="text-[10px] text-sky-200">
                           TripoSR is installed and ready — click <strong>Start TripoSR</strong> above (or double-click <code>scripts\Start-TripoSR.bat</code>) to start the local GPU sidecar.
+                        </p>
+                      )}
+                      {triposrStatus?.online && !triposrStatus.ready && (
+                        <p className="text-[10px] text-amber-200">
+                          Sidecar is running, missing:{' '}
+                          <strong>{triposrStatus.missing?.join(', ') || 'runtime component'}</strong>.
+                          {triposrStatus.weightsReady === false && (
+                            <> Expected <code>config.yaml</code> &amp; <code>model.ckpt</code> in <code>{triposrStatus.modelDir || 'triposr-runtime\\models\\TripoSR'}</code>.</>
+                          )}
+                          {triposrStatus.repoReady === false && (
+                            <> Expected TripoSR repo in <code>{triposrStatus.repoDir || 'triposr-runtime\\TripoSR'}</code>.</>
+                          )}
+                          {triposrStatus.error && (
+                            <> Details: <code>{triposrStatus.error}</code></>
+                          )}
                         </p>
                       )}
                       {triposrStatus?.online && triposrStatus.marchingCubesBackend === 'scikit-image' && (
