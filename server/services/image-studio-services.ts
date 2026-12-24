@@ -862,7 +862,7 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
 
     const width = snap8(req.body?.width, 1024);
     const height = snap8(req.body?.height, 1024);
-    const batchSize = Math.round(clampNum(req.body?.imageNumber, 1, 4, 1));
+    const batchSize = Math.round(clampNum(req.body?.imageNumber ?? req.body?.batchSize, 1, 4, 1));
     const steps = Math.round(clampNum(req.body?.steps, 1, 80, 25));
     const cfg = Number(clampNum(req.body?.cfg, 1, 25, 6.5).toFixed(2));
     const denoise = Number(clampNum(req.body?.denoise, 0.05, 1, 1.0).toFixed(2));
@@ -883,14 +883,14 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
 
     const loraSlots: Array<{ name: string; weight: number }> = Array.isArray(req.body?.loraSlots)
       ? req.body.loraSlots
-          .filter((s: any) => s?.enabled === true && typeof s?.name === 'string' && s.name.trim())
+          .filter((s: any) => s?.enabled !== false && typeof s?.name === 'string' && s.name.trim())
           .slice(0, 4)
           .map((s: any) => ({ name: s.name.trim(), weight: clampNum(s.weight, -2, 2, 0.75) }))
       : [];
 
     const references: Array<{ mode: string; imageDataUrl: string; weight: number; stopAt: number }> = Array.isArray(req.body?.references)
       ? req.body.references
-          .filter((r: any) => r?.enabled === true && isSafeDataImageUrl(r?.imageDataUrl))
+          .filter((r: any) => r?.enabled !== false && isSafeDataImageUrl(r?.imageDataUrl))
           .slice(0, 4)
           .map((r: any) => ({
             mode: typeof r.mode === 'string' ? r.mode : 'ImagePrompt',
@@ -1123,9 +1123,17 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
       } else if (isFluxFamily && infos.EmptySD3LatentImage) {
         const emptyId = addNode('EmptySD3LatentImage', { width, height, batch_size: batchSize });
         latentOut = [emptyId, 0];
+        if (effectiveDenoise < 0.99) {
+          pushLog('service', 'warn', `Fresh txt2img run (no inpaint/vary base image): overriding denoise ${effectiveDenoise} → 1.00 to avoid blank grey noise.`);
+          effectiveDenoise = 1.0;
+        }
       } else {
         const emptyId = addNode('EmptyLatentImage', { width, height, batch_size: batchSize });
         latentOut = [emptyId, 0];
+        if (effectiveDenoise < 0.99) {
+          pushLog('service', 'warn', `Fresh txt2img run (no inpaint/vary base image): overriding denoise ${effectiveDenoise} → 1.00 to avoid blank grey noise.`);
+          effectiveDenoise = 1.0;
+        }
       }
 
       // 5. Optional 4-Slot References (PyraCanny / CPDS / ImagePrompt / FaceSwap)

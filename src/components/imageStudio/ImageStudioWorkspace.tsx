@@ -590,6 +590,7 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
           negativePrompt: composedNegative,
           width: config.width,
           height: config.height,
+          imageNumber: config.imageNumber,
           batchSize: config.imageNumber,
           seed: effectiveSeed,
           steps: config.steps,
@@ -608,8 +609,9 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
           clip2: config.clip2,
           dualClipType: config.dualClipType,
           vae: config.vae,
-          loraSlots: enabledLoras.map((l) => ({ name: l.name, weight: l.weight })),
+          loraSlots: enabledLoras.map((l) => ({ enabled: true, name: l.name, weight: l.weight })),
           references: enabledRefs.map((r) => ({
+            enabled: true,
             mode: r.mode,
             imageDataUrl: r.imageDataUrl,
             weight: r.weight,

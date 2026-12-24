@@ -7,6 +7,15 @@
 
 ---
 
+## v1.6.393 — 2026-12-23 — Fix Image Studio Blank Grey Render (Denoise on Empty Latent) & Dropped References/LoRAs/Batch
+
+- **Root cause of flat grey square with cyan specks**: Selecting `Reference Edit (img2img)` dropped `denoise` to `0.55`, and when no inpaint/vary base image was attached, `/api/image-studio/generate` created an `EmptyLatentImage` (blank zeros) and passed `denoise = 0.55` to `KSampler` — leaving 45% un-denoised flat grey latent noise with only faint cyan rune glow bleeding through.
+- **Fix**: Force `effectiveDenoise = 1.0` whenever `EmptyLatentImage` / `EmptySD3LatentImage` is used (txt2img) and log a clear warning in the Live Action Feed.
+- **Payload mismatch fix**: `ImageStudioWorkspace.tsx` sent `batchSize` instead of `imageNumber` and omitted `enabled: true` on `loraSlots` and `references`, causing the backend to silently drop all Reference Slots, all LoRAs, and force batch size to 1. Fixed on both frontend and backend (`imageNumber ?? batchSize`, `enabled !== false`).
+- Files: `server/services/image-studio-services.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: TypeScript lint and Vite production build run in Linux container; live ComfyUI SDXL render re-test pending on user's Windows host (GPU/ComfyUI runs locally on Windows).
+- Dependencies: none.
+
 ## v1.6.392 — 2026-12-23 — Built-in Local Image-to-3D Mesher (.glb / .obj + Interactive 3D Preview)
 
 - Built a zero-cloud, zero-Blender-required local **Image-to-3D Mesh** engine (`server/services/image-to-3d-mesh.ts`) powered by `sharp` with border BFS flood-fill background removal (preserving matching interior colors), 2-pass Chamfer Euclidean Distance Transform (EDT) volumetric inflation, Gaussian smoothing, luminance relief, and a zero-dependency spec-compliant **glTF 2.0 binary (`.glb`)** writer with embedded PNG texture, smooth vertex normals, UVs, and `.obj` export.
