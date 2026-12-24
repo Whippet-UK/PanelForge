@@ -247,3 +247,25 @@ test('triposr engine persists valid returned .glb, .obj, .png and previewTriangl
   }
 });
 
+test('triposr engine surfaces FastAPI HTTP 422 validation array details clearly', async () => {
+  const png = await makeSyntheticCharacterPng();
+  const dataUrl = `data:image/png;base64,${png.toString('base64')}`;
+  const validationFetch = (async () =>
+    new Response(
+      JSON.stringify({
+        detail: [{ type: 'missing', loc: ['query', 'req'], msg: 'Field required' }],
+      }),
+      { status: 422, headers: { 'Content-Type': 'application/json' } },
+    )) as unknown as typeof fetch;
+
+  await assert.rejects(
+    () =>
+      runImageTo3dMeshJob(
+        { imageDataUrl: dataUrl, engine: 'triposr', mcResolution: 256 },
+        { fetchImpl: validationFetch, sidecarUrl: 'http://127.0.0.1:8195' },
+      ),
+    /query\.req: Field required/i,
+  );
+});
+
+

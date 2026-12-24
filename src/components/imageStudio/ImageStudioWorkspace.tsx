@@ -198,7 +198,11 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
   const [triposrStatus, setTriposrStatus] = useState<{
     url: string;
     installScript: string;
+    runtimeDir?: string;
     installed: boolean;
+    venvReady?: boolean;
+    repoReady?: boolean;
+    weightsReady?: boolean;
     online: boolean;
     ready: boolean;
     modelLoaded: boolean;
@@ -1847,9 +1851,19 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                           <span>{meshBusy ? 'Running TripoSR…' : 'Build 360° Mesh (TripoSR)'}</span>
                         </button>
                       </div>
-                      {triposrStatus && !triposrStatus.installed && (
+                      {triposrStatus && !triposrStatus.installed && !triposrStatus.online && (
                         <p className="text-[10px] text-amber-200">
-                          First-time Windows setup: double-click <code className="text-amber-100">scripts\Install-TripoSR.bat</code> to create an isolated Python venv and download <code>stabilityai/TripoSR</code> (~1.7 GB). After setup, click <strong>Start TripoSR</strong> above (or run <code className="text-amber-100">scripts\Start-TripoSR.bat</code>).
+                          First-time Windows setup: double-click <code className="text-amber-100">scripts\Install-TripoSR.bat</code> to create an isolated Python venv and download <code>stabilityai/TripoSR</code> (~1.7 GB).
+                          {' '}
+                          {(() => {
+                            const missing: string[] = [];
+                            if (triposrStatus.venvReady === false) missing.push('venv');
+                            if (triposrStatus.repoReady === false) missing.push('TripoSR repo');
+                            if (triposrStatus.weightsReady === false) missing.push('model weights');
+                            return missing.length > 0
+                              ? `Missing at ${triposrStatus.runtimeDir || 'triposr-runtime'}: ${missing.join(', ')}.`
+                              : null;
+                          })()}
                         </p>
                       )}
                       {triposrStatus && triposrStatus.installed && !triposrStatus.online && (

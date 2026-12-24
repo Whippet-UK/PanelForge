@@ -954,3 +954,15 @@
 - **Dependencies:** No npm packages changed. Python packages & Hugging Face weights declared in `scripts/Install-TripoSR.bat` (recorded in `docs/project/DEPENDENCIES_AND_DOWNLOADS.md`; **not downloaded in this cloud container**).
 - **Affected files:** `scripts/triposr_sidecar.py`, `scripts/Install-TripoSR.bat`, `scripts/Start-TripoSR.bat`, `server/services/image-to-3d-mesh.ts`, `server/services/image-studio-services.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `tests/image-to-3d-mesh.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/DEPENDENCIES_AND_DOWNLOADS.md`.
 
+
+### v1.6.406 — Fix TripoSR FastAPI HTTP 422 validation bug and slow /health status timeout (2026-12-24)
+- **Root cause:** `scripts/triposr_sidecar.py` combined `from __future__ import annotations` with a nested `GenerateRequest` model inside `build_app()`, causing FastAPI to treat `req` as a required query parameter and return HTTP 422 on `POST /generate`. Simultaneously, `/health` imported `torch`/`skimage` on every poll against a tight 1.5s timeout, causing the status pill to time out and show `TripoSR Not Installed`.
+- **Fixes:**
+  - `scripts/triposr_sidecar.py`: Removed `from __future__ import annotations`, hoisted `GenerateRequest` to module scope, and cached the torch/CUDA/marching-cubes probe so `/health` responds immediately without re-importing heavy modules.
+  - `server/services/image-to-3d-mesh.ts`: Resolved `triposr-runtime` from both `process.cwd()` and module repo root, raised `/health` probe timeout to 4s, and formatted FastAPI array `detail` errors into readable messages.
+  - `src/components/imageStudio/ImageStudioWorkspace.tsx`: Hid the first-time setup prompt when the sidecar is online and explicitly listed missing runtime pieces (`venv`, `TripoSR repo`, or `model weights`) + checked path when not installed.
+- **Validation:** Added HTTP 422 detail decoding test in `tests/image-to-3d-mesh.test.ts`; verified Python `py_compile`, tests, `compile_applet`, and `lint_applet`. Live Windows re-test pending restarting `scripts\Start-TripoSR.bat`.
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** `scripts/triposr_sidecar.py`, `server/services/image-to-3d-mesh.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `tests/image-to-3d-mesh.test.ts`, `docs/project/PROJECT_CHANGELOG.md`.
+
+

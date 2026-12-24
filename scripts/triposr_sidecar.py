@@ -9,8 +9,6 @@ Endpoints:
   POST /unload    - Unload TripoSR from GPU VRAM (useful on 8 GB GPUs).
   POST /generate  - Convert a base64 image into a real 360° vertex-colored .glb + .obj.
 """
-from __future__ import annotations
-
 import argparse
 import base64
 import gc
@@ -161,26 +159,21 @@ class TripoSRRuntime:
         self.device: str = "cpu"
         self.last_error: Optional[str] = None
         self.rembg_session: Any = None
+        self._env_cache: Optional[tuple[bool, bool, str, str]] = None
 
-    def _inspect_torch(self) -> tuple[bool, bool, str, int]:
+    def _inspect_env_once(self) -> tuple[bool, bool, str, str]:
+        if self._env_cache is not None:
+            return self._env_cache
+        torch_ready = False
+        cuda_avail = False
+        dev = "cpu"
         try:
             import torch
-            cuda = bool(torch.cuda.is_available())
-            dev = "cuda:0" if (cuda and self.device_pref in ("auto", "cuda", "cuda:0")) else "cpu"
-            vram_mb = 0
-            if cuda:
-                try:
-                    vram_mb = int(torch.cuda.memory_allocated() / (1024 * 1024))
-                except Exception:
-                    vram_mb = 0
-            return True, cuda, dev, vram_mb
+            torch_ready = True
+            cuda_avail = bool(torch.cuda.is_available())
+            dev = "cuda:0" if (cuda_avail and self.device_pref in ("auto", "cuda", "cuda:0")) else "cpu"
         except Exception:
-            return False, False, "cpu", 0
-
-    def status(self) -> dict[str, Any]:
-        torch_ready, cuda_avail, dev, vram_mb = self._inspect_torch()
-        repo_ready = (self.repo_dir / "tsr" / "system.py").is_file()
-        weights_ready = (self.model_dir / "model.ckpt").is_file() and (self.model_dir / "config.yaml").is_file()
+            pass
         mc_backend = "none"
         try:
             import torchmcubes  # noqa: F401
@@ -191,6 +184,23 @@ class TripoSRRuntime:
                 mc_backend = "scikit-image"
             except Exception:
                 mc_backend = "none"
+        self._env_cache = (torch_ready, cuda_avail, dev, mc_backend)
+        return self._env_cache
+
+    def _vram_allocated_mb(self) -> int:
+        if self.model is None or not str(self.device).startswith("cuda"):
+            return 0
+        try:
+            import torch
+            return int(torch.cuda.memory_allocated() / (1024 * 1024))
+        except Exception:
+            return 0
+
+    def status(self) -> dict[str, Any]:
+        torch_ready, cuda_avail, dev, mc_backend = self._inspect_env_once()
+        vram_mb = self._vram_allocated_mb()
+        repo_ready = (self.repo_dir / "tsr" / "system.py").is_file()
+        weights_ready = (self.model_dir / "model.ckpt").is_file() and (self.model_dir / "config.yaml").is_file()
         return {
             "ok": True,
             "engine": "triposr",
@@ -365,11 +375,8 @@ class TripoSRRuntime:
                 raise
 
 
-def build_app(runtime: TripoSRRuntime):
-    from fastapi import FastAPI, HTTPException
+try:
     from pydantic import BaseModel, Field
-
-    app = FastAPI(title="PanelForge Local TripoSR Sidecar", version="1.0.0")
 
     class GenerateRequest(BaseModel):
         imageBase64: str
@@ -379,6 +386,14 @@ def build_app(runtime: TripoSRRuntime):
         removeBg: bool = True
         heightMeters: float = Field(default=1.8, ge=0.3, le=6.0)
         chunkSize: int = Field(default=8192, ge=1024, le=16384)
+except ImportError:
+    GenerateRequest = Any  # type: ignore[misc,assignment]
+
+
+def build_app(runtime: TripoSRRuntime):
+    from fastapi import FastAPI, HTTPException
+
+    app = FastAPI(title="PanelForge Local TripoSR Sidecar", version="1.0.1")
 
     @app.get("/health")
     def health():

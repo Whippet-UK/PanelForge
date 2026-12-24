@@ -12,6 +12,7 @@
  *   - extruded_cutout    : Solid flat-faced silhouette cutout with watertight extruded side walls
  *   - height_relief      : Luminance/depth bas-relief mesh (double-sided pillow or flat-backed slab)
  */
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -1142,13 +1143,25 @@ export function getTriposrPaths(): TripoSRPaths {
       // Ignore malformed env var and keep safe loopback default
     }
   }
-  const runtimeDir = path.resolve(process.env.TRIPOSR_DIR?.trim() || path.join(process.cwd(), 'triposr-runtime'));
+  const moduleRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const envDir = process.env.TRIPOSR_DIR?.trim();
+  const candidates = envDir
+    ? [path.resolve(envDir)]
+    : [
+        path.join(process.cwd(), 'triposr-runtime'),
+        path.join(moduleRepoRoot, 'triposr-runtime'),
+      ];
+  const runtimeDir = candidates.find((dir) => existsSync(dir)) ?? candidates[0];
   const repoDir = path.join(runtimeDir, 'TripoSR');
   const modelDir = path.join(runtimeDir, 'models', 'TripoSR');
   const venvPython = process.platform === 'win32'
     ? path.join(runtimeDir, 'venv', 'Scripts', 'python.exe')
     : path.join(runtimeDir, 'venv', 'bin', 'python');
-  const sidecarScript = path.resolve(process.cwd(), 'scripts', 'triposr_sidecar.py');
+  const sidecarCandidates = [
+    path.resolve(process.cwd(), 'scripts', 'triposr_sidecar.py'),
+    path.resolve(moduleRepoRoot, 'scripts', 'triposr_sidecar.py'),
+  ];
+  const sidecarScript = sidecarCandidates.find((p) => existsSync(p)) ?? sidecarCandidates[0];
   return {
     runtimeDir,
     repoDir,
@@ -1176,7 +1189,7 @@ async function fileExists(filePath: string): Promise<boolean> {
 async function probeTriposrHealth(baseUrl: string, fetchImpl: typeof fetch = fetch) {
   try {
     const resp = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/health`, {
-      signal: AbortSignal.timeout(1500),
+      signal: AbortSignal.timeout(4000),
     });
     if (!resp.ok) {
       return { online: false as const, error: `HTTP ${resp.status}` };
@@ -1455,12 +1468,22 @@ async function runTriposrSidecarJob(
 
   const payload = await resp.json().catch(() => ({} as Record<string, any>));
   if (!resp.ok || !payload?.ok) {
-    const detail =
-      typeof payload?.detail === 'string'
-        ? payload.detail
-        : typeof payload?.error === 'string'
-          ? payload.error
-          : `TripoSR sidecar returned HTTP ${resp.status}.`;
+    let detail = `TripoSR sidecar returned HTTP ${resp.status}.`;
+    if (typeof payload?.detail === 'string' && payload.detail.trim()) {
+      detail = payload.detail.trim();
+    } else if (Array.isArray(payload?.detail) && payload.detail.length > 0) {
+      const first = payload.detail
+        .slice(0, 3)
+        .map((item: any) => {
+          const loc = Array.isArray(item?.loc) ? item.loc.join('.') : '';
+          const msg = typeof item?.msg === 'string' ? item.msg : JSON.stringify(item);
+          return loc ? `${loc}: ${msg}` : msg;
+        })
+        .join('; ');
+      detail = `TripoSR validation error (HTTP ${resp.status}): ${first}`;
+    } else if (typeof payload?.error === 'string' && payload.error.trim()) {
+      detail = payload.error.trim();
+    }
     throw new Error(detail);
   }
 
