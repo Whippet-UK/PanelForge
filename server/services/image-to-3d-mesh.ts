@@ -470,7 +470,21 @@ function buildMeshGeometry(
   const aspect = w / h;
   const heightMeters = opts.heightMeters;
   const widthMeters = heightMeters * aspect;
-  const halfDepthMax = (heightMeters * opts.thickness) * 0.5;
+  // Compute tight silhouette width so tall slim characters don't inflate into fat pillows.
+  let preMinX = w, preMaxX = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (mask[y * w + x]) {
+        if (x < preMinX) preMinX = x;
+        if (x > preMaxX) preMaxX = x;
+      }
+    }
+  }
+  const silWidthRatio = preMaxX >= preMinX ? Math.max(0.28, (preMaxX - preMinX + 1) / Math.max(1, h)) : Math.max(0.28, aspect);
+  const depthRefMeters = opts.mode === 'inflated_character'
+    ? Math.min(heightMeters * 0.72, Math.max(heightMeters * 0.42, heightMeters * silWidthRatio * 1.15))
+    : heightMeters;
+  const halfDepthMax = (depthRefMeters * opts.thickness) * 0.5;
 
   // Luminance field (0..1)
   const lum = new Float32Array(w * h);
@@ -907,18 +921,16 @@ function buildObjString(geom: MeshGeometry, stem: string): string {
   return lines.join('\n') + '\n';
 }
 
-function samplePreviewTriangles(
+function collectAllPreviewTriangles(
   geom: MeshGeometry,
   rgba: Buffer,
   w: number,
   h: number,
-  maxTris = 950,
 ): PreviewTriangle[] {
   const totalTris = Math.floor(geom.indices.length / 3);
   if (totalTris === 0) return [];
-  const step = Math.max(1, Math.ceil(totalTris / maxTris));
   const out: PreviewTriangle[] = [];
-  for (let t = 0; t < totalTris; t += step) {
+  for (let t = 0; t < totalTris; t++) {
     const i0 = geom.indices[t * 3];
     const i1 = geom.indices[t * 3 + 1];
     const i2 = geom.indices[t * 3 + 2];
@@ -945,6 +957,51 @@ function samplePreviewTriangles(
   return out;
 }
 
+/**
+ * Dilates foreground RGB colors outward into masked background pixels for 3 passes so
+ * linear texture filtering never bleeds white/grey studio backdrop halos onto the 3D rim.
+ */
+function dilateTextureEdges(rgba: Buffer, mask: Uint8Array, w: number, h: number, passes = 3): Buffer {
+  const out = Buffer.from(rgba);
+  let curMask = new Uint8Array(mask);
+  for (let pass = 0; pass < passes; pass++) {
+    const nextMask = new Uint8Array(curMask);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (curMask[i]) continue;
+        let sumR = 0, sumG = 0, sumB = 0, cnt = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx;
+            if (nx < 0 || nx >= w) continue;
+            const ni = ny * w + nx;
+            if (curMask[ni]) {
+              const p = ni * 4;
+              sumR += out[p];
+              sumG += out[p + 1];
+              sumB += out[p + 2];
+              cnt++;
+            }
+          }
+        }
+        if (cnt > 0) {
+          const p = i * 4;
+          out[p] = Math.round(sumR / cnt);
+          out[p + 1] = Math.round(sumG / cnt);
+          out[p + 2] = Math.round(sumB / cnt);
+          out[p + 3] = 255;
+          nextMask[i] = 1;
+        }
+      }
+    }
+    curMask = nextMask;
+  }
+  return out;
+}
+
 export async function generateLocal3dMeshFromBuffer(
   rawBuffer: Buffer,
   opts: ValidatedMesh3dOptions,
@@ -964,12 +1021,6 @@ export async function generateLocal3dMeshFromBuffer(
     .raw()
     .toBuffer({ resolveWithObject: true });
 
-  // Clean texture PNG embedded in GLB (capped at 1024px)
-  const texPng = await sharp(rawBuffer)
-    .resize(1024, 1024, { fit: 'inside', withoutEnlargement: true })
-    .png({ compressionLevel: 7 })
-    .toBuffer();
-
   const { mask, bgRemovedPct } = buildForegroundMask(
     gridRgba,
     gridW,
@@ -982,9 +1033,57 @@ export async function generateLocal3dMeshFromBuffer(
     throw new Error('Could not find any foreground pixels to mesh. Try disabling Remove Background or lowering tolerance.');
   }
 
+  // Clean texture PNG embedded in GLB (capped at 1024px) with edge color bleed when BG removed.
+  const texScale = Math.min(1, 1024 / Math.max(srcW, srcH));
+  const texW = Math.max(1, Math.round(srcW * texScale));
+  const texH = Math.max(1, Math.round(srcH * texScale));
+  let texPng: Buffer;
+  if (opts.removeBackground && bgRemovedPct > 1) {
+    const { data: texRgba } = await sharp(rawBuffer)
+      .resize(texW, texH, { fit: 'fill' })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    // Upsample silhouette mask via nearest-neighbor matching texture pixels
+    const texMask = new Uint8Array(texW * texH);
+    for (let y = 0; y < texH; y++) {
+      const sy = Math.min(gridH - 1, Math.floor((y * gridH) / texH));
+      for (let x = 0; x < texW; x++) {
+        const sx = Math.min(gridW - 1, Math.floor((x * gridW) / texW));
+        texMask[y * texW + x] = mask[sy * gridW + sx];
+      }
+    }
+    const cleanRgba = dilateTextureEdges(texRgba, texMask, texW, texH, 6);
+    texPng = await sharp(cleanRgba, { raw: { width: texW, height: texH, channels: 4 } })
+      .png({ compressionLevel: 7 })
+      .toBuffer();
+  } else {
+    texPng = await sharp(rawBuffer)
+      .resize(1024, 1024, { fit: 'inside', withoutEnlargement: true })
+      .png({ compressionLevel: 7 })
+      .toBuffer();
+  }
+
   const glbBuffer = buildGlbBuffer(geom, texPng, opts.stem);
   const objText = buildObjString(geom, opts.stem);
-  const previewTriangles = samplePreviewTriangles(geom, gridRgba, gridW, gridH, 950);
+
+  // Build a 100% hole-free preview mesh (never stride-skipping triangles!).
+  let previewTriangles: PreviewTriangle[];
+  if (geom.indices.length / 3 <= 6500) {
+    previewTriangles = collectAllPreviewTriangles(geom, gridRgba, gridW, gridH);
+  } else {
+    const pScale = 46 / Math.max(srcW, srcH);
+    const pw = Math.max(12, Math.round(srcW * pScale));
+    const ph = Math.max(12, Math.round(srcH * pScale));
+    const { data: pRgba } = await sharp(rawBuffer)
+      .resize(pw, ph, { fit: 'fill' })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const { mask: pMask } = buildForegroundMask(pRgba, pw, ph, opts.removeBackground, opts.bgTolerance);
+    const pGeom = buildMeshGeometry(pRgba, pw, ph, pMask, { ...opts, resolution: 46 });
+    previewTriangles = collectAllPreviewTriangles(pGeom, pRgba, pw, ph);
+  }
 
   return {
     geom,

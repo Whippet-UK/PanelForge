@@ -7,6 +7,16 @@
 
 ---
 
+## v1.6.394 — 2026-12-23 — Fix Missing Triangles in Image-to-3D Preview, Character Depth & Edge Halos
+
+- **Root cause of shredded / missing-strips 3D preview**: `samplePreviewTriangles` previously stride-skipped triangles (`t += Math.ceil(totalTris / 950)`), skipping ~85% of the mesh rows on a 5,860-triangle character and displaying horizontal holes. Replaced with `collectAllPreviewTriangles` (rendering every triangle directly for meshes up to 6,500 tris, or building a complete hole-free `resolution = 46` proxy mesh when larger — never skipping triangles).
+- **Natural character proportions**: Scaled `inflated_character` depth from the tight silhouette width ratio instead of full height, eliminating bloated front-to-back pillowing on tall slim characters.
+- **Anti-white-halo texture dilation**: Added `dilateTextureEdges` (6 passes outward into masked background pixels) on the embedded `.glb` PNG texture so linear texture filtering never bleeds white backdrop fringes around the silhouette rim.
+- **3D preview lighting & controls**: Upgraded `src/components/imageStudio/Mesh3dPreviewCanvas.tsx` with brighter 3-point lighting, higher canvas resolution (`420×320`), hairline-free triangle strokes, displayed triangle count, and **Front / 3/4 / Side / Back** camera preset buttons.
+- Files: `server/services/image-to-3d-mesh.ts`, `src/components/imageStudio/Mesh3dPreviewCanvas.tsx`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: unit tests, TypeScript lint, and Vite production build run in Linux container.
+- Dependencies: none.
+
 ## v1.6.393 — 2026-12-23 — Fix Image Studio Blank Grey Render (Denoise on Empty Latent) & Dropped References/LoRAs/Batch
 
 - **Root cause of flat grey square with cyan specks**: Selecting `Reference Edit (img2img)` dropped `denoise` to `0.55`, and when no inpaint/vary base image was attached, `/api/image-studio/generate` created an `EmptyLatentImage` (blank zeros) and passed `denoise = 0.55` to `KSampler` — leaving 45% un-denoised flat grey latent noise with only faint cyan rune glow bleeding through.
