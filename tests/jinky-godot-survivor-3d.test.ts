@@ -67,9 +67,9 @@ test('buildSurvivor3dGodotFiles generates Forward+ 3D game with PBR maps, boss, 
 
   // Camera framing & orbit/zoom regressions
   const addCameraIdx = gd.indexOf('add_child(camera)');
-  const firstLookAtIdx = gd.indexOf('camera.look_at(');
+  const firstSnapIdx = gd.indexOf('_snap_camera()');
   assert.ok(addCameraIdx > 0, 'camera must be added to scene tree');
-  assert.ok(firstLookAtIdx > addCameraIdx, 'camera.look_at must only run after add_child(camera)');
+  assert.ok(firstSnapIdx > addCameraIdx, '_snap_camera must only run after add_child(camera)');
   assert.ok(gd.includes('func _update_camera('));
   assert.ok(gd.includes('camera_yaw'));
   assert.ok(gd.includes('camera_distance'));
@@ -77,6 +77,56 @@ test('buildSurvivor3dGodotFiles generates Forward+ 3D game with PBR maps, boss, 
   assert.ok(gd.includes('MOUSE_BUTTON_RIGHT'));
   assert.ok(gd.includes('player_ring'));
   assert.ok(gd.includes('player_leg_l'));
+
+  // 4 playable heroes
+  assert.ok(gd.includes('"wizard"'));
+  assert.ok(gd.includes('"robot"'));
+  assert.ok(gd.includes('"knight"'));
+  assert.ok(gd.includes('"rogue"'));
+  assert.ok(gd.includes('func _rebuild_hero_mesh('));
+  assert.ok(gd.includes('func _open_hero_select()'));
+
+  // RPG stats, 5 gear slots & 4 rarities (1-2 / 3-5 / 6-8 / 9-15 random stat rolls)
+  assert.ok(gd.includes('"Chest Armour"'));
+  assert.ok(gd.includes('"Boots"'));
+  assert.ok(gd.includes('"Weapon"'));
+  assert.ok(gd.includes('"Gauntlets"'));
+  assert.ok(gd.includes('"Leg Armour"'));
+  assert.ok(gd.includes('"min_rolls": 1, "max_rolls": 2'));
+  assert.ok(gd.includes('"min_rolls": 3, "max_rolls": 5'));
+  assert.ok(gd.includes('"min_rolls": 6, "max_rolls": 8'));
+  assert.ok(gd.includes('"min_rolls": 9, "max_rolls": 15'));
+  assert.ok(gd.includes('func _spawn_chest()'));
+  assert.ok(gd.includes('func _spawn_magnet_orb('));
+  assert.ok(gd.includes('ARCANE MAGNET'));
+
+  // Dash upgrades & multi-ability spells
+  assert.ok(gd.includes('dash_charges_max'));
+  assert.ok(gd.includes('dash_damage_base'));
+  assert.ok(gd.includes('dash_distance_mult'));
+  assert.ok(gd.includes('func _fire_fireball()'));
+  assert.ok(gd.includes('func _fire_ice_shards()'));
+  assert.ok(gd.includes('func _cast_chain_lightning()'));
+  assert.ok(gd.includes('func _update_shield('));
+  assert.ok(gd.includes('func _cast_meteor()'));
+  assert.ok(gd.includes('func _spawn_turret()'));
+  assert.ok(gd.includes('func _freeze_enemy('));
+
+  // Emergent spellcrafting, reactions, time/space, hazards & pacts
+  assert.ok(gd.includes('func _spawn_split_projectiles('));
+  assert.ok(gd.includes('func _cast_gravity_well()'));
+  assert.ok(gd.includes('func _cast_chrono_warp()'));
+  assert.ok(gd.includes('func _cast_doom_mark()'));
+  assert.ok(gd.includes('func _detonate_hazard('));
+  assert.ok(gd.includes('func _check_element_reaction('));
+  assert.ok(gd.includes('func _reroll_level_choices()'));
+  assert.ok(gd.includes('"pact_blood"'));
+  assert.ok(gd.includes('"pact_glass"'));
+  assert.ok(gd.includes('"pact_greed"'));
+  assert.ok(gd.includes('SUPERCONDUCT!'));
+  assert.ok(gd.includes('IGNITE!'));
+  assert.ok(gd.includes('MELT!'));
+  assert.ok(gd.includes('ERASED!'));
 
   // Responsive HUD anchoring & mouse pass-through
   assert.ok(gd.includes('PRESET_FULL_RECT'));

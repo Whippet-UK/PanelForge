@@ -7,6 +7,28 @@
 
 ---
 
+## v1.6.390 — 2026-12-23 — 3D Nightfall Survivor Emergent Spellcrafting, Reactions, Hazards & Risk-Reward Pacts
+
+- Added modular **Spellcrafting Modifiers** (`Prism Splitter` perpendicular split shots on hit, `Ricochet Sigil` bounce to nearest foe, `Horizon Lance` giant size + distance-scaled damage, `On-Kill Parasite` corpse blasts + venom shards) plus `Corpse Harvest` sustain.
+- Added **Elemental Reactions** & **Blight Cloud (Poison DoT)**: Fire + Ice = **MELT / THERMAL SHOCK**, Ice + Lightning = **SUPERCONDUCT**, Fire + Poison = **IGNITE** AoE blasts — plus destructible **Volatile Oil Barrels** (explosive fire ring) and **Frost Crystals** (AOE freeze shatter) spawning around the courtyard.
+- Added **Time & Space Abilities**: **Gravity Well** (purple vortex pulling enemies into tight AoE kill zones), **Chrono Warp** (slows all enemies 70% while speeding up player cooldowns 42%), and **Doom Mark** (executes marked foes below 35% HP with `ERASED!` AoE blast & bonus XP).
+- Added **High-Risk, High-Reward Pacts** (`Blood Tithe`: full heal + STR/SP for -18% Max HP; `Glass Cannon`: +70% Crit DMG & +1 Bolt for -50% Defense; `Reckless Greed`: +55% XP & higher loot luck for +20% enemy speed/spawn rate) and **Cursed Reroll** (`[R]` on Level-Up spends 10% current HP to reshuffle choices).
+- Extracted combo/reaction/hazard/reroll GDScript into `server/services/jinky-godot-survivor-3d-combos.ts`.
+- Files: `server/services/jinky-godot-survivor-3d-combos.ts`, `server/services/jinky-godot-survivor-3d-data.ts`, `server/services/jinky-godot-survivor-3d-world.ts`, `server/services/jinky-godot-survivor-3d-combat.ts`, `server/services/jinky-godot-survivor-3d.ts`, `src/components/jinky/JinkyGodotPipelinePanel.tsx`, `tests/jinky-godot-survivor-3d.test.ts`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: static GDScript audit, unit tests, TypeScript lint, and Vite production build run in Linux container; live Godot 4.8 runtime verification pending on Windows host after rebuilding the 3D project (Godot binary not installed in container).
+- Dependencies: none.
+
+## v1.6.389 — 2026-12-23 — 3D Nightfall Survivor Action-RPG Expansion (4 Heroes, Loot, Chests, Stats & Spells)
+
+- Added **4 selectable 3D heroes** with live turntable preview (`1/2/3/4` or click, `←/→` preview): **Wizard** (high Spell Power, fast CDs, Fireball & Glacial Shard, low HP/Def), **Titan Robot** (huge HP/Def, Thorns, Aegis Shield & Arcane Turret, lower dmg/speed), **Knight** (high Strength, twin Orbs & Consecrated Nova), and **Rogue** (highest Speed/Crit/Dodge, 2x damaging Dash & Chain Lightning, fragile HP).
+- Added **11 RPG stats** (`Max HP`, `Defense` damage mitigation, `Strength`, `Spell Power`, `Move Speed`, `Crit Chance`, `Cooldown Reduction`, `Dodge`, `HP Regen`, `Magnet Radius`, `Thorns`) plus a centered **Stats & Equipped Gear** sheet (`I` / `Tab`).
+- Added **Loot Chests** (spawning across the courtyard, gold diamonds on radar), guaranteed **Dread Lord Boss Drops** (Epic/Golden light pillar + Magnet All Orb + XP + Hearts), **5 Gear Slots** (`Chest Armour`, `Boots`, `Weapon`, `Gauntlets`, `Leg Armour`), **4 Rarities** (**Green** 1–2 rolls, **Blue** 3–5, **Epic** 6–8, **Golden** 9–15), Equip vs. Salvage (`+XP/+HP`) comparison card, and **Magnet All Orbs** that pull every XP gem on the map.
+- Added **Dash upgrades** (multi-charge 1–5, damage trail/impact, longer distance, faster recharge, dash-finish nova), **Arcane Magnet** radius upgrades, and **stackable multi-ability spells** with unique 3D animations: **Fireball** (AoE explosion + burn DoT), **Glacial Shard** (pierce + slow + 3D ice cube freeze & shatter bonus), **Chain Lightning** (arcing 3D bolts + stun), **Aegis Shield** (translucent 3D barrier + contact/break thorns scaled by CDR), **Meteor Strike** (ground targeting rune + sky rock impact), and **Arcane Turret** (auto-firing rune pylon).
+- Split the 3D GDScript generator cleanly into modular files under `server/services/`: `jinky-godot-survivor-3d-data.ts`, `jinky-godot-survivor-3d-world.ts`, and `jinky-godot-survivor-3d-combat.ts`.
+- Files: `server/services/jinky-godot-survivor-3d.ts`, `server/services/jinky-godot-survivor-3d-data.ts`, `server/services/jinky-godot-survivor-3d-world.ts`, `server/services/jinky-godot-survivor-3d-combat.ts`, `src/components/jinky/JinkyGodotPipelinePanel.tsx`, `tests/jinky-godot-survivor-3d.test.ts`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: static GDScript audit, unit tests, TypeScript lint, and Vite production build run in Linux container; live Godot 4.8 runtime verification pending on Windows host after rebuilding the 3D project (Godot binary not installed in container).
+- Dependencies: none.
+
 ## v1.6.388 — 2026-12-23 — Fix 3D Nightfall Survivor camera, hero readability, turning & HUD anchors
 
 - Fixed root cause of elevated sky-only view / missing hero / hidden ground & projectiles reported from live Godot 4.8 screenshot: `camera.look_at()` was previously called **before** `add_child(camera)` and never updated per frame. Moved initial framing into `_snap_camera()` after `add_child(camera)` and added per-frame `_update_camera()` tracking looking down at `(player_pos.x, 1.0, player_pos.z)` (including while paused or on Game Over).
