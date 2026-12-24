@@ -9,6 +9,7 @@ import {
   generateLocal3dMeshFromBuffer,
   resolveMesh3dJobFilePath,
   runImageTo3dMeshJob,
+  sendMesh3dJobToBlender,
   validateMesh3dOptions,
 } from '../server/services/image-to-3d-mesh.ts';
 
@@ -126,4 +127,33 @@ test('runImageTo3dMeshJob writes .glb, .obj, and .png and resolveMesh3dJobFilePa
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
   assert.ok(typeof buildGlbBuffer === 'function');
+});
+
+test('sendMesh3dJobToBlender validates .glb filename and returns honest status when Blender is unavailable', async () => {
+  const png = await makeSyntheticCharacterPng();
+  const dataUrl = `data:image/png;base64,${png.toString('base64')}`;
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pf-mesh3d-blender-'));
+  try {
+    const built = await runImageTo3dMeshJob(
+      { imageDataUrl: dataUrl, name: 'Mage Mesh', mode: 'inflated_character', resolution: 32 },
+      { jobsRoot: tmpDir },
+    );
+    await assert.rejects(
+      () => sendMesh3dJobToBlender('../bad', built.glbFilename, { jobsRoot: tmpDir }),
+      /Invalid 3D mesh job ID/i,
+    );
+    await assert.rejects(
+      () => sendMesh3dJobToBlender(built.jobId, 'evil.obj', { jobsRoot: tmpDir }),
+      /Invalid \.glb mesh filename/i,
+    );
+    const resp = await sendMesh3dJobToBlender(built.jobId, built.glbFilename, {
+      jobsRoot: tmpDir,
+      resolveBlender: async () => ({ ok: false, reason: 'BLENDER_PATH not set' }),
+    });
+    assert.equal(resp.ok, true);
+    assert.equal(resp.blenderAvailable, false);
+    assert.equal(resp.opened, false);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
 });

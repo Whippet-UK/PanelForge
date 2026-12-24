@@ -22,6 +22,7 @@ import {
   getMesh3dEngineStatus,
   resolveMesh3dJobFilePath,
   runImageTo3dMeshJob,
+  sendMesh3dJobToBlender,
 } from './image-to-3d-mesh.ts';
 
 type LogSource = 'service' | 'comfy' | 'graph' | 'vision';
@@ -1762,9 +1763,11 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
       const lower = path.basename(filePath).toLowerCase();
       const contentType = lower.endsWith('.glb')
         ? 'model/gltf-binary'
-        : lower.endsWith('.obj')
-          ? 'text/plain; charset=utf-8'
-          : 'image/png';
+        : lower.endsWith('.blend')
+          ? 'application/x-blender'
+          : lower.endsWith('.obj')
+            ? 'text/plain; charset=utf-8'
+            : 'image/png';
       const bytes = await fs.readFile(filePath);
       res.setHeader('Content-Type', contentType);
       res.setHeader('Content-Disposition', `attachment; filename="${path.basename(filePath)}"`);
@@ -1774,6 +1777,21 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
       const msg = err instanceof Error ? err.message : 'File not found.';
       const code = /invalid|escapes/i.test(msg) ? 400 : 404;
       return res.status(code).json({ error: msg });
+    }
+  });
+
+  app.post(`${base}/mesh3d/jobs/:jobId/send-to-blender`, async (req, res) => {
+    if (!guard(req, res)) return;
+    const filename = typeof req.body?.glbFilename === 'string' ? req.body.glbFilename.trim() : '';
+    pushLog('service', 'info', `Opening 3D mesh ${filename} in Blender (Material Preview)...`);
+    try {
+      const result = await sendMesh3dJobToBlender(String(req.params.jobId), filename);
+      pushLog('service', result.opened ? 'success' : 'warn', result.note);
+      return res.json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not send 3D mesh to Blender.';
+      pushLog('service', 'warn', msg);
+      return res.status(400).json({ error: msg });
     }
   });
 }

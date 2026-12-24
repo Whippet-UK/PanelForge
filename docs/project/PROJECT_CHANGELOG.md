@@ -7,6 +7,16 @@
 
 ---
 
+## v1.6.395 — 2026-12-23 — One-Click "Send Mesh to Blender" (.glb → Framed Material Preview .blend)
+
+- Added a **Send Mesh to Blender** button right inside the **Image to 3D** result panel (`src/components/imageStudio/ImageStudioWorkspace.tsx`) that imports the actual generated `.glb` 3D mesh (not a flat image plane) into Blender via new headless script `server/services/scripts/jinky_blender_open_glb.py`.
+- The script clears the default cube, imports the `.glb`, frames the camera + 3-point studio lighting onto the mesh bounds, switches all 3D viewports automatically to **Material Preview** shading (so textures appear immediately on open), packs textures, saves `<stem>.blend`, and launches Blender GUI automatically.
+- Added `sendMesh3dJobToBlender` in `server/services/image-to-3d-mesh.ts`, mounted `POST /api/image-studio/mesh3d/jobs/:jobId/send-to-blender`, and allowed `.blend` downloads on the mesh file route (`application/x-blender`).
+- Also updated `server/services/scripts/jinky_blender_image_import.py` so saved image-plane `.blend` files open in **Material Preview** shading automatically too, and renamed the top-bar flat-plane button from **Send to Blender** to **Image to Blender** to prevent confusion.
+- Files: `server/services/scripts/jinky_blender_open_glb.py`, `server/services/scripts/jinky_blender_image_import.py`, `server/services/image-to-3d-mesh.ts`, `server/services/image-studio-services.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `tests/image-to-3d-mesh.test.ts`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: Python syntax check, unit tests, TypeScript lint, and Vite production build run in Linux container; live Blender 5.3 launch pending on Windows host.
+- Dependencies: none.
+
 ## v1.6.394 — 2026-12-23 — Fix Missing Triangles in Image-to-3D Preview, Character Depth & Edge Halos
 
 - **Root cause of shredded / missing-strips 3D preview**: `samplePreviewTriangles` previously stride-skipped triangles (`t += Math.ceil(totalTris / 950)`), skipping ~85% of the mesh rows on a 5,860-triangle character and displaying horizontal holes. Replaced with `collectAllPreviewTriangles` (rendering every triangle directly for meshes up to 6,500 tris, or building a complete hole-free `resolution = 46` proxy mesh when larger — never skipping triangles).

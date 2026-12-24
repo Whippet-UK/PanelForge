@@ -15,12 +15,20 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import {
   decodeImageDataUrl,
   sanitizeBlenderStem,
 } from './jinky-blender-image-bridge.ts';
 import { resolveBlenderExecutablePath } from './jinky-blender-presets.ts';
+
+const execFileAsync = promisify(execFile);
+const BLENDER_OPEN_GLB_SCRIPT = fileURLToPath(
+  new URL('./scripts/jinky_blender_open_glb.py', import.meta.url),
+);
 
 export const MESH_3D_MODES = [
   'inflated_character',
@@ -36,7 +44,7 @@ export const MESH_3D_JOBS_ROOT = path.resolve(
 );
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SAFE_MESH_FILE_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,96}\.(?:glb|obj|png)$/i;
+const SAFE_MESH_FILE_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,96}\.(?:glb|obj|png|blend)$/i;
 
 export interface Mesh3dOptions {
   imageDataUrl: string;
@@ -1181,5 +1189,113 @@ export async function runImageTo3dMeshJob(
     previewTriangles: built.previewTriangles,
     blenderAvailable: blender.ok,
     note: `Built ${modeLabel} (${(built.geom.indices.length / 3).toLocaleString()} tris, ${(built.glbBuffer.length / 1024).toFixed(1)} KB .glb) locally in ${built.elapsedMs}ms — ready for Godot 4.8 or Blender.`,
+  };
+}
+
+export async function sendMesh3dJobToBlender(
+  jobId: string,
+  glbFilename: string,
+  deps?: {
+    resolveBlender?: typeof resolveBlenderExecutablePath;
+    jobsRoot?: string;
+    scriptPath?: string;
+  },
+) {
+  const jobsRoot = deps?.jobsRoot ?? MESH_3D_JOBS_ROOT;
+  if (!UUID_RE.test(jobId)) {
+    throw new Error('Invalid 3D mesh job ID.');
+  }
+  if (
+    !glbFilename.toLowerCase().endsWith('.glb') ||
+    !SAFE_MESH_FILE_RE.test(glbFilename) ||
+    glbFilename.includes('..') ||
+    glbFilename.includes('/') ||
+    glbFilename.includes('\\')
+  ) {
+    throw new Error('Invalid .glb mesh filename.');
+  }
+  const jobDir = path.resolve(jobsRoot, jobId);
+  const glbPath = path.resolve(jobDir, glbFilename);
+  if (!glbPath.startsWith(jobDir + path.sep)) {
+    throw new Error('Resolved path escapes 3D mesh job directory.');
+  }
+  const glbStat = await fs.lstat(glbPath).catch(() => null);
+  if (!glbStat || !glbStat.isFile() || glbStat.isSymbolicLink()) {
+    throw new Error('Generated .glb mesh file was not found.');
+  }
+
+  const resolveBlender = deps?.resolveBlender ?? resolveBlenderExecutablePath;
+  const blender = await resolveBlender();
+  if (!blender.ok) {
+    return {
+      ok: true,
+      blenderAvailable: false,
+      opened: false,
+      note: `Blender was not found on this machine (${blender.reason}). Download the .glb and import it via File → Import → glTF 2.0 on a host with Blender installed.`,
+    };
+  }
+
+  const stem = glbFilename.replace(/\.glb$/i, '');
+  const blendFilename = `${stem}.blend`;
+  const blendPath = path.join(jobDir, blendFilename);
+  const scriptPath = deps?.scriptPath ?? BLENDER_OPEN_GLB_SCRIPT;
+
+  await execFileAsync(
+    blender.executablePath,
+    [
+      '--background',
+      '--factory-startup',
+      '--disable-autoexec',
+      '--python-exit-code',
+      '1',
+      '--python',
+      scriptPath,
+      '--',
+      glbPath,
+      blendPath,
+    ],
+    {
+      timeout: 120_000,
+      windowsHide: true,
+      maxBuffer: 4 * 1024 * 1024,
+    },
+  );
+
+  const blendStat = await fs.lstat(blendPath).catch(() => null);
+  if (!blendStat || !blendStat.isFile() || blendStat.isSymbolicLink() || blendStat.size < 1) {
+    throw new Error('Blender exited without producing the .blend scene file.');
+  }
+
+  const opened = await new Promise<boolean>((resolve) => {
+    try {
+      const child = spawn(blender.executablePath, [blendPath], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+      });
+      let settled = false;
+      child.once('error', () => {
+        if (!settled) { settled = true; resolve(false); }
+      });
+      child.once('spawn', () => {
+        child.unref();
+        if (!settled) { settled = true; resolve(true); }
+      });
+    } catch {
+      resolve(false);
+    }
+  });
+
+  const baseUrl = `/api/image-studio/mesh3d/jobs/${encodeURIComponent(jobId)}/file`;
+  return {
+    ok: true,
+    blenderAvailable: true,
+    opened,
+    blendFilename,
+    blendUrl: `${baseUrl}/${encodeURIComponent(blendFilename)}`,
+    blendBytes: blendStat.size,
+    note: opened
+      ? `Imported ${glbFilename} into Blender with Material Preview & 3-point lighting enabled.`
+      : `Saved ${blendFilename} with the 3D mesh framed in Material Preview, but could not auto-launch Blender GUI.`,
   };
 }

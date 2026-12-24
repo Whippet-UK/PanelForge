@@ -325,6 +325,14 @@ def main():
     )
 
     if save_blend:
+        for screen in bpy.data.screens:
+            for area in screen.areas:
+                if area.type == "VIEW_3D":
+                    for space in area.spaces:
+                        if space.type == "VIEW_3D":
+                            space.shading.type = "MATERIAL"
+                            space.shading.use_scene_lights = True
+                            space.shading.use_scene_world = False
         blend_path = os.path.join(output_dir, stem + ".blend")
         bpy.ops.wm.save_as_mainfile(filepath=blend_path)
 

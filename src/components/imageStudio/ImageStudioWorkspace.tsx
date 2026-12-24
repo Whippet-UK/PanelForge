@@ -191,6 +191,8 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
   const [meshDoubleSided, setMeshDoubleSided] = useState<boolean>(true);
   const [meshBusy, setMeshBusy] = useState(false);
   const [meshError, setMeshError] = useState<string | null>(null);
+  const [meshBlenderBusy, setMeshBlenderBusy] = useState(false);
+  const [meshBlenderNote, setMeshBlenderNote] = useState<{ text: string; ok: boolean; blendUrl?: string; blendFilename?: string } | null>(null);
   const [meshResult, setMeshResult] = useState<{
     jobId: string;
     stem: string;
@@ -798,6 +800,7 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
         throw new Error(typeof payload?.error === 'string' ? payload.error : `3D mesh generation failed (HTTP ${resp.status}).`);
       }
       setMeshResult(payload);
+      setMeshBlenderNote(null);
       logEvent(
         '3D mesh ready (.glb)',
         `${payload.triangleCount.toLocaleString()} tris · ${(payload.glbBytes / 1024).toFixed(1)} KB (${payload.elapsedMs}ms)`,
@@ -809,6 +812,37 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
       logEvent('Image to 3D failed', msg, 'error');
     } finally {
       setMeshBusy(false);
+    }
+  };
+
+  const handleSendMeshToBlender = async () => {
+    if (!meshResult || meshBlenderBusy) return;
+    setMeshBlenderBusy(true);
+    setMeshBlenderNote(null);
+    logEvent('Sending 3D mesh to Blender', `${meshResult.glbFilename} (Material Preview + 3-point lighting)`);
+    try {
+      const resp = await fetch(`/api/image-studio/mesh3d/jobs/${encodeURIComponent(meshResult.jobId)}/send-to-blender`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ glbFilename: meshResult.glbFilename }),
+      });
+      const payload = await resp.json().catch(() => ({}));
+      if (!resp.ok || !payload?.ok) {
+        throw new Error(typeof payload?.error === 'string' ? payload.error : `Could not send mesh to Blender (HTTP ${resp.status}).`);
+      }
+      setMeshBlenderNote({
+        text: payload.note || 'Sent 3D mesh to Blender.',
+        ok: Boolean(payload.opened),
+        blendUrl: typeof payload.blendUrl === 'string' ? payload.blendUrl : undefined,
+        blendFilename: typeof payload.blendFilename === 'string' ? payload.blendFilename : undefined,
+      });
+      logEvent(payload.opened ? 'Opened 3D mesh in Blender' : 'Blender status notice', payload.note || '', payload.opened ? 'success' : 'warn');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not send 3D mesh to Blender.';
+      setMeshBlenderNote({ text: msg, ok: false });
+      logEvent('Send Mesh to Blender failed', msg, 'error');
+    } finally {
+      setMeshBlenderBusy(false);
     }
   };
 
@@ -1231,7 +1265,7 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                       }`}
                     >
                       <Box className="w-3 h-3 text-amber-400" />
-                      <span>Send to Blender</span>
+                      <span>Image to Blender</span>
                     </button>
                     <button
                       type="button"
@@ -1624,9 +1658,34 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                             <Download className="w-3 h-3" />
                             <span>Download .obj ({(meshResult.objBytes / 1024).toFixed(1)} KB)</span>
                           </a>
+                          <button
+                            type="button"
+                            disabled={meshBlenderBusy}
+                            onClick={() => void handleSendMeshToBlender()}
+                            title="Import this actual .glb 3D mesh into Blender with Material Preview & 3-point lighting enabled and open it automatically."
+                            className="flex items-center gap-1 rounded bg-amber-600 hover:bg-amber-500 disabled:opacity-60 px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer"
+                          >
+                            {meshBlenderBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <ExternalLink className="w-3 h-3" />}
+                            <span>{meshBlenderBusy ? 'Opening Blender…' : 'Send Mesh to Blender'}</span>
+                          </button>
+                          {meshBlenderNote?.blendUrl && meshBlenderNote.blendFilename && (
+                            <a
+                              href={meshBlenderNote.blendUrl}
+                              download={meshBlenderNote.blendFilename}
+                              className="flex items-center gap-1 rounded border border-amber-500/40 bg-amber-600/15 px-2.5 py-1 text-[11px] text-amber-200 hover:bg-amber-600/25"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>.blend</span>
+                            </a>
+                          )}
                         </div>
+                        {meshBlenderNote && (
+                          <p className={`text-[11px] ${meshBlenderNote.ok ? 'text-emerald-300' : 'text-amber-200'}`}>
+                            {meshBlenderNote.text}
+                          </p>
+                        )}
                         <p className="text-[10px] text-slate-500">
-                          Drop the <strong>.glb</strong> straight into Godot 4.8 (<code>res://assets/models/</code>) or Blender 5.3 (<em>File → Import → glTF 2.0</em>) to sculpt, decimate, or rig further.
+                          Click <strong>Send Mesh to Blender</strong> to open this actual 3D mesh in Blender with textures &amp; lighting turned on—or drop the <strong>.glb</strong> straight into Godot 4.8 (<code>res://assets/models/</code>).
                         </p>
                       </div>
                     </div>
