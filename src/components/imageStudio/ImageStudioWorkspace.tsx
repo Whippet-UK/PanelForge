@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
+  Box,
   Brush,
   Check,
   Download,
+  ExternalLink,
   Eye,
   Flame,
   ImagePlus,
@@ -46,6 +48,7 @@ import { ImageInputDeck } from './ImageInputDeck';
 import { ImageSettingsTabs } from './ImageSettingsTabs';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { composeVisualPrompt } from '../../data/visualStyles';
+import { Mesh3dPreviewCanvas, type Mesh3dPreviewTriangle } from './Mesh3dPreviewCanvas';
 
 interface ImageStudioWorkspaceProps {
   onAddLayerToDesigner?: (dataUrl: string, name: string) => void;
@@ -153,6 +156,61 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
   const [svgBusy, setSvgBusy] = useState(false);
   const [svgSummary, setSvgSummary] = useState<{ filename: string; dataUrl: string; colorCount: number; pathCount: number; nodeCount: number; svgBytes: number; elapsedMs: number } | null>(null);
   const [svgError, setSvgError] = useState<string | null>(null);
+  const [blenderPanelOpen, setBlenderPanelOpen] = useState(false);
+  const [blenderStatus, setBlenderStatus] = useState<{ checked: boolean; available: boolean; reason: string; executablePath?: string }>({ checked: false, available: false, reason: '' });
+  const [blenderMode, setBlenderMode] = useState<'reference_plane' | 'textured_slab' | 'sculpt_reference'>('reference_plane');
+  const [blenderHeight, setBlenderHeight] = useState<number>(1.8);
+  const [blenderDepth, setBlenderDepth] = useState<number>(0.14);
+  const [blenderAlpha, setBlenderAlpha] = useState<boolean>(true);
+  const [blenderOpenAfter, setBlenderOpenAfter] = useState<boolean>(true);
+  const [blenderBusy, setBlenderBusy] = useState(false);
+  const [blenderError, setBlenderError] = useState<string | null>(null);
+  const [blenderResult, setBlenderResult] = useState<{
+    jobId: string;
+    stem: string;
+    blenderExecuted: boolean;
+    openedInBlender: boolean;
+    elapsedMs: number;
+    pngFilename: string;
+    pngUrl: string;
+    glbFilename?: string;
+    glbUrl?: string;
+    glbBytes?: number;
+    blendFilename?: string;
+    blendUrl?: string;
+    blendBytes?: number;
+    note: string;
+  } | null>(null);
+  const [meshPanelOpen, setMeshPanelOpen] = useState(false);
+  const [meshMode, setMeshMode] = useState<'inflated_character' | 'extruded_cutout' | 'height_relief'>('inflated_character');
+  const [meshResolution, setMeshResolution] = useState<number>(72);
+  const [meshHeight, setMeshHeight] = useState<number>(1.8);
+  const [meshThickness, setMeshThickness] = useState<number>(0.36);
+  const [meshRemoveBg, setMeshRemoveBg] = useState<boolean>(true);
+  const [meshBgTol, setMeshBgTol] = useState<number>(34);
+  const [meshDoubleSided, setMeshDoubleSided] = useState<boolean>(true);
+  const [meshBusy, setMeshBusy] = useState(false);
+  const [meshError, setMeshError] = useState<string | null>(null);
+  const [meshResult, setMeshResult] = useState<{
+    jobId: string;
+    stem: string;
+    mode: string;
+    elapsedMs: number;
+    vertexCount: number;
+    triangleCount: number;
+    widthMeters: number;
+    heightMeters: number;
+    depthMeters: number;
+    bgRemovedPct: number;
+    glbFilename: string;
+    glbUrl: string;
+    glbBytes: number;
+    objFilename: string;
+    objUrl: string;
+    objBytes: number;
+    previewTriangles: Mesh3dPreviewTriangle[];
+    note: string;
+  } | null>(null);
 
   const lastLogSeqRef = useRef(0);
   const mountedInitialAutoSelectRef = useRef(false);
@@ -666,6 +724,161 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     }
   };
 
+  const checkBlenderStatus = useCallback(async () => {
+    try {
+      const resp = await fetch('/api/image-studio/blender/status');
+      const data = await resp.json().catch(() => ({}));
+      setBlenderStatus({
+        checked: true,
+        available: Boolean(data?.available),
+        reason: typeof data?.reason === 'string' ? data.reason : 'Could not inspect Blender availability.',
+        executablePath: typeof data?.executablePath === 'string' ? data.executablePath : undefined,
+      });
+    } catch {
+      setBlenderStatus({
+        checked: true,
+        available: false,
+        reason: 'Could not reach backend Blender status endpoint.',
+      });
+    }
+  }, []);
+
+  const handleToggleBlenderPanel = () => {
+    setBlenderPanelOpen((open) => {
+      const next = !open;
+      if (next) {
+        setSvgPanelOpen(false);
+        setMeshPanelOpen(false);
+        setBlenderError(null);
+        void checkBlenderStatus();
+      }
+      return next;
+    });
+  };
+
+  const handleToggleMeshPanel = () => {
+    setMeshPanelOpen((open) => {
+      const next = !open;
+      if (next) {
+        setSvgPanelOpen(false);
+        setBlenderPanelOpen(false);
+        setMeshError(null);
+      }
+      return next;
+    });
+  };
+
+  const handleGenerateMesh3d = async () => {
+    if (!activeAsset || meshBusy) return;
+    setMeshBusy(true);
+    setMeshError(null);
+    logEvent('Generating 3D mesh (.glb)', `${meshMode} · grid ${meshResolution} · bgRemove=${meshRemoveBg}`);
+    try {
+      const resp = await fetch('/api/image-studio/mesh3d/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageDataUrl: activeAsset.dataUrl,
+          name: `jinkymark_mesh_${activeAsset.seed}`,
+          mode: meshMode,
+          resolution: meshResolution,
+          heightMeters: meshHeight,
+          thickness: meshThickness,
+          removeBackground: meshRemoveBg,
+          bgTolerance: meshBgTol,
+          doubleSided: meshDoubleSided,
+          reliefStrength: 0.14,
+          smoothPasses: 2,
+        }),
+      });
+      const payload = await resp.json().catch(() => ({}));
+      if (!resp.ok || !payload?.ok) {
+        throw new Error(typeof payload?.error === 'string' ? payload.error : `3D mesh generation failed (HTTP ${resp.status}).`);
+      }
+      setMeshResult(payload);
+      logEvent(
+        '3D mesh ready (.glb)',
+        `${payload.triangleCount.toLocaleString()} tris · ${(payload.glbBytes / 1024).toFixed(1)} KB (${payload.elapsedMs}ms)`,
+        'success',
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '3D mesh generation failed.';
+      setMeshError(msg);
+      logEvent('Image to 3D failed', msg, 'error');
+    } finally {
+      setMeshBusy(false);
+    }
+  };
+
+  const handleSendToBlender = async () => {
+    if (!activeAsset || blenderBusy) return;
+    setBlenderBusy(true);
+    setBlenderError(null);
+    setBlenderResult(null);
+    const modeLabel =
+      blenderMode === 'sculpt_reference'
+        ? 'sculpting reference setup'
+        : blenderMode === 'textured_slab'
+          ? 'textured 3D slab'
+          : 'vertical billboard/reference plane';
+    logEvent('Sending image to Blender', `${modeLabel} · ${blenderHeight.toFixed(1)}m height`);
+    try {
+      const resp = await fetch('/api/image-studio/blender/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageDataUrl: activeAsset.dataUrl,
+          name: `jinkymark_image_${activeAsset.seed}`,
+          mode: blenderMode,
+          alphaCutout: blenderAlpha,
+          heightMeters: blenderHeight,
+          depthMeters: blenderDepth,
+          saveBlend: true,
+          openInBlender: blenderStatus.available && blenderOpenAfter,
+        }),
+      });
+      const payload = await resp.json().catch(() => ({}));
+      if (!resp.ok || !payload?.ok) {
+        throw new Error(typeof payload?.error === 'string' ? payload.error : `Send to Blender failed (HTTP ${resp.status}).`);
+      }
+      setBlenderResult(payload);
+      if (payload.blenderExecuted) {
+        logEvent(
+          'Blender export ready',
+          `${payload.glbFilename ?? payload.pngFilename}${payload.blendFilename ? ` + ${payload.blendFilename}` : ''} (${payload.elapsedMs}ms)`,
+          'success',
+        );
+      } else {
+        logEvent('Blender not found locally', payload.note || 'Image staged without .glb export.', 'warn');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Send to Blender failed.';
+      setBlenderError(msg);
+      logEvent('Send to Blender failed', msg, 'error');
+    } finally {
+      setBlenderBusy(false);
+    }
+  };
+
+  const handleOpenInBlender = async (jobId: string, filename: string) => {
+    try {
+      const resp = await fetch(`/api/image-studio/blender/jobs/${encodeURIComponent(jobId)}/open`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename }),
+      });
+      const payload = await resp.json().catch(() => ({}));
+      if (!resp.ok || !payload?.ok) {
+        throw new Error(typeof payload?.error === 'string' ? payload.error : 'Could not launch Blender.');
+      }
+      logEvent('Opened in Blender', filename, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not launch Blender.';
+      setBlenderError(msg);
+      logEvent('Open in Blender failed', msg, 'error');
+    }
+  };
+
   const handleStageToReference = (dataUrl: string, slotIndex = 0) => {
     setReferences((prev) =>
       prev.map((slot, idx) =>
@@ -969,7 +1182,14 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        setSvgPanelOpen((open) => !open);
+                        setSvgPanelOpen((open) => {
+                          const next = !open;
+                          if (next) {
+                            setBlenderPanelOpen(false);
+                            setMeshPanelOpen(false);
+                          }
+                          return next;
+                        });
                         setSvgError(null);
                       }}
                       title="Trace this raster image into safe static SVG vector paths (4–16 colors, Smooth or Crisp mode)."
@@ -982,6 +1202,34 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                     >
                       <Shapes className="w-3 h-3" />
                       <span>SVG</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleMeshPanel}
+                      title="Convert this image directly into a real watertight textured 3D .glb/.obj mesh locally (no Blender or cloud required)."
+                      aria-expanded={meshPanelOpen}
+                      className={`flex items-center gap-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
+                        meshPanelOpen
+                          ? 'border-cyan-500/60 bg-cyan-600/15 text-cyan-200'
+                          : 'border-slate-700 bg-[#0A0C10] text-slate-200 hover:bg-slate-800'
+                      }`}
+                    >
+                      <Box className="w-3 h-3 text-cyan-400" />
+                      <span>Image to 3D</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleBlenderPanel}
+                      title="Send this image to local Blender as a .glb billboard/reference plane, textured 3D slab, or sculpting reference .blend file."
+                      aria-expanded={blenderPanelOpen}
+                      className={`flex items-center gap-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
+                        blenderPanelOpen
+                          ? 'border-amber-500/60 bg-amber-600/15 text-amber-200'
+                          : 'border-slate-700 bg-[#0A0C10] text-slate-200 hover:bg-slate-800'
+                      }`}
+                    >
+                      <Box className="w-3 h-3 text-amber-400" />
+                      <span>Send to Blender</span>
                     </button>
                     <button
                       type="button"
@@ -1073,6 +1321,314 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                       <span className="text-slate-400">Deterministic flat-color tracer; strips scripts &amp; external links.</span>
                     )}
                   </div>
+                </div>
+              )}
+
+              {activeAsset && viewportMode === 'render' && blenderPanelOpen && (
+                <div className="border-b border-slate-800 bg-[#0D1017] px-3 py-2.5 space-y-2 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-slate-300">
+                      <span className="font-medium text-amber-200">Send to Blender</span>
+                      <label className="flex items-center gap-1">
+                        <span className="text-slate-400">Mode</span>
+                        <select
+                          aria-label="Blender import mode"
+                          value={blenderMode}
+                          onChange={(e) =>
+                            setBlenderMode(
+                              e.target.value as 'reference_plane' | 'textured_slab' | 'sculpt_reference',
+                            )
+                          }
+                          className="rounded border border-slate-700 bg-[#0A0C10] px-1.5 py-0.5 text-[11px] text-slate-200"
+                        >
+                          <option value="reference_plane">Reference / Billboard (.glb + .blend)</option>
+                          <option value="textured_slab">Textured 3D Slab (.glb + .blend)</option>
+                          <option value="sculpt_reference">Sculpt Reference Workspace (.blend + .glb)</option>
+                        </select>
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <span className="text-slate-400">Height</span>
+                        <input
+                          type="number"
+                          min={0.2}
+                          max={10}
+                          step={0.1}
+                          aria-label="Blender object height in meters"
+                          value={blenderHeight}
+                          onChange={(e) => setBlenderHeight(Math.max(0.2, Math.min(10, Number(e.target.value) || 1.8)))}
+                          className="w-14 rounded border border-slate-700 bg-[#0A0C10] px-1.5 py-0.5 text-[11px] text-slate-200 tabular-nums"
+                        />
+                        <span className="text-slate-500">m</span>
+                      </label>
+                      {blenderMode === 'textured_slab' && (
+                        <label className="flex items-center gap-1">
+                          <span className="text-slate-400">Depth</span>
+                          <input
+                            type="number"
+                            min={0.02}
+                            max={2}
+                            step={0.02}
+                            aria-label="Blender slab depth in meters"
+                            value={blenderDepth}
+                            onChange={(e) => setBlenderDepth(Math.max(0.02, Math.min(2, Number(e.target.value) || 0.14)))}
+                            className="w-14 rounded border border-slate-700 bg-[#0A0C10] px-1.5 py-0.5 text-[11px] text-slate-200 tabular-nums"
+                          />
+                          <span className="text-slate-500">m</span>
+                        </label>
+                      )}
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={blenderAlpha}
+                          onChange={(e) => setBlenderAlpha(e.target.checked)}
+                          className="accent-amber-500"
+                        />
+                        <span className="text-slate-300">Alpha cutout</span>
+                      </label>
+                      {blenderStatus.available && (
+                        <label className="flex items-center gap-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={blenderOpenAfter}
+                            onChange={(e) => setBlenderOpenAfter(e.target.checked)}
+                            className="accent-amber-500"
+                          />
+                          <span className="text-slate-300">Open Blender</span>
+                        </label>
+                      )}
+                      <button
+                        type="button"
+                        disabled={blenderBusy}
+                        onClick={() => void handleSendToBlender()}
+                        className="flex items-center gap-1 rounded bg-amber-600 hover:bg-amber-500 disabled:opacity-60 px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer"
+                      >
+                        {blenderBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Box className="w-3 h-3" />}
+                        <span>{blenderBusy ? 'Exporting…' : blenderStatus.available ? 'Export & Send' : 'Stage for Blender'}</span>
+                      </button>
+                    </div>
+                    <span className={`text-[10px] ${blenderStatus.available ? 'text-emerald-300' : 'text-amber-300'}`}>
+                      {!blenderStatus.checked
+                        ? 'Checking local Blender…'
+                        : blenderStatus.available
+                          ? 'Local Blender ready'
+                          : 'Blender not detected on this host'}
+                    </span>
+                  </div>
+
+                  <p className="text-[10px] text-slate-400">
+                    Exports a real aspect-locked <strong>.glb</strong> (for Godot 4.8) and packed <strong>.blend</strong> file (ready to sculpt/model over). Plain 2D images do not auto-sculpt into full 3D characters inside Blender alone—use <em>Sculpt Reference</em> or an Image-to-3D mesh generator first for full humanoid characters.
+                  </p>
+
+                  {blenderError && <p className="text-[11px] text-red-300">{blenderError}</p>}
+
+                  {blenderResult && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-700/80 bg-[#0A0C10] px-2.5 py-1.5">
+                      <span className={`text-[11px] ${blenderResult.blenderExecuted ? 'text-emerald-300' : 'text-amber-200'}`}>
+                        {blenderResult.note}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {blenderResult.glbUrl && blenderResult.glbFilename && (
+                          <a
+                            href={blenderResult.glbUrl}
+                            download={blenderResult.glbFilename}
+                            className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-600/15 px-2 py-0.5 text-[11px] text-emerald-200 hover:bg-emerald-600/25"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>
+                              .glb{blenderResult.glbBytes ? ` (${(blenderResult.glbBytes / 1024).toFixed(1)} KB)` : ''}
+                            </span>
+                          </a>
+                        )}
+                        {blenderResult.blendUrl && blenderResult.blendFilename && (
+                          <>
+                            <a
+                              href={blenderResult.blendUrl}
+                              download={blenderResult.blendFilename}
+                              className="flex items-center gap-1 rounded border border-slate-600 bg-slate-800/70 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>.blend</span>
+                            </a>
+                            {blenderStatus.available && (
+                              <button
+                                type="button"
+                                onClick={() => void handleOpenInBlender(blenderResult.jobId, blenderResult.blendFilename!)}
+                                className="flex items-center gap-1 rounded border border-amber-500/40 bg-amber-600/15 px-2 py-0.5 text-[11px] text-amber-200 hover:bg-amber-600/25 cursor-pointer"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                <span>Open in Blender</span>
+                              </button>
+                            )}
+                          </>
+                        )}
+                        <a
+                          href={blenderResult.pngUrl}
+                          download={blenderResult.pngFilename}
+                          className="flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-slate-800"
+                        >
+                          <Download className="w-3 h-3" />
+                          <span>Source PNG</span>
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeAsset && viewportMode === 'render' && meshPanelOpen && (
+                <div className="border-b border-slate-800 bg-[#0D1017] px-3 py-2.5 space-y-2.5 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-slate-300">
+                      <span className="font-medium text-cyan-200">Local Image-to-3D Mesher</span>
+                      <label className="flex items-center gap-1">
+                        <span className="text-slate-400">Mode</span>
+                        <select
+                          aria-label="3D meshing mode"
+                          value={meshMode}
+                          onChange={(e) => {
+                            const next = e.target.value as 'inflated_character' | 'extruded_cutout' | 'height_relief';
+                            setMeshMode(next);
+                            setMeshThickness(next === 'extruded_cutout' ? 0.14 : next === 'height_relief' ? 0.24 : 0.36);
+                          }}
+                          className="rounded border border-slate-700 bg-[#0A0C10] px-1.5 py-0.5 text-[11px] text-slate-200"
+                        >
+                          <option value="inflated_character">Volumetric Inflated 3D (Rounded)</option>
+                          <option value="extruded_cutout">Solid Extruded Cutout (Props/Tokens)</option>
+                          <option value="height_relief">3D Relief / Bas-Relief</option>
+                        </select>
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <span className="text-slate-400">Grid</span>
+                        <select
+                          aria-label="3D mesh grid resolution"
+                          value={meshResolution}
+                          onChange={(e) => setMeshResolution(Number(e.target.value))}
+                          className="rounded border border-slate-700 bg-[#0A0C10] px-1.5 py-0.5 text-[11px] text-slate-200"
+                        >
+                          <option value={48}>48 (Low-poly)</option>
+                          <option value={72}>72 (Balanced)</option>
+                          <option value={96}>96 (Detailed)</option>
+                          <option value={128}>128 (High)</option>
+                        </select>
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <span className="text-slate-400">Height</span>
+                        <input
+                          type="number"
+                          min={0.3}
+                          max={6}
+                          step={0.1}
+                          aria-label="3D mesh height in meters"
+                          value={meshHeight}
+                          onChange={(e) => setMeshHeight(Math.max(0.3, Math.min(6, Number(e.target.value) || 1.8)))}
+                          className="w-12 rounded border border-slate-700 bg-[#0A0C10] px-1 py-0.5 text-[11px] text-slate-200 tabular-nums"
+                        />
+                        <span className="text-slate-500">m</span>
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <span className="text-slate-400">Depth</span>
+                        <input
+                          type="number"
+                          min={0.04}
+                          max={0.8}
+                          step={0.02}
+                          aria-label="3D mesh thickness ratio"
+                          value={meshThickness}
+                          onChange={(e) => setMeshThickness(Math.max(0.04, Math.min(0.8, Number(e.target.value) || 0.36)))}
+                          className="w-12 rounded border border-slate-700 bg-[#0A0C10] px-1 py-0.5 text-[11px] text-slate-200 tabular-nums"
+                        />
+                      </label>
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={meshRemoveBg}
+                          onChange={(e) => setMeshRemoveBg(e.target.checked)}
+                          className="accent-cyan-500"
+                        />
+                        <span>Remove BG</span>
+                      </label>
+                      {meshRemoveBg && (
+                        <label className="flex items-center gap-1" title="Color matching tolerance for border flood-fill background removal.">
+                          <span className="text-slate-400">Tol</span>
+                          <input
+                            type="number"
+                            min={5}
+                            max={120}
+                            step={2}
+                            aria-label="Background removal tolerance"
+                            value={meshBgTol}
+                            onChange={(e) => setMeshBgTol(Math.max(5, Math.min(120, Number(e.target.value) || 34)))}
+                            className="w-12 rounded border border-slate-700 bg-[#0A0C10] px-1 py-0.5 text-[11px] text-slate-200 tabular-nums"
+                          />
+                        </label>
+                      )}
+                      {meshMode === 'height_relief' && (
+                        <label className="flex items-center gap-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={meshDoubleSided}
+                            onChange={(e) => setMeshDoubleSided(e.target.checked)}
+                            className="accent-cyan-500"
+                          />
+                          <span>Double-sided</span>
+                        </label>
+                      )}
+                      <button
+                        type="button"
+                        disabled={meshBusy}
+                        onClick={() => void handleGenerateMesh3d()}
+                        className="flex items-center gap-1 rounded bg-cyan-600 hover:bg-cyan-500 disabled:opacity-60 px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer"
+                      >
+                        {meshBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Box className="w-3 h-3" />}
+                        <span>{meshBusy ? 'Meshing…' : 'Build 3D Mesh (.glb)'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <p className="text-[10px] text-slate-400">
+                    Builds a real, watertight, UV-textured <strong>.glb</strong> (glTF 2.0) and <strong>.obj</strong> right here—zero cloud or Blender required. <strong>Volumetric Inflated</strong> rounds the silhouette on both sides like a 3D figure; for full AI-hallucinated back/side geometry (e.g. TripoSR / TRELLIS on your GPU), plug in a local Image-to-3D sidecar via <code className="text-slate-300">IMAGE_TO_3D_URL</code>.
+                  </p>
+
+                  {meshError && <p className="text-[11px] text-red-300">{meshError}</p>}
+
+                  {meshResult && (
+                    <div className="flex flex-col sm:flex-row gap-3 items-start rounded border border-slate-700/80 bg-[#0A0C10] p-2.5">
+                      <Mesh3dPreviewCanvas
+                        triangles={meshResult.previewTriangles}
+                        heightMeters={meshResult.heightMeters}
+                      />
+                      <div className="flex-1 space-y-2 min-w-0">
+                        <p className="text-[11px] text-emerald-300">{meshResult.note}</p>
+                        <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] text-slate-300 tabular-nums">
+                          <span>Vertices: {meshResult.vertexCount.toLocaleString()}</span>
+                          <span>Triangles: {meshResult.triangleCount.toLocaleString()}</span>
+                          <span>Size: {meshResult.widthMeters}×{meshResult.heightMeters}×{meshResult.depthMeters}m</span>
+                          <span>BG removed: {meshResult.bgRemovedPct}%</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <a
+                            href={meshResult.glbUrl}
+                            download={meshResult.glbFilename}
+                            className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-600/15 px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-600/25"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>Download .glb ({(meshResult.glbBytes / 1024).toFixed(1)} KB)</span>
+                          </a>
+                          <a
+                            href={meshResult.objUrl}
+                            download={meshResult.objFilename}
+                            className="flex items-center gap-1 rounded border border-slate-600 bg-slate-800/70 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-slate-700"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>Download .obj ({(meshResult.objBytes / 1024).toFixed(1)} KB)</span>
+                          </a>
+                        </div>
+                        <p className="text-[10px] text-slate-500">
+                          Drop the <strong>.glb</strong> straight into Godot 4.8 (<code>res://assets/models/</code>) or Blender 5.3 (<em>File → Import → glTF 2.0</em>) to sculpt, decimate, or rig further.
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

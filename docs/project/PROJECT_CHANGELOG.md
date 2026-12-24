@@ -7,6 +7,27 @@
 
 ---
 
+## v1.6.392 — 2026-12-23 — Built-in Local Image-to-3D Mesher (.glb / .obj + Interactive 3D Preview)
+
+- Built a zero-cloud, zero-Blender-required local **Image-to-3D Mesh** engine (`server/services/image-to-3d-mesh.ts`) powered by `sharp` with border BFS flood-fill background removal (preserving matching interior colors), 2-pass Chamfer Euclidean Distance Transform (EDT) volumetric inflation, Gaussian smoothing, luminance relief, and a zero-dependency spec-compliant **glTF 2.0 binary (`.glb`)** writer with embedded PNG texture, smooth vertex normals, UVs, and `.obj` export.
+- Supports 3 meshing modes: **Volumetric Inflated 3D** (rounded front/back stitched seamlessly at the silhouette rim), **Solid Extruded Cutout** (crisp flat-faced props/tokens with watertight side walls), and **3D Relief / Bas-Relief** (double-sided pillow or flat-backed slab).
+- Mounted local-only routes `/api/image-studio/mesh3d/status`, `/api/image-studio/mesh3d/generate`, and `/api/image-studio/mesh3d/jobs/:jobId/file/:filename` in `server/services/image-studio-services.ts`, plus optional truthful health probe for an external local AI sidecar (`IMAGE_TO_3D_URL`, e.g., TripoSR/TRELLIS).
+- Added **Image to 3D** button and inline drawer beside **Send to Blender** in `src/components/imageStudio/ImageStudioWorkspace.tsx`, plus a lightweight zero-dependency Canvas 2D drag-to-orbit / zoom / wireframe **3D Preview** (`src/components/imageStudio/Mesh3dPreviewCanvas.tsx`) and one-click `.glb` and `.obj` downloads.
+- Files: `server/services/image-to-3d-mesh.ts`, `server/services/image-studio-services.ts`, `src/components/imageStudio/Mesh3dPreviewCanvas.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `tests/image-to-3d-mesh.test.ts`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: unit tests validating glTF 2.0 GLB binary header/chunks, EDT inflation, background removal, cutout/relief modes, and path safety, plus TypeScript lint and Vite production build run in Linux container.
+- Dependencies: none (reuses existing `sharp`).
+
+## v1.6.391 — 2026-12-23 — Image Studio "Send to Blender" (.glb / .blend Export & Reference Bridge)
+
+- Added a **Send to Blender** action button and inline export drawer inside Image Studio's Render Viewport toolbar (`src/components/imageStudio/ImageStudioWorkspace.tsx`), right beside `SVG`.
+- Added local-only backend routes under `/api/image-studio/blender/*` (`status`, `send`, `jobs/:jobId/file/:filename`, `jobs/:jobId/open`) wired in `server/services/image-studio-services.ts` and implemented in `server/services/jinky-blender-image-bridge.ts`.
+- Added bounded headless Blender Python script `server/services/scripts/jinky_blender_image_import.py` supporting 3 modes: **Reference / Billboard** (vertical aspect-locked `.glb` plane + `.blend`), **Textured 3D Slab** (UV-mapped solid slab `.glb` + `.blend`), and **Sculpt Reference Workspace** (locked faded concept art behind origin + studio lighting/camera saved to `.blend` + `.glb`), compatible with Blender 3.6 / 4.x / 5.x.
+- Validates image data URLs + magic bytes (`PNG`/`JPEG`/`WebP`), enforces strict UUID/filename path checks, packs textures into `.glb`/`.blend`, offers one-click **Download `.glb`**, **Download `.blend`**, and **Open in Blender**, and reports honestly when Blender is not installed on the current host (no fabricated `.glb` outputs).
+- Clarified in UI helper text that plain 2D images import as planes, slabs, or modeling references rather than auto-sculpted 3D humanoid meshes.
+- Files: `server/services/scripts/jinky_blender_image_import.py`, `server/services/jinky-blender-image-bridge.ts`, `server/services/image-studio-services.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `tests/jinky-blender-image-bridge.test.ts`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: unit tests, Python syntax check, TypeScript lint, and Vite production build run in Linux container; live Blender headless execution & GUI launch pending on Windows host with `BLENDER_PATH` / Blender 5.3 installed.
+- Dependencies: none.
+
 ## v1.6.390 — 2026-12-23 — 3D Nightfall Survivor Emergent Spellcrafting, Reactions, Hazards & Risk-Reward Pacts
 
 - Added modular **Spellcrafting Modifiers** (`Prism Splitter` perpendicular split shots on hit, `Ricochet Sigil` bounce to nearest foe, `Horizon Lance` giant size + distance-scaled damage, `On-Kill Parasite` corpse blasts + venom shards) plus `Corpse Harvest` sustain.

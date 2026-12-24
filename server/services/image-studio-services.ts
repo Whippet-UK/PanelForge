@@ -6,11 +6,23 @@
  *   with pre-run VRAM purging, real WS progress + it/s + ETA tracking, and CUDA OOM auto-detection.
  * - Runs multimodal image description using the user's active local llama-server + vision --mmproj GGUF.
  */
+import fs from 'node:fs/promises';
 import path from 'path';
 import type { Express, Request, Response } from 'express';
 import { inspectComfyUi, StudioAdapterError } from './jinky-studio-adapters.ts';
 import { vectorizeImageToSvg, type SvgVectorizeMode } from './svg-vectorizer.ts';
 import { registerCreativeAssetBuffer } from './creative-asset-services.ts';
+import {
+  getImageToBlenderStatus,
+  openBlenderJobInGui,
+  resolveBlenderJobFilePath,
+  sendImageStudioAssetToBlender,
+} from './jinky-blender-image-bridge.ts';
+import {
+  getMesh3dEngineStatus,
+  resolveMesh3dJobFilePath,
+  runImageTo3dMeshJob,
+} from './image-to-3d-mesh.ts';
 
 type LogSource = 'service' | 'comfy' | 'graph' | 'vision';
 type LogLevel = 'info' | 'warn' | 'error' | 'success';
@@ -1596,6 +1608,164 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
       const isClientErr = /no visible opaque pixels|no vector shapes|already SVG|valid raster|exceeds|non-empty/i.test(msg);
       pushLog('service', isClientErr ? 'warn' : 'error', `SVG vectorization failed: ${msg}`);
       return res.status(isClientErr ? 422 : 500).json({ error: msg });
+    }
+  });
+
+  app.get(`${base}/blender/status`, async (req, res) => {
+    if (!guard(req, res)) return;
+    try {
+      return res.json(await getImageToBlenderStatus());
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to inspect Blender status.' });
+    }
+  });
+
+  app.post(`${base}/blender/send`, async (req, res) => {
+    if (!guard(req, res)) return;
+    const imageDataUrl = req.body?.imageDataUrl;
+    if (!isSafeDataImageUrl(imageDataUrl)) {
+      return res.status(400).json({ error: 'Provide a valid PNG, JPEG, or WebP image data URL.' });
+    }
+    const mode = typeof req.body?.mode === 'string' ? req.body.mode : 'reference_plane';
+    pushLog('service', 'info', `Sending active image to Blender (${mode})...`);
+    try {
+      const result = await sendImageStudioAssetToBlender({
+        imageDataUrl,
+        name: typeof req.body?.name === 'string' ? req.body.name : undefined,
+        mode: mode as any,
+        alphaCutout: Boolean(req.body?.alphaCutout),
+        heightMeters: req.body?.heightMeters !== undefined ? Number(req.body.heightMeters) : undefined,
+        depthMeters: req.body?.depthMeters !== undefined ? Number(req.body.depthMeters) : undefined,
+        saveBlend: req.body?.saveBlend !== undefined ? Boolean(req.body.saveBlend) : true,
+        openInBlender: Boolean(req.body?.openInBlender),
+      });
+      if (result.blenderExecuted) {
+        pushLog(
+          'service',
+          'success',
+          `Blender export ready (${result.glbFilename ?? result.pngFilename}${result.blendFilename ? ` + ${result.blendFilename}` : ''}, ${result.elapsedMs}ms).`,
+        );
+      } else {
+        pushLog('service', 'warn', result.note);
+      }
+      return res.json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Send to Blender failed.';
+      const isClientErr = /invalid|unsupported|must be between|exceeds|empty|only base64|already running/i.test(msg);
+      pushLog('service', isClientErr ? 'warn' : 'error', `Send to Blender failed: ${msg}`);
+      return res.status(isClientErr ? 400 : 500).json({ error: msg });
+    }
+  });
+
+  app.get(`${base}/blender/jobs/:jobId/file/:filename`, async (req, res) => {
+    if (!guard(req, res)) return;
+    try {
+      const filePath = resolveBlenderJobFilePath(String(req.params.jobId), String(req.params.filename));
+      const stat = await fs.lstat(filePath);
+      if (!stat.isFile() || stat.isSymbolicLink()) {
+        return res.status(404).json({ error: 'Requested Blender file not found.' });
+      }
+      const lower = path.basename(filePath).toLowerCase();
+      const contentType = lower.endsWith('.glb')
+        ? 'model/gltf-binary'
+        : lower.endsWith('.blend')
+          ? 'application/x-blender'
+          : lower.endsWith('.png')
+            ? 'image/png'
+            : lower.endsWith('.webp')
+              ? 'image/webp'
+              : 'image/jpeg';
+      const bytes = await fs.readFile(filePath);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Disposition', `attachment; filename="${path.basename(filePath)}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.send(bytes);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'File not found.';
+      const code = /invalid|escapes/i.test(msg) ? 400 : 404;
+      return res.status(code).json({ error: msg });
+    }
+  });
+
+  app.post(`${base}/blender/jobs/:jobId/open`, async (req, res) => {
+    if (!guard(req, res)) return;
+    try {
+      const filename = typeof req.body?.filename === 'string' ? req.body.filename : '';
+      const result = await openBlenderJobInGui(String(req.params.jobId), filename);
+      pushLog('service', 'success', `Launched Blender with ${result.filename}.`);
+      return res.json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not open Blender.';
+      pushLog('service', 'warn', msg);
+      return res.status(400).json({ error: msg });
+    }
+  });
+
+  app.get(`${base}/mesh3d/status`, async (req, res) => {
+    if (!guard(req, res)) return;
+    try {
+      return res.json(await getMesh3dEngineStatus());
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Could not inspect 3D mesher status.' });
+    }
+  });
+
+  app.post(`${base}/mesh3d/generate`, async (req, res) => {
+    if (!guard(req, res)) return;
+    const imageDataUrl = req.body?.imageDataUrl;
+    if (!isSafeDataImageUrl(imageDataUrl)) {
+      return res.status(400).json({ error: 'Provide a valid PNG, JPEG, or WebP image data URL.' });
+    }
+    const mode = typeof req.body?.mode === 'string' ? req.body.mode : 'inflated_character';
+    pushLog('service', 'info', `Meshing active image to 3D GLB (${mode}, grid ${req.body?.resolution ?? 72})...`);
+    try {
+      const result = await runImageTo3dMeshJob({
+        imageDataUrl,
+        name: typeof req.body?.name === 'string' ? req.body.name : undefined,
+        mode: mode as any,
+        resolution: req.body?.resolution !== undefined ? Number(req.body.resolution) : undefined,
+        heightMeters: req.body?.heightMeters !== undefined ? Number(req.body.heightMeters) : undefined,
+        thickness: req.body?.thickness !== undefined ? Number(req.body.thickness) : undefined,
+        reliefStrength: req.body?.reliefStrength !== undefined ? Number(req.body.reliefStrength) : undefined,
+        removeBackground: req.body?.removeBackground !== undefined ? Boolean(req.body.removeBackground) : true,
+        bgTolerance: req.body?.bgTolerance !== undefined ? Number(req.body.bgTolerance) : undefined,
+        doubleSided: req.body?.doubleSided !== undefined ? Boolean(req.body.doubleSided) : true,
+        invertRelief: Boolean(req.body?.invertRelief),
+        smoothPasses: req.body?.smoothPasses !== undefined ? Number(req.body.smoothPasses) : undefined,
+      });
+      pushLog('service', 'success', result.note);
+      return res.json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '3D mesh generation failed.';
+      const isClientErr = /invalid|unsupported|must be between|exceeds|empty|only base64|foreground pixels/i.test(msg);
+      pushLog('service', isClientErr ? 'warn' : 'error', `Image to 3D failed: ${msg}`);
+      return res.status(isClientErr ? 400 : 500).json({ error: msg });
+    }
+  });
+
+  app.get(`${base}/mesh3d/jobs/:jobId/file/:filename`, async (req, res) => {
+    if (!guard(req, res)) return;
+    try {
+      const filePath = resolveMesh3dJobFilePath(String(req.params.jobId), String(req.params.filename));
+      const stat = await fs.lstat(filePath);
+      if (!stat.isFile() || stat.isSymbolicLink()) {
+        return res.status(404).json({ error: 'Requested 3D mesh file not found.' });
+      }
+      const lower = path.basename(filePath).toLowerCase();
+      const contentType = lower.endsWith('.glb')
+        ? 'model/gltf-binary'
+        : lower.endsWith('.obj')
+          ? 'text/plain; charset=utf-8'
+          : 'image/png';
+      const bytes = await fs.readFile(filePath);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Disposition', `attachment; filename="${path.basename(filePath)}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.send(bytes);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'File not found.';
+      const code = /invalid|escapes/i.test(msg) ? 400 : 404;
+      return res.status(code).json({ error: msg });
     }
   });
 }
