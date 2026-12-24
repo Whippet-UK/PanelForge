@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  buildSurvivor3dGodotFiles,
+  buildSurvivor3dTextures,
+  runSurvivor3dPipeline,
+  sanitizeSurvivor3dOptions,
+} from '../server/services/jinky-godot-survivor-3d.ts';
+
+test('buildSurvivor3dTextures generates valid RGBA PBR PNG maps with exact dimensions', () => {
+  const textures = buildSurvivor3dTextures();
+  assert.equal(Object.keys(textures).length, 6);
+  const pngSig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  for (const [name, buf] of Object.entries(textures)) {
+    assert.ok(buf.subarray(0, 8).equals(pngSig), `${name} has valid PNG signature`);
+    const width = buf.readUInt32BE(16);
+    const height = buf.readUInt32BE(20);
+    const colorType = buf[25];
+    assert.equal(colorType, 6, `${name} is RGBA`);
+    if (name.startsWith('cobble_')) {
+      assert.equal(width, 256);
+      assert.equal(height, 256);
+    } else {
+      assert.equal(width, 128);
+      assert.equal(height, 128);
+    }
+  }
+});
+
+test('buildSurvivor3dGodotFiles generates Forward+ 3D game with PBR maps, boss, nova, dash, and radar', () => {
+  const opts = sanitizeSurvivor3dOptions({
+    title: 'Nightfall Survivor 3D',
+    difficulty: 'intense',
+    atmosphere: 'blood_moon',
+  });
+  assert.equal(opts.renderer, 'forward_plus');
+  const files = buildSurvivor3dGodotFiles(opts);
+
+  assert.ok(files['project.godot'].includes('config_version=5'));
+  assert.ok(files['project.godot'].includes('Forward Plus'));
+  assert.ok(files['project.godot'].includes('dash='));
+  assert.ok(files['project.godot'].includes('pause='));
+  assert.ok(files['Main.tscn'].includes('type="Node3D"'));
+
+  const gd = files['main.gd'];
+  assert.ok(gd.includes('extends Node3D'));
+  assert.ok(gd.includes('BASE_SPAWN_INTERVAL: float = 0.68'));
+  assert.ok(gd.includes('Blood Moon Eclipse'));
+  assert.ok(gd.includes('res://assets/cobble_albedo.png'));
+  assert.ok(gd.includes('res://assets/cobble_normal.png'));
+  assert.ok(gd.includes('res://assets/cobble_roughness.png'));
+  assert.ok(gd.includes('DREAD LORD'));
+  assert.ok(gd.includes('Consecrated Nova'));
+  assert.ok(gd.includes('func _draw_radar()'));
+  assert.ok(gd.includes('boss_active_hp'));
+  assert.ok(!gd.includes('tboss_label'));
+  assert.ok(!gd.includes('tboss_bar'));
+  assert.ok(!gd.includes('boss_active_index'));
+});
+
+test('runSurvivor3dPipeline creates PBR textures and Godot 3D files inside target directory', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-survivor3d-test-'));
+  try {
+    const result = await runSurvivor3dPipeline(
+      'test-project',
+      { title: 'Crypt 3D', atmosphere: 'fog_crypt', renderer: 'gl_compatibility', runGodotImport: false, openMode: 'none' },
+      dir,
+    );
+    assert.equal(result.ok, true);
+    assert.equal(result.textureFiles.length, 6);
+    assert.equal(result.generatedFiles.length, 4);
+    const cobbleStat = await fs.stat(path.join(dir, 'assets', 'cobble_normal.png'));
+    assert.ok(cobbleStat.size > 1000);
+    const cfg = await fs.readFile(path.join(dir, 'project.godot'), 'utf8');
+    assert.ok(cfg.includes('config/name="Crypt 3D"'));
+    assert.ok(cfg.includes('renderer/rendering_method="gl_compatibility"'));
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

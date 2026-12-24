@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { ExternalLink, Play } from 'lucide-react';
 import { InfoTooltip } from '../help/InfoTooltip';
 
-type PipelineTemplate = 'survivor' | 'rover';
+type PipelineTemplate = 'survivor3d' | 'survivor' | 'rover';
+type SurvivorAtmosphere = 'moonlit' | 'blood_moon' | 'fog_crypt';
 
 interface PipelineStepLog {
   step: string;
@@ -24,10 +25,16 @@ export const JinkyGodotPipelinePanel: React.FC<{
   projectId: string;
   record: (type: string, data: Record<string, unknown>) => Promise<void>;
 }> = ({ projectId, record }) => {
-  const [template, setTemplate] = useState<PipelineTemplate>('survivor');
-  const [renderer, setRenderer] = useState<'gl_compatibility' | 'forward_plus'>('gl_compatibility');
+  const [template, setTemplate] = useState<PipelineTemplate>('survivor3d');
+  const [renderer, setRenderer] = useState<'gl_compatibility' | 'forward_plus'>('forward_plus');
 
-  // Nightfall Survivor settings
+  // 3D Nightfall Survivor settings
+  const [survivor3dTitle, setSurvivor3dTitle] = useState('Nightfall Survivor 3D');
+  const [survivor3dDifficulty, setSurvivor3dDifficulty] = useState<'chill' | 'normal' | 'intense'>('normal');
+  const [survivor3dAtmosphere, setSurvivor3dAtmosphere] = useState<SurvivorAtmosphere>('moonlit');
+  const [survivor3dOpenMode, setSurvivor3dOpenMode] = useState<'play' | 'editor' | 'none'>('play');
+
+  // 2D Nightfall Survivor settings
   const [survivorTitle, setSurvivorTitle] = useState('Nightfall Survivor');
   const [survivorDifficulty, setSurvivorDifficulty] = useState<'chill' | 'normal' | 'intense'>('normal');
   const [survivorOpenMode, setSurvivorOpenMode] = useState<'play' | 'editor' | 'none'>('play');
@@ -44,6 +51,65 @@ export const JinkyGodotPipelinePanel: React.FC<{
   const [result, setResult] = useState<PipelineDisplayResult | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  const runSurvivor3d = async () => {
+    setRunning(true);
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch(
+        `/api/jinky/projects/${encodeURIComponent(projectId)}/godot-pipeline/survivor-3d`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: survivor3dTitle,
+            renderer,
+            difficulty: survivor3dDifficulty,
+            atmosphere: survivor3dAtmosphere,
+            runGodotImport: true,
+            openMode: survivor3dOpenMode,
+            openInVscode,
+          }),
+        },
+      );
+      const payload = (await response.json()) as {
+        ok: boolean;
+        projectDir: string;
+        textureFiles: string[];
+        generatedFiles: string[];
+        godotImportExecuted: boolean;
+        steps: PipelineStepLog[];
+        summary: string;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(payload.error || '3D Nightfall Survivor build failed.');
+      setResult({
+        template: 'survivor3d',
+        ok: payload.ok,
+        projectDir: payload.projectDir,
+        steps: payload.steps,
+        summary: payload.summary,
+      });
+      setNotice(payload.summary);
+      try {
+        await record('godot.pipeline.survivor3d.completed', {
+          ok: payload.ok,
+          projectDir: payload.projectDir,
+          textureCount: payload.textureFiles.length,
+          fileCount: payload.generatedFiles.length,
+          atmosphere: survivor3dAtmosphere,
+          godotImportExecuted: payload.godotImportExecuted,
+        });
+      } catch {
+        // Keep pipeline log visible even if history recording fails.
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '3D Nightfall Survivor build failed.');
+    } finally {
+      setRunning(false);
+    }
+  };
 
   const runSurvivor = async () => {
     setRunning(true);
@@ -169,10 +235,15 @@ export const JinkyGodotPipelinePanel: React.FC<{
     setNotice('');
     try {
       const endpoint =
-        targetTemplate === 'survivor'
-          ? `/api/jinky/projects/${encodeURIComponent(projectId)}/godot-pipeline/survivor/open`
-          : `/api/jinky/projects/${encodeURIComponent(projectId)}/godot-pipeline/open`;
-      const body = targetTemplate === 'survivor' ? { mode } : { toolId: mode === 'vscode' ? 'vscode' : 'godot' };
+        targetTemplate === 'survivor3d'
+          ? `/api/jinky/projects/${encodeURIComponent(projectId)}/godot-pipeline/survivor-3d/open`
+          : targetTemplate === 'survivor'
+            ? `/api/jinky/projects/${encodeURIComponent(projectId)}/godot-pipeline/survivor/open`
+            : `/api/jinky/projects/${encodeURIComponent(projectId)}/godot-pipeline/open`;
+      const body =
+        targetTemplate === 'survivor3d' || targetTemplate === 'survivor'
+          ? { mode }
+          : { toolId: mode === 'vscode' ? 'vscode' : 'godot' };
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -196,14 +267,25 @@ export const JinkyGodotPipelinePanel: React.FC<{
   return (
     <details className="mt-3 rounded border border-sky-500/40 bg-sky-500/5 p-2">
       <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-sky-100">
-        <span>Automated Godot 4.8 game pipelines (2D Survivor &amp; 3D Rover)</span>
+        <span>Automated Godot 4.8 game pipelines (3D &amp; 2D Survivor, 3D Rover)</span>
         <InfoTooltip
           label="Automated Godot 4.8 game pipelines"
-          description="Builds complete, ready-to-play Godot 4.8 projects automatically with zero menu clicking. 2D Nightfall Survivor generates 8 transparent pixel-art PNG sprites (editable in Pixelorama/Krita) plus a full Vampire Survivors-style auto-attack & level-up game. 3D Rover Delivery runs headless Blender 5.3 to export .glb models, closes Blender, writes the Godot 4.8 scenes & GDScript, runs Godot headless import, and closes Godot."
+          description="Builds complete, ready-to-play Godot 4.8 projects automatically with zero menu clicking. 3D Nightfall Survivor generates procedural PBR cobblestone/masonry/metal textures (albedo, normal, roughness), Forward+ moonlight/fog/glow/ACES lighting, flickering braziers, multi-part 3D characters, 4 enemy types including Dread Lord mini-bosses, Arcane Dash, Consecrated Nova, particles, floating damage popups, and a live radar. 2D Nightfall Survivor creates 8 pixel-art PNG sprites. 3D Rover Delivery exports Blender 5.3 .glb models into Godot."
         />
       </summary>
 
       <div className="mt-2 flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() => setTemplate('survivor3d')}
+          className={
+            template === 'survivor3d'
+              ? 'cursor-pointer rounded border border-sky-400 bg-sky-500/20 px-2.5 py-1 text-[11px] font-medium text-sky-100'
+              : 'cursor-pointer rounded border border-slate-700 bg-[#0B0F15] px-2.5 py-1 text-[11px] text-slate-300 hover:bg-slate-800'
+          }
+        >
+          3D: Nightfall Survivor (PBR)
+        </button>
         <button
           type="button"
           onClick={() => setTemplate('survivor')}
@@ -228,7 +310,60 @@ export const JinkyGodotPipelinePanel: React.FC<{
         </button>
       </div>
 
-      {template === 'survivor' ? (
+      {template === 'survivor3d' ? (
+        <div className="mt-2 space-y-2">
+          <p className="text-[10px] text-slate-300">
+            Advanced 3D gothic horde survivor with <strong>procedural PBR textures</strong> (albedo, normal &amp; roughness maps), Forward+ shadows/bloom/fog/ACES tonemapping, flickering flame braziers, armored hunter with dynamic cape &amp; lantern, 4 enemy archetypes (Shadow Bats, Crypt Brutes, Lantern Wraiths &amp; <strong>Dread Lord mini-bosses</strong>), <strong>Arcane Dash</strong> (<code>Space/Shift</code>), <strong>Consecrated Nova</strong>, floating 3D damage numbers, and live mini-radar.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-4">
+            <label className="block text-[11px] text-slate-300">
+              Game title
+              <input
+                value={survivor3dTitle}
+                maxLength={80}
+                onChange={(event) => setSurvivor3dTitle(event.target.value)}
+                className="mt-1 w-full rounded border border-slate-700 bg-[#0B0F15] p-1 text-xs text-slate-100"
+              />
+            </label>
+            <label className="block text-[11px] text-slate-300">
+              Atmosphere
+              <select
+                value={survivor3dAtmosphere}
+                onChange={(event) => setSurvivor3dAtmosphere(event.target.value as SurvivorAtmosphere)}
+                className="mt-1 w-full rounded border border-slate-700 bg-[#0B0F15] p-1 text-xs text-slate-100"
+              >
+                <option value="moonlit">Moonlit Courtyard</option>
+                <option value="blood_moon">Blood Moon Eclipse</option>
+                <option value="fog_crypt">Foggy Crypt</option>
+              </select>
+            </label>
+            <label className="block text-[11px] text-slate-300">
+              Wave intensity
+              <select
+                value={survivor3dDifficulty}
+                onChange={(event) => setSurvivor3dDifficulty(event.target.value as 'chill' | 'normal' | 'intense')}
+                className="mt-1 w-full rounded border border-slate-700 bg-[#0B0F15] p-1 text-xs text-slate-100"
+              >
+                <option value="chill">Chill</option>
+                <option value="normal">Normal</option>
+                <option value="intense">Intense</option>
+              </select>
+            </label>
+            <label className="block text-[11px] text-slate-300">
+              When finished
+              <select
+                value={survivor3dOpenMode}
+                onChange={(event) => setSurvivor3dOpenMode(event.target.value as 'play' | 'editor' | 'none')}
+                className="mt-1 w-full rounded border border-slate-700 bg-[#0B0F15] p-1 text-xs text-slate-100"
+              >
+                <option value="play">Play game immediately (no editor)</option>
+                <option value="editor">Open in Godot editor</option>
+                <option value="none">Just build files</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      ) : template === 'survivor' ? (
         <div className="mt-2 space-y-2">
           <p className="text-[10px] text-slate-300">
             Vampire Survivors-style 2D game: infinite gothic floor, auto-aimed silver bolts, orbiting lantern orbs, escalating bat &amp; brute waves, XP gems, hearts, and 3-choice level-up cards (<strong>1 / 2 / 3</strong>). Creates 8 transparent PNG sprites automatically so you can play immediately—and swap any PNG later with <strong>Pixelorama</strong> or <strong>Krita</strong>.
@@ -347,27 +482,42 @@ export const JinkyGodotPipelinePanel: React.FC<{
       <div className="mt-2 flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={running || (template === 'survivor' ? !survivorTitle.trim() : !roverTitle.trim())}
-          onClick={() => void (template === 'survivor' ? runSurvivor() : runRover())}
+          disabled={
+            running ||
+            (template === 'survivor3d'
+              ? !survivor3dTitle.trim()
+              : template === 'survivor'
+                ? !survivorTitle.trim()
+                : !roverTitle.trim())
+          }
+          onClick={() =>
+            void (template === 'survivor3d'
+              ? runSurvivor3d()
+              : template === 'survivor'
+                ? runSurvivor()
+                : runRover())
+          }
           className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-sky-400/70 bg-sky-500/20 px-3 py-1.5 text-xs font-medium text-sky-100 hover:bg-sky-500/30 disabled:opacity-50"
         >
           <Play className="h-3.5 w-3.5" />
           {running
             ? 'Building game…'
-            : template === 'survivor'
-              ? 'Build Nightfall Survivor automatically'
-              : 'Build Rover Delivery game automatically'}
+            : template === 'survivor3d'
+              ? 'Build 3D Nightfall Survivor automatically'
+              : template === 'survivor'
+                ? 'Build 2D Nightfall Survivor automatically'
+                : 'Build Rover Delivery game automatically'}
         </button>
 
-        {result && result.template === 'survivor' && (
+        {result && (result.template === 'survivor3d' || result.template === 'survivor') && (
           <button
             type="button"
             disabled={openingAction !== null}
-            onClick={() => void openAction('survivor', 'play')}
+            onClick={() => void openAction(result.template, 'play')}
             className="inline-flex cursor-pointer items-center gap-1 rounded border border-emerald-500/60 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-100 hover:bg-emerald-500/25 disabled:opacity-40"
           >
             <Play className="h-3 w-3" />
-            {openingAction === 'survivor:play' ? 'Launching…' : 'Play game (no editor)'}
+            {openingAction === `${result.template}:play` ? 'Launching…' : 'Play game (no editor)'}
           </button>
         )}
 

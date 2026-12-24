@@ -9,6 +9,8 @@ import {
 } from './jinky-external-tools.ts';
 import { openRoverPipelineTool, runRoverDeliveryPipeline } from './jinky-godot-pipeline.ts';
 import { openSurvivorPipelineTool, runSurvivorPipeline } from './jinky-godot-survivor.ts';
+import { openSurvivor3dPipelineTool, runSurvivor3dPipeline } from './jinky-godot-survivor-3d.ts';
+import { openGdscriptQuickRun, runGdscriptQuickRun } from './jinky-godot-quickrun.ts';
 import { buildGameStarter, sanitizeGameAssetPlan, sanitizeGameStarterConfig, type GameAssetRole } from './jinky-game-starter.ts';
 import { validateCustomGameJs } from '../../src/utils/jinkyGameCodeEdit.ts';
 import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText, workspaceRelativePath, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
@@ -892,6 +894,43 @@ export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyPro
     }
     try { return res.json(await openSurvivorPipelineTool(req.params.projectId, mode)); }
     catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not open Nightfall Survivor.' }); }
+  });
+  app.post('/api/jinky/projects/:projectId/godot-pipeline/survivor-3d', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project ID.' });
+    try { return res.json(await runSurvivor3dPipeline(req.params.projectId, req.body)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : '3D Nightfall Survivor build failed.' }); }
+  });
+  app.post('/api/jinky/projects/:projectId/godot-pipeline/survivor-3d/open', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project ID.' });
+    const mode = req.body?.mode;
+    if (mode !== 'play' && mode !== 'godot' && mode !== 'vscode') {
+      return res.status(400).json({ error: 'Choose play, godot, or vscode.' });
+    }
+    try { return res.json(await openSurvivor3dPipelineTool(req.params.projectId, mode)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not open 3D Nightfall Survivor.' }); }
+  });
+  app.post('/api/jinky/godot/quick-run', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    try { return res.json(await runGdscriptQuickRun(req.body)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not run GDScript in Godot.' }); }
+  });
+  app.post('/api/jinky/godot/quick-run/open', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    const mode = req.body?.mode;
+    if (mode !== 'play' && mode !== 'godot' && mode !== 'vscode') {
+      return res.status(400).json({ error: 'Choose play, godot, or vscode.' });
+    }
+    try {
+      return res.json(await openGdscriptQuickRun({
+        runId: typeof req.body?.runId === 'string' ? req.body.runId : '',
+        projectId: typeof req.body?.projectId === 'string' ? req.body.projectId : undefined,
+        mode,
+      }));
+    } catch (error) {
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not open Godot quick-run project.' });
+    }
   });
   app.post('/api/jinky/projects/:projectId/blender/preset', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });

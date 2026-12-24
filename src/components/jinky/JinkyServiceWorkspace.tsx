@@ -149,6 +149,7 @@ interface JinkyUiPreferences {
   useWebSearch: boolean;
   enableThinking: boolean;
   autoPreview: boolean;
+  autoRunGodot: boolean;
   launchCtxSize: 2048 | 4096 | 8192 | 16384;
   launchGpuLayers: number;
   launchCpuThreads: number;
@@ -170,6 +171,7 @@ const DEFAULT_JINKY_UI_PREFERENCES: JinkyUiPreferences = {
   useWebSearch: false,
   enableThinking: false,
   autoPreview: true,
+  autoRunGodot: true,
   launchCtxSize: 8192,
   launchGpuLayers: 28,
   launchCpuThreads: 6,
@@ -196,6 +198,7 @@ function readStoredJinkyUiPreferences(): { values: JinkyUiPreferences; persisted
       useWebSearch: typeof value.useWebSearch === 'boolean' ? value.useWebSearch : DEFAULT_JINKY_UI_PREFERENCES.useWebSearch,
       enableThinking: typeof value.enableThinking === 'boolean' ? value.enableThinking : DEFAULT_JINKY_UI_PREFERENCES.enableThinking,
       autoPreview: typeof value.autoPreview === 'boolean' ? value.autoPreview : DEFAULT_JINKY_UI_PREFERENCES.autoPreview,
+      autoRunGodot: typeof value.autoRunGodot === 'boolean' ? value.autoRunGodot : DEFAULT_JINKY_UI_PREFERENCES.autoRunGodot,
       launchCtxSize: value.launchCtxSize === 2048 || value.launchCtxSize === 4096 || value.launchCtxSize === 8192 || value.launchCtxSize === 16384 ? value.launchCtxSize : DEFAULT_JINKY_UI_PREFERENCES.launchCtxSize,
       launchGpuLayers: typeof value.launchGpuLayers === 'number' && Number.isInteger(value.launchGpuLayers) ? Math.max(0, Math.min(40, value.launchGpuLayers)) : DEFAULT_JINKY_UI_PREFERENCES.launchGpuLayers,
       launchCpuThreads: typeof value.launchCpuThreads === 'number' && Number.isInteger(value.launchCpuThreads) ? Math.max(2, Math.min(12, value.launchCpuThreads)) : DEFAULT_JINKY_UI_PREFERENCES.launchCpuThreads,
@@ -631,6 +634,18 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [autoPreview, setAutoPreview] = useState(storedPreferences.values.autoPreview);
+  const [autoRunGodot, setAutoRunGodot] = useState(storedPreferences.values.autoRunGodot);
+  const [godotRunStates, setGodotRunStates] = useState<Record<string, {
+    status: 'running' | 'ok' | 'error' | 'unavailable';
+    runId?: string;
+    projectDir?: string;
+    rootNodeType?: string;
+    launched?: boolean;
+    checkPassed?: boolean | null;
+    summary?: string;
+    errorOutput?: string | null;
+    openingMode?: 'play' | 'godot' | 'vscode' | null;
+  }>>({});
   const [previewMessageId, setPreviewMessageId] = useState<string | null>(null);
   const [previewLayout, setPreviewLayout] = useState<PreviewLayout>(readStoredPreviewLayout);
   const [resizingWidth, setResizingWidth] = useState(false);
@@ -1185,6 +1200,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         useWebSearch,
         enableThinking,
         autoPreview,
+        autoRunGodot,
         launchCtxSize,
         launchGpuLayers,
         launchCpuThreads,
@@ -1197,9 +1213,136 @@ export const JinkyServiceWorkspace: React.FC = () => {
     }
   }, [
     jobMode, intentSetting, profileSetting, attachWorkspaceFiles, includeHistory, historyLimit,
-    responseLength, responseStyle, useWebSearch, enableThinking, autoPreview, launchCtxSize,
+    responseLength, responseStyle, useWebSearch, enableThinking, autoPreview, autoRunGodot, launchCtxSize,
     launchGpuLayers, launchCpuThreads, launchFlashAttn, launchMmprojPath,
   ]);
+
+  const isGdscriptLanguage = (language: string): boolean => {
+    const norm = language.trim().toLowerCase();
+    return norm === 'gdscript' || norm === 'gd';
+  };
+
+  const inferGodotSketchTitle = (code: string, fallbackPrompt?: string): string => {
+    const classMatch = code.match(/^\s*class_name\s+([A-Za-z_][A-Za-z0-9_]*)/m);
+    if (classMatch?.[1]) return classMatch[1].replace(/_/g, ' ').slice(0, 60);
+    if (fallbackPrompt) {
+      const cleaned = fallbackPrompt.replace(/[`"'\r\n]+/g, ' ').trim();
+      if (cleaned) return cleaned.slice(0, 48);
+    }
+    return 'Jinky Godot Sketch';
+  };
+
+  const runGodotQuickRunBlock = useCallback(async (
+    key: string,
+    code: string,
+    title: string,
+    autoPlay: boolean,
+  ) => {
+    setGodotRunStates((prev) => ({
+      ...prev,
+      [key]: { ...prev[key], status: 'running', summary: 'Creating Godot 4.8 project & running --check-only…', errorOutput: null },
+    }));
+    recordActivity('Godot quick-run started', `${title} (${autoPlay ? 'check + play' : 'check only'})`);
+    try {
+      const response = await fetch('/api/jinky/godot/quick-run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          title,
+          autoPlay,
+          ...(activeProject ? { projectId: activeProject.id } : {}),
+        }),
+      });
+      const payload = await readJsonResponse(response);
+      if (!response.ok) {
+        throw new Error(typeof payload.error === 'string' ? payload.error : 'Godot quick-run failed.');
+      }
+      const godotAvailable = payload.godotAvailable === true;
+      const checkPassed = typeof payload.checkPassed === 'boolean' ? payload.checkPassed : null;
+      const ok = payload.ok === true;
+      const summary = typeof payload.summary === 'string' ? payload.summary : 'Godot quick-run finished.';
+      const errorOutput = typeof payload.errorOutput === 'string' ? payload.errorOutput : null;
+      const runId = typeof payload.runId === 'string' ? payload.runId : undefined;
+      const projectDir = typeof payload.projectDir === 'string' ? payload.projectDir : undefined;
+      const rootNodeType = typeof payload.rootNodeType === 'string' ? payload.rootNodeType : undefined;
+      const launched = payload.launched === true;
+      const status: 'ok' | 'error' | 'unavailable' = !ok
+        ? 'error'
+        : !godotAvailable
+          ? 'unavailable'
+          : 'ok';
+      setGodotRunStates((prev) => ({
+        ...prev,
+        [key]: { status, runId, projectDir, rootNodeType, launched, checkPassed, summary, errorOutput, openingMode: null },
+      }));
+      recordActivity(
+        status === 'error'
+          ? 'Godot script check failed'
+          : status === 'unavailable'
+            ? 'Godot project created (engine not found)'
+            : launched
+              ? 'Godot game launched'
+              : 'Godot script check passed',
+        summary,
+        status === 'error' ? 'error' : status === 'ok' ? 'success' : 'normal',
+      );
+      setNotice(summary);
+      return runId;
+    } catch (cause) {
+      const msg = cause instanceof Error ? cause.message : 'Godot quick-run failed.';
+      setGodotRunStates((prev) => ({
+        ...prev,
+        [key]: { ...prev[key], status: 'error', summary: msg, errorOutput: msg, openingMode: null },
+      }));
+      recordActivity('Godot quick-run error', msg, 'error');
+      setNotice(msg);
+      return undefined;
+    }
+  }, [activeProject, recordActivity]);
+
+  const openGodotQuickRunBlock = useCallback(async (
+    key: string,
+    code: string,
+    title: string,
+    mode: 'play' | 'godot' | 'vscode',
+  ) => {
+    let targetRunId = godotRunStates[key]?.runId;
+    if (!targetRunId) {
+      // Ensure project folder exists first (never auto-launch twice if user clicked editor/vscode).
+      targetRunId = await runGodotQuickRunBlock(key, code, title, mode === 'play');
+      if (mode === 'play' || !targetRunId) return;
+    }
+    setGodotRunStates((prev) => ({
+      ...prev,
+      [key]: { ...prev[key], status: prev[key]?.status ?? 'ok', openingMode: mode },
+    }));
+    try {
+      const response = await fetch('/api/jinky/godot/quick-run/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          runId: targetRunId,
+          mode,
+          ...(activeProject ? { projectId: activeProject.id } : {}),
+        }),
+      });
+      const payload = await readJsonResponse(response);
+      if (!response.ok) throw new Error(typeof payload.error === 'string' ? payload.error : `Could not open ${mode}.`);
+      const message = typeof payload.message === 'string' ? payload.message : `Opened ${mode}.`;
+      setNotice(message);
+      recordActivity('Opened Godot quick-run project', message, 'success');
+    } catch (cause) {
+      const msg = cause instanceof Error ? cause.message : `Could not open ${mode}.`;
+      setNotice(msg);
+      recordActivity('Godot open failed', msg, 'error');
+    } finally {
+      setGodotRunStates((prev) => ({
+        ...prev,
+        [key]: { ...prev[key], status: prev[key]?.status ?? 'ok', openingMode: null },
+      }));
+    }
+  }, [activeProject, godotRunStates, recordActivity, runGodotQuickRunBlock]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -2512,6 +2655,17 @@ export const JinkyServiceWorkspace: React.FC = () => {
           window.requestAnimationFrame(() => previewWrapperRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
         }
       }
+      if (autoRunGodot && cleanResult) {
+        const gdBlocks = Array.from(cleanResult.matchAll(/```([a-zA-Z0-9_+.-]*)[ \t]*\r?\n([\s\S]*?)```/g))
+          .map((match, index) => ({ language: match[1] || '', code: match[2].trim(), index }))
+          .filter((block) => isGdscriptLanguage(block.language) && block.code.length > 0);
+        if (gdBlocks.length > 0) {
+          const primaryBlock = gdBlocks.reduce((best, cur) => (cur.code.length >= best.code.length ? cur : best), gdBlocks[0]);
+          const blockKey = `${assistantMessage.id}:${primaryBlock.index}`;
+          const sketchTitle = inferGodotSketchTitle(primaryBlock.code, promptText);
+          void runGodotQuickRunBlock(blockKey, primaryBlock.code, sketchTitle, true);
+        }
+      }
       if (route.intent === 'build' && !patchRequested && cleanResult.trim() && (cleanResult.trim().endsWith('?') || !generatedArtifact || attachedFiles.length > 0)) {
         const asksClarification = cleanResult.trim().endsWith('?');
         recordActivity(asksClarification ? 'Build clarification requested' : 'Build planning response received', asksClarification ? 'Answer the clarification before requesting a patch.' : 'Review this response before requesting a patch.');
@@ -3581,28 +3735,138 @@ export const JinkyServiceWorkspace: React.FC = () => {
                             <span className="text-[10px] text-slate-500">{generatedCodeBlocks.length} code block{generatedCodeBlocks.length === 1 ? '' : 's'}</span>
                           </div>
                           <div className="space-y-2">
-                            {generatedCodeBlocks.map(block => (
+                            {generatedCodeBlocks.map(block => {
+                              const isGd = isGdscriptLanguage(block.language);
+                              const blockKey = `${message.id}:${block.index}`;
+                              const runState = godotRunStates[blockKey];
+                              const blockTitle = isGd ? inferGodotSketchTitle(block.code, creativeBrief) : '';
+                              return (
                               <details key={block.index} className="overflow-hidden rounded border border-slate-800" open={generatedCodeBlocks.length === 1}>
-                                <summary className="flex cursor-pointer items-center justify-between gap-2 bg-[#111720] px-2.5 py-1.5 text-[10px] text-slate-300">
+                                <summary className="flex flex-wrap cursor-pointer items-center justify-between gap-2 bg-[#111720] px-2.5 py-1.5 text-[10px] text-slate-300">
                                   <span>{block.language.toUpperCase()} · {block.code.split('\n').length} lines</span>
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.preventDefault();
-                                      event.stopPropagation();
-                                      void navigator.clipboard?.writeText(block.code).catch(() => undefined);
-                                      setNotice(`Copied ${block.language.toUpperCase()} code block.`);
-                                    }}
-                                    className="rounded border border-slate-700 bg-[#0B0F15] px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800"
-                                  >
-                                    Copy
-                                  </button>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {isGd && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={runState?.status === 'running'}
+                                          onClick={(event) => {
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                            void runGodotQuickRunBlock(blockKey, block.code, blockTitle, true);
+                                          }}
+                                          className="inline-flex items-center gap-1 rounded border border-sky-500/60 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-100 hover:bg-sky-500/25 disabled:opacity-50"
+                                        >
+                                          <Play className="h-2.5 w-2.5" /> {runState?.status === 'running' ? 'Checking…' : 'Run in Godot'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={runState?.status === 'running' || Boolean(runState?.openingMode)}
+                                          onClick={(event) => {
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                            void openGodotQuickRunBlock(blockKey, block.code, blockTitle, 'godot');
+                                          }}
+                                          className="inline-flex items-center gap-1 rounded border border-slate-600 bg-[#0B0F15] px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                                        >
+                                          <ExternalLink className="h-2.5 w-2.5" /> {runState?.openingMode === 'godot' ? 'Opening…' : 'Open in Editor'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={runState?.status === 'running' || Boolean(runState?.openingMode)}
+                                          onClick={(event) => {
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                            void openGodotQuickRunBlock(blockKey, block.code, blockTitle, 'play');
+                                          }}
+                                          className="inline-flex items-center gap-1 rounded border border-emerald-500/50 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-100 hover:bg-emerald-500/25 disabled:opacity-50"
+                                        >
+                                          <Play className="h-2.5 w-2.5" /> Play
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={runState?.status === 'running' || Boolean(runState?.openingMode)}
+                                          onClick={(event) => {
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                            void openGodotQuickRunBlock(blockKey, block.code, blockTitle, 'vscode');
+                                          }}
+                                          className="inline-flex items-center gap-1 rounded border border-slate-600 bg-[#0B0F15] px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                                        >
+                                          <ExternalLink className="h-2.5 w-2.5" /> VS Code
+                                        </button>
+                                      </>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={(event) => {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                        void navigator.clipboard?.writeText(block.code).catch(() => undefined);
+                                        setNotice(`Copied ${block.language.toUpperCase()} code block.`);
+                                      }}
+                                      className="rounded border border-slate-700 bg-[#0B0F15] px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800"
+                                    >
+                                      Copy
+                                    </button>
+                                  </div>
                                 </summary>
+                                {isGd && runState && (
+                                  <div className={
+                                    'border-b px-2.5 py-1.5 text-[10px] ' +
+                                    (runState.status === 'error'
+                                      ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+                                      : runState.status === 'ok'
+                                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                                        : runState.status === 'unavailable'
+                                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+                                          : 'border-sky-500/35 bg-sky-500/10 text-sky-200')
+                                  }>
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span>{runState.summary}</span>
+                                      {runState.status === 'error' && (
+                                        <button
+                                          type="button"
+                                          disabled={generating || !status?.ready || pendingPatch !== null}
+                                          onClick={() => {
+                                            const exactErr = (runState.errorOutput || runState.summary || 'Godot --check-only failed.').slice(0, 1800);
+                                            recordActivity('Requested Godot script fix from Jinky', exactErr.split('\n')[0] || 'Godot error');
+                                            void runInferenceTurn({
+                                              promptText: [
+                                                'Fix the Godot 4.8 GDScript error reported by `godot --headless --check-only --script res://main.gd`:',
+                                                '```\n' + exactErr + '\n```',
+                                                'Here is the current `main.gd`:',
+                                                '```gdscript\n' + block.code + '\n```',
+                                                'Return the complete, corrected `main.gd` inside a single ```gdscript code block.',
+                                              ].join('\n\n'),
+                                              clearInput: false,
+                                              intentOverride: 'build',
+                                              forceThinkingOff: true,
+                                              responseLengthOverride: 'detailed',
+                                            });
+                                          }}
+                                          className="rounded border border-rose-400/60 bg-rose-500/20 px-2 py-0.5 text-[10px] font-medium text-rose-100 hover:bg-rose-500/30 disabled:opacity-40"
+                                        >
+                                          Ask Jinky to fix
+                                        </button>
+                                      )}
+                                    </div>
+                                    {runState.projectDir && (
+                                      <p className="mt-0.5 break-all text-[9px] text-slate-400">
+                                        Project: <code>{runState.projectDir}</code>{runState.rootNodeType ? ` · Root: ${runState.rootNodeType}` : ''}
+                                      </p>
+                                    )}
+                                    {runState.errorOutput && (
+                                      <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-black/50 p-1.5 font-mono text-[9px] text-rose-200">{runState.errorOutput}</pre>
+                                    )}
+                                  </div>
+                                )}
                                 <pre className="max-h-[520px] overflow-auto whitespace-pre p-3 font-mono text-[11px] leading-relaxed text-slate-200"><code>{block.code}</code></pre>
                               </details>
-                            ))}
+                              );
+                            })}
                           </div>
-                          <p className="mt-2 text-[10px] text-slate-500">Source is displayed verbatim. Single-file HTML runs in Live App Preview; JSX/TSX requires a project build.</p>
+                          <p className="mt-2 text-[10px] text-slate-500">Source is displayed verbatim. Single-file HTML runs in Live App Preview; GDScript blocks auto-build and check in Godot 4.8 when Auto-run Godot is enabled; JSX/TSX requires a project build.</p>
                         </section>
                       )}
                       {message.role === 'assistant' && message.state !== 'streaming' && (message.truncated || (message.state === 'stopped' && parsed.content.length > 0) || (message.state === 'interrupted' && parsed.content.length > 0)) && (
@@ -4100,6 +4364,18 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     <InfoTooltip
                       label="Auto-open Live App Preview"
                       description="Automatically opens single-file HTML, HTML+CSS/JS, or SVG output in the sandboxed Live App Preview panel as soon as Jinky finishes responding."
+                    />
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
+                    <input
+                      type="checkbox"
+                      checked={autoRunGodot}
+                      onChange={(event) => setAutoRunGodot(event.target.checked)}
+                    />
+                    <span>Auto-run Godot</span>
+                    <InfoTooltip
+                      label="Auto-build & check GDScript in Godot 4.8"
+                      description="Whenever Jinky finishes a ```gdscript reply, PanelForge creates a Godot 4.8 project (project.godot with WASD/Arrow Input Maps, Main.tscn matching the script's extends node type, and main.gd), runs Godot --check-only with --log-file, and launches the game window if it passes."
                     />
                   </label>
                 </div>

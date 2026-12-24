@@ -7,6 +7,16 @@
 
 ---
 
+## v1.6.387 — 2026-12-23 — Auto-run Godot for GDScript replies & 3D Nightfall Survivor (PBR)
+
+- Recreated Jinky's automatic GDScript workflow: added an **Auto-run Godot** toggle (ON by default, persisted in UI preferences) next to **Auto-preview HTML** in the composer bar. When a reply finishes with a ```` ```gdscript ```` (or ```` ```gd ````) block, PanelForge generates a complete Godot 4.8 project (`project.godot` with WASD/Arrow/Space/Shift Input Maps, `Main.tscn` matching the script's `extends` node type, and `main.gd`), runs Godot `--headless --check-only --log-file`, and launches the game window directly when clean.
+- Added per-block **Run in Godot**, **Open in Editor**, **Play**, **VS Code**, and—when Godot flags a script error—a one-click **Ask Jinky to fix** action inside **Generated source code**. Fixed stale `runId` lookup when creating and opening a quick-run project in one click.
+- Added **3D: Nightfall Survivor (PBR)** as a new automated Godot 4.8 pipeline template alongside 2D Nightfall Survivor and 3D Rover Delivery, with zero-dependency procedural PBR textures (`cobble_albedo/normal/roughness`, `stone_wall_albedo/normal`, `metal_albedo`), 3 atmosphere presets (Moonlit Courtyard, Blood Moon Eclipse, Foggy Crypt), Forward+ lighting/shadows/glow/fog/ACES tonemapping (with GL Compatibility option), flickering flame braziers, multi-part armored hunter with cape & lantern, 4 enemy archetypes (Shadow Bats, Crypt Brutes, Lantern Wraiths, and Dread Lord mini-bosses), Arcane Dash, Consecrated Nova shockwave, floating 3D damage popups, spark/ember particles, camera shake, and a live mini-radar.
+- Added local-only routes `/api/jinky/godot/quick-run`, `/api/jinky/godot/quick-run/open`, `/api/jinky/projects/:projectId/godot-pipeline/survivor-3d`, and `/api/jinky/projects/:projectId/godot-pipeline/survivor-3d/open`, plus unit tests `tests/jinky-godot-quickrun.test.ts` and `tests/jinky-godot-survivor-3d.test.ts`.
+- Files: `server/services/jinky-godot-quickrun.ts`, `server/services/jinky-godot-survivor-3d.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyGodotPipelinePanel.tsx`, `tests/jinky-godot-quickrun.test.ts`, `tests/jinky-godot-survivor-3d.test.ts`, `package.json`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: unit tests, TypeScript lint, and Vite production build run in Linux container; live Godot 4.8 GUI/engine `--check-only` and runtime visual acceptance remain pending on Windows host (Godot binary is not installed in the container).
+- Dependencies: none.
+
 ## v1.6.386 — 2026-12-22 — Explicit generated source display in Jinky
 
 - Assistant responses containing fenced source blocks now also expose a dedicated **Generated source code** section with language labels, line counts, expandable source and preserved whitespace.
