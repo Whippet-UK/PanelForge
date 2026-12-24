@@ -1,7 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AppWindow, Bot, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, Cpu, ExternalLink, Eye, Globe, HelpCircle, Mic, MicOff, Play, Radio, RefreshCw, Send, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
+import { Activity, AppWindow, Bot, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, Cpu, ExternalLink, Eye, Globe, HelpCircle, ImagePlus, Mic, MicOff, Play, Radio, RefreshCw, Send, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { JinkyCodePreviewPanel, extractPreviewArtifact } from './JinkyCodePreviewPanel';
 import { JinkyCreativeRoutePlanner } from './JinkyCreativeRoutePlanner';
+import { JinkyPhotoEditCard } from './JinkyPhotoEditCard';
+import {
+  ALLOWED_JINKY_PHOTO_TYPES,
+  JINKY_PHOTO_ROLE_SHORT_LABELS,
+  MAX_JINKY_ATTACHED_PHOTOS,
+  MAX_JINKY_PHOTO_RAW_BYTES,
+  inferDefaultEditStrength,
+  inferPhotoRoleForUpload,
+  shouldOpenPhotoEditCard,
+  stripPhotoDataUrlsFromMessage,
+  type JinkyAttachedPhoto,
+  type JinkyPhotoRole,
+  type JinkyPhotoSummary,
+} from '../../utils/jinkyPhotoAttachments';
 import { JinkyProjectManager, type JinkyProjectContext, type JinkyProjectCheckpoint, type JinkyProjectRecord, type JinkyProjectWorkspaceEntry } from './JinkyProjectManager';
 import { JinkyProfileShortcodesPanel } from './JinkyProfileShortcodesPanel';
 import { JinkyLocalRagPanel } from './JinkyLocalRagPanel';
@@ -241,6 +255,8 @@ interface ChatMessage {
   creativeTask?: JinkyDirectCreativeJob;
   autonomousRoute?: JinkyAutonomousRoute;
   autoProposeDag?: boolean;
+  attachedPhotos?: JinkyPhotoSummary[];
+  photoEdit?: { photos: JinkyPhotoSummary[]; prompt: string; strength: number };
 }
 
 interface ActivityGroupItem {
@@ -598,6 +614,9 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [workspaceEntries, setWorkspaceEntries] = useState<WorkspaceEntry[]>([]);
   const [workspaceFilePath, setWorkspaceFilePath] = useState('');
   const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFile[]>([]);
+  const [attachedPhotos, setAttachedPhotos] = useState<JinkyAttachedPhoto[]>([]);
+  const [composerDragActive, setComposerDragActive] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const [pendingPatch, setPendingPatch] = useState<PendingPatch | null>(null);
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
@@ -780,6 +799,99 @@ export const JinkyServiceWorkspace: React.FC = () => {
     firstPromptToken === '/?' ||
     ((firstPromptToken === '/lhm' || firstPromptToken === '/fps' || firstPromptToken === '/forge') &&
       !/(?:^|\s)--ask(?:\s|$)/i.test(prompt));
+  const willRoutePhotoEdit = shouldOpenPhotoEditCard(attachedPhotos.length, prompt, jobMode);
+  const canSendCurrentPrompt = Boolean(
+    prompt.trim() &&
+    (status?.ready || isDirectHelpPrompt || willRoutePhotoEdit) &&
+    !generating &&
+    pendingPatch === null,
+  );
+  const readPhotoDimensions = (dataUrl: string): Promise<{ width: number; height: number }> =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ width: img.naturalWidth || 1024, height: img.naturalHeight || 1024 });
+      img.onerror = () => resolve({ width: 1024, height: 1024 });
+      img.src = dataUrl;
+    });
+  const addPhotoFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList).filter((file) => file.type.startsWith('image/'));
+    if (files.length === 0) return;
+    setError(null);
+    const remaining = MAX_JINKY_ATTACHED_PHOTOS - attachedPhotos.length;
+    if (remaining <= 0) {
+      setError(`You can attach up to ${MAX_JINKY_ATTACHED_PHOTOS} photos per prompt. Remove one first.`);
+      return;
+    }
+    const nextPhotos: JinkyAttachedPhoto[] = [];
+    const currentSnapshot = [...attachedPhotos];
+    for (const file of files.slice(0, remaining)) {
+      if (!ALLOWED_JINKY_PHOTO_TYPES.has(file.type.toLowerCase())) {
+        setError(`Unsupported image type (${file.type || file.name}). Use PNG, JPEG, or WebP.`);
+        continue;
+      }
+      if (file.size > MAX_JINKY_PHOTO_RAW_BYTES) {
+        setError(`${file.name} exceeds the 12 MB upload limit.`);
+        continue;
+      }
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+        reader.readAsDataURL(file);
+      }).catch(() => '');
+      if (!dataUrl) {
+        setError(`Could not read ${file.name}.`);
+        continue;
+      }
+      const dims = await readPhotoDimensions(dataUrl);
+      const role = inferPhotoRoleForUpload(currentSnapshot, prompt);
+      const item: JinkyAttachedPhoto = {
+        id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        name: file.name || 'photo.png',
+        mimeType: file.type,
+        sizeBytes: file.size,
+        width: dims.width,
+        height: dims.height,
+        dataUrl,
+        role,
+      };
+      nextPhotos.push(item);
+      currentSnapshot.push(item);
+    }
+    if (nextPhotos.length > 0) {
+      setAttachedPhotos((prev) => [...prev, ...nextPhotos].slice(0, MAX_JINKY_ATTACHED_PHOTOS));
+      recordActivity(
+        `Attached ${nextPhotos.length} photo${nextPhotos.length === 1 ? '' : 's'} to prompt`,
+        nextPhotos.map((p) => `${p.name} (${p.role})`).join(', '),
+      );
+    }
+  };
+  const updateAttachedPhotoRole = (id: string, nextRole: JinkyPhotoRole) => {
+    setAttachedPhotos((prev) =>
+      prev.map((photo) => {
+        if (photo.id === id) return { ...photo, role: nextRole };
+        if (nextRole === 'base' && photo.role === 'base') return { ...photo, role: 'style-ref' };
+        return photo;
+      }),
+    );
+  };
+  const removeAttachedPhoto = (id: string) => {
+    setAttachedPhotos((prev) => {
+      const next = prev.filter((photo) => photo.id !== id);
+      if (next.length > 0 && !next.some((photo) => photo.role === 'base')) {
+        next[0] = { ...next[0], role: 'base' };
+      }
+      return next;
+    });
+  };
+  const useEditedPhotoAsBase = (photo: JinkyAttachedPhoto) => {
+    setAttachedPhotos((prev) => {
+      const others = prev.filter((item) => item.role !== 'base').slice(0, MAX_JINKY_ATTACHED_PHOTOS - 1);
+      return [{ ...photo, role: 'base' }, ...others];
+    });
+    setNotice('Loaded edited image into the prompt box as the new Base photo. Describe your next tweak and send.');
+    window.requestAnimationFrame(() => promptInputRef.current?.focus());
+  };
   const slashSuggestions = useMemo(() => {
     if (autocompleteDismissed || generating || scrapeCommands.length === 0) return [];
     if (!prompt.startsWith('/')) return [];
@@ -1383,7 +1495,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     messageSaveTimerRef.current = window.setTimeout(() => {
       messageSaveTimerRef.current = null;
       try {
-        localStorage.setItem(MESSAGE_STORAGE_KEY, JSON.stringify(generalMessagesRef.current));
+        localStorage.setItem(MESSAGE_STORAGE_KEY, JSON.stringify(generalMessagesRef.current.map(stripPhotoDataUrlsFromMessage)));
       } catch {
         setNotice('Conversation could not be saved in this browser storage.');
       }
@@ -1403,7 +1515,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   useEffect(() => () => {
     if (messageSaveTimerRef.current !== null) window.clearTimeout(messageSaveTimerRef.current);
     try {
-      if (!activeProjectRef.current) localStorage.setItem(MESSAGE_STORAGE_KEY, JSON.stringify(messagesRef.current));
+      if (!activeProjectRef.current) localStorage.setItem(MESSAGE_STORAGE_KEY, JSON.stringify(messagesRef.current.map(stripPhotoDataUrlsFromMessage)));
     } catch {
       // Keep the latest conversation in memory when browser storage is unavailable.
     }
@@ -2024,6 +2136,47 @@ export const JinkyServiceWorkspace: React.FC = () => {
       firstToken === '/?' ||
       ((firstToken === '/lhm' || firstToken === '/fps' || firstToken === '/forge') &&
         !/(?:^|\s)--ask(?:\s|$)/i.test(promptText));
+    const photosForTurn = options.clearInput ? [...attachedPhotos] : [];
+    const routeToPhotoEdit = !options.patchRequestedOverride && shouldOpenPhotoEditCard(photosForTurn.length, promptText, jobMode);
+    if (routeToPhotoEdit && !generating && !pendingPatch) {
+      cancelVoiceOutput();
+      const suggestedStrength = inferDefaultEditStrength(promptText);
+      const hasFaceRef = photosForTurn.some((p) => p.role === 'face-ref');
+      const userMessage: ChatMessage = {
+        id: makeMessageId(),
+        role: 'user',
+        content: promptText,
+        attachedPhotos: photosForTurn,
+      };
+      const assistantMessage: ChatMessage = {
+        id: makeMessageId(),
+        role: 'assistant',
+        content: hasFaceRef
+          ? 'Ready to edit your photo with the face reference attached. Check the photo roles and edit strength below, then click Edit photo (Approve & run) to run it through local ComfyUI Image Studio.'
+          : 'Ready to edit your photo. Adjust the edit strength or role labels below, then click Edit photo (Approve & run) to run it through local ComfyUI Image Studio.',
+        photoEdit: {
+          photos: photosForTurn,
+          prompt: promptText,
+          strength: suggestedStrength,
+        },
+      };
+      lastAssistantTurnIdRef.current = assistantMessage.id;
+      setMessages((current) => [
+        ...current.map((message) => !options.patchRequestedOverride && message.buildPlan ? { ...message, buildPlan: false } : message),
+        userMessage,
+        assistantMessage,
+      ].slice(-MAX_SAVED_MESSAGES));
+      if (options.clearInput) {
+        setPrompt('');
+        setAttachedPhotos([]);
+        setPromptHistory((current) => [promptText, ...current.filter((item) => item !== promptText)].slice(0, 20));
+      }
+      setAutocompleteDismissed(false); setShowCommandsCard(false); setPatchRequestArmed(false);
+      setPendingPatch(null); setMetrics(null); setError(null);
+      setNotice('Photo edit ready below. Review roles and strength, then click Edit photo (Approve & run).');
+      recordActivity('Photo edit card prepared', `${photosForTurn.length} photo(s) · strength ${suggestedStrength.toFixed(2)}${hasFaceRef ? ' · FaceSwap' : ''}`, 'success');
+      return;
+    }
     const autonomousRoute = !options.patchRequestedOverride ? resolveJinkyAutonomousRoute(jobMode, promptText) : null;
     const directCreativeJob = autonomousRoute?.directJob ?? null;
     if (autonomousRoute?.kind === 'multi-stage-dag' && !generating && !pendingPatch) {
@@ -2149,7 +2302,12 @@ export const JinkyServiceWorkspace: React.FC = () => {
     const continuationStartsInCodeBlock = Boolean(
       continuationTarget && (((continuationBase.match(/```/g) ?? []).length % 2) === 1),
     );
-    const userMessage: ChatMessage = { id: makeMessageId(), role: 'user', content: promptText };
+    const userMessage: ChatMessage = {
+      id: makeMessageId(),
+      role: 'user',
+      content: promptText,
+      ...(photosForTurn.length > 0 ? { attachedPhotos: photosForTurn } : {}),
+    };
     const assistantMessage: ChatMessage = continuationTarget
       ? { ...continuationTarget, state: 'streaming', truncated: undefined }
       : { id: makeMessageId(), role: 'assistant', content: '', state: 'streaming' };
@@ -2234,6 +2392,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     }
     if (options.clearInput) {
       setPrompt('');
+      if (photosForTurn.length > 0) setAttachedPhotos([]);
       setPromptHistory((current) => [promptText, ...current.filter((item) => item !== promptText)].slice(0, 20));
     }
     setAutocompleteDismissed(false);
@@ -2328,6 +2487,15 @@ export const JinkyServiceWorkspace: React.FC = () => {
             sha256: file.sha256,
             ...(file.sliced && file.lineRange ? file.lineRange : {}),
           })),
+          ...(photosForTurn.length > 0
+            ? {
+                attachedImages: photosForTurn.map((photo) => ({
+                  dataUrl: photo.dataUrl,
+                  role: photo.role,
+                  name: photo.name,
+                })),
+              }
+            : {}),
         }),
         signal: controller.signal,
       });
@@ -3727,7 +3895,33 @@ export const JinkyServiceWorkspace: React.FC = () => {
                           <p className="mt-0.5 text-slate-300">Review the plan below. To make file changes, select complete workspace files and explicitly prepare a patch request.</p>
                         </div>
                       )}
+                      {message.attachedPhotos && message.attachedPhotos.length > 0 && (
+                        <div className="mb-2 flex flex-wrap gap-2">
+                          {message.attachedPhotos.map((photo) => (
+                            <div key={photo.id} className="flex items-center gap-2 rounded-md border border-slate-700/80 bg-[#0D1016] p-1.5">
+                              {photo.dataUrl ? (
+                                <img src={photo.dataUrl} alt={photo.name} className="h-12 w-12 rounded object-cover border border-slate-700/60" />
+                              ) : (
+                                <div className="flex h-12 w-12 items-center justify-center rounded border border-slate-700/60 bg-slate-900 text-[9px] text-slate-500">Photo</div>
+                              )}
+                              <div className="min-w-0">
+                                <div className="max-w-[140px] truncate text-[10px] text-slate-200" title={photo.name}>{photo.name}</div>
+                                <div className="text-[9px] font-medium uppercase tracking-wide text-sky-300">{JINKY_PHOTO_ROLE_SHORT_LABELS[photo.role]}</div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {parsed.content && <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-200">{parsed.content}</pre>}
+                      {message.photoEdit && (
+                        <JinkyPhotoEditCard
+                          initialPrompt={message.photoEdit.prompt}
+                          photos={message.photoEdit.photos}
+                          initialStrength={message.photoEdit.strength}
+                          onUseAsBase={useEditedPhotoAsBase}
+                          onActivity={recordActivity}
+                        />
+                      )}
                       {generatedCodeBlocks.length > 0 && (
                         <section className="mt-3 rounded-md border border-slate-700 bg-[#090C11] p-2.5" aria-label="Generated source code">
                           <div className="mb-2 flex items-center justify-between gap-2">
@@ -4037,51 +4231,186 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 </section>
               )}
 
-              <textarea
-                ref={promptInputRef}
-                value={prompt}
-                onChange={(event) => {
-                  const nextValue = event.target.value;
-                  setPrompt(nextValue);
-                  setAutocompleteDismissed(false);
-                  setAutocompleteIndex(0);
+              <div
+                onDragEnter={(event) => {
+                  if (Array.from(event.dataTransfer?.types ?? []).includes('Files')) {
+                    event.preventDefault();
+                    setComposerDragActive(true);
+                  }
                 }}
-                onKeyDown={(event) => {
-                  if (slashSuggestions.length > 0) {
-                    if (event.key === 'ArrowDown') {
-                      event.preventDefault();
-                      setAutocompleteIndex((current) => (current + 1) % slashSuggestions.length);
-                      return;
+                onDragOver={(event) => {
+                  if (Array.from(event.dataTransfer?.types ?? []).includes('Files')) {
+                    event.preventDefault();
+                    setComposerDragActive(true);
+                  }
+                }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setComposerDragActive(false);
+                  }
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setComposerDragActive(false);
+                  if (event.dataTransfer?.files?.length) {
+                    void addPhotoFiles(event.dataTransfer.files);
+                  }
+                }}
+                className={
+                  'relative rounded-xl border bg-[#0D1016] transition-colors ' +
+                  (composerDragActive
+                    ? 'border-sky-400 bg-sky-950/20 ring-1 ring-sky-400/50'
+                    : 'border-slate-800 focus-within:border-red-500')
+                }
+              >
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  multiple
+                  className="hidden"
+                  onChange={(event) => {
+                    if (event.target.files?.length) {
+                      void addPhotoFiles(event.target.files);
                     }
-                    if (event.key === 'ArrowUp') {
+                    event.target.value = '';
+                  }}
+                />
+                {composerDragActive && (
+                  <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-sky-950/75 text-xs font-medium text-sky-100">
+                    Drop photos to attach (PNG, JPEG, WebP · up to {MAX_JINKY_ATTACHED_PHOTOS})
+                  </div>
+                )}
+                {attachedPhotos.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/80 px-3 pt-2.5 pb-2">
+                    {attachedPhotos.map((photo) => (
+                      <div key={photo.id} className="group relative flex items-center gap-2 rounded-lg border border-slate-700/80 bg-[#141923] p-1 pr-2">
+                        <img
+                          src={photo.dataUrl}
+                          alt={photo.name}
+                          className="h-12 w-12 rounded-md object-cover border border-slate-700/60"
+                        />
+                        <div className="min-w-0 space-y-1">
+                          <div className="max-w-[110px] truncate text-[10px] text-slate-200" title={photo.name}>
+                            {photo.name}
+                          </div>
+                          <select
+                            value={photo.role}
+                            aria-label={`Photo role for ${photo.name}`}
+                            onChange={(event) => updateAttachedPhotoRole(photo.id, event.target.value as JinkyPhotoRole)}
+                            className="rounded border border-slate-700 bg-[#0B0F15] px-1 py-0.5 text-[9px] text-sky-200 focus:border-sky-500 focus:outline-none"
+                          >
+                            <option value="base">Base</option>
+                            <option value="face-ref">Face</option>
+                            <option value="style-ref">Ref</option>
+                            <option value="structure">Edges</option>
+                          </select>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeAttachedPhoto(photo.id)}
+                          title={`Remove ${photo.name}`}
+                          aria-label={`Remove ${photo.name}`}
+                          className="ml-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-slate-700 bg-[#0B0F15] text-slate-400 hover:border-red-500/70 hover:text-red-300"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <textarea
+                  ref={promptInputRef}
+                  value={prompt}
+                  onChange={(event) => {
+                    const nextValue = event.target.value;
+                    setPrompt(nextValue);
+                    setAutocompleteDismissed(false);
+                    setAutocompleteIndex(0);
+                  }}
+                  onPaste={(event) => {
+                    const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'));
+                    if (files.length > 0) {
                       event.preventDefault();
-                      setAutocompleteIndex((current) => (current - 1 + slashSuggestions.length) % slashSuggestions.length);
-                      return;
+                      void addPhotoFiles(files);
                     }
-                    if (event.key === 'Escape') {
-                      event.preventDefault();
-                      setAutocompleteDismissed(true);
-                      return;
-                    }
-                    if (event.key === 'Tab' || (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.shiftKey)) {
-                      const picked = slashSuggestions[Math.min(autocompleteIndex, slashSuggestions.length - 1)];
-                      if (picked) {
+                  }}
+                  onKeyDown={(event) => {
+                    if (slashSuggestions.length > 0) {
+                      if (event.key === 'ArrowDown') {
                         event.preventDefault();
-                        applySlashTemplate(picked.command === '/help-scrape' ? '/help-scrape' : `${picked.command} `);
+                        setAutocompleteIndex((current) => (current + 1) % slashSuggestions.length);
                         return;
                       }
+                      if (event.key === 'ArrowUp') {
+                        event.preventDefault();
+                        setAutocompleteIndex((current) => (current - 1 + slashSuggestions.length) % slashSuggestions.length);
+                        return;
+                      }
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        setAutocompleteDismissed(true);
+                        return;
+                      }
+                      if (event.key === 'Tab' || (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.shiftKey)) {
+                        const picked = slashSuggestions[Math.min(autocompleteIndex, slashSuggestions.length - 1)];
+                        if (picked) {
+                          event.preventDefault();
+                          applySlashTemplate(picked.command === '/help-scrape' ? '/help-scrape' : `${picked.command} `);
+                          return;
+                        }
+                      }
                     }
-                  }
-                  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && (status?.ready || isDirectHelpPrompt) && prompt.trim() && !generating && pendingPatch === null) {
-                    event.preventDefault();
-                    void sendPrompt(event);
-                  }
-                }}
-                maxLength={20000}
-                rows={3}
-                placeholder="Ask Jinky a question, enter a prompt, or type / for scrape commands… (Ctrl+Enter to send)"
-                className="w-full resize-y rounded-md border border-slate-800 bg-[#0D1016] p-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-500 focus:outline-none"
-              />
+                    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && canSendCurrentPrompt) {
+                      event.preventDefault();
+                      void sendPrompt(event);
+                    }
+                  }}
+                  maxLength={20000}
+                  rows={3}
+                  placeholder={attachedPhotos.length > 0
+                    ? 'Describe how to edit your photo (e.g. "make her face look like the second photo", "warmer lighting")… (Ctrl+Enter to send)'
+                    : 'Ask Jinky anything, drop or paste photos to edit, or type / for commands… (Ctrl+Enter to send)'}
+                  className="w-full resize-y bg-transparent px-3 pt-3 pb-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/60 px-2.5 py-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={generating || attachedPhotos.length >= MAX_JINKY_ATTACHED_PHOTOS}
+                      onClick={() => photoInputRef.current?.click()}
+                      title="Attach photos (PNG, JPEG, WebP · up to 4) to edit, swap faces, or match references"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#141923] px-2.5 py-1 text-[11px] text-slate-200 hover:border-sky-500/60 hover:text-sky-200 disabled:opacity-40"
+                    >
+                      <ImagePlus className="h-3.5 w-3.5" />
+                      <span>{attachedPhotos.length > 0 ? `Add photo (${attachedPhotos.length}/${MAX_JINKY_ATTACHED_PHOTOS})` : 'Attach photos'}</span>
+                    </button>
+                    {attachedPhotos.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAttachedPhotos([])}
+                        className="text-[10px] text-slate-500 hover:text-slate-300"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <InfoTooltip
+                      label="In-Prompt Photo Upload & Roles"
+                      description="Attach, drag-and-drop, or paste up to 4 PNG/JPEG/WebP photos directly inside the prompt. Mark the photo to change as Base, a face to match as Face (ComfyUI ReActorFaceSwap), a look/part reference as Ref (IP-Adapter), or pose/edges as Edges (PyraCanny). You can also ask vision questions when a --mmproj vision model is loaded."
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {voiceSpeaking && !generating && (
+                      <button type="button" onClick={cancelVoiceOutput} className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/50 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-200 whitespace-nowrap shrink-0"><VolumeX className="h-3.5 w-3.5" /> Stop audio</button>
+                    )}
+                    {generating ? (
+                      <button type="button" onClick={stopGeneration} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-[11px] text-slate-200 whitespace-nowrap shrink-0"><Square className="h-3 w-3" /> Stop</button>
+                    ) : (
+                      <button type="submit" disabled={!canSendCurrentPrompt} className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-red-500 disabled:opacity-45 whitespace-nowrap shrink-0"><Send className="h-3.5 w-3.5" /> {willRoutePhotoEdit ? 'Prepare edit' : 'Send prompt'}</button>
+                    )}
+                  </div>
+                </div>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <label htmlFor="jinky-job-mode" className="inline-flex items-center gap-1 text-[10px] text-slate-500">
                   <span>Job / Tool</span>
@@ -4378,16 +4707,6 @@ export const JinkyServiceWorkspace: React.FC = () => {
                       description="Whenever Jinky finishes a ```gdscript reply, PanelForge creates a Godot 4.8 project (project.godot with WASD/Arrow Input Maps, Main.tscn matching the script's extends node type, and main.gd), runs Godot --check-only with --log-file, and launches the game window if it passes."
                     />
                   </label>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {voiceSpeaking && !generating && (
-                    <button type="button" onClick={cancelVoiceOutput} className="inline-flex items-center gap-1.5 rounded-md border border-red-500/50 bg-red-500/10 px-3 py-2 text-xs text-red-200 whitespace-nowrap shrink-0"><VolumeX className="h-3.5 w-3.5" /> Stop audio</button>
-                  )}
-                  {generating ? (
-                    <button type="button" onClick={stopGeneration} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-200 whitespace-nowrap shrink-0"><Square className="h-3 w-3" /> Stop generation</button>
-                  ) : (
-                    <button type="submit" disabled={!prompt.trim() || (!status?.ready && !isDirectHelpPrompt) || pendingPatch !== null} className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap shrink-0"><Send className="h-3.5 w-3.5" /> Send prompt</button>
-                  )}
                 </div>
               </div>
             </form>

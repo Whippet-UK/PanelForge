@@ -7,6 +7,15 @@
 
 ---
 
+## v1.6.397 — 2026-12-24 — In-Prompt Photo Upload, Photo Edit / Face Swap Card & Vision Forwarding
+
+- **In-prompt photo upload composer (`src/components/jinky/JinkyServiceWorkspace.tsx`)**: Replaced the plain chat textarea with a unified rounded composer containing an inline multi-photo upload strip (`Attach photos` button up to 4 images, drag-and-drop overlay, and `Ctrl+V` clipboard paste). Each attached thumbnail supports one-click removal and an explicit role selector (`Base`, `Face`, `Ref`, `Edges`). Base64 `dataUrl` payloads are stripped via `stripPhotoDataUrlsFromMessage` before writing chat history to `localStorage`.
+- **Inline Photo Edit & Face Swap card (`src/components/jinky/JinkyPhotoEditCard.tsx`, `src/utils/jinkyPhotoAttachments.ts`)**: Edit/swap prompts route directly to an approval-gated inline card wired to PanelForge's existing local `POST /api/image-studio/generate` and `POST /api/image-studio/cancel` routes (`inpaintImageDataUrl`, `varyUpscaleMode`, `denoise`, `references` for `FaceSwap`/`ImagePrompt`/`PyraCanny`, and shared asset registration). Includes editable prompt, edit strength slider, reference influence slider, collapsible advanced settings (negative prompt, matched aspect-ratio dimensions, steps, CFG), honest ComfyUI-offline/error reporting, Before/After preview, **Save PNG**, and **Use as new base** chaining.
+- **Multimodal chat forwarding (`server.ts`)**: Extended `POST /api/jinky/chat` to validate up to 4 optional `attachedImages` (`png`/`jpeg`/`webp` data URLs, <= 28 MB base64 length). Forwards OpenAI-compatible `image_url` content parts strictly when a local vision projector (`config.mmprojPath`) is loaded; when no projector is loaded, keeps text-only payloads safe and appends a truthful note indicating Jinky cannot inspect pixels directly.
+- Files: `src/utils/jinkyPhotoAttachments.ts`, `src/components/jinky/JinkyPhotoEditCard.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `server.ts`, `tests/jinky-photo-attachments.test.ts`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: `tests/jinky-photo-attachments.test.ts` and existing Jinky scheduler/execution/task tests passed (`31/31`); TypeScript lint and Vite production build run in Linux container. Live ComfyUI editing (`ReActorFaceSwap` / `IPAdapter`) and `--mmproj` vision forwarding require testing on the user's Windows host with those local backends loaded.
+- Dependencies: none.
+
 ## v1.6.396 — 2026-12-24 — Jinky Low RAM/VRAM Override & Decluttered Chat Approval Preview
 
 - **Problem 1 (`resource-unavailable` blocking approved Image Studio runs)**: `image-studio` declares worst-case `4096 MB RAM` / `7000 MB VRAM` estimates. When a user explicitly approved running `"create an image of a mage"` with Jinky/Windows/browser already using part of RAM/VRAM, `executeJinkyTaskPlan` hard-blocked execution with no way to proceed even though ComfyUI manages its own VRAM offloading.

@@ -2964,6 +2964,20 @@ async function startServer() {
         return { role: item?.role, content: typeof item?.content === 'string' ? item.content.trim() : '' };
       })
       : prompt ? [{ role: 'user', content: prompt }] : [];
+    const rawAttachedImages: unknown[] = Array.isArray(req.body?.attachedImages) ? req.body.attachedImages : [];
+    const attachedImages: Array<{ dataUrl: string; role: string; name: string }> = rawAttachedImages
+      .slice(0, 4)
+      .map((item) => {
+        const entry = item as { dataUrl?: unknown; role?: unknown; name?: unknown };
+        const dataUrl = typeof entry?.dataUrl === 'string' ? entry.dataUrl : '';
+        if (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(dataUrl) || dataUrl.length > 28 * 1024 * 1024) {
+          return null;
+        }
+        const role = typeof entry?.role === 'string' ? entry.role.slice(0, 24) : 'base';
+        const name = typeof entry?.name === 'string' ? entry.name.slice(0, 120) : 'image';
+        return { dataUrl, role, name };
+      })
+      .filter((item): item is { dataUrl: string; role: string; name: string } => item !== null);
     if (messages.length === 0) return res.status(400).json({ error: 'Enter a prompt for Jinky.' });
     if (messages.length > 24 || messages.some((message) => (message.role !== 'user' && message.role !== 'assistant') || !message.content)) {
       return res.status(400).json({ error: 'Jinky conversation messages must contain up to 24 non-empty user/assistant messages.' });
@@ -3254,7 +3268,8 @@ async function startServer() {
         );
       }
 
-      const outgoingMessages = messages
+      const hasVisionProjector = Boolean(config.mmprojPath);
+      const outgoingMessages: Array<{ role: unknown; content: string | Array<Record<string, unknown>> }> = messages
         .map((msg, idx) => {
           if (idx < messages.length - 1) {
             return { ...msg, content: stripVerboseHistoryBlocks(msg.content) };
@@ -3265,13 +3280,26 @@ async function startServer() {
             const instruction = scrapeOutcome.promptInstruction || 'Summarize the provided <untrusted_web_context> factually without fabricating missing fields.';
             nextContent = `${instruction}\n\nCommand: ${msg.content}\n\n${scrapeOutcome.contextPayload}`;
           }
+          if (attachedImages.length > 0 && !hasVisionProjector) {
+            nextContent = `${nextContent}\n\n[System note: The user attached ${attachedImages.length} photo(s) (${attachedImages.map((img) => `${img.name} as ${img.role}`).join(', ')}), but the active llama-server model has no --mmproj vision projector loaded, so you cannot inspect the image pixels directly. Be honest about that and suggest loading a vision model with --mmproj (e.g. Qwen2.5-VL-7B, Qwen3.5-9B, Gemma-4-E4B, or Gemma-3-12B) or switching Job / Tool to Image Inpaint / Masked Edit to send the photo(s) directly to ComfyUI.]`;
+          }
           const useNoThinkToken = supportsNoThinkPromptToken(activeModelId) || supportsNoThinkPromptToken(path.basename(config.modelPath));
           if ((useNoThinkToken || Boolean(matchedScrape)) && !effectiveThinking && !nextContent.includes('/no_think')) {
             nextContent = `${nextContent}\n/no_think`;
           }
+          if (attachedImages.length > 0 && hasVisionProjector) {
+            const labels = attachedImages.map((img, i) => `Image ${i + 1}: ${img.name} (role: ${img.role})`).join(', ');
+            return {
+              ...msg,
+              content: [
+                { type: 'text', text: `${nextContent}\n\nAttached photos: ${labels}` },
+                ...attachedImages.map((img) => ({ type: 'image_url', image_url: { url: img.dataUrl } })),
+              ],
+            };
+          }
           return { ...msg, content: nextContent };
         })
-        .filter((msg) => msg.content.trim().length > 0);
+        .filter((msg) => (typeof msg.content === 'string' ? msg.content.trim().length > 0 : msg.content.length > 0));
 
       let webSearch: TavilySearchResponse | null = null;
       const latestQuery = messages[messages.length - 1].content;
