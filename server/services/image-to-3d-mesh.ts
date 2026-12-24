@@ -1440,36 +1440,78 @@ export async function unloadTriposrVram(deps?: { fetchImpl?: typeof fetch; sidec
   }
 }
 
+const DIRECT_DOWNLOAD_WEIGHTS_PY = [
+  'import os, pathlib',
+  'from huggingface_hub import hf_hub_download',
+  'model_dir = pathlib.Path(os.environ["TRIPOSR_MODEL_DIR"])',
+  'model_dir.mkdir(parents=True, exist_ok=True)',
+  'for fname in ("config.yaml", "model.ckpt"):',
+  '    dest = model_dir / fname',
+  '    if not dest.is_file():',
+  '        hf_hub_download(repo_id="stabilityai/TripoSR", filename=fname, local_dir=str(model_dir))',
+  'print("TRIPOSR_WEIGHTS_OK")',
+].join('\n');
+
 export async function downloadTriposrWeights(deps?: { fetchImpl?: typeof fetch; sidecarUrl?: string }) {
   const paths = getTriposrPaths();
   const baseUrl = deps?.sidecarUrl?.replace(/\/+$/, '') || paths.baseUrl;
   const fetchImpl = deps?.fetchImpl ?? fetch;
+
+  let shouldFallbackToPython = false;
+  let sidecarError: string | null = null;
   try {
     const resp = await fetchImpl(`${baseUrl}/download-weights`, {
       method: 'POST',
       signal: AbortSignal.timeout(900_000),
     });
     const data = await resp.json().catch(() => ({} as Record<string, any>));
-    if (!resp.ok) {
-      const msg = typeof data?.detail === 'string' ? data.detail : `HTTP ${resp.status}`;
+    if (resp.ok) {
       return {
-        ok: false,
-        error: msg,
+        ok: true,
+        note: 'Downloaded stabilityai/TripoSR weights (config.yaml + model.ckpt). TripoSR is ready!',
         status: await getMesh3dEngineStatus(deps),
       };
     }
-    return {
-      ok: true,
-      note: 'Downloaded stabilityai/TripoSR weights (config.yaml + model.ckpt). TripoSR is ready!',
-      status: await getMesh3dEngineStatus(deps),
-    };
+    if (resp.status === 404) {
+      shouldFallbackToPython = true;
+    } else {
+      sidecarError = typeof data?.detail === 'string' ? data.detail : `HTTP ${resp.status}`;
+    }
   } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : 'Could not reach TripoSR sidecar to download weights.',
-      status: await getMesh3dEngineStatus(deps),
-    };
+    shouldFallbackToPython = true;
+    sidecarError = err instanceof Error ? err.message : 'Could not reach TripoSR sidecar.';
   }
+
+  if (shouldFallbackToPython && (await fileExists(paths.venvPython))) {
+    try {
+      await execFileAsync(paths.venvPython, ['-c', DIRECT_DOWNLOAD_WEIGHTS_PY], {
+        env: { ...process.env, TRIPOSR_MODEL_DIR: paths.modelDir },
+        timeout: 900_000,
+        windowsHide: true,
+        maxBuffer: 4 * 1024 * 1024,
+      });
+      return {
+        ok: true,
+        note: 'Downloaded stabilityai/TripoSR weights (config.yaml + model.ckpt) directly into local model folder. TripoSR is ready!',
+        status: await getMesh3dEngineStatus(deps),
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Direct Python weight download failed.';
+      return {
+        ok: false,
+        error: `Weight download failed: ${msg}`,
+        status: await getMesh3dEngineStatus(deps),
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    error: sidecarError
+      ? `Weight download failed: ${sidecarError}`
+      : 'Could not download TripoSR weights. Restart scripts\\Start-TripoSR.bat (so it picks up the new /download-weights route) and try again.',
+    status: await getMesh3dEngineStatus(deps),
+  };
 }
 
 async function runTriposrSidecarJob(

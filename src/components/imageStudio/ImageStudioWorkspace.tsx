@@ -57,8 +57,49 @@ interface ImageStudioWorkspaceProps {
 
 const HISTORY_STORAGE_KEY = 'jinkymark.imageStudio.history.v1';
 const CONFIG_STORAGE_KEY = 'jinkymark.imageStudio.config.v1';
-const MAX_HISTORY_ITEMS = 16;
+const PROMPT_STORAGE_KEY = 'jinkymark.imageStudio.prompt.v1';
+const ACTIVE_ASSET_STORAGE_KEY = 'jinkymark.imageStudio.activeAsset.v1';
+const MAX_HISTORY_ITEMS = 48;
 const MAX_VRAM_SAMPLES = 30;
+
+interface SavedCreativeImageAsset {
+  assetId: string;
+  version: number;
+  name: string;
+  originalFileName: string;
+  sourceStudio: string;
+  width?: number;
+  height?: number;
+  sizeBytes: number;
+  registeredAt: string;
+  contentUrl: string;
+}
+
+function buildCreativeAssetContentUrl(assetId: string, version: number): string {
+  return `/api/creative-assets/${encodeURIComponent(assetId)}/${encodeURIComponent(String(version))}/content`;
+}
+
+async function resolveImageDataUrl(src: string): Promise<string> {
+  if (!src) throw new Error('No image selected.');
+  if (src.startsWith('data:image/')) return src;
+  const resp = await fetch(src);
+  if (!resp.ok) {
+    throw new Error(`Could not load saved image asset (HTTP ${resp.status}).`);
+  }
+  const blob = await resp.blob();
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && reader.result.startsWith('data:image/')) {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Saved asset did not decode to an image data URL.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Failed to read saved asset bytes.'));
+    reader.readAsDataURL(blob);
+  });
+}
 
 const INITIAL_REFERENCES: ReferenceSlotConfig[] = [
   { id: 1, enabled: false, mode: 'ImagePrompt', imageDataUrl: null, label: 'Slot 1', weight: 0.7, stopAt: 0.85 },
@@ -124,12 +165,28 @@ function loadInitialHistory(): GeneratedImageAsset[] {
   }
 }
 
+function loadInitialPrompt(): string {
+  try {
+    return window.localStorage.getItem(PROMPT_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function loadInitialActiveAssetId(): string | null {
+  try {
+    return window.localStorage.getItem(ACTIVE_ASSET_STORAGE_KEY) || loadInitialHistory()[0]?.id || null;
+  } catch {
+    return loadInitialHistory()[0]?.id ?? null;
+  }
+}
+
 export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
   onAddLayerToDesigner,
   onSetPanelBackground,
 }) => {
   const [config, setConfig] = useState<ImageStudioConfigState>(loadInitialConfig);
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState<string>(loadInitialPrompt);
   const [references, setReferences] = useState<ReferenceSlotConfig[]>(INITIAL_REFERENCES);
   const [inpaintBaseImage, setInpaintBaseImage] = useState<string | null>(null);
   const [inpaintMask, setInpaintMask] = useState<string | null>(null);
@@ -145,7 +202,12 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
   const [vramHistory, setVramHistory] = useState<VramTelemetrySample[]>([]);
 
   const [history, setHistory] = useState<GeneratedImageAsset[]>(loadInitialHistory);
-  const [activeAssetId, setActiveAssetId] = useState<string | null>(() => loadInitialHistory()[0]?.id ?? null);
+  const [savedAssets, setSavedAssets] = useState<SavedCreativeImageAsset[]>([]);
+  const [savedAssetsLoading, setSavedAssetsLoading] = useState(false);
+  const [savedAssetsError, setSavedAssetsError] = useState<string | null>(null);
+  const [assetStripTab, setAssetStripTab] = useState<'assets' | 'history'>('assets');
+  const [activeAssetId, setActiveAssetId] = useState<string | null>(loadInitialActiveAssetId);
+  const [activeSavedAsset, setActiveSavedAsset] = useState<GeneratedImageAsset | null>(null);
 
   const [serviceBusy, setServiceBusy] = useState<'starting' | 'stopping' | 'purging' | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -244,10 +306,77 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
   const lastLogSeqRef = useRef(0);
   const mountedInitialAutoSelectRef = useRef(false);
 
-  const activeAsset = useMemo(
-    () => history.find((item) => item.id === activeAssetId) ?? history[0] ?? null,
-    [history, activeAssetId],
+  const savedAsGeneratedAssets = useMemo<GeneratedImageAsset[]>(
+    () =>
+      savedAssets.map((a) => ({
+        id: `asset:${a.assetId}@${a.version}`,
+        dataUrl: a.contentUrl,
+        assetId: a.assetId,
+        assetVersion: a.version,
+        prompt: a.name,
+        negativePrompt: '',
+        seed: 0,
+        width: a.width ?? 0,
+        height: a.height ?? 0,
+        steps: 0,
+        cfg: 0,
+        sampler: '',
+        scheduler: '',
+        modelName: a.sourceStudio || 'asset',
+        elapsedSec: 0,
+        iterPerSec: null,
+        vramPeakMb: null,
+        createdAt: Date.parse(a.registeredAt) || Date.now(),
+      })),
+    [savedAssets],
   );
+
+  const activeAsset = useMemo(
+    () =>
+      (activeSavedAsset && activeSavedAsset.id === activeAssetId ? activeSavedAsset : null) ??
+      history.find((item) => item.id === activeAssetId) ??
+      savedAsGeneratedAssets.find((item) => item.id === activeAssetId) ??
+      history[0] ??
+      savedAsGeneratedAssets[0] ??
+      null,
+    [activeSavedAsset, history, savedAsGeneratedAssets, activeAssetId],
+  );
+
+  const refreshSavedAssets = useCallback(async () => {
+    setSavedAssetsLoading(true);
+    setSavedAssetsError(null);
+    try {
+      const resp = await fetch('/api/creative-assets?mediaFamily=image');
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(typeof data?.error === 'string' ? data.error : `Could not load saved assets (HTTP ${resp.status}).`);
+      }
+      const list = Array.isArray(data?.assets) ? data.assets : [];
+      const mapped: SavedCreativeImageAsset[] = list
+        .filter((item: any) => item && typeof item.assetId === 'string' && Number.isFinite(Number(item.version)))
+        .map((item: any) => ({
+          assetId: String(item.assetId),
+          version: Number(item.version),
+          name: String(item.name || item.originalFileName || item.assetId),
+          originalFileName: String(item.originalFileName || ''),
+          sourceStudio: String(item.source?.studio || ''),
+          width: Number(item.technical?.width) || undefined,
+          height: Number(item.technical?.height) || undefined,
+          sizeBytes: Number(item.sizeBytes) || 0,
+          registeredAt: String(item.registeredAt || ''),
+          contentUrl: buildCreativeAssetContentUrl(String(item.assetId), Number(item.version)),
+        }));
+      setSavedAssets(mapped);
+    } catch (err) {
+      setSavedAssetsError(err instanceof Error ? err.message : 'Could not load saved image assets.');
+    } finally {
+      setSavedAssetsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshSavedAssets();
+  }, [refreshSavedAssets]);
 
   // Persist config safely
   useEffect(() => {
@@ -258,15 +387,43 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     }
   }, [config]);
 
-  // Persist compact asset history safely (trimming oldest if near quota)
+  // Persist last prompt across browser reloads & restarts until changed
   useEffect(() => {
-    let items = history.slice(0, MAX_HISTORY_ITEMS);
+    try {
+      window.localStorage.setItem(PROMPT_STORAGE_KEY, prompt);
+    } catch {
+      // ignore quota
+    }
+  }, [prompt]);
+
+  // Persist active image selection across reloads
+  useEffect(() => {
+    try {
+      if (activeAssetId) {
+        window.localStorage.setItem(ACTIVE_ASSET_STORAGE_KEY, activeAssetId);
+      } else {
+        window.localStorage.removeItem(ACTIVE_ASSET_STORAGE_KEY);
+      }
+    } catch {
+      // ignore quota
+    }
+  }, [activeAssetId]);
+
+  // Persist render history safely: swap large base64 blobs for permanent Creative Asset URLs
+  // so localStorage never hits its ~5 MB quota and drops your images.
+  useEffect(() => {
+    let items = history.slice(0, MAX_HISTORY_ITEMS).map((item) => {
+      if (item.assetId && item.assetVersion && item.dataUrl.startsWith('data:image/')) {
+        return { ...item, dataUrl: buildCreativeAssetContentUrl(item.assetId, item.assetVersion) };
+      }
+      return item;
+    });
     while (items.length >= 0) {
       try {
         window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items));
         break;
       } catch {
-        if (items.length <= 1) break;
+        if (items.length === 0) break;
         items = items.slice(0, items.length - 1);
       }
     }
@@ -685,8 +842,10 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
 
       if (created.length > 0) {
         setHistory((prev) => [...created, ...prev].slice(0, MAX_HISTORY_ITEMS));
+        setActiveSavedAsset(null);
         setActiveAssetId(created[0].id);
         setPreviewFrameUrl(null);
+        void refreshSavedAssets();
       }
     } catch (err) {
       logEvent('Generation error', err instanceof Error ? err.message : 'Failed', 'error');
@@ -695,11 +854,37 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     }
   };
 
+  const handleDeleteSavedAsset = async (asset: SavedCreativeImageAsset) => {
+    setSavedAssetsError(null);
+    try {
+      const resp = await fetch('/api/creative-assets/delete-batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: [{ assetId: asset.assetId, version: asset.version }] }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(typeof data?.error === 'string' ? data.error : `Could not delete asset (HTTP ${resp.status}).`);
+      }
+      setSavedAssets((prev) => prev.filter((item) => !(item.assetId === asset.assetId && item.version === asset.version)));
+      setHistory((prev) => prev.filter((item) => !(item.assetId === asset.assetId && item.assetVersion === asset.version)));
+      if (activeAssetId === `asset:${asset.assetId}@${asset.version}`) {
+        setActiveAssetId(null);
+        setActiveSavedAsset(null);
+      }
+      logEvent('Deleted saved asset', `${asset.name} (v${asset.version})`, 'normal');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not delete saved asset.';
+      setSavedAssetsError(msg);
+      logEvent('Asset delete blocked', msg, 'warn');
+    }
+  };
+
   const handleDownloadActive = () => {
     if (!activeAsset) return;
     const link = document.createElement('a');
     link.href = activeAsset.dataUrl;
-    link.download = `jinkymark-image-${activeAsset.seed}.png`;
+    link.download = `jinkymark-image-${activeAsset.seed || activeAsset.assetId || Date.now()}.png`;
     link.click();
   };
 
@@ -709,17 +894,18 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     setSvgError(null);
     logEvent('Vectorizing image to SVG', `${svgColors} colors · ${svgMode} mode`);
     try {
+      const imageDataUrl = await resolveImageDataUrl(activeAsset.dataUrl);
       const resp = await fetch('/api/image-studio/vectorize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          imageDataUrl: activeAsset.dataUrl,
+          imageDataUrl,
           colors: svgColors,
           mode: svgMode,
           maxSize: 256,
           minArea: 2,
           simplifyTolerance: svgMode === 'crisp' ? 0.25 : 0.75,
-          name: `jinkymark-image-${activeAsset.seed}`,
+          name: `jinkymark-image-${activeAsset.seed || activeAsset.assetId || 'asset'}`,
         }),
       });
       const payload = await resp.json().catch(() => ({}));
@@ -855,12 +1041,14 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
         : `${meshMode} · grid ${meshResolution} · bgRemove=${meshRemoveBg}`,
     );
     try {
+      const imageDataUrl = await resolveImageDataUrl(activeAsset.dataUrl);
+      const assetSlug = activeAsset.seed || (activeAsset.assetId ? activeAsset.assetId.slice(0, 12) : Date.now());
       const resp = await fetch('/api/image-studio/mesh3d/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          imageDataUrl: activeAsset.dataUrl,
-          name: meshEngine === 'triposr' ? `triposr_mesh_${activeAsset.seed}` : `jinkymark_mesh_${activeAsset.seed}`,
+          imageDataUrl,
+          name: meshEngine === 'triposr' ? `triposr_mesh_${assetSlug}` : `jinkymark_mesh_${assetSlug}`,
           engine: meshEngine,
           mode: meshMode,
           resolution: meshResolution,
@@ -942,12 +1130,14 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
           : 'vertical billboard/reference plane';
     logEvent('Sending image to Blender', `${modeLabel} · ${blenderHeight.toFixed(1)}m height`);
     try {
+      const imageDataUrl = await resolveImageDataUrl(activeAsset.dataUrl);
+      const assetSlug = activeAsset.seed || (activeAsset.assetId ? activeAsset.assetId.slice(0, 12) : Date.now());
       const resp = await fetch('/api/image-studio/blender/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          imageDataUrl: activeAsset.dataUrl,
-          name: `jinkymark_image_${activeAsset.seed}`,
+          imageDataUrl,
+          name: `jinkymark_image_${assetSlug}`,
           mode: blenderMode,
           alphaCutout: blenderAlpha,
           heightMeters: blenderHeight,
@@ -998,29 +1188,39 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     }
   };
 
-  const handleStageToReference = (dataUrl: string, slotIndex = 0) => {
-    setReferences((prev) =>
-      prev.map((slot, idx) =>
-        idx === slotIndex
-          ? {
-              ...slot,
-              enabled: true,
-              imageDataUrl: dataUrl,
-              label: `Staged ${slotIndex + 1}`,
-            }
-          : slot,
-      ),
-    );
-    setControlDeckTab('inputs');
-    setStagedFlash(`Staged into Reference Slot ${slotIndex + 1}`);
-    window.setTimeout(() => setStagedFlash(null), 1800);
-    logEvent(`Staged render into Reference Slot ${slotIndex + 1}`);
+  const handleStageToReference = async (src: string, slotIndex = 0) => {
+    try {
+      const dataUrl = await resolveImageDataUrl(src);
+      setReferences((prev) =>
+        prev.map((slot, idx) =>
+          idx === slotIndex
+            ? {
+                ...slot,
+                enabled: true,
+                imageDataUrl: dataUrl,
+                label: `Staged ${slotIndex + 1}`,
+              }
+            : slot,
+        ),
+      );
+      setControlDeckTab('inputs');
+      setStagedFlash(`Staged into Reference Slot ${slotIndex + 1}`);
+      window.setTimeout(() => setStagedFlash(null), 1800);
+      logEvent(`Staged render into Reference Slot ${slotIndex + 1}`);
+    } catch (err) {
+      logEvent('Reference staging failed', err instanceof Error ? err.message : 'Could not load image.', 'error');
+    }
   };
 
-  const handleSendToInpaint = (dataUrl: string) => {
-    setInpaintBaseImage(dataUrl);
-    setViewportMode('inpaint');
-    logEvent('Loaded image into Inpaint Canvas');
+  const handleSendToInpaint = async (src: string) => {
+    try {
+      const dataUrl = await resolveImageDataUrl(src);
+      setInpaintBaseImage(dataUrl);
+      setViewportMode('inpaint');
+      logEvent('Loaded image into Inpaint Canvas');
+    } catch (err) {
+      logEvent('Inpaint load failed', err instanceof Error ? err.message : 'Could not load image.', 'error');
+    }
   };
 
   const handleUpdateReference = useCallback((index: number, patch: Partial<ReferenceSlotConfig>) => {
@@ -1369,7 +1569,11 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                     {onAddLayerToDesigner && (
                       <button
                         type="button"
-                        onClick={() => onAddLayerToDesigner(activeAsset.dataUrl, `Image Studio ${activeAsset.seed}`)}
+                        onClick={() => {
+                          void resolveImageDataUrl(activeAsset.dataUrl)
+                            .then((dataUrl) => onAddLayerToDesigner(dataUrl, `Image Studio ${activeAsset.seed || activeAsset.prompt || 'Asset'}`))
+                            .catch((err) => logEvent('Designer layer failed', err instanceof Error ? err.message : 'Could not load image.', 'error'));
+                        }}
                         className="flex items-center gap-1 rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-[11px] text-slate-200 hover:border-red-500/50 cursor-pointer"
                       >
                         <Layers className="w-3 h-3 text-red-400" />
@@ -1379,7 +1583,11 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                     {onSetPanelBackground && (
                       <button
                         type="button"
-                        onClick={() => onSetPanelBackground(activeAsset.dataUrl)}
+                        onClick={() => {
+                          void resolveImageDataUrl(activeAsset.dataUrl)
+                            .then((dataUrl) => onSetPanelBackground(dataUrl))
+                            .catch((err) => logEvent('Set Panel BG failed', err instanceof Error ? err.message : 'Could not load image.', 'error'));
+                        }}
                         className="rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-[11px] text-slate-200 hover:border-red-500/50 cursor-pointer"
                       >
                         Set Panel BG
@@ -2160,29 +2368,154 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
               </div>
             </div>
 
-            {/* Asset & History Strip */}
+            {/* Persistent Saved Assets & Render History Strip */}
             <div className="rounded-lg border border-slate-800 bg-[#11151C] p-3 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-200">
-                  Render History ({history.length}/{MAX_HISTORY_ITEMS})
-                </span>
-                {history.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
-                      setHistory([]);
-                      setActiveAssetId(null);
+                      setAssetStripTab('assets');
+                      void refreshSavedAssets();
                     }}
-                    className="text-[11px] text-slate-400 hover:text-red-300 cursor-pointer"
+                    className={`rounded px-2 py-1 text-[11px] font-medium border cursor-pointer ${
+                      assetStripTab === 'assets'
+                        ? 'border-cyan-500/60 bg-cyan-600/20 text-cyan-100'
+                        : 'border-slate-800 bg-[#0A0C10] text-slate-400 hover:text-slate-200'
+                    }`}
                   >
-                    Clear History
+                    Saved Assets ({savedAssets.length})
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => setAssetStripTab('history')}
+                    className={`rounded px-2 py-1 text-[11px] font-medium border cursor-pointer ${
+                      assetStripTab === 'history'
+                        ? 'border-red-500/60 bg-red-600/15 text-red-200'
+                        : 'border-slate-800 bg-[#0A0C10] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Render History ({history.length}/{MAX_HISTORY_ITEMS})
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  {assetStripTab === 'assets' && (
+                    <button
+                      type="button"
+                      onClick={() => void refreshSavedAssets()}
+                      className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${savedAssetsLoading ? 'animate-spin' : ''}`} />
+                      <span>Refresh</span>
+                    </button>
+                  )}
+                  {assetStripTab === 'history' && history.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHistory([]);
+                        if (activeAssetId && !activeAssetId.startsWith('asset:')) {
+                          setActiveAssetId(null);
+                        }
+                      }}
+                      className="text-[11px] text-slate-400 hover:text-red-300 cursor-pointer"
+                    >
+                      Clear History
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {history.length === 0 ? (
+              {savedAssetsError && assetStripTab === 'assets' && (
+                <p className="text-[11px] text-amber-200">{savedAssetsError}</p>
+              )}
+
+              {assetStripTab === 'assets' ? (
+                savedAssets.length === 0 ? (
+                  <p className="text-[11px] text-slate-500 py-2">
+                    {savedAssetsLoading
+                      ? 'Loading saved image assets from disk…'
+                      : 'Generated images are saved permanently to disk here until you delete them. Click any saved image to open it in the preview for Image to 3D, TripoSR, Blender, Inpaint, or SVG.'}
+                  </p>
+                ) : (
+                  <div className="flex gap-2.5 overflow-x-auto pb-1">
+                    {savedAssets.map((asset) => {
+                      const assetKey = `asset:${asset.assetId}@${asset.version}`;
+                      const selected = activeAsset?.id === assetKey || (activeAsset?.assetId === asset.assetId && activeAsset?.assetVersion === asset.version);
+                      return (
+                        <div
+                          key={assetKey}
+                          className={`shrink-0 w-36 rounded-md border p-1.5 bg-[#0A0C10] space-y-1.5 ${
+                            selected ? 'border-cyan-500/70' : 'border-slate-800'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const asGen: GeneratedImageAsset = {
+                                id: assetKey,
+                                dataUrl: asset.contentUrl,
+                                assetId: asset.assetId,
+                                assetVersion: asset.version,
+                                prompt: asset.name,
+                                negativePrompt: '',
+                                seed: 0,
+                                width: asset.width ?? 0,
+                                height: asset.height ?? 0,
+                                steps: 0,
+                                cfg: 0,
+                                sampler: '',
+                                scheduler: '',
+                                modelName: asset.sourceStudio || 'asset',
+                                elapsedSec: 0,
+                                iterPerSec: null,
+                                vramPeakMb: null,
+                                createdAt: Date.parse(asset.registeredAt) || Date.now(),
+                              };
+                              setActiveSavedAsset(asGen);
+                              setActiveAssetId(assetKey);
+                              setViewportMode('render');
+                              setPreviewFrameUrl(null);
+                            }}
+                            title={`Open ${asset.name} in preview`}
+                            className="block w-full h-24 rounded overflow-hidden bg-slate-950 cursor-pointer"
+                          >
+                            <img
+                              src={asset.contentUrl}
+                              alt={asset.name}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                          <div className="flex items-center justify-between gap-1 text-[10px] text-slate-400">
+                            <span className="truncate" title={asset.name}>{asset.name}</span>
+                            <span className="shrink-0">v{asset.version}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => void handleStageToReference(asset.contentUrl, 0)}
+                              className="flex-1 rounded border border-slate-700 bg-[#11151C] py-0.5 text-[10px] text-slate-300 hover:border-cyan-500/50 cursor-pointer"
+                            >
+                              Stage Ref
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteSavedAsset(asset)}
+                              title="Permanently delete from Saved Assets"
+                              className="rounded border border-slate-800 p-1 text-slate-500 hover:text-red-300 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              ) : history.length === 0 ? (
                 <p className="text-[11px] text-slate-500 py-2">
-                  Generated images appear here for quick replay, Inpaint masking, or Reference slot staging.
+                  Generated images appear here for quick replay, prompt reuse, Inpaint masking, or Reference slot staging.
                 </p>
               ) : (
                 <div className="flex gap-2.5 overflow-x-auto pb-1">
@@ -2198,8 +2531,10 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={() => {
+                            setActiveSavedAsset(null);
                             setActiveAssetId(item.id);
                             setViewportMode('render');
+                            setPreviewFrameUrl(null);
                           }}
                           className="block w-full h-24 rounded overflow-hidden bg-slate-950 cursor-pointer"
                         >
@@ -2215,17 +2550,27 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                           <span>{item.elapsedSec}s</span>
                         </div>
                         <div className="flex items-center gap-1">
+                          {item.prompt && (
+                            <button
+                              type="button"
+                              onClick={() => setPrompt(item.prompt)}
+                              title="Load this render's prompt into the prompt box"
+                              className="flex-1 rounded border border-slate-700 bg-[#11151C] py-0.5 text-[10px] text-slate-300 hover:border-amber-500/50 cursor-pointer"
+                            >
+                              Prompt
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => handleStageToReference(item.dataUrl, 0)}
+                            onClick={() => void handleStageToReference(item.dataUrl, 0)}
                             className="flex-1 rounded border border-slate-700 bg-[#11151C] py-0.5 text-[10px] text-slate-300 hover:border-red-500/50 cursor-pointer"
                           >
-                            Stage Ref
+                            Ref
                           </button>
                           <button
                             type="button"
                             onClick={() => setHistory((prev) => prev.filter((x) => x.id !== item.id))}
-                            title="Delete from history"
+                            title="Remove from render history (saved asset stays on disk)"
                             className="rounded border border-slate-800 p-1 text-slate-500 hover:text-red-300 cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />

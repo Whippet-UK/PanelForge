@@ -992,6 +992,19 @@
 - **Affected files:** `Start-PanelForge.bat`, `docs/project/PROJECT_CHANGELOG.md`.
 
 
+### v1.6.410 — TripoSR direct weight-download fallback & persistent Image Studio prompt/assets/history (2026-12-24)
+- **TripoSR weight download fallback (`server/services/image-to-3d-mesh.ts`):** When `POST /download-weights` returns `404` (older running `triposr_sidecar.py` process) or the sidecar is unreachable, automatically runs the isolated `triposr-runtime\venv` Python with `huggingface_hub.hf_hub_download` (passing `TRIPOSR_MODEL_DIR` via env var, zero shell interpolation) to fetch `config.yaml` and `model.ckpt` directly into `triposr-runtime\models\TripoSR`.
+- **Persistent prompt & active image (`src/components/imageStudio/ImageStudioWorkspace.tsx`):** Added `jinkymark.imageStudio.prompt.v1` and `jinkymark.imageStudio.activeAsset.v1` `localStorage` persistence so the last prompt and selected image remain across reloads and restarts until changed. Added one-click **Prompt** reuse on Render History cards.
+- **Persistent Saved Assets & quota-safe Render History (`src/components/imageStudio/ImageStudioWorkspace.tsx`):**
+  - Replaced base64-heavy `localStorage` history serialization (which silently hit the ~5 MB quota and dropped images) with permanent `/api/creative-assets/:assetId/:version/content` URLs and raised `MAX_HISTORY_ITEMS` from `16` to `48`.
+  - Added a **Saved Assets** tab in Image Studio reading directly from `GET /api/creative-assets?mediaFamily=image` (persisted on disk until explicitly deleted via `POST /api/creative-assets/delete-batch`, honoring dependency checks).
+  - Added `resolveImageDataUrl()` so **Image to 3D / TripoSR**, **Image to Blender**, **SVG Vectorize**, **Inpaint**, **Ref Slot**, **Designer Layer**, and **Set Panel BG** all work seamlessly on any saved asset or render history item.
+- **Validation:** Verified `tests/image-to-3d-mesh.test.ts`, `tests/jinky-blender-image-bridge.test.ts`, `compile_applet`, and `lint_applet`.
+- **Dependencies:** none added, removed or upgraded.
+- **Affected files:** `server/services/image-to-3d-mesh.ts`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`.
+
+
+
 
 
 
