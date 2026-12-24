@@ -47,6 +47,20 @@ test('buildSurvivorGodotFiles generates Godot 4.8 project with pixel filtering, 
   assert.ok(files['main.gd'].includes('Multi-Shot'));
   assert.ok(files['main.gd'].includes('Lantern Orbit'));
   assert.ok(files['main.gd'].includes('res://assets/hero.png'));
+  assert.ok(files['main.gd'].includes('RenderingServer.set_default_clear_color'));
+  assert.ok(files['main.gd'].includes('func _load_sprite('));
+  assert.ok(files['main.gd'].includes('var pool: Array = upgrade_pool.duplicate()'));
+  assert.ok(files['main.gd'].includes('var p: Dictionary = projectiles[i]'));
+  assert.ok(files['main.gd'].includes('var e: Dictionary = enemies[i]'));
+  assert.ok(files['main.gd'].includes('clampf('));
+  assert.ok(files['main.gd'].includes('maxf('));
+  assert.ok(files['main.gd'].includes('minf('));
+  assert.ok(files['main.gd'].includes('roundf('));
+  assert.ok(files['main.gd'].includes('floorf('));
+  assert.ok(files['main.gd'].includes('floori('));
+  assert.ok(!files['main.gd'].includes('var pool := upgrade_pool.duplicate()'));
+  assert.ok(!files['main.gd'].includes('int(elapsed_time) / 60'));
+  assert.ok(!files['main.gd'].includes('pow(e['));
   assert.ok(files['Main.tscn'].includes('res://main.gd'));
 });
 

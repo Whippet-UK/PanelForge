@@ -2517,3 +2517,8 @@ The user has explicitly confirmed that the entire PanelForge build is complete, 
 ### v1.6.403 — Automated 2D Nightfall Survivor (Vampire Survivors-style) Godot 4.8 pipeline (2026-12-23)
 - **Status:** Implemented locally; unit tests, `compile_applet`, and `lint_applet` running. Live Windows Godot verification pending on the user's Windows PC.
 - **Files:** `server/services/jinky-godot-survivor.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyGodotPipelinePanel.tsx`, `tests/jinky-godot-survivor.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.
+
+
+### v1.6.404 — Fix Nightfall Survivor grey-window hazards & add Godot --check-only validation (2026-12-23)
+- **Status:** Implemented locally; unit tests, `compile_applet`, and `lint_applet` running. Live Windows Godot 4.8 verification pending on the user's Windows PC.
+- **Files:** `server/services/jinky-godot-survivor.ts`, `src/components/jinky/JinkyGodotPipelinePanel.tsx`, `tests/jinky-godot-survivor.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`.

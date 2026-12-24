@@ -433,7 +433,12 @@ export const JinkyGodotPipelinePanel: React.FC<{
       )}
 
       {notice && (
-        <p role="status" className="mt-2 text-[10px] text-emerald-300">
+        <p
+          role="status"
+          className={
+            result && !result.ok ? 'mt-2 text-[10px] text-rose-300' : 'mt-2 text-[10px] text-emerald-300'
+          }
+        >
           {notice}
         </p>
       )}

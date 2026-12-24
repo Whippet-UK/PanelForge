@@ -488,25 +488,40 @@ var upgrade_pool: Array[Dictionary] = [
 func _ready() -> void:
 \trandomize()
 \tprocess_mode = Node.PROCESS_MODE_ALWAYS
-\ttex_hero = load("res://assets/hero.png") as Texture2D
-\ttex_bat = load("res://assets/enemy_bat.png") as Texture2D
-\ttex_brute = load("res://assets/enemy_brute.png") as Texture2D
-\ttex_gem = load("res://assets/gem_xp.png") as Texture2D
-\ttex_proj = load("res://assets/projectile.png") as Texture2D
-\ttex_orb = load("res://assets/lantern_orb.png") as Texture2D
-\ttex_heart = load("res://assets/heart.png") as Texture2D
-\ttex_floor = load("res://assets/floor_tile.png") as Texture2D
+\tRenderingServer.set_default_clear_color(Color(0.06, 0.08, 0.13, 1.0))
+\ttex_hero = _load_sprite("res://assets/hero.png", Vector2i(32, 32), Color(0.32, 0.56, 0.92))
+\ttex_bat = _load_sprite("res://assets/enemy_bat.png", Vector2i(32, 32), Color(0.86, 0.18, 0.22))
+\ttex_brute = _load_sprite("res://assets/enemy_brute.png", Vector2i(32, 32), Color(0.55, 0.18, 0.82))
+\ttex_gem = _load_sprite("res://assets/gem_xp.png", Vector2i(16, 16), Color(0.20, 0.85, 0.58))
+\ttex_proj = _load_sprite("res://assets/projectile.png", Vector2i(16, 16), Color(0.98, 0.78, 0.22))
+\ttex_orb = _load_sprite("res://assets/lantern_orb.png", Vector2i(16, 16), Color(0.24, 0.76, 0.98))
+\ttex_heart = _load_sprite("res://assets/heart.png", Vector2i(16, 16), Color(0.94, 0.26, 0.26))
+\ttex_floor = _load_sprite("res://assets/floor_tile.png", Vector2i(64, 64), Color(0.09, 0.11, 0.16))
 
 \t_build_world()
 \t_build_hud()
 \t_reset_game()
+
+func _load_sprite(res_path: String, fallback_size: Vector2i, fallback_color: Color) -> Texture2D:
+\tif ResourceLoader.exists(res_path):
+\t\tvar loaded := load(res_path) as Texture2D
+\t\tif loaded != null:
+\t\t\treturn loaded
+\tvar abs_path: String = ProjectSettings.globalize_path(res_path)
+\tif FileAccess.file_exists(abs_path):
+\t\tvar img := Image.load_from_file(abs_path)
+\t\tif img != null and not img.is_empty():
+\t\t\treturn ImageTexture.create_from_image(img)
+\tvar fallback := Image.create_empty(fallback_size.x, fallback_size.y, false, Image.FORMAT_RGBA8)
+\tfallback.fill(fallback_color)
+\treturn ImageTexture.create_from_image(fallback)
 
 func _build_world() -> void:
 \tfloor_sprite = Sprite2D.new()
 \tfloor_sprite.texture = tex_floor
 \tfloor_sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 \tfloor_sprite.region_enabled = true
-\tfloor_sprite.region_rect = Rect2(-1280, -1280, 2560, 2560)
+\tfloor_sprite.region_rect = Rect2(0, 0, 2560, 2560)
 \tfloor_sprite.z_index = -10
 \tadd_child(floor_sprite)
 
@@ -603,7 +618,8 @@ func _build_hud() -> void:
 \tgameover_panel.position = Vector2(400, 240)
 \tgameover_panel.custom_minimum_size = Vector2(480, 180)
 \tgameover_panel.visible = false
-\tgameover_panel.add_theme_stylebox_override("panel", card_bg)
+\tvar go_bg := card_bg.duplicate() as StyleBoxFlat
+\tgameover_panel.add_theme_stylebox_override("panel", go_bg)
 \thud_layer.add_child(gameover_panel)
 
 \tvar go_vbox := VBoxContainer.new()
@@ -659,13 +675,15 @@ func _reset_game() -> void:
 \t_update_hud()
 
 func _unhandled_input(event: InputEvent) -> void:
-\tif is_leveling_up and event is InputEventKey and event.pressed and not event.echo:
-\t\tif event.keycode == KEY_1:
-\t\t\t_on_upgrade_selected(0)
-\t\telif event.keycode == KEY_2:
-\t\t\t_on_upgrade_selected(1)
-\t\telif event.keycode == KEY_3:
-\t\t\t_on_upgrade_selected(2)
+\tif is_leveling_up and event is InputEventKey:
+\t\tvar key_ev := event as InputEventKey
+\t\tif key_ev.pressed and not key_ev.echo:
+\t\t\tif key_ev.keycode == KEY_1 or key_ev.physical_keycode == KEY_1:
+\t\t\t\t_on_upgrade_selected(0)
+\t\t\telif key_ev.keycode == KEY_2 or key_ev.physical_keycode == KEY_2:
+\t\t\t\t_on_upgrade_selected(1)
+\t\t\telif key_ev.keycode == KEY_3 or key_ev.physical_keycode == KEY_3:
+\t\t\t\t_on_upgrade_selected(2)
 \telif is_game_over and event.is_action_pressed("ui_accept"):
 \t\t_reset_game()
 
@@ -676,19 +694,19 @@ func _process(delta: float) -> void:
 \telapsed_time += delta
 
 \t# 1. Player movement
-\tvar move_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+\tvar move_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 \tplayer_pos += move_dir * player_speed * delta
 \tplayer.position = player_pos
 \tif move_dir.x != 0.0:
 \t\tplayer_sprite.flip_h = move_dir.x < 0.0
 
 \t# Snap tiled floor beneath player for an infinite gothic arena.
-\tfloor_sprite.position = Vector2(floor(player_pos.x / 64.0) * 64.0, floor(player_pos.y / 64.0) * 64.0)
+\tfloor_sprite.position = Vector2(floorf(player_pos.x / 64.0) * 64.0, floorf(player_pos.y / 64.0) * 64.0)
 
 \tif player_invuln > 0.0:
-\t\tplayer_invuln = max(0.0, player_invuln - delta)
+\t\tplayer_invuln = maxf(0.0, player_invuln - delta)
 \tif player_hit_flash > 0.0:
-\t\tplayer_hit_flash = max(0.0, player_hit_flash - delta)
+\t\tplayer_hit_flash = maxf(0.0, player_hit_flash - delta)
 \t\tplayer_sprite.modulate = Color(1.0, 0.35, 0.35)
 \telse:
 \t\tplayer_sprite.modulate = Color(1.0, 1.0, 1.0, 0.65 if player_invuln > 0.0 else 1.0)
@@ -696,10 +714,10 @@ func _process(delta: float) -> void:
 \t# 2. Spawning enemies (ramps up over time)
 \tspawn_timer -= delta
 \tif spawn_timer <= 0.0:
-\t\tvar ramp: float = clamp(1.0 - elapsed_time / 240.0, 0.3, 1.0)
+\t\tvar ramp: float = clampf(1.0 - elapsed_time / 240.0, 0.3, 1.0)
 \t\tspawn_timer = BASE_SPAWN_INTERVAL * ramp
-\t\tvar burst := 1 + int(elapsed_time / 40.0)
-\t\tfor _b in range(min(burst, 5)):
+\t\tvar burst: int = 1 + int(elapsed_time / 40.0)
+\t\tfor _b in range(mini(burst, 5)):
 \t\t\tif enemies.size() < MAX_ENEMIES:
 \t\t\t\t_spawn_enemy()
 
@@ -721,10 +739,10 @@ func _process(delta: float) -> void:
 \t_update_hud()
 
 func _spawn_enemy() -> void:
-\tvar angle := randf() * TAU
-\tvar dist := randf_range(440.0, 560.0)
-\tvar spawn_pos := player_pos + Vector2(cos(angle), sin(angle)) * dist
-\tvar is_brute := elapsed_time >= 18.0 and randf() < clamp(0.08 + elapsed_time / 600.0, 0.08, 0.38)
+\tvar angle: float = randf() * TAU
+\tvar dist: float = randf_range(440.0, 560.0)
+\tvar spawn_pos: Vector2 = player_pos + Vector2(cos(angle), sin(angle)) * dist
+\tvar is_brute: bool = elapsed_time >= 18.0 and randf() < clampf(0.08 + elapsed_time / 600.0, 0.08, 0.38)
 
 \tvar sp := Sprite2D.new()
 \tsp.texture = tex_brute if is_brute else tex_bat
@@ -733,7 +751,7 @@ func _spawn_enemy() -> void:
 \tsp.z_index = 3
 \tworld_entities.add_child(sp)
 
-\tvar hp_mult := 1.0 + elapsed_time / 120.0
+\tvar hp_mult: float = 1.0 + elapsed_time / 120.0
 \tenemies.append({
 \t\t"node": sp,
 \t\t"pos": spawn_pos,
@@ -748,21 +766,25 @@ func _spawn_enemy() -> void:
 
 func _fire_bolts() -> void:
 \t# Find nearest enemy direction.
-\tvar nearest_idx := -1
-\tvar best_d2 := INF
+\tvar nearest_idx: int = -1
+\tvar best_d2: float = INF
 \tfor i in range(enemies.size()):
-\t\tvar d2: float = player_pos.distance_squared_to(enemies[i]["pos"])
+\t\tvar enemy_data: Dictionary = enemies[i]
+\t\tvar enemy_pos: Vector2 = enemy_data["pos"]
+\t\tvar d2: float = player_pos.distance_squared_to(enemy_pos)
 \t\tif d2 < best_d2:
 \t\t\tbest_d2 = d2
 \t\t\tnearest_idx = i
 \tif nearest_idx < 0:
 \t\treturn
-\tvar base_dir: Vector2 = (enemies[nearest_idx]["pos"] - player_pos).normalized()
-\tvar base_angle := base_dir.angle()
-\tvar spread := 0.17
+\tvar target_data: Dictionary = enemies[nearest_idx]
+\tvar target_pos: Vector2 = target_data["pos"]
+\tvar base_dir: Vector2 = (target_pos - player_pos).normalized()
+\tvar base_angle: float = base_dir.angle()
+\tvar spread: float = 0.17
 \tfor i in range(bolt_count):
-\t\tvar offset := (float(i) - float(bolt_count - 1) * 0.5) * spread
-\t\tvar dir := Vector2.from_angle(base_angle + offset)
+\t\tvar offset: float = (float(i) - float(bolt_count - 1) * 0.5) * spread
+\t\tvar dir: Vector2 = Vector2.from_angle(base_angle + offset)
 \t\tvar sp := Sprite2D.new()
 \t\tsp.texture = tex_proj
 \t\tsp.position = player_pos
@@ -787,70 +809,94 @@ func _sync_orb_nodes() -> void:
 
 func _update_orbs(delta: float) -> void:
 \t_sync_orb_nodes()
+\tvar denom: float = float(maxi(orb_nodes.size(), 1))
 \tfor i in range(orb_nodes.size()):
-\t\tvar a := orb_angle + (TAU * float(i) / float(max(orb_nodes.size(), 1)))
-\t\tvar orb_pos := player_pos + Vector2(cos(a), sin(a)) * orb_radius
+\t\tvar a: float = orb_angle + (TAU * float(i) / denom)
+\t\tvar orb_pos: Vector2 = player_pos + Vector2(cos(a), sin(a)) * orb_radius
 \t\torb_nodes[i].position = orb_pos
-\t\tfor e in enemies:
-\t\t\tif e["hit_cd"] <= 0.0 and orb_pos.distance_squared_to(e["pos"]) < pow(e["radius"] + 16.0, 2.0):
-\t\t\t\t_damage_enemy(e, orb_damage + (bolt_damage - 16.0) * 0.6, (e["pos"] - player_pos).normalized() * 34.0)
+\t\tfor e_idx in range(enemies.size()):
+\t\t\tvar e: Dictionary = enemies[e_idx]
+\t\t\tvar hit_cd: float = float(e["hit_cd"])
+\t\t\tvar e_pos: Vector2 = e["pos"]
+\t\t\tvar hit_r: float = float(e["radius"]) + 16.0
+\t\t\tif hit_cd <= 0.0 and orb_pos.distance_squared_to(e_pos) < hit_r * hit_r:
+\t\t\t\t_damage_enemy(e, orb_damage + (bolt_damage - 16.0) * 0.6, (e_pos - player_pos).normalized() * 34.0)
 \t\t\t\te["hit_cd"] = 0.28
-\tfor e in enemies:
-\t\tif e["hit_cd"] > 0.0:
-\t\t\te["hit_cd"] = max(0.0, e["hit_cd"] - delta)
+\tfor e_idx in range(enemies.size()):
+\t\tvar e: Dictionary = enemies[e_idx]
+\t\tvar hit_cd: float = float(e["hit_cd"])
+\t\tif hit_cd > 0.0:
+\t\t\te["hit_cd"] = maxf(0.0, hit_cd - delta)
 
 func _update_projectiles(delta: float) -> void:
 \tfor i in range(projectiles.size() - 1, -1, -1):
-\t\tvar p := projectiles[i]
-\t\tp["life"] -= delta
-\t\tp["pos"] += p["vel"] * delta
-\t\tp["node"].position = p["pos"]
-\t\tvar hit := false
-\t\tfor e in enemies:
-\t\t\tif p["pos"].distance_squared_to(e["pos"]) < pow(e["radius"] + 10.0, 2.0):
-\t\t\t\t_damage_enemy(e, p["damage"], p["vel"].normalized() * 18.0)
+\t\tvar p: Dictionary = projectiles[i]
+\t\tvar life: float = float(p["life"]) - delta
+\t\tvar pos: Vector2 = p["pos"]
+\t\tvar vel: Vector2 = p["vel"]
+\t\tvar dmg: float = float(p["damage"])
+\t\tvar node := p["node"] as Sprite2D
+\t\tpos = pos + vel * delta
+\t\tp["life"] = life
+\t\tp["pos"] = pos
+\t\tnode.position = pos
+\t\tvar hit: bool = false
+\t\tfor e_idx in range(enemies.size()):
+\t\t\tvar e: Dictionary = enemies[e_idx]
+\t\t\tvar e_pos: Vector2 = e["pos"]
+\t\t\tvar hit_r: float = float(e["radius"]) + 10.0
+\t\t\tif pos.distance_squared_to(e_pos) < hit_r * hit_r:
+\t\t\t\t_damage_enemy(e, dmg, vel.normalized() * 18.0)
 \t\t\t\thit = true
 \t\t\t\tbreak
-\t\tif hit or p["life"] <= 0.0:
-\t\t\tp["node"].queue_free()
+\t\tif hit or life <= 0.0:
+\t\t\tnode.queue_free()
 \t\t\tprojectiles.remove_at(i)
 
 func _damage_enemy(e: Dictionary, dmg: float, knockback: Vector2) -> void:
-\te["hp"] -= dmg
-\te["pos"] += knockback
+\tvar cur_hp: float = float(e["hp"])
+\tvar cur_pos: Vector2 = e["pos"]
+\te["hp"] = cur_hp - dmg
+\te["pos"] = cur_pos + knockback
 \te["flash"] = 0.1
 
 func _update_enemies(delta: float) -> void:
 \tfor i in range(enemies.size() - 1, -1, -1):
-\t\tvar e := enemies[i]
-\t\tif e["hp"] <= 0.0:
-\t\t\t_drop_loot(e["pos"], e["xp"])
-\t\t\te["node"].queue_free()
+\t\tvar e: Dictionary = enemies[i]
+\t\tvar node := e["node"] as Sprite2D
+\t\tvar e_pos: Vector2 = e["pos"]
+\t\tvar e_hp: float = float(e["hp"])
+\t\tif e_hp <= 0.0:
+\t\t\t_drop_loot(e_pos, float(e["xp"]))
+\t\t\tnode.queue_free()
 \t\t\tenemies.remove_at(i)
 \t\t\tkills += 1
 \t\t\tcontinue
 
-\t\tvar to_player: Vector2 = player_pos - e["pos"]
-\t\tvar dist := to_player.length()
+\t\tvar to_player: Vector2 = player_pos - e_pos
+\t\tvar dist: float = to_player.length()
 \t\tif dist > 1.0:
-\t\t\tvar dir := to_player / dist
-\t\t\te["pos"] += dir * e["speed"] * delta
-\t\t\te["node"].flip_h = dir.x < 0.0
-\t\te["node"].position = e["pos"]
+\t\t\tvar dir: Vector2 = to_player / dist
+\t\t\te_pos = e_pos + dir * float(e["speed"]) * delta
+\t\t\te["pos"] = e_pos
+\t\t\tnode.flip_h = dir.x < 0.0
+\t\tnode.position = e_pos
 
-\t\tif e["flash"] > 0.0:
-\t\t\te["flash"] = max(0.0, e["flash"] - delta)
-\t\t\te["node"].modulate = Color(2.2, 2.2, 2.2)
+\t\tvar flash: float = float(e["flash"])
+\t\tif flash > 0.0:
+\t\t\te["flash"] = maxf(0.0, flash - delta)
+\t\t\tnode.modulate = Color(2.2, 2.2, 2.2)
 \t\telse:
-\t\t\te["node"].modulate = Color(1.0, 1.0, 1.0)
+\t\t\tnode.modulate = Color(1.0, 1.0, 1.0)
 
-\t\tif player_invuln <= 0.0 and dist < (e["radius"] + 13.0):
-\t\t\tplayer_hp -= e["damage"]
+\t\tif player_invuln <= 0.0 and dist < (float(e["radius"]) + 13.0):
+\t\t\tplayer_hp -= float(e["damage"])
 \t\t\tplayer_invuln = 0.45
 \t\t\tplayer_hit_flash = 0.14
 \t\t\tif player_hp <= 0.0:
 \t\t\t\tplayer_hp = 0.0
 \t\t\t\t_trigger_game_over()
+\t\t\t\treturn
 
 func _drop_loot(pos: Vector2, xp_value: float) -> void:
 \tvar gem := Sprite2D.new()
@@ -869,52 +915,59 @@ func _drop_loot(pos: Vector2, xp_value: float) -> void:
 \t\thearts.append({"node": ht, "pos": ht.position})
 
 func _update_pickups(delta: float) -> void:
-\tvar mag_sq := magnet_radius * magnet_radius
+\tvar mag_sq: float = magnet_radius * magnet_radius
 \tfor i in range(gems.size() - 1, -1, -1):
-\t\tvar g := gems[i]
-\t\tvar d2: float = g["pos"].distance_squared_to(player_pos)
+\t\tvar g: Dictionary = gems[i]
+\t\tvar g_pos: Vector2 = g["pos"]
+\t\tvar g_node := g["node"] as Sprite2D
+\t\tvar d2: float = g_pos.distance_squared_to(player_pos)
 \t\tif d2 < mag_sq:
-\t\t\tvar dir: Vector2 = (player_pos - g["pos"]).normalized()
-\t\t\tg["pos"] += dir * 390.0 * delta
-\t\t\tg["node"].position = g["pos"]
+\t\t\tvar dir: Vector2 = (player_pos - g_pos).normalized()
+\t\t\tg_pos = g_pos + dir * 390.0 * delta
+\t\t\tg["pos"] = g_pos
+\t\t\tg_node.position = g_pos
 \t\tif d2 < 24.0 * 24.0:
-\t\t\txp += g["value"]
-\t\t\tg["node"].queue_free()
+\t\t\txp += float(g["value"])
+\t\t\tg_node.queue_free()
 \t\t\tgems.remove_at(i)
 \t\t\tif xp >= xp_to_next:
 \t\t\t\t_open_level_up()
+\t\t\t\tbreak
 
 \tfor i in range(hearts.size() - 1, -1, -1):
-\t\tvar h := hearts[i]
-\t\tif h["pos"].distance_squared_to(player_pos) < 30.0 * 30.0:
-\t\t\tplayer_hp = min(player_max_hp, player_hp + 25.0)
-\t\t\th["node"].queue_free()
+\t\tvar h: Dictionary = hearts[i]
+\t\tvar h_pos: Vector2 = h["pos"]
+\t\tvar h_node := h["node"] as Sprite2D
+\t\tif h_pos.distance_squared_to(player_pos) < 30.0 * 30.0:
+\t\t\tplayer_hp = minf(player_max_hp, player_hp + 25.0)
+\t\t\th_node.queue_free()
 \t\t\thearts.remove_at(i)
 
 func _open_level_up() -> void:
 \txp -= xp_to_next
 \tlevel += 1
-\txp_to_next = round(xp_to_next * 1.38 + 4.0)
+\txp_to_next = roundf(xp_to_next * 1.38 + 4.0)
 \tis_leveling_up = true
 
-\tvar pool := upgrade_pool.duplicate()
+\tvar pool: Array = upgrade_pool.duplicate()
 \tpool.shuffle()
 \tcurrent_choices.clear()
 \tfor i in range(3):
 \t\tvar u: Dictionary = pool[i]
 \t\tcurrent_choices.append(u)
-\t\tlevel_buttons[i].text = "[%d] %s\\n%s" % [i + 1, u["title"], u["desc"]]
+\t\tlevel_buttons[i].text = "[%d] %s\\n%s" % [i + 1, str(u["title"]), str(u["desc"])]
 \tlevel_panel.visible = true
 
 func _on_upgrade_selected(idx: int) -> void:
 \tif not is_leveling_up or idx < 0 or idx >= current_choices.size():
 \t\treturn
-\tvar id: String = current_choices[idx]["id"]
+\tvar chosen: Dictionary = current_choices[idx]
+\tvar id: String = str(chosen["id"])
 \tmatch id:
 \t\t"multishot":
 \t\t\tbolt_count += 1
 \t\t"rapid":
-\t\t\tbolt_cooldown = max(0.14, bolt_cooldown * 0.85)
+\t\t\tbolt_cooldown = maxf(0.14, bolt_cooldown * 0.85)
 \t\t"damage":
 \t\t\tbolt_damage += 8.0
 \t\t\torb_damage += 8.0
@@ -922,20 +975,20 @@ func _on_upgrade_selected(idx: int) -> void:
 \t\t\torb_count += 1
 \t\t\t_sync_orb_nodes()
 \t\t"speed":
-\t\t\tplayer_speed = min(400.0, player_speed * 1.15)
+\t\t\tplayer_speed = minf(400.0, player_speed * 1.15)
 \t\t"magnet":
 \t\t\tmagnet_radius += 55.0
 \t\t"vitality":
 \t\t\tplayer_max_hp += 25.0
-\t\t\tplayer_hp = min(player_max_hp, player_hp + 35.0)
+\t\t\tplayer_hp = minf(player_max_hp, player_hp + 35.0)
 \tis_leveling_up = false
 \tlevel_panel.visible = false
 \t_update_hud()
 
 func _trigger_game_over() -> void:
 \tis_game_over = true
-\tvar mins := int(elapsed_time) / 60
-\tvar secs := int(elapsed_time) % 60
+\tvar mins: int = floori(elapsed_time / 60.0)
+\tvar secs: int = int(elapsed_time) % 60
 \tgameover_label.text = "FALLEN IN THE NIGHT\\nSurvived: %02d:%02d | Kills: %d | Level: %d" % [mins, secs, kills, level]
 \tgameover_panel.visible = true
 
@@ -946,8 +999,8 @@ func _update_hud() -> void:
 \txp_bar.value = xp
 \tstats_label.text = "HP %d/%d   LVL %d   Kills %d" % [int(player_hp), int(player_max_hp), level, kills]
 \tweapon_label.text = "Bolts: %d (%.0f dmg, %.2fs) | Orbs: %d | WASD / Arrows" % [bolt_count, bolt_damage, bolt_cooldown, orb_count]
-\tvar mins := int(elapsed_time) / 60
-\tvar secs := int(elapsed_time) % 60
+\tvar mins: int = floori(elapsed_time / 60.0)
+\tvar secs: int = int(elapsed_time) % 60
 \ttimer_label.text = "%02d:%02d" % [mins, secs]
 `;
 
@@ -1087,11 +1140,12 @@ export async function runSurvivorPipeline(
     message: `Wrote ${generatedFiles.length} files (${generatedFiles.join(', ')}).`,
   });
 
-  // Step 3: Run Godot headless import & exit cleanly.
+  // Step 3: Run Godot headless import + GDScript syntax check (with --log-file so Windows GUI exe logs are captured).
+  let scriptCheckFailed = false;
   t0 = Date.now();
   if (!opts.runGodotImport) {
     steps.push({
-      step: '3. Godot headless asset import',
+      step: '3. Godot headless asset import & script check',
       status: 'skipped',
       durationMs: 0,
       message: 'Skipped by option.',
@@ -1100,32 +1154,100 @@ export async function runSurvivorPipeline(
     const godot = await resolveExternalToolPath('godot');
     if (!godot.ok) {
       steps.push({
-        step: '3. Godot headless asset import',
+        step: '3. Godot headless asset import & script check',
         status: 'skipped',
         durationMs: Date.now() - t0,
         message: 'Godot not detected automatically; open the folder once Godot is configured.',
       });
     } else {
+      const godotErrorPattern = /\b(Parse Error|SCRIPT ERROR|Compile Error|Failed loading resource|Failed to load script)\b/i;
+      const readAndRemoveLog = async (logPath: string): Promise<string> => {
+        const text = await fs.readFile(logPath, 'utf8').catch(() => '');
+        await fs.unlink(logPath).catch(() => undefined);
+        return text;
+      };
+
+      const importLogPath = path.join(projectDir, '.jinky-godot-import.log');
       try {
         const { stdout, stderr } = await execFileAsync(
           godot.executablePath,
-          ['--headless', '--path', projectDir, '--import', '--quit'],
+          ['--headless', '--path', projectDir, '--log-file', importLogPath, '--import', '--quit'],
           { timeout: 60_000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
         );
+        const fileLog = await readAndRemoveLog(importLogPath);
+        const combined = [fileLog, stderr, stdout].filter(Boolean).join('\n').trim();
         godotImportExecuted = true;
-        steps.push({
-          step: '3. Godot headless asset import & auto-close',
-          status: 'ok',
-          durationMs: Date.now() - t0,
-          message: 'Godot imported all sprites & scripts cleanly and closed itself.',
-          detail: (stderr || stdout || '').slice(-800) || undefined,
-        });
+        if (godotErrorPattern.test(combined)) {
+          scriptCheckFailed = true;
+          steps.push({
+            step: '3a. Godot headless asset import & auto-close',
+            status: 'error',
+            durationMs: Date.now() - t0,
+            message: 'Godot imported assets but reported a script or resource error.',
+            detail: combined.slice(-1500),
+          });
+        } else {
+          steps.push({
+            step: '3a. Godot headless asset import & auto-close',
+            status: 'ok',
+            durationMs: Date.now() - t0,
+            message: 'Godot imported all sprites & scripts cleanly and closed itself.',
+            detail: combined.slice(-800) || undefined,
+          });
+        }
       } catch (error) {
+        const fileLog = await readAndRemoveLog(importLogPath);
+        const errMsg = error instanceof Error ? error.message : String(error);
+        scriptCheckFailed = true;
         steps.push({
-          step: '3. Godot headless asset import & auto-close',
+          step: '3a. Godot headless asset import & auto-close',
           status: 'error',
           durationMs: Date.now() - t0,
-          message: `Godot headless import reported an error: ${error instanceof Error ? error.message : String(error)}`,
+          message: `Godot headless import reported an error: ${errMsg}`,
+          detail: fileLog.slice(-1500) || undefined,
+        });
+      }
+
+      // Step 3b: Verify main.gd parses cleanly in the user's exact Godot 4.8 binary.
+      const checkTime = Date.now();
+      const checkLogPath = path.join(projectDir, '.jinky-godot-check.log');
+      try {
+        const { stdout, stderr } = await execFileAsync(
+          godot.executablePath,
+          ['--headless', '--path', projectDir, '--log-file', checkLogPath, '--check-only', '--script', 'res://main.gd'],
+          { timeout: 30_000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
+        );
+        const fileLog = await readAndRemoveLog(checkLogPath);
+        const combined = [fileLog, stderr, stdout].filter(Boolean).join('\n').trim();
+        if (godotErrorPattern.test(combined)) {
+          scriptCheckFailed = true;
+          steps.push({
+            step: '3b. Godot GDScript parse check (main.gd)',
+            status: 'error',
+            durationMs: Date.now() - checkTime,
+            message: 'Godot reported a GDScript error in main.gd — expand output below for exact line number.',
+            detail: combined.slice(-1500),
+          });
+        } else {
+          steps.push({
+            step: '3b. Godot GDScript parse check (main.gd)',
+            status: 'ok',
+            durationMs: Date.now() - checkTime,
+            message: 'main.gd parsed cleanly with zero script errors.',
+            detail: combined.slice(-800) || undefined,
+          });
+        }
+      } catch (error) {
+        const fileLog = await readAndRemoveLog(checkLogPath);
+        const errObj = error as { stdout?: string; stderr?: string; message?: string };
+        const combined = [fileLog, errObj?.stderr, errObj?.stdout, errObj?.message].filter(Boolean).join('\n').trim();
+        scriptCheckFailed = true;
+        steps.push({
+          step: '3b. Godot GDScript parse check (main.gd)',
+          status: 'error',
+          durationMs: Date.now() - checkTime,
+          message: 'Godot rejected main.gd — expand output below to see the exact error.',
+          detail: combined.slice(-1500) || undefined,
         });
       }
     }
@@ -1134,22 +1256,31 @@ export async function runSurvivorPipeline(
   // Step 4: Optional auto-play / open editor / open VS Code.
   if (opts.openMode === 'play' || opts.openMode === 'editor') {
     t0 = Date.now();
-    try {
-      const opened = await openSurvivorPipelineTool(projectId, opts.openMode === 'play' ? 'play' : 'godot');
-      openedMode = opts.openMode;
+    if (opts.openMode === 'play' && scriptCheckFailed) {
       steps.push({
-        step: opts.openMode === 'play' ? '4a. Launch game window (no editor)' : '4a. Open in Godot 4.8 editor',
-        status: 'ok',
-        durationMs: Date.now() - t0,
-        message: opened.message,
+        step: '4a. Launch game window (no editor)',
+        status: 'skipped',
+        durationMs: 0,
+        message: 'Paused auto-launch because Godot reported a script error above (prevents a blank grey window).',
       });
-    } catch (error) {
-      steps.push({
-        step: '4a. Open Godot',
-        status: 'error',
-        durationMs: Date.now() - t0,
-        message: error instanceof Error ? error.message : 'Could not launch Godot.',
-      });
+    } else {
+      try {
+        const opened = await openSurvivorPipelineTool(projectId, opts.openMode === 'play' ? 'play' : 'godot');
+        openedMode = opts.openMode;
+        steps.push({
+          step: opts.openMode === 'play' ? '4a. Launch game window (no editor)' : '4a. Open in Godot 4.8 editor',
+          status: 'ok',
+          durationMs: Date.now() - t0,
+          message: opened.message,
+        });
+      } catch (error) {
+        steps.push({
+          step: '4a. Open Godot',
+          status: 'error',
+          durationMs: Date.now() - t0,
+          message: error instanceof Error ? error.message : 'Could not launch Godot.',
+        });
+      }
     }
   }
   if (opts.openInVscode) {
