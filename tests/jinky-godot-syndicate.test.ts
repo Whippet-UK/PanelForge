@@ -36,7 +36,7 @@ test('sanitizeSyndicatePipelineOptions normalizes fields and defaults safely', (
   assert.equal(defaults.runBlender, true);
 });
 
-test('buildSyndicateGodotFiles generates typed Godot 4.8 resources, autoloads, post-import hook, and valid world seed', () => {
+test('buildSyndicateGodotFiles generates typed Godot 4.8 resources, autoloads, post-import hook, and valid world seed', async () => {
   const opts = sanitizeSyndicatePipelineOptions({
     title: 'Couch to Cartel',
     renderer: 'forward_plus',
@@ -144,7 +144,25 @@ test('buildSyndicateGodotFiles generates typed Godot 4.8 resources, autoloads, p
   assert.ok(files['scripts/ui/main_controller.gd'].includes('RivalList'));
   assert.ok(files['scenes/main/Main.tscn'].includes('name="RoutesList"'));
   assert.ok(files['scenes/main/Main.tscn'].includes('name="RivalList"'));
+  assert.ok(files['scenes/main/Main.tscn'].includes('ssao_enabled = true'));
+  assert.ok(files['scenes/main/Main.tscn'].includes('name="FillLight"'));
+  assert.ok(files['scenes/main/Main.tscn'].includes('name="DirtyCard"'));
+  assert.ok(files['scenes/main/Main.tscn'].includes('name="HeatCard"'));
+  assert.ok(files['scenes/main/Main.tscn'].includes('name="CrewPortraitBar"'));
+  assert.ok(files['scenes/main/Main.tscn'].includes('name="ToggleLogBtn"'));
+  assert.ok(files['scenes/main/Main.tscn'].includes('clip_contents = true'));
+  assert.ok(files['scripts/diorama/diorama_controller.gd'].includes('PracticalGlow'));
+  assert.ok(files['scripts/diorama/diorama_controller.gd'].includes('AmbientMotes'));
+  assert.ok(files['scripts/diorama/diorama_controller.gd'].includes('Heli_Rotor'));
+  assert.ok(files['scripts/ui/main_controller.gd'].includes('load_svg_from_string'));
+  assert.ok(files['scripts/ui/main_controller.gd'].includes('SCROLL_MODE_DISABLED'));
+  assert.ok(files['scripts/ui/main_controller.gd'].includes('StageCallout') || files['scripts/ui/main_controller.gd'].includes('stage_callout'));
   assert.ok(files['README.md'].includes('Couch to Cartel'));
+
+  const blenderScript = await fs.readFile(path.join(process.cwd(), 'server', 'services', 'scripts', 'jinky_blender_syndicate_diorama.py'), 'utf8');
+  assert.ok(blenderScript.includes('make_wood_planks_tex'));
+  assert.ok(blenderScript.includes('T5_Heli_Rotor'));
+  assert.ok(blenderScript.includes('CrewPawn_Shades'));
 
   const seed = JSON.parse(files['data/seed/world_seed.json']) as {
     countries: Array<{ id: string }>;

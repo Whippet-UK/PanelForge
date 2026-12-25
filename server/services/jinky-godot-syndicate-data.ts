@@ -2870,8 +2870,20 @@ func _scan_node(root: Node, current: Node, slots: Dictionary, cameras: Dictionar
 @onready var cam: Camera3D = $CameraPivot/Camera3D
 
 var _yaw_deg: float = 42.0
-var _distance: float = 15.0
+var _target_yaw_deg: float = 42.0
+var _distance: float = 10.6
+var _target_distance: float = 10.6
 var _dragging: bool = false
+var _shake_amp: float = 0.0
+var _heat_pulse_t: float = 0.0
+var _idle_t: float = 0.0
+var _env_ref: WorldEnvironment = null
+var _sun_ref: DirectionalLight3D = null
+var _fill_ref: DirectionalLight3D = null
+var _practical_light: OmniLight3D = null
+var _particles: CPUParticles3D = null
+var _rotor_node: Node3D = null
+var _stage_anchor: Vector3 = Vector3(-1.5, 4.1, 2.2)
 
 const PROP_PATHS: Dictionary[String, String] = {
 \t"cash": "res://assets/models/props/prop_cash_pallet.glb",
@@ -2882,18 +2894,62 @@ const PROP_PATHS: Dictionary[String, String] = {
 \t"vehicle": "res://assets/models/props/prop_vehicle_van.glb",
 }
 
-var _heat_pulse_t: float = 0.0
-var _idle_t: float = 0.0
-var _env_ref: WorldEnvironment = null
-
 func _ready() -> void:
 \t_env_ref = get_parent().get_node_or_null("WorldEnvironment") as WorldEnvironment
+\t_sun_ref = get_parent().get_node_or_null("SunLight") as DirectionalLight3D
+\t_fill_ref = get_parent().get_node_or_null("FillLight") as DirectionalLight3D
+\t_setup_practical_light()
+\t_setup_ambient_particles()
 \tEventBus.active_property_changed.connect(_on_state_changed)
 \tEventBus.cash_changed.connect(func(_d: int, _c: int) -> void: sync_props())
 \tEventBus.inventory_changed.connect(func(_u: int) -> void: sync_props())
 \tEventBus.day_advanced.connect(func(_day: int, _s: Dictionary) -> void: sync_props())
+\tEventBus.recruit_arrested.connect(func(_id: String, _cid: String, _days: int) -> void: trigger_shake(0.32))
+\tEventBus.gang_war_tick_updated.connect(func(_s: Dictionary) -> void: trigger_shake(0.18))
 \t_update_camera()
 \tload_active_diorama()
+
+func _setup_practical_light() -> void:
+\t_practical_light = OmniLight3D.new()
+\t_practical_light.name = "PracticalGlow"
+\t_practical_light.position = Vector3(-1.4, 2.2, -1.6)
+\t_practical_light.omni_range = 10.5
+\t_practical_light.light_energy = 2.6
+\t_practical_light.light_color = Color(1.0, 0.78, 0.44)
+\t_practical_light.shadow_enabled = true
+\tadd_child(_practical_light)
+
+func _setup_ambient_particles() -> void:
+\t_particles = CPUParticles3D.new()
+\t_particles.name = "AmbientMotes"
+\t_particles.amount = 28
+\t_particles.lifetime = 5.5
+\t_particles.preprocess = 2.0
+\t_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+\t_particles.emission_box_extents = Vector3(5.5, 3.0, 5.5)
+\t_particles.position = Vector3(0.0, 2.6, 0.0)
+\t_particles.direction = Vector3(0.2, 1.0, 0.1)
+\t_particles.spread = 35.0
+\t_particles.initial_velocity_min = 0.08
+\t_particles.initial_velocity_max = 0.24
+\t_particles.gravity = Vector3(0.0, 0.02, 0.0)
+\tvar q: BoxMesh = BoxMesh.new()
+\tq.size = Vector3(0.06, 0.06, 0.06)
+\tvar mat: StandardMaterial3D = StandardMaterial3D.new()
+\tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+\tmat.albedo_color = Color(1.0, 0.90, 0.68, 0.75)
+\tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+\tq.material = mat
+\t_particles.mesh = q
+\tadd_child(_particles)
+
+func trigger_shake(strength: float = 0.25) -> void:
+\t_shake_amp = maxf(_shake_amp, strength)
+
+func get_stage_screen_position() -> Vector2:
+\tif cam == null:
+\t\treturn Vector2(280, 140)
+\treturn cam.unproject_position(_stage_anchor)
 
 func _unhandled_input(event: InputEvent) -> void:
 \tif event is InputEventMouseButton:
@@ -2901,67 +2957,154 @@ func _unhandled_input(event: InputEvent) -> void:
 \t\tif mb.button_index == MOUSE_BUTTON_RIGHT:
 \t\t\t_dragging = mb.pressed
 \t\telif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-\t\t\t_distance = clampf(_distance - 1.0, 7.5, 24.0)
-\t\t\t_update_camera()
+\t\t\t_target_distance = clampf(_target_distance - 0.9, 6.2, 24.0)
 \t\telif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-\t\t\t_distance = clampf(_distance + 1.0, 7.5, 24.0)
-\t\t\t_update_camera()
+\t\t\t_target_distance = clampf(_target_distance + 0.9, 6.2, 24.0)
 \telif event is InputEventMouseMotion and _dragging:
-\t\t_yaw_deg -= (event as InputEventMouseMotion).relative.x * 0.45
-\t\t_update_camera()
+\t\t_target_yaw_deg -= (event as InputEventMouseMotion).relative.x * 0.42
+\telif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+\t\t_target_yaw_deg = 42.0
+\t\t_apply_tier_framing()
 
 func _process(delta: float) -> void:
-\tif Input.is_key_pressed(KEY_Q):
-\t\t_yaw_deg -= 55.0 * delta
-\t\t_update_camera()
-\telif Input.is_key_pressed(KEY_E):
-\t\t_yaw_deg += 55.0 * delta
-\t\t_update_camera()
 \t_idle_t += delta
+\tif Input.is_key_pressed(KEY_Q):
+\t\t_target_yaw_deg -= 62.0 * delta
+\telif Input.is_key_pressed(KEY_E):
+\t\t_target_yaw_deg += 62.0 * delta
+\tvar sway: float = 0.0 if _dragging else sin(_idle_t * 0.42) * 2.4
+\t_yaw_deg = lerpf(_yaw_deg, _target_yaw_deg + sway, clampf(delta * 5.0, 0.0, 1.0))
+\t_distance = lerpf(_distance, _target_distance, clampf(delta * 5.5, 0.0, 1.0))
+\t_update_camera()
+
+\tif _rotor_node != null and is_instance_valid(_rotor_node):
+\t\t_rotor_node.rotate_y(delta * 11.5)
+
 \tfor child: Node in prop_layer.get_children():
 \t\tif child is Node3D and child.has_meta("is_crew"):
 \t\t\tvar n3d: Node3D = child as Node3D
 \t\t\tvar base_y: float = float(n3d.get_meta("base_y", n3d.position.y))
+\t\t\tvar base_yaw: float = float(n3d.get_meta("base_yaw", 0.0))
 \t\t\tvar phase: float = float(n3d.get_meta("phase", 0.0))
-\t\t\tn3d.position.y = base_y + sin(_idle_t * 2.4 + phase) * 0.055
-\tif _env_ref != null and _env_ref.environment != null:
-\t\tvar prop: PropertyData = SimulationManager.properties.get(SimulationManager.active_property_id, null)
-\t\tvar country: CountryData = SimulationManager.countries.get(prop.country_id, null) if prop != null else null
-\t\tvar heat: float = country.active_heat if country != null else 0.0
-\t\tif heat >= 60.0:
-\t\t\t_heat_pulse_t += delta * 3.5
-\t\t\tvar pulse: float = 0.5 + 0.5 * sin(_heat_pulse_t)
-\t\t\t_env_ref.environment.ambient_light_color = Color(0.55 + pulse * 0.35, 0.42, 0.48)
-\t\telse:
-\t\t\tvar tier: int = prop.tier if prop != null else 1
-\t\t\tmatch tier:
-\t\t\t\t1: _env_ref.environment.ambient_light_color = Color(0.48, 0.56, 0.72)
-\t\t\t\t2: _env_ref.environment.ambient_light_color = Color(0.44, 0.68, 0.68)
-\t\t\t\t3: _env_ref.environment.ambient_light_color = Color(0.62, 0.44, 0.76)
-\t\t\t\t4: _env_ref.environment.ambient_light_color = Color(0.76, 0.62, 0.40)
-\t\t\t\t_: _env_ref.environment.ambient_light_color = Color(0.84, 0.72, 0.50)
+\t\t\tn3d.position.y = base_y + sin(_idle_t * 2.3 + phase) * 0.045
+\t\t\tn3d.rotation.y = base_yaw + sin(_idle_t * 0.9 + phase) * 0.16
+
+\t_update_mood_lighting(delta)
+
+func _update_mood_lighting(delta: float) -> void:
+\tif _env_ref == null or _env_ref.environment == null:
+\t\treturn
+\tvar prop: PropertyData = SimulationManager.properties.get(SimulationManager.active_property_id, null)
+\tvar country: CountryData = SimulationManager.countries.get(prop.country_id, null) if prop != null else null
+\tvar heat: float = country.active_heat if country != null else 0.0
+\tvar tier: int = prop.tier if prop != null else 1
+\tvar flicker: float = 0.94 + 0.06 * sin(_idle_t * 5.2 + sin(_idle_t * 1.9))
+\tif heat >= 60.0:
+\t\t_heat_pulse_t += delta * 4.0
+\t\tvar pulse: float = 0.5 + 0.5 * sin(_heat_pulse_t)
+\t\t_env_ref.environment.ambient_light_color = Color(0.55 + pulse * 0.35, 0.36, 0.42)
+\t\t_env_ref.environment.background_color = Color(0.16 + pulse * 0.06, 0.11, 0.14)
+\t\tif _practical_light != null:
+\t\t\t_practical_light.light_color = Color(1.0, 0.28, 0.26)
+\t\t\t_practical_light.light_energy = 2.8 + pulse * 1.8
+\telse:
+\t\tmatch tier:
+\t\t\t1:
+\t\t\t\t_env_ref.environment.ambient_light_color = Color(0.52, 0.56, 0.68)
+\t\t\t\t_env_ref.environment.background_color = Color(0.12, 0.14, 0.18)
+\t\t\t\tif _practical_light != null:
+\t\t\t\t\t_practical_light.position = Vector3(-1.8, 2.0, -3.0)
+\t\t\t\t\t_practical_light.light_color = Color(1.0, 0.78, 0.40)
+\t\t\t\t\t_practical_light.light_energy = 3.2 * flicker
+\t\t\t2:
+\t\t\t\t_env_ref.environment.ambient_light_color = Color(0.46, 0.66, 0.68)
+\t\t\t\t_env_ref.environment.background_color = Color(0.10, 0.14, 0.18)
+\t\t\t\tif _practical_light != null:
+\t\t\t\t\t_practical_light.position = Vector3(-0.4, 3.0, -3.6)
+\t\t\t\t\t_practical_light.light_color = Color(0.28, 0.90, 1.0)
+\t\t\t\t\t_practical_light.light_energy = 3.0 * flicker
+\t\t\t3:
+\t\t\t\t_env_ref.environment.ambient_light_color = Color(0.62, 0.46, 0.78)
+\t\t\t\t_env_ref.environment.background_color = Color(0.12, 0.10, 0.17)
+\t\t\t\tif _practical_light != null:
+\t\t\t\t\t_practical_light.position = Vector3(-2.4, 2.8, -1.6)
+\t\t\t\t\t_practical_light.light_color = Color(0.78, 0.34, 1.0)
+\t\t\t\t\t_practical_light.light_energy = 3.6 * flicker
+\t\t\t4:
+\t\t\t\t_env_ref.environment.ambient_light_color = Color(0.76, 0.64, 0.46)
+\t\t\t\t_env_ref.environment.background_color = Color(0.13, 0.14, 0.17)
+\t\t\t\tif _practical_light != null:
+\t\t\t\t\t_practical_light.position = Vector3(1.2, 4.0, -3.5)
+\t\t\t\t\t_practical_light.light_color = Color(1.0, 0.76, 0.42)
+\t\t\t\t\t_practical_light.light_energy = 3.2
+\t\t\t_:
+\t\t\t\t_env_ref.environment.ambient_light_color = Color(0.84, 0.80, 0.68)
+\t\t\t\t_env_ref.environment.background_color = Color(0.14, 0.18, 0.24)
+\t\t\t\tif _practical_light != null:
+\t\t\t\t\t_practical_light.position = Vector3(-3.0, 2.2, 0.4)
+\t\t\t\t\t_practical_light.light_color = Color(0.32, 0.86, 1.0)
+\t\t\t\t\t_practical_light.light_energy = 2.6
 
 func _update_camera() -> void:
+\tvar shake_x: float = 0.0
+\tvar shake_y: float = 0.0
+\tif _shake_amp > 0.005:
+\t\tshake_x = sin(_idle_t * 58.0) * _shake_amp
+\t\tshake_y = cos(_idle_t * 47.0) * _shake_amp
+\t\t_shake_amp = maxf(0.0, _shake_amp - 0.018)
 \tcam_pivot.rotation_degrees = Vector3(0.0, _yaw_deg, 0.0)
-\tcam.position = Vector3(0.0, _distance * 0.62, _distance)
-\tcam.look_at(Vector3(0.0, 1.0, 0.0), Vector3.UP)
+\tcam.position = Vector3(shake_x - 1.2, _distance * 0.58 + shake_y, _distance)
+\tcam.look_at(Vector3(0.8, 1.2, 0.0), Vector3.UP)
+
+func _apply_tier_framing() -> void:
+\tvar prop: PropertyData = SimulationManager.properties.get(SimulationManager.active_property_id, null)
+\tvar tier: int = prop.tier if prop != null else 1
+\tmatch tier:
+\t\t1:
+\t\t\t_target_distance = 10.6
+\t\t\t_stage_anchor = Vector3(-1.2, 4.1, -2.8)
+\t\t2:
+\t\t\t_target_distance = 12.2
+\t\t\t_stage_anchor = Vector3(-0.6, 4.4, -3.2)
+\t\t3:
+\t\t\t_target_distance = 13.4
+\t\t\t_stage_anchor = Vector3(-1.0, 4.6, -3.6)
+\t\t4:
+\t\t\t_target_distance = 15.2
+\t\t\t_stage_anchor = Vector3(-1.0, 5.5, -4.4)
+\t\t_:
+\t\t\t_target_distance = 17.6
+\t\t\t_stage_anchor = Vector3(-0.6, 7.6, -3.6)
 
 func _on_state_changed(_property_id: String) -> void:
 \tload_active_diorama()
 
 func load_active_diorama() -> void:
+\t_rotor_node = null
 \tfor child: Node in mount.get_children():
 \t\tchild.queue_free()
 \tvar prop: PropertyData = SimulationManager.properties.get(SimulationManager.active_property_id, null)
 \tif prop == null:
 \t\treturn
+\t_apply_tier_framing()
 \tif not prop.diorama_scene_path.is_empty() and ResourceLoader.exists(prop.diorama_scene_path):
 \t\tvar packed: PackedScene = load(prop.diorama_scene_path) as PackedScene
 \t\tif packed != null:
-\t\t\tmount.add_child(packed.instantiate())
+\t\t\tvar inst: Node = packed.instantiate()
+\t\t\tmount.add_child(inst)
+\t\t\t_rotor_node = _find_node_containing(inst, "Heli_Rotor") as Node3D
 \telse:
 \t\t_build_fallback_diorama(prop)
 \tcall_deferred("sync_props")
+
+func _find_node_containing(node: Node, needle: String) -> Node:
+\tif needle in node.name:
+\t\treturn node
+\tfor c: Node in node.get_children():
+\t\tvar hit: Node = _find_node_containing(c, needle)
+\t\tif hit != null:
+\t\t\treturn hit
+\treturn null
 
 func _build_fallback_diorama(prop: PropertyData) -> void:
 \tvar base: MeshInstance3D = MeshInstance3D.new()
@@ -2971,20 +3114,13 @@ func _build_fallback_diorama(prop: PropertyData) -> void:
 \tbase.position = Vector3(0.0, -0.2, 0.0)
 \tvar mat: StandardMaterial3D = StandardMaterial3D.new()
 \tmatch prop.tier:
-\t\t1:
-\t\t\tmat.albedo_color = Color(0.18, 0.21, 0.26)
-\t\t2:
-\t\t\tmat.albedo_color = Color(0.16, 0.30, 0.32)
-\t\t3:
-\t\t\tmat.albedo_color = Color(0.28, 0.16, 0.14)
-\t\t4:
-\t\t\tmat.albedo_color = Color(0.24, 0.26, 0.30)
-\t\t_:
-\t\t\tmat.albedo_color = Color(0.32, 0.28, 0.20)
+\t\t1: mat.albedo_color = Color(0.24, 0.27, 0.34)
+\t\t2: mat.albedo_color = Color(0.18, 0.38, 0.40)
+\t\t3: mat.albedo_color = Color(0.32, 0.18, 0.20)
+\t\t4: mat.albedo_color = Color(0.28, 0.30, 0.35)
+\t\t_: mat.albedo_color = Color(0.38, 0.34, 0.24)
 \tbase.material_override = mat
 \tmount.add_child(base)
-
-\t# Default slot anchors if Blender .glb hasn't been exported yet
 \tvar anchors: Dictionary = {
 \t\t"slot_cash_pallet_01": Vector3(-1.8, 0.0, -1.2),
 \t\t"slot_product_crate_01": Vector3(1.6, 0.0, -1.4),
@@ -3013,14 +3149,14 @@ func sync_props() -> void:
 \tfor slot: Node3D in slots:
 \t\tvar sname: String = slot.name
 \t\tif sname.begins_with("slot_cash_pallet") and SimulationManager.cash_dirty > 0:
-\t\t\tvar node: Node3D = _instantiate_prop("cash", Color(0.18, 0.56, 0.28), Vector3(1.0, 0.6, 0.9))
-\t\t\tvar scale_y: float = clampf(0.45 + float(SimulationManager.cash_dirty) / 9000.0, 0.45, 2.2)
+\t\t\tvar node: Node3D = _instantiate_prop("cash", Color(0.20, 0.62, 0.30), Vector3(1.0, 0.6, 0.9))
+\t\t\tvar scale_y: float = clampf(0.48 + float(SimulationManager.cash_dirty) / 9000.0, 0.48, 2.2)
 \t\t\tnode.scale = Vector3(1.0, scale_y, 1.0)
 \t\t\tnode.global_position = slot.global_position
 \t\t\tprop_layer.add_child(node)
 \t\telif sname.begins_with("slot_product_crate") and stash_units > 0:
 \t\t\tvar node: Node3D = _instantiate_prop("crate", Color(0.76, 0.52, 0.18), Vector3(0.85, 0.72, 0.85))
-\t\t\tvar scale_c: float = clampf(0.65 + float(stash_units) / 90.0, 0.65, 1.7)
+\t\t\tvar scale_c: float = clampf(0.68 + float(stash_units) / 90.0, 0.68, 1.65)
 \t\t\tnode.scale = Vector3(scale_c, scale_c, scale_c)
 \t\t\tnode.global_position = slot.global_position
 \t\t\tprop_layer.add_child(node)
@@ -3040,8 +3176,11 @@ func sync_props() -> void:
 \t\t\tvar node: Node3D = _instantiate_prop("crew", Color(0.85, 0.26, 0.22), Vector3(0.45, 1.45, 0.45))
 \t\t\tnode.global_position = slot.global_position
 \t\t\tprop_layer.add_child(node)
+\t\t\tvar look_yaw: float = -0.35 + float(crew_placed) * 0.45
+\t\t\tnode.rotation.y = look_yaw
 \t\t\tnode.set_meta("is_crew", true)
 \t\t\tnode.set_meta("base_y", node.position.y)
+\t\t\tnode.set_meta("base_yaw", look_yaw)
 \t\t\tnode.set_meta("phase", float(crew_placed) * 1.7)
 \t\t\tcrew_placed += 1
 
@@ -3076,8 +3215,17 @@ func _collect_slot_nodes(node: Node, out_slots: Array[Node3D]) -> void:
 export function buildSyndicateMainSceneAndUi(cfg: SyndicateSeedConfig): Record<string, string> {
   const mainControllerGd = `extends Control
 
-@onready var stats_label: Label = $TopBar/HBox/StatsLabel
+@onready var stats_label: Label = $TopBar/HBox/BrandVBox/StatsLabel
+@onready var dirty_value: Label = $TopBar/HBox/DirtyCard/VBox/ValueLabel
+@onready var clean_value: Label = $TopBar/HBox/CleanCard/VBox/ValueLabel
+@onready var heat_label: Label = $TopBar/HBox/HeatCard/VBox/HeatLabel
+@onready var heat_bars: HBoxContainer = $TopBar/HBox/HeatCard/VBox/HeatBars
 @onready var log_output: RichTextLabel = $BottomLog/VBox/LogText
+@onready var ticker_label: Label = $BottomLog/VBox/Header/TickerLabel
+@onready var toggle_log_btn: Button = $BottomLog/VBox/Header/ToggleLogBtn
+@onready var bottom_log: PanelContainer = $BottomLog
+@onready var right_panel: PanelContainer = $RightPanel
+@onready var tabs: TabContainer = $RightPanel/Margin/VBox/Tabs
 @onready var prop_list: VBoxContainer = $RightPanel/Margin/VBox/Tabs/Empire/List
 @onready var crew_list: VBoxContainer = $RightPanel/Margin/VBox/Tabs/Crew/List
 @onready var smuggle_routes: VBoxContainer = $RightPanel/Margin/VBox/Tabs/Smuggle/VBox/RoutesList
@@ -3085,12 +3233,16 @@ export function buildSyndicateMainSceneAndUi(cfg: SyndicateSeedConfig): Record<s
 @onready var rival_list: VBoxContainer = $RightPanel/Margin/VBox/Tabs/TurfWar/RivalList
 @onready var war_status: Label = $RightPanel/Margin/VBox/Tabs/TurfWar/StatusLabel
 @onready var right_vbox: VBoxContainer = $RightPanel/Margin/VBox
+@onready var crew_portrait_bar: HBoxContainer = $CrewPortraitBar
+@onready var stage_callout: PanelContainer = $StageCallout
+@onready var stage_callout_label: Label = $StageCallout/Label
+@onready var toast_banner: PanelContainer = $ToastBanner
+@onready var toast_label: Label = $ToastBanner/Label
+@onready var diorama_world: Node3D = get_parent().get_parent().get_node_or_null("DioramaWorld") as Node3D
 
 const DebugMenuScript = preload("res://scripts/ui/debug_menu.gd")
 const SfxPlayerScript = preload("res://scripts/audio/sfx_player.gd")
 
-var _war_tick_btn: Button = null
-var _tactical_btns: Array[Button] = []
 var _selected_rival_id: String = ""
 var _debug_menu: PanelContainer = null
 var _endgame_box: PanelContainer = null
@@ -3098,32 +3250,53 @@ var _choice_box: PanelContainer = null
 var _endgame_dismissed: bool = false
 var _sfx: Node = null
 var _last_outcome_sfx: String = ""
+var _log_expanded: bool = false
+var _toast_timer: float = 0.0
+var _portrait_cache: Dictionary[String, Texture2D] = {}
 
 func _ready() -> void:
+\t_apply_hud_theme()
+\t_configure_scroll_containers()
 \t_sfx = SfxPlayerScript.new()
 \t_sfx.name = "SfxPlayer"
 \tadd_child(_sfx)
 \tEventBus.incident_logged.connect(_on_incident_logged)
-\tEventBus.day_advanced.connect(func(_d: int, _s: Dictionary) -> void:
+\tEventBus.day_advanced.connect(func(d: int, _s: Dictionary) -> void:
 \t\tif _sfx != null: _sfx.call("play_click")
+\t\t_show_toast("DAY %d STARTED · CHECK STASH & HEAT" % d, Color(0.98, 0.78, 0.28))
 \t\t_refresh_all())
 \tEventBus.cash_changed.connect(func(_d: int, _c: int) -> void: _refresh_all())
 \tEventBus.reputation_changed.connect(func(_r: int) -> void: _refresh_all())
+\tEventBus.active_property_changed.connect(func(_pid: String) -> void: _refresh_all())
 \tEventBus.recruit_status_changed.connect(func(_id: String, _st: int) -> void: _refresh_all())
-\tEventBus.recruit_leveled_up.connect(func(_id: String, _lvl: int, _sp: int) -> void:
-\t\tif _sfx != null: _sfx.call("play_cash"))
-\tEventBus.recruit_arrested.connect(func(_id: String, _cid: String, _d: int) -> void:
-\t\tif _sfx != null: _sfx.call("play_alert"))
+\tEventBus.recruit_leveled_up.connect(func(id: String, lvl: int, _sp: int) -> void:
+\t\tif _sfx != null: _sfx.call("play_cash")
+\t\tvar nm: String = id
+\t\tif SimulationManager.recruits.has(id):
+\t\t\tnm = SimulationManager.recruits[id].display_name
+\t\t_show_toast("CREW LEVEL UP: %s -> LV.%d" % [nm.to_upper(), lvl], Color(0.32, 0.90, 0.56)))
+\tEventBus.recruit_arrested.connect(func(id: String, _cid: String, _d: int) -> void:
+\t\tif _sfx != null: _sfx.call("play_alert")
+\t\tvar nm: String = id
+\t\tif SimulationManager.recruits.has(id):
+\t\t\tnm = SimulationManager.recruits[id].display_name
+\t\t_show_toast("ARRESTED: %s IS IN HOLDING!" % nm.to_upper(), Color(0.98, 0.36, 0.36)))
 \tEventBus.smuggling_mission_resolved.connect(func(res: Dictionary) -> void:
-\t\tif _sfx != null:
-\t\t\tvar nm: String = str(res.get("outcome_name", ""))
-\t\t\tif nm == "CRITICAL_SUCCESS" or nm == "SUCCESS": _sfx.call("play_cash")
-\t\t\telse: _sfx.call("play_alert"))
+\t\tvar nm: String = str(res.get("outcome_name", ""))
+\t\tvar earned: int = int(res.get("net_dirty_earned", 0))
+\t\tif nm == "CRITICAL_SUCCESS" or nm == "SUCCESS":
+\t\t\tif _sfx != null: _sfx.call("play_cash")
+\t\t\t_show_toast("MISSION SUCCESS: %s (+$%d)" % [nm.replace("_", " "), earned], Color(0.32, 0.92, 0.55))
+\t\telse:
+\t\t\tif _sfx != null: _sfx.call("play_alert")
+\t\t\t_show_toast("MISSION %s!" % nm.replace("_", " "), Color(0.98, 0.52, 0.32)))
 \tEventBus.gang_war_tick_updated.connect(func(_s: Dictionary) -> void: _refresh_war())
 \tEventBus.gang_war_finished.connect(func(res: Dictionary) -> void:
+\t\tvar won: bool = str(res.get("outcome", "")) == "VICTORY"
 \t\tif _sfx != null:
-\t\t\tif str(res.get("outcome", "")) == "VICTORY": _sfx.call("play_victory")
+\t\t\tif won: _sfx.call("play_victory")
 \t\t\telse: _sfx.call("play_alert")
+\t\t_show_toast("TURF WAR VICTORY!" if won else "TURF WAR LOST", Color(0.34, 0.92, 0.58) if won else Color(0.98, 0.38, 0.38))
 \t\t_refresh_all())
 \t_endgame_box = PanelContainer.new()
 \t_endgame_box.visible = false
@@ -3143,6 +3316,96 @@ func _ready() -> void:
 \t\tSaveManager.auto_load_on_start()
 \t_refresh_all()
 
+func _process(delta: float) -> void:
+\tif _toast_timer > 0.0:
+\t\t_toast_timer -= delta
+\t\tif _toast_timer <= 0.0 and toast_banner != null:
+\t\t\ttoast_banner.visible = false
+\tif stage_callout != null and diorama_world != null and diorama_world.has_method("get_stage_screen_position"):
+\t\tvar raw_pos: Vector2 = diorama_world.call("get_stage_screen_position") as Vector2
+\t\tvar vp_size: Vector2 = get_viewport_rect().size
+\t\tvar max_x: float = vp_size.x - (right_panel.size.x + 170.0 if right_panel.visible else 210.0)
+\t\tvar clamped_x: float = clampf(raw_pos.x - 105.0, 16.0, maxf(16.0, max_x))
+\t\tvar clamped_y: float = clampf(raw_pos.y - 38.0, 76.0, maxf(76.0, vp_size.y - 250.0))
+\t\tstage_callout.position = stage_callout.position.lerp(Vector2(clamped_x, clamped_y), clampf(delta * 8.0, 0.0, 1.0))
+
+func _make_stylebox(bg: Color, border: Color, border_w: int = 1, radius: int = 6, pad_h: int = 10, pad_v: int = 6) -> StyleBoxFlat:
+\tvar sb: StyleBoxFlat = StyleBoxFlat.new()
+\tsb.bg_color = bg
+\tsb.border_color = border
+\tsb.set_border_width_all(border_w)
+\tsb.set_corner_radius_all(radius)
+\tsb.content_margin_left = pad_h
+\tsb.content_margin_right = pad_h
+\tsb.content_margin_top = pad_v
+\tsb.content_margin_bottom = pad_v
+\treturn sb
+
+func _apply_hud_theme() -> void:
+\tvar top_bar: PanelContainer = get_node_or_null("TopBar") as PanelContainer
+\tif top_bar != null:
+\t\ttop_bar.add_theme_stylebox_override("panel", _make_stylebox(Color(0.085, 0.105, 0.145, 0.94), Color(0.24, 0.30, 0.39, 0.9), 1, 0, 10, 6))
+\tvar dirty_card: PanelContainer = get_node_or_null("TopBar/HBox/DirtyCard") as PanelContainer
+\tif dirty_card != null:
+\t\tdirty_card.add_theme_stylebox_override("panel", _make_stylebox(Color(0.08, 0.16, 0.13, 0.94), Color(0.20, 0.56, 0.38, 0.85), 1, 6, 10, 4))
+\tvar clean_card: PanelContainer = get_node_or_null("TopBar/HBox/CleanCard") as PanelContainer
+\tif clean_card != null:
+\t\tclean_card.add_theme_stylebox_override("panel", _make_stylebox(Color(0.16, 0.14, 0.08, 0.94), Color(0.72, 0.56, 0.22, 0.85), 1, 6, 10, 4))
+\tvar heat_card: PanelContainer = get_node_or_null("TopBar/HBox/HeatCard") as PanelContainer
+\tif heat_card != null:
+\t\theat_card.add_theme_stylebox_override("panel", _make_stylebox(Color(0.16, 0.09, 0.10, 0.94), Color(0.68, 0.26, 0.24, 0.85), 1, 6, 10, 4))
+\tif right_panel != null:
+\t\tright_panel.add_theme_stylebox_override("panel", _make_stylebox(Color(0.085, 0.105, 0.145, 0.93), Color(0.26, 0.33, 0.44, 0.9), 1, 8, 6, 6))
+\tif bottom_log != null:
+\t\tbottom_log.add_theme_stylebox_override("panel", _make_stylebox(Color(0.075, 0.092, 0.125, 0.94), Color(0.24, 0.31, 0.40, 0.9), 1, 0, 12, 6))
+\tif stage_callout != null:
+\t\tstage_callout.add_theme_stylebox_override("panel", _make_stylebox(Color(0.09, 0.12, 0.17, 0.90), Color(0.95, 0.78, 0.34, 0.92), 1, 5, 10, 5))
+\tif toast_banner != null:
+\t\ttoast_banner.add_theme_stylebox_override("panel", _make_stylebox(Color(0.09, 0.13, 0.18, 0.95), Color(0.32, 0.90, 0.56, 0.95), 2, 6, 14, 7))
+\tvar next_btn: Button = get_node_or_null("TopBar/HBox/NextDayBtn") as Button
+\tif next_btn != null:
+\t\tnext_btn.add_theme_stylebox_override("normal", _make_stylebox(Color(0.84, 0.56, 0.10, 1.0), Color(1.0, 0.80, 0.34, 1.0), 1, 6, 12, 5))
+\t\tnext_btn.add_theme_stylebox_override("hover", _make_stylebox(Color(0.96, 0.66, 0.14, 1.0), Color(1.0, 0.88, 0.50, 1.0), 1, 6, 12, 5))
+\t\tnext_btn.add_theme_color_override("font_color", Color(0.08, 0.06, 0.03))
+\tfor nav_name: String in ["PropertiesBtn", "RecruitsBtn", "RoutesBtn", "TurfWarsBtn"]:
+\t\tvar nb: Button = get_node_or_null("TopBar/HBox/NavHBox/" + nav_name) as Button
+\t\tif nb != null:
+\t\t\tnb.add_theme_stylebox_override("normal", _make_stylebox(Color(0.14, 0.18, 0.25, 0.96), Color(0.32, 0.40, 0.52, 0.9), 1, 5, 9, 4))
+\t\t\tnb.add_theme_stylebox_override("hover", _make_stylebox(Color(0.22, 0.29, 0.40, 1.0), Color(0.94, 0.76, 0.32, 0.95), 1, 5, 9, 4))
+\t\t\tnb.add_theme_font_size_override("font_size", 11)
+
+func _configure_scroll_containers() -> void:
+\tif tabs == null:
+\t\treturn
+\tfor tab_child: Node in tabs.get_children():
+\t\tif tab_child is ScrollContainer:
+\t\t\tvar sc: ScrollContainer = tab_child as ScrollContainer
+\t\t\tsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+\t\t\tsc.follow_focus = true
+
+func _show_toast(msg: String, accent: Color) -> void:
+\tif toast_banner == null or toast_label == null:
+\t\treturn
+\ttoast_label.text = msg
+\ttoast_label.add_theme_color_override("font_color", accent)
+\ttoast_banner.add_theme_stylebox_override("panel", _make_stylebox(Color(0.08, 0.11, 0.16, 0.96), accent, 2, 6, 14, 7))
+\ttoast_banner.visible = true
+\t_toast_timer = 3.2
+
+func _make_compact_btn(label_text: String, tip: String = "") -> Button:
+\tvar btn: Button = Button.new()
+\tbtn.text = label_text
+\tbtn.tooltip_text = tip
+\tbtn.clip_text = true
+\tbtn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+\tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+\tbtn.add_theme_font_size_override("font_size", 12)
+\tbtn.custom_minimum_size = Vector2(0, 28)
+\tbtn.add_theme_stylebox_override("normal", _make_stylebox(Color(0.14, 0.18, 0.25, 0.95), Color(0.28, 0.36, 0.48, 0.85), 1, 5, 8, 4))
+\tbtn.add_theme_stylebox_override("hover", _make_stylebox(Color(0.20, 0.26, 0.36, 1.0), Color(0.92, 0.72, 0.28, 0.95), 1, 5, 8, 4))
+\tbtn.add_theme_stylebox_override("disabled", _make_stylebox(Color(0.10, 0.12, 0.16, 0.65), Color(0.20, 0.24, 0.30, 0.55), 1, 5, 8, 4))
+\treturn btn
+
 func _unhandled_input(event: InputEvent) -> void:
 \tif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F12:
 \t\t_on_debug_toggle_pressed()
@@ -3154,15 +3417,38 @@ func _on_debug_toggle_pressed() -> void:
 \tif _debug_menu.visible and _debug_menu.has_method("refresh"):
 \t\t_debug_menu.call("refresh")
 
+func _on_nav_tab_pressed(tab_idx: int) -> void:
+\tif right_panel == null or tabs == null:
+\t\treturn
+\tif right_panel.visible and tabs.current_tab == tab_idx:
+\t\tright_panel.visible = false
+\telse:
+\t\tright_panel.visible = true
+\t\ttabs.current_tab = tab_idx
+
+func _on_toggle_panel_pressed() -> void:
+\tif right_panel != null:
+\t\tright_panel.visible = not right_panel.visible
+
+func _on_toggle_log_pressed() -> void:
+\t_log_expanded = not _log_expanded
+\tif bottom_log != null:
+\t\tbottom_log.offset_top = -210.0 if _log_expanded else -106.0
+\tif toggle_log_btn != null:
+\t\ttoggle_log_btn.text = "Compact Log" if _log_expanded else "Expand Log"
+
 func _on_next_day_pressed() -> void:
 \tSimulationManager.advance_day()
 
 func _on_save_pressed() -> void:
 \tSaveManager.save_game()
+\t_show_toast("GAME SAVED", Color(0.35, 0.85, 0.98))
 
 func _on_clear_log_pressed() -> void:
 \tif log_output != null:
 \t\tlog_output.clear()
+\tif ticker_label != null:
+\t\tticker_label.text = "Feed cleared."
 
 func _on_sfx_toggle_pressed() -> void:
 \tif _sfx == null: return
@@ -3175,6 +3461,7 @@ func _on_sfx_toggle_pressed() -> void:
 
 func _on_load_pressed() -> void:
 \tSaveManager.load_game()
+\t_show_toast("GAME LOADED", Color(0.35, 0.85, 0.98))
 \t_refresh_all()
 
 func _on_run_local_smuggle_pressed() -> void:
@@ -3230,13 +3517,154 @@ func _on_tactical_retreat_pressed() -> void:
 \tSimulationManager.trigger_tactical_call(SimulationManager.TacticalCall.SMOKE_AND_RETREAT)
 \t_refresh_war()
 
+func _format_cash(amount: int) -> String:
+\tvar s: String = str(abs(amount))
+\tvar out: String = ""
+\tvar count: int = 0
+\tfor i: int in range(s.length() - 1, -1, -1):
+\t\tif count > 0 and count % 3 == 0:
+\t\t\tout = "," + out
+\t\tout = s[i] + out
+\t\tcount += 1
+\treturn ("-$" if amount < 0 else "$") + out
+
+func _refresh_heat_gauge() -> void:
+\tif heat_bars == null:
+\t\treturn
+\tfor ch: Node in heat_bars.get_children():
+\t\tch.queue_free()
+\tvar max_heat: float = 0.0
+\tfor country: CountryData in SimulationManager.countries.values():
+\t\tmax_heat = maxf(max_heat, country.active_heat)
+\tvar filled: int = int(clampf(ceil(max_heat / 12.5), 0.0, 8.0))
+\tif heat_label != null:
+\t\theat_label.text = "HEAT LEVEL · %.0f%%" % max_heat
+\tfor i: int in range(8):
+\t\tvar seg: ColorRect = ColorRect.new()
+\t\tseg.custom_minimum_size = Vector2(10, 12)
+\t\tif i < filled:
+\t\t\tseg.color = Color(0.95, 0.25, 0.22) if i >= 5 else (Color(0.98, 0.54, 0.18) if i >= 3 else Color(0.96, 0.78, 0.22))
+\t\telse:
+\t\t\tseg.color = Color(0.22, 0.16, 0.18, 0.75)
+\t\theat_bars.add_child(seg)
+
+func _refresh_stage_callout() -> void:
+\tif stage_callout_label == null:
+\t\treturn
+\tvar prop: PropertyData = SimulationManager.properties.get(SimulationManager.active_property_id, null)
+\tif prop != null:
+\t\tstage_callout_label.text = "STAGE %d: %s" % [prop.tier, prop.display_name.to_upper()]
+\telse:
+\t\tstage_callout_label.text = "STAGE 1: FRIEND'S COUCH"
+
+func _build_portrait_texture(r: RecruitData) -> Texture2D:
+\tvar key: String = "%s_%s" % [r.id, r.get_tone_tag_string()]
+\tif _portrait_cache.has(key):
+\t\treturn _portrait_cache[key]
+\tvar h: int = abs(key.hash())
+\tvar skins: Array[String] = ["#f1c29b", "#d9a074", "#b5784f", "#8a5636", "#f0d0b8"]
+\tvar hairs: Array[String] = ["#1e1b18", "#3b2416", "#5c3820", "#111827", "#4b5563"]
+\tvar jackets: Array[String] = ["#1f2937", "#312e81", "#3f2e21", "#14532d", "#4c1d3d"]
+\tvar accents: Array[String] = ["#38bdf8", "#f472b6", "#facc15", "#34d399", "#fb923c"]
+\tvar skin: String = skins[h % skins.size()]
+\tvar hair: String = hairs[(h / 5) % hairs.size()]
+\tvar jacket: String = jackets[(h / 25) % jackets.size()]
+\tvar accent: String = accents[h % accents.size()]
+\tvar has_shades: bool = (h % 2 == 0)
+\tvar eyes_svg: String = "<rect x='20' y='24' width='10' height='5' rx='1' fill='#090b10'/><rect x='34' y='24' width='10' height='5' rx='1' fill='#090b10'/><line x1='30' y1='26' x2='34' y2='26' stroke='#94a3b8' stroke-width='2'/>" if has_shades else "<circle cx='26' cy='27' r='2.2' fill='#111827'/><circle cx='38' cy='27' r='2.2' fill='#111827'/>"
+\tvar svg: String = "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'>" + "<rect width='64' height='64' rx='6' fill='#1e293b'/>" + "<circle cx='32' cy='22' r='24' fill='" + accent + "' fill-opacity='0.18'/>" + "<path d='M8 64 C10 46 54 46 56 64 Z' fill='" + jacket + "'/>" + "<polygon points='26,47 38,47 34,64 30,64' fill='#e2e8f0'/>" + "<polygon points='31,47 33,47 34,60 32,63 30,60' fill='" + accent + "'/>" + "<rect x='27' y='38' width='10' height='10' rx='3' fill='" + skin + "'/>" + "<circle cx='32' cy='26' r='14' fill='" + skin + "'/>" + "<path d='M18 24 C18 11 46 11 46 24 C42 18 22 18 18 24 Z' fill='" + hair + "'/>" + eyes_svg + "<path d='M27 34 Q32 37 37 34' stroke='#7c4a31' stroke-width='1.8' fill='none'/>" + "</svg>"
+\tvar img: Image = Image.new()
+\tif img.load_svg_from_string(svg) == OK:
+\t\tvar tex: ImageTexture = ImageTexture.create_from_image(img)
+\t\t_portrait_cache[key] = tex
+\t\treturn tex
+\treturn null
+
+func _tone_color(tone: String) -> Color:
+\tmatch tone:
+\t\t"unhinged": return Color(0.95, 0.44, 0.72)
+\t\t"professional": return Color(0.26, 0.74, 0.96)
+\t\t"absurd": return Color(0.98, 0.80, 0.22)
+\t\t"paranoid": return Color(0.98, 0.56, 0.24)
+\t\t_: return Color(0.72, 0.78, 0.88)
+
+func _make_stat_mini_bar(label_txt: String, value: int, fill_color: Color) -> HBoxContainer:
+\tvar row: HBoxContainer = HBoxContainer.new()
+\trow.add_theme_constant_override("separation", 4)
+\tvar lbl: Label = Label.new()
+\tlbl.text = label_txt
+\tlbl.custom_minimum_size = Vector2(26, 0)
+\tlbl.add_theme_font_size_override("font_size", 9)
+\tlbl.add_theme_color_override("font_color", Color(0.74, 0.80, 0.88))
+\trow.add_child(lbl)
+\tvar bar: ProgressBar = ProgressBar.new()
+\tbar.min_value = 0
+\tbar.max_value = 10
+\tbar.value = clampf(float(value), 0.0, 10.0)
+\tbar.show_percentage = false
+\tbar.custom_minimum_size = Vector2(56, 6)
+\tbar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+\tbar.add_theme_stylebox_override("background", _make_stylebox(Color(0.14, 0.17, 0.22, 0.9), Color(0.22, 0.26, 0.34, 0.4), 0, 2, 0, 0))
+\tbar.add_theme_stylebox_override("fill", _make_stylebox(fill_color, fill_color, 0, 2, 0, 0))
+\trow.add_child(bar)
+\treturn row
+
+func _refresh_crew_portraits() -> void:
+\tif crew_portrait_bar == null:
+\t\treturn
+\tfor ch: Node in crew_portrait_bar.get_children():
+\t\tch.queue_free()
+\tvar shown: int = 0
+\tfor r: RecruitData in SimulationManager.recruits.values():
+\t\tif shown >= 4:
+\t\t\tbreak
+\t\tshown += 1
+\t\tvar card: PanelContainer = PanelContainer.new()
+\t\tvar border_col: Color = Color(0.95, 0.30, 0.28) if r.status == RecruitData.Status.HOLDING_CELL else _tone_color(r.get_tone_tag_string())
+\t\tcard.add_theme_stylebox_override("panel", _make_stylebox(Color(0.085, 0.11, 0.155, 0.93), border_col, 2, 7, 7, 6))
+\t\tcard.tooltip_text = "%s [%s] · %s · Wage $%d/day" % [r.display_name, r.get_tone_tag_string(), r.get_status_label(), r.daily_wage]
+\t\tvar hbox: HBoxContainer = HBoxContainer.new()
+\t\thbox.add_theme_constant_override("separation", 7)
+\t\tvar tex: Texture2D = _build_portrait_texture(r)
+\t\tif tex != null:
+\t\t\tvar tr: TextureRect = TextureRect.new()
+\t\t\ttr.texture = tex
+\t\t\ttr.custom_minimum_size = Vector2(54, 54)
+\t\t\ttr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+\t\t\ttr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+\t\t\thbox.add_child(tr)
+\t\tvar stats_v: VBoxContainer = VBoxContainer.new()
+\t\tstats_v.add_theme_constant_override("separation", 2)
+\t\tvar hdr: HBoxContainer = HBoxContainer.new()
+\t\tvar nm: Label = Label.new()
+\t\tnm.text = r.display_name.split(" ")[0]
+\t\tnm.add_theme_font_size_override("font_size", 11)
+\t\tnm.add_theme_color_override("font_color", Color(0.96, 0.97, 0.99))
+\t\tnm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+\t\thdr.add_child(nm)
+\t\tvar lv: Label = Label.new()
+\t\tlv.text = "L%d" % r.level
+\t\tlv.add_theme_font_size_override("font_size", 10)
+\t\tlv.add_theme_color_override("font_color", Color(0.98, 0.82, 0.34))
+\t\thdr.add_child(lv)
+\t\tstats_v.add_child(hdr)
+\t\tstats_v.add_child(_make_stat_mini_bar("MUS", r.muscle, Color(0.96, 0.42, 0.36)))
+\t\tstats_v.add_child(_make_stat_mini_bar("STL", r.stealth, Color(0.32, 0.78, 0.98)))
+\t\tstats_v.add_child(_make_stat_mini_bar("NEG", r.negotiation, Color(0.98, 0.78, 0.28)))
+\t\tstats_v.add_child(_make_stat_mini_bar("LOY", r.loyalty, Color(0.34, 0.90, 0.56)))
+\t\thbox.add_child(stats_v)
+\t\tcard.add_child(hbox)
+\t\tcrew_portrait_bar.add_child(card)
+
 func _refresh_all() -> void:
-\tvar evt_str: String = "" if SimulationManager.active_event == null else "  |  EVT: %s" % SimulationManager.active_event.title
-\tvar end_str: String = "" if SimulationManager.empire_outcome.is_empty() else "  |  [%s!]" % SimulationManager.empire_outcome
-\tstats_label.text = "DAY %d  |  DIRTY: $%d  |  CLEAN: $%d  |  REP: %d  |  STASH: %d/%d  |  LV.%d (SP:%d)  |  Q%d%s%s" % [
+\tif dirty_value != null:
+\t\tdirty_value.text = _format_cash(SimulationManager.cash_dirty)
+\tif clean_value != null:
+\t\tclean_value.text = _format_cash(SimulationManager.cash_clean)
+\tvar evt_str: String = "" if SimulationManager.active_event == null else "  ·  EVT: %s" % SimulationManager.active_event.title
+\tvar end_str: String = "" if SimulationManager.empire_outcome.is_empty() else "  ·  [%s!]" % SimulationManager.empire_outcome
+\tstats_label.text = "DAY %d · REP %d · STASH %d/%d · LV.%d (SP %d) · Q%d%s%s" % [
 \t\tSimulationManager.current_day,
-\t\tSimulationManager.cash_dirty,
-\t\tSimulationManager.cash_clean,
 \t\tSimulationManager.reputation,
 \t\tSimulationManager.get_total_stash_units(),
 \t\tSimulationManager.get_total_stash_capacity(),
@@ -3246,6 +3674,9 @@ func _refresh_all() -> void:
 \t\tevt_str,
 \t\tend_str,
 \t]
+\t_refresh_heat_gauge()
+\t_refresh_stage_callout()
+\t_refresh_crew_portraits()
 \t_refresh_endgame_banner()
 \t_refresh_choice_banner()
 \t_refresh_properties()
@@ -3272,12 +3703,7 @@ func _refresh_endgame_banner() -> void:
 \t\t_endgame_box.visible = false
 \t\treturn
 \t_endgame_box.visible = true
-\tvar sb: StyleBoxFlat = StyleBoxFlat.new()
-\tsb.bg_color = Color(0.10, 0.24, 0.16, 0.96) if is_victory else Color(0.28, 0.10, 0.12, 0.96)
-\tsb.border_color = Color(0.32, 0.85, 0.48) if is_victory else Color(0.95, 0.35, 0.35)
-\tsb.set_border_width_all(2)
-\tsb.set_content_margin_all(8)
-\t_endgame_box.add_theme_stylebox_override("panel", sb)
+\t_endgame_box.add_theme_stylebox_override("panel", _make_stylebox(Color(0.10, 0.24, 0.16, 0.96) if is_victory else Color(0.28, 0.10, 0.12, 0.96), Color(0.32, 0.85, 0.48) if is_victory else Color(0.95, 0.35, 0.35), 2, 6, 8, 8))
 \tvar v: VBoxContainer = VBoxContainer.new()
 \tvar title: Label = Label.new()
 \ttitle.text = "KINGPIN VICTORY!" if is_victory else "EMPIRE BUSTED!"
@@ -3288,9 +3714,7 @@ func _refresh_endgame_banner() -> void:
 \tbody.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 \tv.add_child(body)
 \tvar row: HBoxContainer = HBoxContainer.new()
-\tvar restart_btn: Button = Button.new()
-\trestart_btn.text = "Start New Empire"
-\trestart_btn.tooltip_text = "Clear the active run and begin fresh from Day 1."
+\tvar restart_btn: Button = _make_compact_btn("Start New Empire", "Clear the active run and begin fresh from Day 1.")
 \trestart_btn.pressed.connect(func() -> void:
 \t\tSaveManager.reset_new_game()
 \t\t_endgame_dismissed = false
@@ -3298,9 +3722,7 @@ func _refresh_endgame_banner() -> void:
 \t)
 \trow.add_child(restart_btn)
 \tif is_victory:
-\t\tvar keep_btn: Button = Button.new()
-\t\tkeep_btn.text = "Keep Playing"
-\t\tkeep_btn.tooltip_text = "Dismiss this banner and keep running your empire."
+\t\tvar keep_btn: Button = _make_compact_btn("Keep Playing", "Dismiss this banner and keep running your empire.")
 \t\tkeep_btn.pressed.connect(func() -> void:
 \t\t\t_endgame_dismissed = true
 \t\t\t_refresh_endgame_banner()
@@ -3319,29 +3741,23 @@ func _refresh_choice_banner() -> void:
 \t\t_choice_box.visible = false
 \t\treturn
 \t_choice_box.visible = true
-\tvar sb: StyleBoxFlat = StyleBoxFlat.new()
-\tsb.bg_color = Color(0.14, 0.17, 0.24, 0.96)
-\tsb.border_color = Color(0.92, 0.72, 0.28)
-\tsb.set_border_width_all(2)
-\tsb.set_content_margin_all(8)
-\t_choice_box.add_theme_stylebox_override("panel", sb)
+\t_choice_box.add_theme_stylebox_override("panel", _make_stylebox(Color(0.14, 0.17, 0.24, 0.96), Color(0.92, 0.72, 0.28), 2, 6, 8, 8))
 \tvar v: VBoxContainer = VBoxContainer.new()
 \tvar hdr: Label = Label.new()
 \thdr.text = "[%s] %s" % [str(ch_data.get("tone_tag", "gritty")).to_upper(), str(ch_data.get("title", "Street Dilemma"))]
+\thdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 \thdr.add_theme_color_override("font_color", Color(0.98, 0.84, 0.45))
 \tv.add_child(hdr)
 \tvar prompt: Label = Label.new()
 \tprompt.text = str(ch_data.get("prompt", ""))
 \tprompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+\tprompt.add_theme_font_size_override("font_size", 12)
 \tv.add_child(prompt)
 \tvar row: HBoxContainer = HBoxContainer.new()
 \tfor opt_idx: int in range(2):
 \t\tvar opt_key: String = "option_a" if opt_idx == 0 else "option_b"
 \t\tvar opt: Dictionary = ch_data.get(opt_key, {}) as Dictionary
-\t\tvar btn: Button = Button.new()
-\t\tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-\t\tbtn.text = str(opt.get("label", "Option %d" % (opt_idx + 1)))
-\t\tbtn.tooltip_text = str(opt.get("tooltip", ""))
+\t\tvar btn: Button = _make_compact_btn(str(opt.get("label", "Option %d" % (opt_idx + 1))), str(opt.get("tooltip", "")))
 \t\tvar picked: int = opt_idx
 \t\tbtn.pressed.connect(func() -> void:
 \t\t\tvar res: Dictionary = SimulationManager.resolve_active_choice(picked)
@@ -3357,23 +3773,29 @@ func _make_tab_hint(text_value: String) -> Label:
 \tvar hint: Label = Label.new()
 \thint.text = text_value
 \thint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-\thint.add_theme_color_override("font_color", Color(0.68, 0.76, 0.86))
+\thint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+\thint.add_theme_font_size_override("font_size", 11)
+\thint.add_theme_color_override("font_color", Color(0.66, 0.75, 0.86))
 \treturn hint
 
 func _refresh_properties() -> void:
 \tfor c: Node in prop_list.get_children(): c.queue_free()
 \tprop_list.add_child(_make_tab_hint("Buy fronts to launder Dirty Cash into Clean Cash, unlock higher diorama tiers, and expand stash capacity."))
 \tfor p: PropertyData in SimulationManager.properties.values():
-\t\tvar btn: Button = Button.new()
+\t\tvar btn: Button = null
 \t\tif p.owned:
 \t\t\tvar marker: String = "★ " if SimulationManager.active_property_id == p.id else ""
-\t\t\tbtn.text = "%s%s (T%d · Crew %d/%d)" % [marker, p.display_name, p.tier, p.assigned_recruit_ids.size(), p.worker_slots]
-\t\t\tbtn.tooltip_text = "Switch active 3D diorama view. Stash cap: %d | Launder: $%d/day | Grow rate: %.1f/day." % [p.stash_capacity, p.laundering_rate_per_day, p.production_rate_per_day]
+\t\t\tbtn = _make_compact_btn(
+\t\t\t\t"%s%s (T%d · %d/%d)" % [marker, p.display_name, p.tier, p.assigned_recruit_ids.size(), p.worker_slots],
+\t\t\t\t"Switch active 3D diorama view. Stash cap: %d | Launder: $%d/day | Grow rate: %.1f/day." % [p.stash_capacity, p.laundering_rate_per_day, p.production_rate_per_day],
+\t\t\t)
 \t\t\tvar pid: String = p.id
 \t\t\tbtn.pressed.connect(func() -> void: SimulationManager.set_active_property(pid))
 \t\telse:
-\t\t\tbtn.text = "Buy %s ($%dD / $%dC)" % [p.display_name, p.dirty_cost, p.clean_cost]
-\t\t\tbtn.tooltip_text = "Tier %d property. Stash cap: %d | Slots: %d crew | Launder: $%d/day | Grow: %.1f/day." % [p.tier, p.stash_capacity, p.worker_slots, p.laundering_rate_per_day, p.production_rate_per_day]
+\t\t\tbtn = _make_compact_btn(
+\t\t\t\t"Buy %s ($%dD/$%dC)" % [p.display_name, p.dirty_cost, p.clean_cost],
+\t\t\t\t"Tier %d property. Stash cap: %d | Slots: %d crew | Launder: $%d/day | Grow: %.1f/day." % [p.tier, p.stash_capacity, p.worker_slots, p.laundering_rate_per_day, p.production_rate_per_day],
+\t\t\t)
 \t\t\tvar pid: String = p.id
 \t\t\tbtn.pressed.connect(func() -> void:
 \t\t\t\tSimulationManager.buy_property(pid)
@@ -3382,18 +3804,20 @@ func _refresh_properties() -> void:
 
 \tprop_list.add_child(HSeparator.new())
 \tprop_list.add_child(_make_tab_hint("Transit assets unlock higher-profit international smuggling corridors."))
-\tvar boat_btn: Button = Button.new()
-\tboat_btn.text = "✓ Smuggler Boat Owned" if SimulationManager.owns_boat else "Buy Smuggler Boat ($12000C)"
-\tboat_btn.tooltip_text = "Unlocks the Coastal Ferry smuggling corridor. Purchased with Clean Cash."
+\tvar boat_btn: Button = _make_compact_btn(
+\t\t"✓ Smuggler Boat Owned" if SimulationManager.owns_boat else "Buy Smuggler Boat ($12,000C)",
+\t\t"Unlocks the Coastal Ferry smuggling corridor. Purchased with Clean Cash.",
+\t)
 \tboat_btn.disabled = SimulationManager.owns_boat
 \tboat_btn.pressed.connect(func() -> void:
 \t\tSimulationManager.buy_transit_asset("boat")
 \t\t_refresh_all())
 \tprop_list.add_child(boat_btn)
 
-\tvar plane_btn: Button = Button.new()
-\tplane_btn.text = "✓ Private Plane Owned" if SimulationManager.owns_plane else "Buy Private Plane ($85000C)"
-\tplane_btn.tooltip_text = "Unlocks the Emerald Air smuggling corridor for high-purity payouts."
+\tvar plane_btn: Button = _make_compact_btn(
+\t\t"✓ Private Plane Owned" if SimulationManager.owns_plane else "Buy Private Plane ($85,000C)",
+\t\t"Unlocks the Emerald Air smuggling corridor for high-purity payouts.",
+\t)
 \tplane_btn.disabled = SimulationManager.owns_plane
 \tplane_btn.pressed.connect(func() -> void:
 \t\tSimulationManager.buy_transit_asset("plane")
@@ -3403,10 +3827,11 @@ func _refresh_properties() -> void:
 \tprop_list.add_child(HSeparator.new())
 \tprop_list.add_child(_make_tab_hint("Boss Perks give permanent empire bonuses using Boss SP earned from runs and wars."))
 \tfor perk_name: String in SimulationManager.BOSS_PERK_POOL:
-\t\tvar pbtn: Button = Button.new()
 \t\tvar has_p: bool = SimulationManager.boss_perks.has(perk_name)
-\t\tpbtn.text = ("✓ Boss Perk: %s" % perk_name) if has_p else ("Unlock %s (1 SP)" % perk_name)
-\t\tpbtn.tooltip_text = str(SimulationManager.BOSS_PERK_DESCRIPTIONS.get(perk_name, "Permanent Boss perk."))
+\t\tvar pbtn: Button = _make_compact_btn(
+\t\t\t("✓ Perk: %s" % perk_name) if has_p else ("Unlock %s (1 SP)" % perk_name),
+\t\t\tstr(SimulationManager.BOSS_PERK_DESCRIPTIONS.get(perk_name, "Permanent Boss perk.")),
+\t\t)
 \t\tpbtn.disabled = has_p or SimulationManager.boss_skill_points <= 0
 \t\tvar pn: String = perk_name
 \t\tpbtn.pressed.connect(func() -> void:
@@ -3417,16 +3842,20 @@ func _refresh_properties() -> void:
 func _refresh_crew() -> void:
 \tfor c: Node in crew_list.get_children(): c.queue_free()
 \tcrew_list.add_child(_make_tab_hint("Manage crew shifts, bail arrested recruits before their snitch timer flips, spend SP, and equip black-market gear."))
-\tvar hire_btn: Button = Button.new()
-\thire_btn.text = "Hire New Recruit ($%d dirty)" % SimulationManager.HIRE_RECRUIT_DIRTY_COST
-\thire_btn.tooltip_text = "Recruits a randomized operative (stats 2-8, personality tone tag, daily wage, and starter perk)."
+\tvar hire_btn: Button = _make_compact_btn(
+\t\t"Hire New Recruit ($%d dirty)" % SimulationManager.HIRE_RECRUIT_DIRTY_COST,
+\t\t"Recruits a randomized operative (stats 2-8, personality tone tag, daily wage, and starter perk).",
+\t)
 \thire_btn.disabled = SimulationManager.cash_dirty < SimulationManager.HIRE_RECRUIT_DIRTY_COST
 \thire_btn.pressed.connect(func() -> void:
 \t\tSimulationManager.hire_random_recruit()
 \t\t_refresh_all())
 \tcrew_list.add_child(hire_btn)
 \tfor r: RecruitData in SimulationManager.recruits.values():
+\t\tvar card: PanelContainer = PanelContainer.new()
+\t\tcard.add_theme_stylebox_override("panel", _make_stylebox(Color(0.11, 0.14, 0.19, 0.90), _tone_color(r.get_tone_tag_string()), 1, 6, 8, 6))
 \t\tvar box: VBoxContainer = VBoxContainer.new()
+\t\tbox.add_theme_constant_override("separation", 4)
 \t\tvar lbl: Label = Label.new()
 \t\tlbl.text = "%s [%s] Lv.%d (SP:%d · %s)\\nSTL %d · MUS %d · NEG %d · LOG %d · LOY %d" % [
 \t\t\tr.display_name, r.get_tone_tag_string(), r.level, r.stat_points, r.get_status_label(),
@@ -3435,15 +3864,18 @@ func _refresh_crew() -> void:
 \t\tlbl.tooltip_text = "STL=smuggling stealth | MUS=turf war power | NEG=deal margins/laundering | LOG=grow output | LOY=resists flipping when arrested. Wage: $%d/day." % r.daily_wage
 \t\tlbl.mouse_filter = Control.MOUSE_FILTER_PASS
 \t\tlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+\t\tlbl.add_theme_font_size_override("font_size", 11)
 \t\tbox.add_child(lbl)
 \t\tif r.status == RecruitData.Status.HOLDING_CELL:
 \t\t\tvar cell_lbl: Label = Label.new()
 \t\t\tcell_lbl.text = "⚠ HOLDING CELL: %dd left · %.0f%% snitch crack risk!" % [r.holding_days_remaining, r.snitch_pressure]
+\t\t\tcell_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 \t\t\tcell_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35))
 \t\t\tbox.add_child(cell_lbl)
-\t\t\tvar bail: Button = Button.new()
-\t\t\tbail.text = "Pay Bail/Bribe ($%d dirty)" % r.get_bail_cost()
-\t\t\tbail.tooltip_text = "Frees this recruit immediately before police pressure flips them into an informant."
+\t\t\tvar bail: Button = _make_compact_btn(
+\t\t\t\t"Pay Bail/Bribe ($%d dirty)" % r.get_bail_cost(),
+\t\t\t\t"Frees this recruit immediately before police pressure flips them into an informant.",
+\t\t\t)
 \t\t\tvar rid: String = r.id
 \t\t\tbail.pressed.connect(func() -> void:
 \t\t\t\tSimulationManager.pay_bail_or_bribe(rid)
@@ -3451,26 +3883,20 @@ func _refresh_crew() -> void:
 \t\t\tbox.add_child(bail)
 \t\telse:
 \t\t\tvar role_row: HBoxContainer = HBoxContainer.new()
-\t\t\tvar assign_btn: Button = Button.new()
-\t\t\tassign_btn.text = "Assign Here"
-\t\t\tassign_btn.tooltip_text = "Places this operative at the active diorama to boost laundering or cultivation."
-\t\t\tassign_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+\t\t\trole_row.add_theme_constant_override("separation", 4)
+\t\t\tvar assign_btn: Button = _make_compact_btn("Assign Here", "Places this operative at the active diorama to boost laundering or cultivation.")
 \t\t\tvar rid: String = r.id
 \t\t\tassign_btn.pressed.connect(func() -> void:
 \t\t\t\tSimulationManager.assign_recruit_to_property(rid, SimulationManager.active_property_id)
 \t\t\t\t_refresh_all())
 \t\t\trole_row.add_child(assign_btn)
 \t\t\tif not r.assigned_property_id.is_empty():
-\t\t\t\tvar unassign_btn: Button = Button.new()
-\t\t\t\tunassign_btn.text = "Unassign"
-\t\t\t\tunassign_btn.tooltip_text = "Frees this operative from their current property shift."
+\t\t\t\tvar unassign_btn: Button = _make_compact_btn("Unassign", "Frees this operative from their current property shift.")
 \t\t\t\tunassign_btn.pressed.connect(func() -> void:
 \t\t\t\t\tSimulationManager.unassign_recruit(rid)
 \t\t\t\t\t_refresh_all())
 \t\t\t\trole_row.add_child(unassign_btn)
-\t\t\tvar dismiss_btn: Button = Button.new()
-\t\t\tdismiss_btn.text = "Dismiss"
-\t\t\tdismiss_btn.tooltip_text = "Removes this operative from payroll (cannot dismiss while ON_MISSION)."
+\t\t\tvar dismiss_btn: Button = _make_compact_btn("Dismiss", "Removes this operative from payroll (cannot dismiss while ON_MISSION).")
 \t\t\tdismiss_btn.disabled = r.status == RecruitData.Status.ON_MISSION
 \t\t\tdismiss_btn.pressed.connect(func() -> void:
 \t\t\t\tSimulationManager.dismiss_recruit(rid)
@@ -3480,9 +3906,7 @@ func _refresh_crew() -> void:
 \t\t\tif r.stat_points > 0:
 \t\t\t\tvar sp_row: HBoxContainer = HBoxContainer.new()
 \t\t\t\tfor stat_key: String in ["stealth", "muscle", "negotiation", "logistics"]:
-\t\t\t\t\tvar up_btn: Button = Button.new()
-\t\t\t\t\tup_btn.text = "+%s" % stat_key.substr(0, 3).to_upper()
-\t\t\t\t\tup_btn.tooltip_text = "Spend 1 recruit SP to raise %s by +1." % stat_key
+\t\t\t\t\tvar up_btn: Button = _make_compact_btn("+%s" % stat_key.substr(0, 3).to_upper(), "Spend 1 recruit SP to raise %s by +1." % stat_key)
 \t\t\t\t\tvar sk: String = stat_key
 \t\t\t\t\tup_btn.pressed.connect(func() -> void:
 \t\t\t\t\t\tSimulationManager.allocate_recruit_stat(rid, sk)
@@ -3493,11 +3917,12 @@ func _refresh_crew() -> void:
 \t\t\t\tfor country: CountryData in SimulationManager.countries.values():
 \t\t\t\t\tvar c_access: Dictionary = country.can_access(SimulationManager.owns_boat, SimulationManager.owns_plane, SimulationManager.cash_clean, SimulationManager.reputation)
 \t\t\t\t\tvar allowed: bool = bool(c_access.get("allowed", true))
-\t\t\t\t\tvar send_btn: Button = Button.new()
 \t\t\t\t\tvar cid: String = country.id
 \t\t\t\t\tvar gate_txt: String = "" if allowed else " [Locked]"
-\t\t\t\t\tsend_btn.text = "Send -> %s (6u · %dd)%s" % [country.display_name, country.travel_days, gate_txt]
-\t\t\t\t\tsend_btn.tooltip_text = "Delegates 6 units to %s (Risk %.0f, sell x%.2f). %s" % [country.display_name, country.risk_rating, country.sell_price_multiplier, ", ".join(PackedStringArray(c_access.get("reasons", [])))]
+\t\t\t\t\tvar send_btn: Button = _make_compact_btn(
+\t\t\t\t\t\t"Send -> %s (6u · %dd)%s" % [country.display_name, country.travel_days, gate_txt],
+\t\t\t\t\t\t"Delegates 6 units to %s (Risk %.0f, sell x%.2f). %s" % [country.display_name, country.risk_rating, country.sell_price_multiplier, ", ".join(PackedStringArray(c_access.get("reasons", [])))],
+\t\t\t\t\t)
 \t\t\t\t\tsend_btn.disabled = not allowed
 \t\t\t\t\tsend_btn.pressed.connect(func() -> void:
 \t\t\t\t\t\tvar b: BatchData = SimulationManager.inventory_batches[0]
@@ -3508,25 +3933,30 @@ func _refresh_crew() -> void:
 \t\t\tif r.status == RecruitData.Status.ACTIVE and not SimulationManager.items.is_empty():
 \t\t\t\tvar gear_hdr: Label = Label.new()
 \t\t\t\tgear_hdr.text = "Equip Black Market Gear:"
+\t\t\t\tgear_hdr.add_theme_font_size_override("font_size", 11)
+\t\t\t\tgear_hdr.add_theme_color_override("font_color", Color(0.84, 0.72, 0.42))
 \t\t\t\tbox.add_child(gear_hdr)
 \t\t\t\tfor item: ItemData in SimulationManager.items.values():
-\t\t\t\t\tvar gbtn: Button = Button.new()
 \t\t\t\t\tvar g_id: String = item.id
-\t\t\t\t\tgbtn.text = "%s ($%dD/$%dC)" % [item.display_name, item.dirty_cost, item.clean_cost]
-\t\t\t\t\tgbtn.tooltip_text = "%s (Weapon/Armor/Utility slot bonuses apply to runs and turf wars.)" % item.description
+\t\t\t\t\tvar gbtn: Button = _make_compact_btn(
+\t\t\t\t\t\t"%s ($%dD/$%dC)" % [item.display_name, item.dirty_cost, item.clean_cost],
+\t\t\t\t\t\t"%s (Weapon/Armor/Utility slot bonuses apply to runs and turf wars.)" % item.description,
+\t\t\t\t\t)
 \t\t\t\t\tgbtn.disabled = SimulationManager.cash_dirty < item.dirty_cost or SimulationManager.cash_clean < item.clean_cost
 \t\t\t\t\tgbtn.pressed.connect(func() -> void:
 \t\t\t\t\t\tSimulationManager.buy_and_equip_item(g_id, rid)
 \t\t\t\t\t\t_refresh_all())
 \t\t\t\t\tbox.add_child(gbtn)
-\t\tcrew_list.add_child(box)
+\t\tcard.add_child(box)
+\t\tcrew_list.add_child(card)
 
 func _refresh_smuggle() -> void:
 \tfor c: Node in smuggle_routes.get_children(): c.queue_free()
 \tsmuggle_routes.add_child(_make_tab_hint("Buy cheap street stock or run Boss drops across local and international corridors. Active market events shift risk and prices."))
-\tvar buy_btn: Button = Button.new()
-\tbuy_btn.text = "Buy Local Batch (%d units · $%dD)" % [SimulationManager.LOCAL_BATCH_UNITS, SimulationManager.LOCAL_BATCH_DIRTY_COST]
-\tbuy_btn.tooltip_text = "Purchases stepped-on Street Cut inventory so you always have cargo to move before owning a Grow Farm."
+\tvar buy_btn: Button = _make_compact_btn(
+\t\t"Buy Local Batch (%du · $%dD)" % [SimulationManager.LOCAL_BATCH_UNITS, SimulationManager.LOCAL_BATCH_DIRTY_COST],
+\t\t"Purchases stepped-on Street Cut inventory so you always have cargo to move before owning a Grow Farm.",
+\t)
 \tbuy_btn.disabled = SimulationManager.cash_dirty < SimulationManager.LOCAL_BATCH_DIRTY_COST
 \tbuy_btn.pressed.connect(func() -> void:
 \t\tvar res: Dictionary = SimulationManager.buy_local_batch()
@@ -3534,22 +3964,24 @@ func _refresh_smuggle() -> void:
 \t\t_refresh_all())
 \tsmuggle_routes.add_child(buy_btn)
 \tfor country: CountryData in SimulationManager.countries.values():
-\t\tvar btn: Button = Button.new()
 \t\tvar cid: String = country.id
 \t\tvar access: Dictionary = country.can_access(SimulationManager.owns_boat, SimulationManager.owns_plane, SimulationManager.cash_clean, SimulationManager.reputation)
 \t\tvar gate: String = ""
 \t\tif not bool(access.get("allowed", true)):
 \t\t\tvar reasons: PackedStringArray = PackedStringArray(access.get("reasons", []))
 \t\t\tgate = " [%s]" % ", ".join(reasons)
-\t\tbtn.text = "Boss Run: %s (Risk %.0f · Heat %.0f)%s" % [country.display_name, country.risk_rating, country.active_heat, gate]
-\t\tbtn.tooltip_text = "%s | Sell mult x%.2f | Travel %dd. Higher purity boosts payouts." % [country.description, country.sell_price_multiplier, country.travel_days]
+\t\tvar btn: Button = _make_compact_btn(
+\t\t\t"Boss Run: %s (Risk %.0f · Heat %.0f)%s" % [country.display_name, country.risk_rating, country.active_heat, gate],
+\t\t\t"%s | Sell mult x%.2f | Travel %dd. Higher purity boosts payouts." % [country.description, country.sell_price_multiplier, country.travel_days],
+\t\t)
 \t\tbtn.disabled = not gate.is_empty() or SimulationManager.inventory_batches.is_empty()
 \t\tbtn.pressed.connect(func() -> void: _run_boss_corridor(cid))
 \t\tsmuggle_routes.add_child(btn)
 \t\tif country.active_heat > 0.0:
-\t\t\tvar bribe_btn: Button = Button.new()
-\t\t\tbribe_btn.text = "Bribe Cops in %s (-%.0f Heat · $%dD)" % [country.display_name, SimulationManager.POLICE_BRIBE_HEAT_DROP, SimulationManager.POLICE_BRIBE_DIRTY_COST]
-\t\t\tbribe_btn.tooltip_text = "Spends dirty cash to cool local police heat in this district and reduce raid risk."
+\t\t\tvar bribe_btn: Button = _make_compact_btn(
+\t\t\t\t"Bribe Cops in %s (-%.0f · $%dD)" % [country.display_name, SimulationManager.POLICE_BRIBE_HEAT_DROP, SimulationManager.POLICE_BRIBE_DIRTY_COST],
+\t\t\t\t"Spends dirty cash to cool local police heat in this district and reduce raid risk.",
+\t\t\t)
 \t\t\tbribe_btn.disabled = SimulationManager.cash_dirty < SimulationManager.POLICE_BRIBE_DIRTY_COST
 \t\t\tbribe_btn.pressed.connect(func() -> void:
 \t\t\t\tvar br: Dictionary = SimulationManager.bribe_police(cid)
@@ -3562,26 +3994,31 @@ func _refresh_smuggle() -> void:
 \tif SimulationManager.inventory_batches.is_empty():
 \t\tvar empty_lbl: Label = Label.new()
 \t\tempty_lbl.text = "Stash empty. Buy a local batch above."
+\t\tempty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 \t\tsmuggle_routes.add_child(empty_lbl)
 \telse:
 \t\tfor idx: int in range(SimulationManager.inventory_batches.size()):
 \t\t\tvar b: BatchData = SimulationManager.inventory_batches[idx]
 \t\t\tvar blbl: Label = Label.new()
 \t\t\tblbl.text = "%s · %d units · %.0f%% purity" % [b.strain_type, b.quantity, b.purity * 100.0]
+\t\t\tblbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 \t\t\tsmuggle_routes.add_child(blbl)
 \t\t\tvar row: HBoxContainer = HBoxContainer.new()
-\t\t\tvar rbtn: Button = Button.new()
-\t\t\trbtn.text = "Refine ($%dD)" % SimulationManager.REFINE_BATCH_DIRTY_COST
-\t\t\trbtn.tooltip_text = "Raises this batch's purity by +14% to earn higher payouts in purity-sensitive districts."
+\t\t\trow.add_theme_constant_override("separation", 4)
+\t\t\tvar rbtn: Button = _make_compact_btn(
+\t\t\t\t"Refine ($%dD)" % SimulationManager.REFINE_BATCH_DIRTY_COST,
+\t\t\t\t"Raises this batch's purity by +14% to earn higher payouts in purity-sensitive districts.",
+\t\t\t)
 \t\t\trbtn.disabled = b.purity >= 0.99 or SimulationManager.cash_dirty < SimulationManager.REFINE_BATCH_DIRTY_COST
 \t\t\tvar bi: int = idx
 \t\t\trbtn.pressed.connect(func() -> void:
 \t\t\t\tSimulationManager.refine_batch(bi)
 \t\t\t\t_refresh_all())
 \t\t\trow.add_child(rbtn)
-\t\t\tvar cbtn: Button = Button.new()
-\t\t\tcbtn.text = "Cut (+6 qty)"
-\t\t\tcbtn.tooltip_text = "Adds +6 units of volume at -14% purity for cheap street deals."
+\t\t\tvar cbtn: Button = _make_compact_btn(
+\t\t\t\t"Cut (+6 qty)",
+\t\t\t\t"Adds +6 units of volume at -14% purity for cheap street deals.",
+\t\t\t)
 \t\t\tcbtn.disabled = b.purity <= 0.20
 \t\t\tcbtn.pressed.connect(func() -> void:
 \t\t\t\tSimulationManager.cut_batch(bi)
@@ -3597,6 +4034,7 @@ func _refresh_smuggle() -> void:
 \t\t\tvar rb: BatchData = run.get("batch", null) as BatchData
 \t\t\tvar q: int = rb.quantity if rb != null else 0
 \t\t\tr_lbl.text = "%s -> %s (%d u · ETA %dd)" % [str(run.get("recruit_id", "crew")), str(run.get("country_id", "")), q, int(run.get("days_remaining", 1))]
+\t\t\tr_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 \t\t\tsmuggle_routes.add_child(r_lbl)
 
 func _refresh_war() -> void:
@@ -3605,20 +4043,22 @@ func _refresh_war() -> void:
 \tif _selected_rival_id.is_empty() and not SimulationManager.rivals.is_empty():
 \t\t_selected_rival_id = SimulationManager.rivals.keys()[0]
 \tfor rival: RivalData in SimulationManager.rivals.values():
-\t\tvar rbtn: Button = Button.new()
 \t\tvar rid: String = rival.id
 \t\tvar mark: String = "► " if _selected_rival_id == rid else ""
-\t\trbtn.text = "%s%s (%s) · Hostility %.0f%%" % [mark, rival.boss_name, rival.syndicate_name, rival.hostility]
-\t\trbtn.tooltip_text = "District: %s | Power %.0f | Armor %.0f | HP %.0f. Hostility >= 80%% risks counter-raids!" % [rival.district_id, rival.base_power, rival.base_armor, rival.base_hp]
+\t\tvar rbtn: Button = _make_compact_btn(
+\t\t\t"%s%s (%s) · %.0f%%" % [mark, rival.boss_name, rival.syndicate_name, rival.hostility],
+\t\t\t"District: %s | Power %.0f | Armor %.0f | HP %.0f. Hostility >= 80%% risks counter-raids!" % [rival.district_id, rival.base_power, rival.base_armor, rival.base_hp],
+\t\t)
 \t\trbtn.pressed.connect(func() -> void:
 \t\t\t_selected_rival_id = rid
 \t\t\t_refresh_war())
 \t\trival_list.add_child(rbtn)
 \tif not _selected_rival_id.is_empty() and SimulationManager.rivals.has(_selected_rival_id):
-\t\tvar tbtn: Button = Button.new()
 \t\tvar trid: String = _selected_rival_id
-\t\ttbtn.text = "Pay Tribute ($%dD · -28%% Hostility)" % SimulationManager.RIVAL_TRIBUTE_DIRTY_COST
-\t\ttbtn.tooltip_text = "Pays off the selected rival lieutenant to cool hostility and prevent stash counter-raids."
+\t\tvar tbtn: Button = _make_compact_btn(
+\t\t\t"Pay Tribute ($%dD · -28%% Hostility)" % SimulationManager.RIVAL_TRIBUTE_DIRTY_COST,
+\t\t\t"Pays off the selected rival lieutenant to cool hostility and prevent stash counter-raids.",
+\t\t)
 \t\ttbtn.disabled = SimulationManager.cash_dirty < SimulationManager.RIVAL_TRIBUTE_DIRTY_COST
 \t\ttbtn.pressed.connect(func() -> void:
 \t\t\tSimulationManager.pay_rival_tribute(trid)
@@ -3643,22 +4083,28 @@ func _on_incident_logged(day: int, tone_tag: String, category: String, message: 
 \t\t"paranoid": color = "#fb923c"
 \t\t_: color = "#e2e8f0"
 \tlog_output.append_text("[color=%s][D%d · %s · %s][/color] %s\\n" % [color, day, tone_tag, category, message])
+\tif ticker_label != null:
+\t\tticker_label.text = "D%d %s: %s" % [day, category.to_upper(), message]
 `;
 
-  const mainTscn = `[gd_scene load_steps=4 format=3]
+  const mainTscn = `[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/diorama/diorama_controller.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/ui/main_controller.gd" id="2"]
 
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 1
-background_color = Color(0.055, 0.068, 0.09, 1)
+background_color = Color(0.115, 0.135, 0.175, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.55, 0.62, 0.78, 1)
-ambient_light_energy = 0.65
+ambient_light_color = Color(0.62, 0.68, 0.80, 1)
+ambient_light_energy = 0.85
 tonemap_mode = 2
+ssao_enabled = true
+ssao_radius = 1.2
+ssao_intensity = 1.6
 glow_enabled = true
-glow_intensity = 0.35
+glow_intensity = 0.45
+glow_bloom = 0.18
 
 [node name="Main" type="Node3D"]
 
@@ -3666,9 +4112,16 @@ glow_intensity = 0.35
 environment = SubResource("Environment_1")
 
 [node name="SunLight" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.766, -0.454, 0.454, 0, 0.707, 0.707, -0.642, -0.542, 0.542, 8, 12, 8)
-light_energy = 1.45
+transform = Transform3D(0.766, -0.454, 0.454, 0, 0.707, 0.707, -0.642, -0.542, 0.542, 10, 14, 10)
+light_color = Color(1, 0.94, 0.84, 1)
+light_energy = 1.75
 shadow_enabled = true
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.766, 0.383, -0.521, 0, 0.806, 0.592, 0.642, 0.454, -0.618, -10, 9, -8)
+light_color = Color(0.58, 0.74, 0.98, 1)
+light_energy = 0.58
+shadow_enabled = false
 
 [node name="DioramaWorld" type="Node3D" parent="."]
 script = ExtResource("1")
@@ -3680,8 +4133,8 @@ script = ExtResource("1")
 [node name="CameraPivot" type="Node3D" parent="DioramaWorld"]
 
 [node name="Camera3D" type="Camera3D" parent="DioramaWorld/CameraPivot"]
-position = Vector3(0, 9.3, 15)
-fov = 42.0
+position = Vector3(-1.2, 6.2, 10.6)
+fov = 38.0
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
@@ -3699,25 +4152,116 @@ script = ExtResource("2")
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 44.0
+offset_bottom = 66.0
 
 [node name="HBox" type="HBoxContainer" parent="HUD/Root/TopBar"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
-[node name="TitleLabel" type="Label" parent="HUD/Root/TopBar/HBox"]
+[node name="BrandVBox" type="VBoxContainer" parent="HUD/Root/TopBar/HBox"]
 layout_mode = 2
-text = "  ${cfg.title.replace(/"/g, '')}"
+alignment = 1
+theme_override_constants/separation = 0
 
-[node name="StatsLabel" type="Label" parent="HUD/Root/TopBar/HBox"]
+[node name="TitleLabel" type="Label" parent="HUD/Root/TopBar/HBox/BrandVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.78, 0.24, 1)
+theme_override_font_sizes/font_size = 18
+text = "${cfg.title.replace(/"/g, '').toUpperCase()}"
+
+[node name="StatsLabel" type="Label" parent="HUD/Root/TopBar/HBox/BrandVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.80, 0.90, 1)
+theme_override_font_sizes/font_size = 10
+text = "DAY 1"
+
+[node name="DirtyCard" type="PanelContainer" parent="HUD/Root/TopBar/HBox"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/TopBar/HBox/DirtyCard"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Caption" type="Label" parent="HUD/Root/TopBar/HBox/DirtyCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.88, 0.70, 1)
+theme_override_font_sizes/font_size = 9
+text = "DIRTY CASH"
+
+[node name="ValueLabel" type="Label" parent="HUD/Root/TopBar/HBox/DirtyCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.92, 0.56, 1)
+theme_override_font_sizes/font_size = 16
+text = "$0"
+
+[node name="CleanCard" type="PanelContainer" parent="HUD/Root/TopBar/HBox"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/TopBar/HBox/CleanCard"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Caption" type="Label" parent="HUD/Root/TopBar/HBox/CleanCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.80, 0.48, 1)
+theme_override_font_sizes/font_size = 9
+text = "CLEAN CASH"
+
+[node name="ValueLabel" type="Label" parent="HUD/Root/TopBar/HBox/CleanCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.99, 0.82, 0.28, 1)
+theme_override_font_sizes/font_size = 16
+text = "$0"
+
+[node name="HeatCard" type="PanelContainer" parent="HUD/Root/TopBar/HBox"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/TopBar/HBox/HeatCard"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="HeatLabel" type="Label" parent="HUD/Root/TopBar/HBox/HeatCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.54, 0.46, 1)
+theme_override_font_sizes/font_size = 9
+text = "HEAT LEVEL · 0%"
+
+[node name="HeatBars" type="HBoxContainer" parent="HUD/Root/TopBar/HBox/HeatCard/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Spacer" type="Control" parent="HUD/Root/TopBar/HBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "DAY 1"
+
+[node name="NavHBox" type="HBoxContainer" parent="HUD/Root/TopBar/HBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="PropertiesBtn" type="Button" parent="HUD/Root/TopBar/HBox/NavHBox"]
+layout_mode = 2
+tooltip_text = "Open or focus the Properties & Laundering tab."
+text = "PROPERTIES"
+
+[node name="RecruitsBtn" type="Button" parent="HUD/Root/TopBar/HBox/NavHBox"]
+layout_mode = 2
+tooltip_text = "Open or focus the Crew & Gear management tab."
+text = "RECRUITS"
+
+[node name="RoutesBtn" type="Button" parent="HUD/Root/TopBar/HBox/NavHBox"]
+layout_mode = 2
+tooltip_text = "Open or focus the Smuggling Routes & Stash tab."
+text = "ROUTES"
+
+[node name="TurfWarsBtn" type="Button" parent="HUD/Root/TopBar/HBox/NavHBox"]
+layout_mode = 2
+tooltip_text = "Open or focus the Turf Wars auto-battler tab."
+text = "TURF WARS"
 
 [node name="NextDayBtn" type="Button" parent="HUD/Root/TopBar/HBox"]
 layout_mode = 2
 tooltip_text = "Advances simulation by 1 day: laundering, production, wages, snitch timers, queued runs, market events, and rival hostility."
-text = "Advance Day"
+text = "ADVANCE DAY"
 
 [node name="SaveBtn" type="Button" parent="HUD/Root/TopBar/HBox"]
 layout_mode = 2
@@ -3739,93 +4283,163 @@ layout_mode = 2
 tooltip_text = "Opens the lightweight C2C testing menu (F12): give commands, stat sliders, God Mode, quest jumps, warps, and snapshots."
 text = "Debug (F12)"
 
+[node name="StageCallout" type="PanelContainer" parent="HUD/Root"]
+layout_mode = 0
+offset_left = 180.0
+offset_top = 120.0
+offset_right = 390.0
+offset_bottom = 152.0
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="HUD/Root/StageCallout"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.99, 0.88, 0.56, 1)
+theme_override_font_sizes/font_size = 11
+text = "STAGE 1: FRIEND'S COUCH"
+
+[node name="ToastBanner" type="PanelContainer" parent="HUD/Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -210.0
+offset_top = -158.0
+offset_right = 210.0
+offset_bottom = -118.0
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="HUD/Root/ToastBanner"]
+layout_mode = 2
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="CrewPortraitBar" type="HBoxContainer" parent="HUD/Root"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -194.0
+offset_right = 680.0
+offset_bottom = -114.0
+theme_override_constants/separation = 8
+mouse_filter = 2
+
 [node name="RightPanel" type="PanelContainer" parent="HUD/Root"]
+clip_contents = true
 layout_mode = 1
 anchors_preset = 11
 anchor_left = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -360.0
-offset_top = 48.0
-offset_bottom = -152.0
+offset_left = -408.0
+offset_top = 74.0
+offset_right = -10.0
+offset_bottom = -114.0
 
 [node name="Margin" type="MarginContainer" parent="HUD/Root/RightPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 6
 
 [node name="VBox" type="VBoxContainer" parent="HUD/Root/RightPanel/Margin"]
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
 
 [node name="Tabs" type="TabContainer" parent="HUD/Root/RightPanel/Margin/VBox"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="Empire" type="ScrollContainer" parent="HUD/Root/RightPanel/Margin/VBox/Tabs"]
 layout_mode = 2
+horizontal_scroll_mode = 0
 
 [node name="List" type="VBoxContainer" parent="HUD/Root/RightPanel/Margin/VBox/Tabs/Empire"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 5
 
 [node name="Crew" type="ScrollContainer" parent="HUD/Root/RightPanel/Margin/VBox/Tabs"]
 layout_mode = 2
+horizontal_scroll_mode = 0
 
 [node name="List" type="VBoxContainer" parent="HUD/Root/RightPanel/Margin/VBox/Tabs/Crew"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 6
 
 [node name="Smuggle" type="ScrollContainer" parent="HUD/Root/RightPanel/Margin/VBox/Tabs"]
 layout_mode = 2
+horizontal_scroll_mode = 0
 
 [node name="VBox" type="VBoxContainer" parent="HUD/Root/RightPanel/Margin/VBox/Tabs/Smuggle"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 5
 
 [node name="RoutesList" type="VBoxContainer" parent="HUD/Root/RightPanel/Margin/VBox/Tabs/Smuggle/VBox"]
 layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 5
 
 [node name="StatusLabel" type="Label" parent="HUD/Root/RightPanel/Margin/VBox/Tabs/Smuggle/VBox"]
 layout_mode = 2
 autowrap_mode = 2
+theme_override_font_size = 11
 text = "Ready to run local and international corridors."
 
 [node name="TurfWar" type="VBoxContainer" parent="HUD/Root/RightPanel/Margin/VBox/Tabs"]
 layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 5
 
 [node name="RivalList" type="VBoxContainer" parent="HUD/Root/RightPanel/Margin/VBox/Tabs/TurfWar"]
 layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
 
 [node name="StartWarBtn" type="Button" parent="HUD/Root/RightPanel/Margin/VBox/Tabs/TurfWar"]
 layout_mode = 2
+clip_text = true
 tooltip_text = "Starts an auto-battler turf war against the selected rival using all active recruits."
 text = "Start Turf War"
 
 [node name="WarTickBtn" type="Button" parent="HUD/Root/RightPanel/Margin/VBox/Tabs/TurfWar"]
 layout_mode = 2
+clip_text = true
 tooltip_text = "Resolves one combat round based on squad muscle, weapon power, armor, and rival stats."
 text = "Advance Battle Tick"
 
 [node name="BribeBtn" type="Button" parent="HUD/Root/RightPanel/Margin/VBox/Tabs/TurfWar"]
 layout_mode = 2
+clip_text = true
 tooltip_text = "Tactical call: spends $1200 Dirty Cash to deal 28 damage, stun rivals for 2 ticks, and add +6 heat."
 text = "Call: Bribed Cop ($1200D)"
 
 [node name="FlankBtn" type="Button" parent="HUD/Root/RightPanel/Margin/VBox/Tabs/TurfWar"]
 layout_mode = 2
+clip_text = true
 tooltip_text = "Tactical call: boosts your squad damage to 1.65x for the next 2 battle ticks."
 text = "Call: Flank Ambush"
 
 [node name="RetreatBtn" type="Button" parent="HUD/Root/RightPanel/Margin/VBox/Tabs/TurfWar"]
 layout_mode = 2
+clip_text = true
 tooltip_text = "Tactical call: extracts your squad safely from a losing fight (+4 district heat)."
 text = "Call: Smoke & Retreat"
 
 [node name="StatusLabel" type="Label" parent="HUD/Root/RightPanel/Margin/VBox/Tabs/TurfWar"]
 layout_mode = 2
 autowrap_mode = 2
+theme_override_font_size = 11
 text = "No active turf war."
 
 [node name="BottomLog" type="PanelContainer" parent="HUD/Root"]
@@ -3834,18 +4448,35 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -148.0
+offset_top = -106.0
 
 [node name="VBox" type="VBoxContainer" parent="HUD/Root/BottomLog"]
 layout_mode = 2
+theme_override_constants/separation = 3
 
 [node name="Header" type="HBoxContainer" parent="HUD/Root/BottomLog/VBox"]
 layout_mode = 2
+theme_override_constants/separation = 10
 
 [node name="Title" type="Label" parent="HUD/Root/BottomLog/VBox/Header"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.84, 0.94, 1)
+theme_override_font_sizes/font_size = 11
+text = "LIVE FEED"
+
+[node name="TickerLabel" type="Label" parent="HUD/Root/BottomLog/VBox/Header"]
+layout_mode = 2
 size_flags_horizontal = 3
-text = "Live Action Feed"
+clip_text = true
+text_overrun_behavior = 3
+theme_override_colors/font_color = Color(0.32, 0.92, 0.56, 1)
+theme_override_font_sizes/font_size = 11
+text = "Empire online. Drag RMB to orbit · Scroll to zoom · R to reset camera."
+
+[node name="ToggleLogBtn" type="Button" parent="HUD/Root/BottomLog/VBox/Header"]
+layout_mode = 2
+tooltip_text = "Expand or compact the Live Action Feed."
+text = "Expand Log"
 
 [node name="ClearLogBtn" type="Button" parent="HUD/Root/BottomLog/VBox/Header"]
 layout_mode = 2
@@ -3858,6 +4489,10 @@ size_flags_vertical = 3
 bbcode_enabled = true
 scroll_following = true
 
+[connection signal="pressed" from="HUD/Root/TopBar/HBox/NavHBox/PropertiesBtn" to="HUD/Root" method="_on_nav_tab_pressed" binds= [0]]
+[connection signal="pressed" from="HUD/Root/TopBar/HBox/NavHBox/RecruitsBtn" to="HUD/Root" method="_on_nav_tab_pressed" binds= [1]]
+[connection signal="pressed" from="HUD/Root/TopBar/HBox/NavHBox/RoutesBtn" to="HUD/Root" method="_on_nav_tab_pressed" binds= [2]]
+[connection signal="pressed" from="HUD/Root/TopBar/HBox/NavHBox/TurfWarsBtn" to="HUD/Root" method="_on_nav_tab_pressed" binds= [3]]
 [connection signal="pressed" from="HUD/Root/TopBar/HBox/NextDayBtn" to="HUD/Root" method="_on_next_day_pressed"]
 [connection signal="pressed" from="HUD/Root/TopBar/HBox/SaveBtn" to="HUD/Root" method="_on_save_pressed"]
 [connection signal="pressed" from="HUD/Root/TopBar/HBox/LoadBtn" to="HUD/Root" method="_on_load_pressed"]
@@ -3868,6 +4503,7 @@ scroll_following = true
 [connection signal="pressed" from="HUD/Root/RightPanel/Margin/VBox/Tabs/TurfWar/BribeBtn" to="HUD/Root" method="_on_tactical_bribe_pressed"]
 [connection signal="pressed" from="HUD/Root/RightPanel/Margin/VBox/Tabs/TurfWar/FlankBtn" to="HUD/Root" method="_on_tactical_flank_pressed"]
 [connection signal="pressed" from="HUD/Root/RightPanel/Margin/VBox/Tabs/TurfWar/RetreatBtn" to="HUD/Root" method="_on_tactical_retreat_pressed"]
+[connection signal="pressed" from="HUD/Root/BottomLog/VBox/Header/ToggleLogBtn" to="HUD/Root" method="_on_toggle_log_pressed"]
 [connection signal="pressed" from="HUD/Root/BottomLog/VBox/Header/ClearLogBtn" to="HUD/Root" method="_on_clear_log_pressed"]
 `;
 
