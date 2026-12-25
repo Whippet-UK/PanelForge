@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -81,5 +82,74 @@ test('scaffoldCouchToCartelUnrealProject writes valid .uproject with ModelContex
     assert.ok(buildUnrealMcpStarterPrompts().length >= 5);
   } finally {
     await fs.rm(tempBase, { recursive: true, force: true });
+  }
+});
+
+test('probeUnrealMcpEndpoint handles strict Streamable HTTP (Mcp-Session-Id + SSE) and surfaces HTTP 400 body', async () => {
+  const SESSION = 'ue59-test-session';
+  const server = http.createServer(async (req, res) => {
+    const accept = String(req.headers.accept ?? '');
+    if (!accept.includes('application/json') || !accept.includes('text/event-stream')) {
+      res.writeHead(400, { 'Content-Type': 'text/plain' });
+      res.end('Accept header must include application/json and text/event-stream');
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { method?: string; id?: number };
+
+    if (body.method === 'initialize') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Mcp-Session-Id': SESSION,
+      });
+      res.end(
+        `event: message\ndata: ${JSON.stringify({
+          jsonrpc: '2.0',
+          id: body.id,
+          result: { protocolVersion: '2025-03-26', capabilities: { tools: {} } },
+        })}\n\n`,
+      );
+      return;
+    }
+    if (req.headers['mcp-session-id'] !== SESSION) {
+      res.writeHead(400, { 'Content-Type': 'text/plain' });
+      res.end('Invalid session id');
+      return;
+    }
+    if (body.method === 'notifications/initialized') {
+      res.writeHead(202);
+      res.end();
+      return;
+    }
+    if (body.method === 'tools/list') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Mcp-Session-Id': SESSION,
+      });
+      res.end(
+        `event: message\ndata: ${JSON.stringify({
+          jsonrpc: '2.0',
+          id: body.id,
+          result: { tools: [{ name: 'FabToolset.search' }, { name: 'Editor.spawn_actor' }] },
+        })}\n\n`,
+      );
+      return;
+    }
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Unsupported method');
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  try {
+    const ok = await probeUnrealMcpEndpoint(`http://127.0.0.1:${port}/mcp`);
+    assert.equal(ok.reachable, true);
+    assert.equal(ok.health, 'online');
+    assert.equal(ok.toolCount, 2);
+    assert.deepEqual(ok.tools, ['FabToolset.search', 'Editor.spawn_actor']);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isMcpToolAllowed,
+  parseMcpPayloadText,
   sanitizeMcpServerInput,
   sanitizeMcpToolNames,
   validateLocalMcpEndpoint,
@@ -34,4 +35,19 @@ test('sanitizeMcpToolNames and sanitizeMcpServerInput enforce explicit allowlist
   assert.equal(isMcpToolAllowed(server, 'search_docs'), false, 'disabled server blocks calls');
   assert.equal(isMcpToolAllowed({ enabled: true, allowedTools: ['search_docs'] }, 'search_docs'), true);
   assert.equal(isMcpToolAllowed({ enabled: true, allowedTools: ['search_docs'] }, 'delete_all'), false);
+});
+
+test('parseMcpPayloadText parses both JSON and Streamable HTTP SSE payloads', () => {
+  assert.deepEqual(
+    parseMcpPayloadText('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}', 'application/json'),
+    { jsonrpc: '2.0', id: 1, result: { ok: true } },
+  );
+  assert.deepEqual(
+    parseMcpPayloadText(
+      'event: message\ndata: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"FabToolset.search"}]}}\n\n',
+      'text/event-stream',
+    ),
+    { jsonrpc: '2.0', id: 2, result: { tools: [{ name: 'FabToolset.search' }] } },
+  );
+  assert.deepEqual(parseMcpPayloadText('', 'text/event-stream'), {});
 });

@@ -152,31 +152,146 @@ function saveConfig(configPath: string, config: McpConfigFile): void {
   fs.renameSync(tmp, configPath);
 }
 
-async function postJsonRpc(endpoint: string, method: string, params: Record<string, unknown>, id: number): Promise<unknown> {
+export interface McpRpcOptions {
+  sessionId?: string | null;
+  protocolVersion?: string | null;
+  timeoutMs?: number;
+  notification?: boolean;
+  label?: string;
+}
+
+export interface McpRpcResponse {
+  result: unknown;
+  sessionId: string | null;
+}
+
+export interface McpSessionContext {
+  sessionId: string | null;
+  protocolVersion: string;
+}
+
+export function parseMcpPayloadText(
+  text: string,
+  contentType?: string | null,
+): { result?: unknown; error?: { message?: string } } {
+  if (Buffer.byteLength(text, 'utf8') > MCP_MAX_RESPONSE_BYTES) {
+    throw new Error('MCP response exceeded 256 KB safety limit.');
+  }
+  const trimmed = text.trim();
+  if (!trimmed) return {};
+  const isSse = (contentType ?? '').toLowerCase().includes('text/event-stream') || /^event:|^data:/m.test(trimmed);
+  if (isSse) {
+    const dataLines = trimmed
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trim())
+      .filter((payload) => payload && payload !== '[DONE]');
+    for (let i = dataLines.length - 1; i >= 0; i -= 1) {
+      try {
+        return JSON.parse(dataLines[i]) as { result?: unknown; error?: { message?: string } };
+      } catch {
+        // Keep scanning earlier SSE frames for valid JSON-RPC payload.
+      }
+    }
+    throw new Error('MCP SSE response did not contain a valid JSON-RPC payload.');
+  }
+  return JSON.parse(trimmed) as { result?: unknown; error?: { message?: string } };
+}
+
+export async function postMcpJsonRpc(
+  endpoint: string,
+  method: string,
+  params: Record<string, unknown>,
+  id: number | null,
+  options: McpRpcOptions = {},
+): Promise<McpRpcResponse> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), MCP_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? MCP_TIMEOUT_MS);
   try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+    };
+    if (options.sessionId) headers['Mcp-Session-Id'] = options.sessionId;
+    if (options.protocolVersion) headers['MCP-Protocol-Version'] = options.protocolVersion;
+
+    const payload = options.notification
+      ? { jsonrpc: '2.0', method, params }
+      : { jsonrpc: '2.0', id: id ?? 1, method, params };
+
     const response = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+      headers,
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
+    const sessionId = response.headers.get('mcp-session-id') || options.sessionId || null;
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status} from local MCP endpoint`);
+      let detail = '';
+      try {
+        const errText = await response.text();
+        detail = errText.replace(/\s+/g, ' ').trim().slice(0, 240);
+      } catch {
+        // ignore unreadable error body
+      }
+      const label = options.label ?? 'local MCP endpoint';
+      throw new Error(`HTTP ${response.status} from ${label}${detail ? `: ${detail}` : ''}`);
+    }
+    if (options.notification || response.status === 202 || response.status === 204) {
+      return { result: null, sessionId };
     }
     const text = await response.text();
-    if (Buffer.byteLength(text, 'utf8') > MCP_MAX_RESPONSE_BYTES) {
-      throw new Error('MCP response exceeded 256 KB safety limit.');
-    }
-    const parsed = JSON.parse(text) as { result?: unknown; error?: { message?: string } };
+    const parsed = parseMcpPayloadText(text, response.headers.get('content-type'));
     if (parsed.error) {
       throw new Error(typeof parsed.error.message === 'string' ? parsed.error.message.slice(0, 240) : 'MCP JSON-RPC error');
     }
-    return parsed.result;
+    return { result: parsed.result, sessionId };
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function initializeMcpSession(
+  endpoint: string,
+  clientName: string,
+  options: { timeoutMs?: number; label?: string } = {},
+): Promise<McpSessionContext> {
+  const init = await postMcpJsonRpc(
+    endpoint,
+    'initialize',
+    {
+      protocolVersion: MCP_PROTOCOL_VERSION,
+      capabilities: {},
+      clientInfo: { name: clientName, version: '1.0.0' },
+    },
+    1,
+    { timeoutMs: options.timeoutMs, label: options.label },
+  );
+  const initResult = init.result && typeof init.result === 'object' ? (init.result as { protocolVersion?: unknown }) : null;
+  const protocolVersion =
+    typeof initResult?.protocolVersion === 'string' && initResult.protocolVersion.trim()
+      ? initResult.protocolVersion.trim()
+      : MCP_PROTOCOL_VERSION;
+  const session: McpSessionContext = { sessionId: init.sessionId, protocolVersion };
+  try {
+    await postMcpJsonRpc(
+      endpoint,
+      'notifications/initialized',
+      {},
+      null,
+      {
+        sessionId: session.sessionId,
+        protocolVersion: session.protocolVersion,
+        timeoutMs: options.timeoutMs,
+        notification: true,
+        label: options.label,
+      },
+    );
+  } catch {
+    // Some lightweight stateless servers do not accept notifications/initialized.
+  }
+  return session;
 }
 
 function summarizeInputSchema(schema: unknown): string {
@@ -256,12 +371,15 @@ export function registerJinkyMcpAdapterServices(app: Express, deps: JinkyMcpAdap
     if (!server) return res.status(404).json({ error: 'MCP server not found.' });
     const checkedAt = new Date().toISOString();
     try {
-      await postJsonRpc(server.endpoint, 'initialize', {
-        protocolVersion: MCP_PROTOCOL_VERSION,
-        capabilities: {},
-        clientInfo: { name: 'PanelForge-Jinky', version: '1.0.0' },
-      }, 1);
-      const listResult = await postJsonRpc(server.endpoint, 'tools/list', {}, 2) as { tools?: unknown[] } | null;
+      const session = await initializeMcpSession(server.endpoint, 'PanelForge-Jinky');
+      const { result: listRes } = await postMcpJsonRpc(
+        server.endpoint,
+        'tools/list',
+        {},
+        2,
+        { sessionId: session.sessionId, protocolVersion: session.protocolVersion },
+      );
+      const listResult = listRes as { tools?: unknown[] } | null;
       const rawTools = Array.isArray(listResult?.tools) ? listResult.tools : [];
       server.discoveredTools = rawTools
         .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object' && typeof (t as Record<string, unknown>).name === 'string' && MCP_TOOL_NAME_RE.test((t as Record<string, unknown>).name as string)))
@@ -303,7 +421,14 @@ export function registerJinkyMcpAdapterServices(app: Express, deps: JinkyMcpAdap
       ? (req.body.arguments as Record<string, unknown>)
       : {};
     try {
-      const result = await postJsonRpc(server.endpoint, 'tools/call', { name: toolName, arguments: args }, 3);
+      const session = await initializeMcpSession(server.endpoint, 'PanelForge-Jinky');
+      const { result } = await postMcpJsonRpc(
+        server.endpoint,
+        'tools/call',
+        { name: toolName, arguments: args },
+        3,
+        { sessionId: session.sessionId, protocolVersion: session.protocolVersion },
+      );
       return res.json({ ok: true, serverId: server.id, tool: toolName, result });
     } catch (error) {
       return res.status(502).json({ error: error instanceof Error ? error.message : 'MCP tool call failed.' });

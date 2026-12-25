@@ -14,7 +14,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { Express, Request } from 'express';
-import { MCP_MAX_RESPONSE_BYTES, MCP_PROTOCOL_VERSION, validateLocalMcpEndpoint } from './jinky-mcp-adapter.ts';
+import {
+  initializeMcpSession,
+  postMcpJsonRpc,
+  validateLocalMcpEndpoint,
+} from './jinky-mcp-adapter.ts';
 import { buildSyndicateGodotFiles, sanitizeSyndicatePipelineOptions } from './jinky-godot-syndicate.ts';
 import { getExternalToolStatus } from './jinky-external-tools.ts';
 
@@ -193,33 +197,6 @@ async function fileExists(targetPath: string): Promise<boolean> {
   }
 }
 
-async function postMcpJsonRpc(endpoint: string, method: string, params: Record<string, unknown>, id: number): Promise<unknown> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), UNREAL_PROBE_TIMEOUT_MS);
-  try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status} from ${endpoint}`);
-    }
-    const text = await response.text();
-    if (Buffer.byteLength(text, 'utf8') > MCP_MAX_RESPONSE_BYTES) {
-      throw new Error('MCP response exceeded 256 KB safety limit.');
-    }
-    const parsed = JSON.parse(text) as { result?: unknown; error?: { message?: string } };
-    if (parsed.error) {
-      throw new Error(typeof parsed.error.message === 'string' ? parsed.error.message.slice(0, 240) : 'MCP JSON-RPC error');
-    }
-    return parsed.result;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export async function probeUnrealMcpEndpoint(endpoint: string): Promise<UnrealMcpProbeResult> {
   const checkedAt = new Date().toISOString();
   const valid = validateLocalMcpEndpoint(endpoint);
@@ -235,17 +212,23 @@ export async function probeUnrealMcpEndpoint(endpoint: string): Promise<UnrealMc
     };
   }
   try {
-    await postMcpJsonRpc(
+    const session = await initializeMcpSession(valid, 'PanelForge-Jinky-UE59', {
+      timeoutMs: UNREAL_PROBE_TIMEOUT_MS,
+      label: valid,
+    });
+    const { result } = await postMcpJsonRpc(
       valid,
-      'initialize',
+      'tools/list',
+      {},
+      2,
       {
-        protocolVersion: MCP_PROTOCOL_VERSION,
-        capabilities: {},
-        clientInfo: { name: 'PanelForge-Jinky-UE59', version: '1.0.0' },
+        sessionId: session.sessionId,
+        protocolVersion: session.protocolVersion,
+        timeoutMs: UNREAL_PROBE_TIMEOUT_MS,
+        label: valid,
       },
-      1,
     );
-    const listRes = (await postMcpJsonRpc(valid, 'tools/list', {}, 2)) as { tools?: Array<{ name?: unknown }> } | null;
+    const listRes = result as { tools?: Array<{ name?: unknown }> } | null;
     const tools = Array.isArray(listRes?.tools)
       ? listRes.tools
           .map((t) => (typeof t?.name === 'string' ? t.name.trim() : ''))
