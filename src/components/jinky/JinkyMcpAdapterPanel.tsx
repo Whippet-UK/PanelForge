@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plug, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { Play, Plug, Plus, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { useInlineConfirm } from '../common/InlineConfirmDialog';
 
@@ -32,6 +32,9 @@ export const JinkyMcpAdapterPanel: React.FC<{
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [activeCall, setActiveCall] = useState<{ serverId: string; toolName: string } | null>(null);
+  const [callArgsText, setCallArgsText] = useState('{}');
+  const [callResult, setCallResult] = useState<{ serverId: string; toolName: string; text: string; isError: boolean } | null>(null);
 
   const loadStatus = useCallback(async () => {
     setLoading(true);
@@ -131,6 +134,53 @@ export const JinkyMcpAdapterPanel: React.FC<{
       onActivity?.('Removed local MCP server', server.name);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not remove MCP server.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const runTool = async (server: McpServerConfig, toolName: string) => {
+    setError('');
+    setNotice('');
+    let parsedArgs: Record<string, unknown>;
+    try {
+      const parsed = JSON.parse(callArgsText.trim() || '{}') as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Arguments must be a JSON object (for example {}).');
+      }
+      parsedArgs = parsed as Record<string, unknown>;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Arguments must be valid JSON.');
+      return;
+    }
+
+    const ok = await requestConfirm({
+      title: `Run "${toolName}" on "${server.name}"?`,
+      message: `This invokes ${toolName} on ${server.endpoint} with the JSON arguments shown in the panel.`,
+      confirmLabel: 'Run Tool',
+      cancelLabel: 'Cancel',
+      tone: 'default',
+    });
+    if (!ok) return;
+
+    setBusyId(server.id);
+    try {
+      const response = await fetch(`/api/jinky/mcp/servers/${encodeURIComponent(server.id)}/call`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: toolName, arguments: parsedArgs, confirmed: true }),
+      });
+      const data = await response.json() as { result?: unknown; error?: string };
+      if (!response.ok) throw new Error(data.error || `MCP tool call failed (${response.status}).`);
+      const formatted = JSON.stringify(data.result ?? null, null, 2);
+      setCallResult({ serverId: server.id, toolName, text: formatted, isError: false });
+      setNotice(`Ran "${toolName}" on "${server.name}".`);
+      onActivity?.('Ran local MCP tool', `${server.name} · ${toolName}`);
+    } catch (cause) {
+      const msg = cause instanceof Error ? cause.message : 'MCP tool call failed.';
+      setCallResult({ serverId: server.id, toolName, text: msg, isError: true });
+      setError(msg);
+      onActivity?.('MCP tool call failed', `${server.name} · ${toolName}: ${msg}`, 'error');
     } finally {
       setBusyId(null);
     }
@@ -244,27 +294,89 @@ export const JinkyMcpAdapterPanel: React.FC<{
                   </p>
                   {server.discoveredTools.map((tool) => {
                     const checked = server.allowedTools.includes(tool.name);
+                    const canRun = server.enabled && checked && busyId !== server.id;
+                    const isSelected = activeCall?.serverId === server.id && activeCall.toolName === tool.name;
                     return (
-                      <label key={tool.name} className="flex items-start gap-1.5 text-[10px] text-slate-300">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={busyId === server.id}
-                          onChange={(e) => {
-                            const next = e.target.checked
-                              ? [...new Set([...server.allowedTools, tool.name])]
-                              : server.allowedTools.filter((t) => t !== tool.name);
-                            void updateAllowlist(server, { allowedTools: next });
-                          }}
-                        />
-                        <span>
-                          <span className="font-mono text-slate-100">{tool.name}</span>{' '}
-                          <span className="text-slate-500">{tool.inputSchemaSummary}</span>
-                          {tool.description && <span className="block text-slate-400">{tool.description}</span>}
-                        </span>
-                      </label>
+                      <div key={tool.name} className="space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <label className="flex min-w-0 flex-1 items-start gap-1.5 text-[10px] text-slate-300">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={busyId === server.id}
+                              onChange={(e) => {
+                                const next = e.target.checked
+                                  ? [...new Set([...server.allowedTools, tool.name])]
+                                  : server.allowedTools.filter((t) => t !== tool.name);
+                                void updateAllowlist(server, { allowedTools: next });
+                              }}
+                            />
+                            <span className="min-w-0">
+                              <span className="font-mono text-slate-100">{tool.name}</span>{' '}
+                              <span className="text-slate-500">{tool.inputSchemaSummary}</span>
+                              {tool.description && <span className="block text-slate-400">{tool.description}</span>}
+                            </span>
+                          </label>
+                          <button
+                            type="button"
+                            disabled={!canRun}
+                            title={canRun ? `Prepare and run ${tool.name}` : 'Enable the server and allowlist this tool to run it'}
+                            onClick={() => {
+                              if (isSelected) {
+                                setActiveCall(null);
+                              } else {
+                                setActiveCall({ serverId: server.id, toolName: tool.name });
+                                setCallArgsText('{}');
+                                setError('');
+                              }
+                            }}
+                            className="inline-flex shrink-0 items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-35"
+                          >
+                            <Play className="h-2.5 w-2.5" /> Run
+                          </button>
+                        </div>
+                        {isSelected && (
+                          <div className="ml-5 space-y-1.5 rounded border border-slate-700 bg-[#0A0D12] p-2">
+                            <div className="flex items-center justify-between gap-2 text-[9px] text-slate-400">
+                              <span>JSON arguments for <code className="text-slate-200">{tool.name}</code></span>
+                              <button
+                                type="button"
+                                onClick={() => setActiveCall(null)}
+                                aria-label="Close tool runner"
+                                className="text-slate-400 hover:text-slate-200"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                            <textarea
+                              rows={3}
+                              value={callArgsText}
+                              onChange={(e) => setCallArgsText(e.target.value)}
+                              className="w-full rounded border border-slate-700 bg-[#0D1016] px-2 py-1 font-mono text-[10px] text-slate-100"
+                              placeholder="{}"
+                            />
+                            <button
+                              type="button"
+                              disabled={!canRun}
+                              onClick={() => void runTool(server, tool.name)}
+                              className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-500/30 disabled:opacity-40"
+                            >
+                              <Play className="h-2.5 w-2.5" /> Confirm &amp; Run
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
+                  {callResult?.serverId === server.id && (
+                    <div className={`mt-1.5 rounded border p-2 ${callResult.isError ? 'border-rose-500/40 bg-rose-950/20 text-rose-200' : 'border-emerald-500/30 bg-[#0A0D12] text-slate-200'}`}>
+                      <div className="mb-1 flex items-center justify-between gap-2 text-[9px] uppercase tracking-wide text-slate-400">
+                        <span>Result: <code className="normal-case text-slate-200">{callResult.toolName}</code></span>
+                        <button type="button" onClick={() => setCallResult(null)} className="text-slate-400 hover:text-slate-200">Clear</button>
+                      </div>
+                      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[9px]">{callResult.text}</pre>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
