@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { ExternalLink, Play } from 'lucide-react';
 import { InfoTooltip } from '../help/InfoTooltip';
 
-type PipelineTemplate = 'survivor3d' | 'survivor' | 'rover';
+type PipelineTemplate = 'survivor3d' | 'survivor' | 'rover' | 'syndicate';
 type SurvivorAtmosphere = 'moonlit' | 'blood_moon' | 'fog_crypt';
+type SyndicateDifficulty = 'street_rookie' | 'cartel_standard' | 'kingpin_heat';
+type SyndicateToneBias = 'dynamic' | 'gritty' | 'satirical';
 
 interface PipelineStepLog {
   step: string;
@@ -44,6 +46,13 @@ export const JinkyGodotPipelinePanel: React.FC<{
   const [startingTime, setStartingTime] = useState(45);
   const [bonusTime, setBonusTime] = useState(10);
   const [openInGodot, setOpenInGodot] = useState(true);
+
+  // Couch to Cartel settings
+  const [syndicateTitle, setSyndicateTitle] = useState('Couch to Cartel');
+  const [syndicateDifficulty, setSyndicateDifficulty] = useState<SyndicateDifficulty>('cartel_standard');
+  const [syndicateToneBias, setSyndicateToneBias] = useState<SyndicateToneBias>('dynamic');
+  const [syndicateRunBlender, setSyndicateRunBlender] = useState(true);
+  const [syndicateOpenMode, setSyndicateOpenMode] = useState<'play' | 'editor' | 'none'>('editor');
 
   const [openInVscode, setOpenInVscode] = useState(false);
   const [running, setRunning] = useState(false);
@@ -229,6 +238,69 @@ export const JinkyGodotPipelinePanel: React.FC<{
     }
   };
 
+  const runSyndicate = async () => {
+    setRunning(true);
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch(
+        `/api/jinky/projects/${encodeURIComponent(projectId)}/godot-pipeline/syndicate`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: syndicateTitle,
+            renderer,
+            difficulty: syndicateDifficulty,
+            toneBias: syndicateToneBias,
+            runBlender: syndicateRunBlender,
+            runGodotImport: true,
+            openMode: syndicateOpenMode,
+            openInVscode,
+          }),
+        },
+      );
+      const payload = (await response.json()) as {
+        ok: boolean;
+        projectDir: string;
+        glbFiles: string[];
+        generatedFiles: string[];
+        blenderExecuted: boolean;
+        godotImportExecuted: boolean;
+        steps: PipelineStepLog[];
+        summary: string;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(payload.error || 'Couch to Cartel build failed.');
+      setResult({
+        template: 'syndicate',
+        ok: payload.ok,
+        projectDir: payload.projectDir,
+        steps: payload.steps,
+        summary: payload.summary,
+      });
+      setNotice(payload.summary);
+      try {
+        await record('godot.pipeline.syndicate.completed', {
+          ok: payload.ok,
+          projectDir: payload.projectDir,
+          glbCount: payload.glbFiles.length,
+          fileCount: payload.generatedFiles.length,
+          difficulty: syndicateDifficulty,
+          toneBias: syndicateToneBias,
+          blenderExecuted: payload.blenderExecuted,
+          godotImportExecuted: payload.godotImportExecuted,
+        });
+      } catch {
+        // Keep pipeline log visible even if history recording fails.
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Couch to Cartel build failed.');
+    } finally {
+      setRunning(false);
+    }
+  };
+
   const openAction = async (targetTemplate: PipelineTemplate, mode: 'play' | 'godot' | 'vscode') => {
     setOpeningAction(`${targetTemplate}:${mode}`);
     setError('');
@@ -239,11 +311,13 @@ export const JinkyGodotPipelinePanel: React.FC<{
           ? `/api/jinky/projects/${encodeURIComponent(projectId)}/godot-pipeline/survivor-3d/open`
           : targetTemplate === 'survivor'
             ? `/api/jinky/projects/${encodeURIComponent(projectId)}/godot-pipeline/survivor/open`
-            : `/api/jinky/projects/${encodeURIComponent(projectId)}/godot-pipeline/open`;
+            : targetTemplate === 'syndicate'
+              ? `/api/jinky/projects/${encodeURIComponent(projectId)}/godot-pipeline/syndicate/open`
+              : `/api/jinky/projects/${encodeURIComponent(projectId)}/godot-pipeline/open`;
       const body =
-        targetTemplate === 'survivor3d' || targetTemplate === 'survivor'
-          ? { mode }
-          : { toolId: mode === 'vscode' ? 'vscode' : 'godot' };
+        targetTemplate === 'rover'
+          ? { toolId: mode === 'vscode' ? 'vscode' : 'godot' }
+          : { mode };
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -267,10 +341,10 @@ export const JinkyGodotPipelinePanel: React.FC<{
   return (
     <details className="mt-3 rounded border border-sky-500/40 bg-sky-500/5 p-2">
       <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-sky-100">
-        <span>Automated Godot 4.8 game pipelines (3D &amp; 2D Survivor, 3D Rover)</span>
+        <span>Automated Godot 4.8 game pipelines (Survivor, Rover, Couch to Cartel)</span>
         <InfoTooltip
           label="Automated Godot 4.8 game pipelines"
-          description="Builds complete, ready-to-play Godot 4.8 projects automatically with zero menu clicking. 3D Nightfall Survivor generates procedural PBR cobblestone/masonry/metal textures (albedo, normal, roughness), Forward+ moonlight/fog/glow/ACES lighting, flickering braziers, multi-part 3D characters, 4 enemy types including Dread Lord mini-bosses, Arcane Dash, Consecrated Nova, particles, floating damage popups, and a live radar. 2D Nightfall Survivor creates 8 pixel-art PNG sprites. 3D Rover Delivery exports Blender 5.3 .glb models into Godot."
+          description="Builds complete, ready-to-play Godot 4.8 projects automatically with zero menu clicking. 3D Nightfall Survivor generates procedural PBR cobblestone/masonry/metal textures (albedo, normal, roughness), Forward+ moonlight/fog/glow/ACES lighting, flickering braziers, multi-part 3D characters, 4 enemy types including Dread Lord mini-bosses, Arcane Dash, Consecrated Nova, particles, floating damage popups, and a live radar. 2D Nightfall Survivor creates 8 pixel-art PNG sprites. 3D Rover Delivery exports Blender 5.3 .glb models into Godot. 3D Couch to Cartel builds a 5-tier underground empire RPG with typed GDScript 2.0 resources, dual-cash laundering, market events, named rivals, snitch timers, tactical turf wars, and Blender .glb dioramas with standardized slot_* empties."
         />
       </summary>
 
@@ -307,6 +381,17 @@ export const JinkyGodotPipelinePanel: React.FC<{
           }
         >
           3D: Rover Delivery (Blender → Godot)
+        </button>
+        <button
+          type="button"
+          onClick={() => setTemplate('syndicate')}
+          className={
+            template === 'syndicate'
+              ? 'cursor-pointer rounded border border-sky-400 bg-sky-500/20 px-2.5 py-1 text-[11px] font-medium text-sky-100'
+              : 'cursor-pointer rounded border border-slate-700 bg-[#0B0F15] px-2.5 py-1 text-[11px] text-slate-300 hover:bg-slate-800'
+          }
+        >
+          3D: Couch to Cartel (RPG + Blender → Godot)
         </button>
       </div>
 
@@ -404,6 +489,80 @@ export const JinkyGodotPipelinePanel: React.FC<{
             </label>
           </div>
         </div>
+      ) : template === 'syndicate' ? (
+        <div className="mt-2 space-y-2">
+          <p className="text-[10px] text-slate-300">
+            Underground empire diorama RPG (<strong>C2C</strong>): dual economy (<strong>Dirty vs. Clean Cash</strong>, laundering fronts &amp; transit assets), <strong>market events</strong>, <strong>named rival syndicates</strong>, <strong>boss perks</strong>, typed GDScript 2.0 <code>Resource</code> schemas, <code>world_seed.json</code>, <strong>auto-save on exit / resume on launch</strong>, <strong><code>F12</code> Debug Menu</strong> (<code>give</code>, sliders, God Mode, OHK, story flags, quest jumps, warps &amp; save snapshots), <strong>3-day HOLDING_CELL snitch timer</strong>, recruit stat allocation, 4-outcome smuggling resolver, tactical turf wars (<strong>2 mid-battle calls</strong>), heat-reactive lighting, and headless <strong>Blender → .glb</strong> dioramas (<strong>5 property tiers + 6 dynamic props</strong> with <code>slot_*</code> empties) parsed by <code>EditorScenePostImport</code>.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-4">
+            <label className="block text-[11px] text-slate-300">
+              <span className="inline-flex items-center gap-1">
+                <span>Game title</span>
+                <InfoTooltip label="Game title" description="Sets the Godot project name, window title bar, and generated README heading." />
+              </span>
+              <input
+                value={syndicateTitle}
+                maxLength={80}
+                onChange={(event) => setSyndicateTitle(event.target.value)}
+                className="mt-1 w-full rounded border border-slate-700 bg-[#0B0F15] p-1 text-xs text-slate-100"
+              />
+            </label>
+            <label className="block text-[11px] text-slate-300">
+              <span className="inline-flex items-center gap-1">
+                <span>Starting profile</span>
+                <InfoTooltip label="Starting profile" description="Adjusts Day 1 Dirty/Clean Cash, initial stash, and baseline district heat in world_seed.json." />
+              </span>
+              <select
+                value={syndicateDifficulty}
+                onChange={(event) => setSyndicateDifficulty(event.target.value as SyndicateDifficulty)}
+                className="mt-1 w-full rounded border border-slate-700 bg-[#0B0F15] p-1 text-xs text-slate-100"
+              >
+                <option value="street_rookie">Street Rookie (low heat)</option>
+                <option value="cartel_standard">Cartel Standard</option>
+                <option value="kingpin_heat">Kingpin Heat (high risk)</option>
+              </select>
+            </label>
+            <label className="block text-[11px] text-slate-300">
+              <span className="inline-flex items-center gap-1">
+                <span>Tone direction</span>
+                <InfoTooltip label="Tone direction" description="Weights recruit personality tags and incident log writing toward a dynamic mix, gritty realism, or dark satire." />
+              </span>
+              <select
+                value={syndicateToneBias}
+                onChange={(event) => setSyndicateToneBias(event.target.value as SyndicateToneBias)}
+                className="mt-1 w-full rounded border border-slate-700 bg-[#0B0F15] p-1 text-xs text-slate-100"
+              >
+                <option value="dynamic">Dynamic Mix (default)</option>
+                <option value="gritty">Gritty Realism</option>
+                <option value="satirical">Dark Satire</option>
+              </select>
+            </label>
+            <label className="block text-[11px] text-slate-300">
+              <span className="inline-flex items-center gap-1">
+                <span>When finished</span>
+                <InfoTooltip label="When finished" description="Choose whether Jinky launches the playable game, opens the Godot 4.8 editor, or only writes the project files." />
+              </span>
+              <select
+                value={syndicateOpenMode}
+                onChange={(event) => setSyndicateOpenMode(event.target.value as 'play' | 'editor' | 'none')}
+                className="mt-1 w-full rounded border border-slate-700 bg-[#0B0F15] p-1 text-xs text-slate-100"
+              >
+                <option value="play">Play game immediately</option>
+                <option value="editor">Open in Godot editor</option>
+                <option value="none">Just build files</option>
+              </select>
+            </label>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-300">
+            <input
+              type="checkbox"
+              checked={syndicateRunBlender}
+              onChange={(event) => setSyndicateRunBlender(event.target.checked)}
+              className="accent-sky-400"
+            />
+            <span>Run Blender headless to export 5 diorama tiers + 6 prop .glb files (falls back cleanly if Blender is missing)</span>
+          </label>
+        </div>
       ) : (
         <div className="mt-2 space-y-2">
           <p className="text-[10px] text-slate-300">
@@ -488,14 +647,18 @@ export const JinkyGodotPipelinePanel: React.FC<{
               ? !survivor3dTitle.trim()
               : template === 'survivor'
                 ? !survivorTitle.trim()
-                : !roverTitle.trim())
+                : template === 'syndicate'
+                  ? !syndicateTitle.trim()
+                  : !roverTitle.trim())
           }
           onClick={() =>
             void (template === 'survivor3d'
               ? runSurvivor3d()
               : template === 'survivor'
                 ? runSurvivor()
-                : runRover())
+                : template === 'syndicate'
+                  ? runSyndicate()
+                  : runRover())
           }
           className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-sky-400/70 bg-sky-500/20 px-3 py-1.5 text-xs font-medium text-sky-100 hover:bg-sky-500/30 disabled:opacity-50"
         >
@@ -506,10 +669,12 @@ export const JinkyGodotPipelinePanel: React.FC<{
               ? 'Build 3D Nightfall Survivor automatically'
               : template === 'survivor'
                 ? 'Build 2D Nightfall Survivor automatically'
-                : 'Build Rover Delivery game automatically'}
+                : template === 'syndicate'
+                  ? 'Build Couch to Cartel automatically'
+                  : 'Build Rover Delivery game automatically'}
         </button>
 
-        {result && (result.template === 'survivor3d' || result.template === 'survivor') && (
+        {result && (result.template === 'survivor3d' || result.template === 'survivor' || result.template === 'syndicate') && (
           <button
             type="button"
             disabled={openingAction !== null}

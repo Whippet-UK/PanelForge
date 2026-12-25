@@ -10,6 +10,7 @@ import {
 import { openRoverPipelineTool, runRoverDeliveryPipeline } from './jinky-godot-pipeline.ts';
 import { openSurvivorPipelineTool, runSurvivorPipeline } from './jinky-godot-survivor.ts';
 import { openSurvivor3dPipelineTool, runSurvivor3dPipeline } from './jinky-godot-survivor-3d.ts';
+import { openSyndicatePipelineTool, runSyndicatePipeline } from './jinky-godot-syndicate.ts';
 import { openGdscriptQuickRun, runGdscriptQuickRun } from './jinky-godot-quickrun.ts';
 import { buildGameStarter, sanitizeGameAssetPlan, sanitizeGameStarterConfig, type GameAssetRole } from './jinky-game-starter.ts';
 import { validateCustomGameJs } from '../../src/utils/jinkyGameCodeEdit.ts';
@@ -910,6 +911,22 @@ export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyPro
     }
     try { return res.json(await openSurvivor3dPipelineTool(req.params.projectId, mode)); }
     catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not open 3D Nightfall Survivor.' }); }
+  });
+  app.post('/api/jinky/projects/:projectId/godot-pipeline/syndicate', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project ID.' });
+    try { return res.json(await runSyndicatePipeline(req.params.projectId, req.body)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Couch to Cartel build failed.' }); }
+  });
+  app.post('/api/jinky/projects/:projectId/godot-pipeline/syndicate/open', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project ID.' });
+    const mode = req.body?.mode;
+    if (mode !== 'play' && mode !== 'godot' && mode !== 'vscode') {
+      return res.status(400).json({ error: 'Choose play, godot, or vscode.' });
+    }
+    try { return res.json(await openSyndicatePipelineTool(req.params.projectId, mode)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not open Couch to Cartel.' }); }
   });
   app.post('/api/jinky/godot/quick-run', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
