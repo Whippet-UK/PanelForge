@@ -1,3 +1,22 @@
+## 121. Fix UE59-004: couch glTF material, Stage 1 lighting blowout, GLB mtime re-import & bounds logs — 2026-12-25 (v1.6.413)
+
+- **Windows screenshot evidence**: User opened `L_Stage1_Couch` (`211 actors`) and Content Browser confirmed `SM_C2C_*` packs imported. Room back wall/rug/couch were blown out pure white, and user reported the couch & table still did not look fixed.
+- **Root causes fixed**:
+  - `scripts/blender_c2c_stage1/01_friends_couch.py` (regenerated `01_friends_couch.json`, `build_all_stage1_props.py`, `all_stage1_props.json`): replaced procedural `ShaderNodeTexChecker` (dropped by glTF exporter → pure white) with direct olive-green solid PBR `Base Color`.
+  - `scripts/build_c2c_ue59_stage1.py` & `scripts/c2c_ue59_helpers.py`: added `.glb` mtime-based auto-reimport so updated exports overwrite cached `.uasset` meshes.
+  - `scripts/build_c2c_ue59_stage1.py`: lowered `Light_HeroLamp_Warm` (`2600 → 420`), `Light_Window_CoolFill` (`560 → 220`), raised `SkyLight` (`0.42 → 0.60`), checked `Config/C2C/world_seed.json` first, added automatic `+X` sofa facing check, and logged exact final `Bounds ...` for every prop.
+- **Validation**: Python `py_compile` + JSON round-trip compile verified in Linux (zero active `ShaderNodeTexChecker` nodes). Windows confirmation pending.
+- **Exact next action**: User syncs `v1.6.412`–`v1.6.413` to `C:\PanelForge`, closes UE 5.9, runs **Build Full Project** → **Approve & Build All**, inspects `L_Stage1_Couch`, and reports/pastes `[C2C UE59] Bounds ...` from Output Log if anything still looks off.
+
+## 120. Fix UE59-003: move C2C JSONs out of Content/Data & set DefaultEngine.ini maps — 2026-12-25 (v1.6.412)
+
+- **User-reported Windows evidence**: After clicking **Build Full Project**, UE 5.9 ran `-ExecutePythonScript` and exited cleanly, then prompted `"3 changes to source files — import them?"` (DataTable import dialog — proving script 6/6 `build_c2c_ue59_hud_and_systems.py` completed!). Right-clicking `.uproject` → **Launch Game** opened Epic's default UE onboarding tutorial map (touch sticks, blue/white room).
+- **Fixed (`UE59-003`)**:
+  - `scripts/build_c2c_ue59_hud_and_systems.py`: writes `world_seed.json`, `wbp_c2c_hud_spec.json`, `c2c_gameplay_manifest.json` to **`Config/C2C/`** instead of `Content/Data/` (logs note if legacy files still exist in `Content/Data/`), and updates `Config/DefaultEngine.ini` via `configure_default_maps()`.
+  - `scripts/c2c_ue59_systems_data.py`: added pure-Python `update_default_engine_ini_maps()` setting `EditorStartupMap` & `GameDefaultMap` to `/Game/Maps/L_Stage1_Couch.L_Stage1_Couch` while preserving all other INI settings.
+- **Validation**: `py_compile` + `python3 scripts/c2c_ue59_systems_data.py` self-test running/verified in Linux. Windows confirmation pending.
+- **Exact next action**: User clicks **Cancel** on the DataTable popup, deletes the 3 legacy `.json` files from `CouchToCartel59\Content\Data\`, opens `/Game/Maps/L_Stage1_Couch` in Unreal Editor (or syncs `v1.6.412` and re-runs **Build Full Project**), and verifies `UE59-002` + `UE59-003`.
+
 ## 119. Tier 4 Warehouse, Tier 5 Mansion, Stage 1 polish & UE 5.9 HUD/systems — 2026-12-25 (v1.6.411)
 
 - **Built**:

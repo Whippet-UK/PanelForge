@@ -33,20 +33,18 @@ def link_obj(obj):
 
 
 def make_plaid_mat(name, base_col, accent_col, roughness=0.92):
+    # Direct solid PBR Base Color (average of base/accent) because Blender's glTF/GLB
+    # exporter drops procedural ShaderNodeTexChecker nodes and exports pure white.
+    avg_col = tuple((base_col[i] + accent_col[i]) * 0.5 for i in range(3)) + (1.0,)
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name=name)
     mat.use_nodes = True
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Base Color"].default_value = avg_col
     bsdf.inputs["Roughness"].default_value = roughness
-    tex_coord = nt.nodes.new("ShaderNodeTexCoord")
-    checker = nt.nodes.new("ShaderNodeTexChecker")
-    checker.inputs["Scale"].default_value = 18.0
-    checker.inputs["Color1"].default_value = base_col
-    checker.inputs["Color2"].default_value = accent_col
-    nt.links.new(tex_coord.outputs["Object"], checker.inputs["Vector"])
-    nt.links.new(checker.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Metallic"].default_value = 0.0
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
 

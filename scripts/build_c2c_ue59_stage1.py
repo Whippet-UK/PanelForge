@@ -90,8 +90,12 @@ def resolve_glb_dir() -> str | None:
 def load_world_seed() -> dict:
     try:
         proj_dir = unreal.Paths.project_dir()
-        seed_path = os.path.join(proj_dir, "Content", "Data", "world_seed.json")
-        if os.path.isfile(seed_path):
+        candidates = [
+            os.path.join(proj_dir, "Config", "C2C", "world_seed.json"),
+            os.path.join(proj_dir, "Content", "Data", "world_seed.json"),
+        ]
+        seed_path = next((p for p in candidates if os.path.isfile(p)), None)
+        if seed_path:
             with open(seed_path, "r", encoding="utf-8") as fh:
                 data = json.load(fh)
             props = data.get("properties") or []
@@ -200,12 +204,12 @@ def look_at_rotation(src: unreal.Vector, dst: unreal.Vector) -> unreal.Rotator:
 
 
 def import_glb_meshes(asset_name: str, glb_path: str) -> list:
-    """Import a .glb into /Game/C2C/Models/<asset_name>/ and return all StaticMesh assets."""
+    """Import a .glb into /Game/C2C/Models/<asset_name>/ and re-import automatically when the .glb is newer."""
     dest_path = f"{MODEL_BASE_DIR}/{asset_name}"
     ensure_folder(MODEL_BASE_DIR)
     ensure_folder(dest_path)
 
-    # Check if already imported in this project so re-runs stay instant & clean.
+    needs_import = False
     existing = []
     for asset_path in unreal.EditorAssetLibrary.list_assets(dest_path, recursive=True, include_folder=False):
         loaded = unreal.EditorAssetLibrary.load_asset(asset_path)
@@ -213,6 +217,23 @@ def import_glb_meshes(asset_name: str, glb_path: str) -> list:
             existing.append(loaded)
 
     if not existing:
+        needs_import = True
+    else:
+        try:
+            proj_content = os.path.join(unreal.Paths.project_dir(), "Content", "C2C", "Models", asset_name)
+            glb_mtime = os.path.getmtime(glb_path)
+            uassets = [
+                os.path.join(root, f)
+                for root, _, files in os.walk(proj_content)
+                for f in files
+                if f.endswith(".uasset")
+            ]
+            if not uassets or glb_mtime > max(os.path.getmtime(u) for u in uassets):
+                needs_import = True
+        except Exception:
+            pass
+
+    if needs_import:
         task = unreal.AssetImportTask()
         task.filename = glb_path
         task.destination_path = dest_path
@@ -222,6 +243,7 @@ def import_glb_meshes(asset_name: str, glb_path: str) -> list:
         task.save = True
         unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
 
+        existing = []
         for asset_path in unreal.EditorAssetLibrary.list_assets(dest_path, recursive=True, include_folder=False):
             loaded = unreal.EditorAssetLibrary.load_asset(asset_path)
             if isinstance(loaded, unreal.StaticMesh):
@@ -289,16 +311,53 @@ def spawn_glb_prop_grounded(
         actor.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw), False)
 
     # Re-measure combined bounds AFTER rotation so every prop sits flush on target_pos.z (never sunk/floating).
-    final_min_z = float("inf")
-    for actor in spawned:
-        origin, extent = actor.get_actor_bounds(False)
-        final_min_z = min(final_min_z, origin.z - extent.z)
+    def apply_grounding_and_measure():
+        b_min_x = b_min_y = b_min_z = float("inf")
+        b_max_x = b_max_y = b_max_z = float("-inf")
+        for actor in spawned:
+            origin, extent = actor.get_actor_bounds(False)
+            b_min_x = min(b_min_x, origin.x - extent.x)
+            b_max_x = max(b_max_x, origin.x + extent.x)
+            b_min_y = min(b_min_y, origin.y - extent.y)
+            b_max_y = max(b_max_y, origin.y + extent.y)
+            b_min_z = min(b_min_z, origin.z - extent.z)
+            b_max_z = max(b_max_z, origin.z + extent.z)
+        return b_min_x, b_max_x, b_min_y, b_max_y, b_min_z, b_max_z
+
+    # Ensure FriendsCouch ALWAYS faces +X (toward CoffeeTable & camera), regardless of glTF axis flip.
+    if asset_name == "SM_C2C_FriendsCouch":
+        back_xs, seat_xs = [], []
+        for actor in spawned:
+            sm_name = (actor.static_mesh_component.static_mesh.get_name() or "").lower()
+            origin, _ = actor.get_actor_bounds(False)
+            if "backframe" in sm_name or "backcushion" in sm_name:
+                back_xs.append(origin.x)
+            elif "seatcushion" in sm_name:
+                seat_xs.append(origin.x)
+        if back_xs and seat_xs and (sum(back_xs) / len(back_xs)) > (sum(seat_xs) / len(seat_xs)):
+            yaw = (yaw + 180.0) % 360.0
+            rad2 = math.radians(180.0)
+            c2, s2 = math.cos(rad2), math.sin(rad2)
+            for actor in spawned:
+                loc = actor.get_actor_location()
+                rx = (loc.x - target_pos.x) * c2 - (loc.y - target_pos.y) * s2
+                ry = (loc.x - target_pos.x) * s2 + (loc.y - target_pos.y) * c2
+                actor.set_actor_location(unreal.Vector(target_pos.x + rx, target_pos.y + ry, loc.z), False, False)
+                actor.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw), False)
+
+    b_min_x, b_max_x, b_min_y, b_max_y, final_min_z, b_max_z = apply_grounding_and_measure()
     if final_min_z != float("inf"):
         dz = target_pos.z - final_min_z
         for actor in spawned:
             loc = actor.get_actor_location()
             actor.set_actor_location(unreal.Vector(loc.x, loc.y, loc.z + dz), False, False)
+        b_min_x, b_max_x, b_min_y, b_max_y, final_min_z, b_max_z = apply_grounding_and_measure()
 
+    log(
+        f"Bounds {asset_name}: yaw={yaw:.1f} pieces={len(spawned)} "
+        f"X=[{b_min_x:.1f},{b_max_x:.1f}] Y=[{b_min_y:.1f},{b_max_y:.1f}] Z=[{final_min_z:.1f},{b_max_z:.1f}] "
+        f"target=({target_pos.x:.1f},{target_pos.y:.1f},{target_pos.z:.1f})"
+    )
     return len(spawned)
 
 
@@ -447,26 +506,26 @@ def build_stage1() -> None:
     lamp_light.set_actor_label("Light_HeroLamp_Warm")
     lamp_light.set_folder_path("C2C_Stage1/Lighting")
     lamp_comp = lamp_light.point_light_component
-    lamp_comp.set_editor_property("intensity", 2600.0)
-    lamp_comp.set_editor_property("attenuation_radius", 760.0)
+    lamp_comp.set_editor_property("intensity", 420.0)
+    lamp_comp.set_editor_property("attenuation_radius", 680.0)
     lamp_comp.set_editor_property("light_color", unreal.Color(255, 202, 132, 255))
-    lamp_comp.set_editor_property("source_radius", 18.0)
+    lamp_comp.set_editor_property("source_radius", 22.0)
 
     win_light = actor_sub.spawn_actor_from_class(unreal.RectLight, unreal.Vector(125, -210, 165), unreal.Rotator(pitch=-18.0, yaw=110.0, roll=0.0))
     win_light.set_actor_label("Light_Window_CoolFill")
     win_light.set_folder_path("C2C_Stage1/Lighting")
     win_comp = win_light.rect_light_component
-    win_comp.set_editor_property("intensity", 560.0)
+    win_comp.set_editor_property("intensity", 220.0)
     win_comp.set_editor_property("source_width", 130.0)
     win_comp.set_editor_property("source_height", 92.0)
-    win_comp.set_editor_property("attenuation_radius", 980.0)
+    win_comp.set_editor_property("attenuation_radius", 920.0)
     win_comp.set_editor_property("light_color", unreal.Color(150, 195, 255, 255))
 
     sky = actor_sub.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 420), unreal.Rotator(0, 0, 0))
     sky.set_actor_label("Light_Ambient_Sky")
     sky.set_folder_path("C2C_Stage1/Lighting")
-    sky.light_component.set_editor_property("intensity", 0.42)
-    sky.light_component.set_editor_property("light_color", unreal.Color(180, 195, 225, 255))
+    sky.light_component.set_editor_property("intensity", 0.60)
+    sky.light_component.set_editor_property("light_color", unreal.Color(190, 202, 228, 255))
 
     ppv = actor_sub.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 100), unreal.Rotator(0, 0, 0))
     ppv.set_actor_label("PPV_C2C_Diorama")

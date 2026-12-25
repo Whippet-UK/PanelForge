@@ -1,3 +1,11 @@
+## 2026-12-25 — v1.6.413 Fix UE59-004 (couch glTF material, lighting blowout, GLB mtime re-import & bounds logs)
+
+- Replaced `ShaderNodeTexChecker` in `01_friends_couch.py` with solid olive-green PBR color, rebuilt Stage 1 bundle, lowered Stage 1 lamp/window light intensities, added `.glb` mtime auto-reimport, sofa `+X` auto-facing, and per-prop bounds logging.
+
+## 2026-12-25 — v1.6.412 Fix UE59-003 (DataTable reimport prompt + DefaultEngine.ini startup maps)
+
+- Moved C2C JSON specs from `Content/Data/` to `Config/C2C/` and patched `Config/DefaultEngine.ini` (`EditorStartupMap`/`GameDefaultMap` -> `L_Stage1_Couch`).
+
 ## 2026-12-25 — v1.6.411 Tier 4 Warehouse, Tier 5 Mansion, Stage 1 polish & UE 5.9 HUD/systems
 
 - Added `scripts/blender_c2c_tier4_warehouse/` (4 GLBs at `Y=19.5`), `scripts/blender_c2c_tier5_mansion/` (6 GLBs at `Y=25.5`), Stage 1 curb polish, `c2c_ue59_systems_data.py` + `build_c2c_ue59_hud_and_systems.py`, `TIER4_LAYOUT`/`TIER5_LAYOUT` (`46/46` 0-overlap), and wired all 6 packs (`28` GLBs) + 5 maps + HUD/systems into `Build Full Project`.

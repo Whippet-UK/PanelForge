@@ -124,6 +124,7 @@ def import_glb_meshes(asset_name: str, glb_path: str) -> list:
     ensure_folder(MODEL_BASE_DIR)
     ensure_folder(dest_path)
 
+    needs_import = False
     existing = []
     for asset_path in unreal.EditorAssetLibrary.list_assets(dest_path, recursive=True, include_folder=False):
         loaded = unreal.EditorAssetLibrary.load_asset(asset_path)
@@ -131,6 +132,23 @@ def import_glb_meshes(asset_name: str, glb_path: str) -> list:
             existing.append(loaded)
 
     if not existing:
+        needs_import = True
+    else:
+        try:
+            proj_content = os.path.join(unreal.Paths.project_dir(), "Content", "C2C", "Models", asset_name)
+            glb_mtime = os.path.getmtime(glb_path)
+            uassets = [
+                os.path.join(root, f)
+                for root, _, files in os.walk(proj_content)
+                for f in files
+                if f.endswith(".uasset")
+            ]
+            if not uassets or glb_mtime > max(os.path.getmtime(u) for u in uassets):
+                needs_import = True
+        except Exception:
+            pass
+
+    if needs_import:
         task = unreal.AssetImportTask()
         task.filename = glb_path
         task.destination_path = dest_path
@@ -140,6 +158,7 @@ def import_glb_meshes(asset_name: str, glb_path: str) -> list:
         task.save = True
         unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
 
+        existing = []
         for asset_path in unreal.EditorAssetLibrary.list_assets(dest_path, recursive=True, include_folder=False):
             loaded = unreal.EditorAssetLibrary.load_asset(asset_path)
             if isinstance(loaded, unreal.StaticMesh):

@@ -7,6 +7,22 @@
 
 ---
 
+## v1.6.413 — 2026-12-25 — Fix UE59-004 (couch glTF material, Stage 1 lighting, GLB auto-reimport & bounds logs)
+
+- **Solid PBR couch material (`scripts/blender_c2c_stage1/01_friends_couch.py`)**: Replaced `ShaderNodeTexChecker` (dropped by Blender's glTF exporter → pure white) with solid olive-green `Base Color`, and regenerated `01_friends_couch.json`, `build_all_stage1_props.py`, and `all_stage1_props.json` from single source.
+- **Auto-reimport & diagnostics (`scripts/build_c2c_ue59_stage1.py`, `scripts/c2c_ue59_helpers.py`)**: Added `.glb` mtime check to re-import updated Blender exports automatically; lowered `Light_HeroLamp_Warm` (`2600 → 420`) and `Light_Window_CoolFill` (`560 → 220`), raised `SkyLight` (`0.42 → 0.60`), added `Config/C2C/world_seed.json` lookup first, added `+X` auto-facing check for `SM_C2C_FriendsCouch`, and logged exact `Bounds ...` for every spawned prop.
+- Files: `scripts/blender_c2c_stage1/01_friends_couch.py`, `01_friends_couch.json`, `build_all_stage1_props.py`, `all_stage1_props.json`, `scripts/build_c2c_ue59_stage1.py`, `scripts/c2c_ue59_helpers.py`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/C2C_UE59_BUILD_STATUS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Linux `py_compile` + JSON round-trip compile passed (verified zero active `ShaderNodeTexChecker` nodes). Windows confirmation pending.
+- Dependencies: none.
+
+## v1.6.412 — 2026-12-25 — Fix UE59-003 (DataTable reimport prompt + DefaultEngine.ini default maps)
+
+- **Fixed DataTable import prompt**: Moved the 3 generated JSON files (`world_seed.json`, `wbp_c2c_hud_spec.json`, `c2c_gameplay_manifest.json`) in `scripts/build_c2c_ue59_hud_and_systems.py` from `Content/Data/` to `Config/C2C/` so Unreal Engine does not auto-prompt to import them as DataTables. Logs an informational note if legacy copies still sit in `Content/Data/`.
+- **Fixed Launch Game / Editor startup map**: Added pure-Python `update_default_engine_ini_maps()` in `scripts/c2c_ue59_systems_data.py` and called it from `scripts/build_c2c_ue59_hud_and_systems.py` to set `EditorStartupMap` and `GameDefaultMap` to `/Game/Maps/L_Stage1_Couch.L_Stage1_Couch` in `Config/DefaultEngine.ini` without disturbing other settings.
+- Files: `scripts/c2c_ue59_systems_data.py`, `scripts/build_c2c_ue59_hud_and_systems.py`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/C2C_UE59_BUILD_STATUS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Linux `py_compile` + `c2c_ue59_systems_data.py` self-test (tests both replacing `Lvl_Tutorial` and creating missing `[GameMapsSettings]` section). Live Windows confirmation pending.
+- Dependencies: none.
+
 ## v1.6.411 — 2026-12-25 — Tier 4 Warehouse, Tier 5 Hillside Mansion, Stage 1 Polish & UE 5.9 HUD/Systems (`28` GLBs)
 
 - **New 1-shot Blender 5.x packs**:

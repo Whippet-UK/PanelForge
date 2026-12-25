@@ -1,3 +1,43 @@
+## v1.6.413 — 2026-12-25 — Fix UE59-004 (couch glTF material, Stage 1 lighting, GLB auto-reimport & bounds logs) (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Fix pure-white couch export, blinding Stage 1 lamp blowout, stale cached `.uasset` GLBs, sofa facing, and add explicit bounds logging.
+
+### Files changed
+- `scripts/blender_c2c_stage1/01_friends_couch.py`
+- `scripts/blender_c2c_stage1/01_friends_couch.json`
+- `scripts/blender_c2c_stage1/build_all_stage1_props.py`
+- `scripts/blender_c2c_stage1/all_stage1_props.json`
+- `scripts/build_c2c_ue59_stage1.py`
+- `scripts/c2c_ue59_helpers.py`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/C2C_UE59_BUILD_STATUS.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Linux `py_compile` + JSON round-trip compile passed; Windows confirmation pending.
+
+## v1.6.412 — 2026-12-25 — Fix UE59-003 (Config/C2C JSONs + DefaultEngine.ini default maps) (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Stop UE 5.9's `"3 source files changed"` DataTable import popup and point `EditorStartupMap` & `GameDefaultMap` at `/Game/Maps/L_Stage1_Couch.L_Stage1_Couch`.
+
+### Files changed
+- `scripts/c2c_ue59_systems_data.py`
+- `scripts/build_c2c_ue59_hud_and_systems.py`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/C2C_UE59_BUILD_STATUS.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Linux `py_compile` + `c2c_ue59_systems_data.py` self-test verified; Windows confirmation pending.
+
 ## v1.6.411 — 2026-12-25 — Tier 4 Warehouse, Tier 5 Mansion, Stage 1 polish & UE 5.9 HUD/systems (PENDING LOCAL / NOT CONFIRMED UPLOADED)
 
 ### Intent

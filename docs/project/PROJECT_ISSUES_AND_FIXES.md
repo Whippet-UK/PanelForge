@@ -4,12 +4,33 @@
 
 ---
 
+## UE59-004 — Stage 1 couch exported pure white, room lighting blown out, stale GLB cache & missing bounds logs (2026-12-25)
+
+- **Symptom (Windows screenshot `L_Stage1_Couch`, 211 actors):** All 28 GLBs imported into `Content/C2C/Models/` and `CashPallet`, `ProductCrate`, `WeaponWall`, and `FloorLamp` are visible; however, the back wall/rug/couch area is washed out pure white, the couch color is missing/white, and exact bounds/facing of `FriendsCouch` and `CoffeeTableSet` weren't printed in UE's Output Log.
+- **Root causes found in code:**
+  1. `scripts/blender_c2c_stage1/01_friends_couch.py` wired `ShaderNodeTexChecker` into `Principled BSDF.Base Color`. Blender's glTF/GLB exporter drops procedural checker nodes and exports pure white.
+  2. `Light_HeroLamp_Warm` (`intensity = 2600.0`) and `Light_Window_CoolFill` (`intensity = 560.0`) blew out the back wall, rug, and couch.
+  3. `import_glb_meshes()` skipped re-importing updated `.glb` files whenever `/Game/C2C/Models/<asset>/` already contained `.uasset` files.
+  4. `spawn_glb_prop_grounded()` did not auto-orient `SM_C2C_FriendsCouch` toward `+X` (toward `CoffeeTableSet` and camera) or log final world bounds.
+- **Attempted fix (`v1.6.413`):** Replaced `ShaderNodeTexChecker` with solid olive-green `Base Color` PBR values in `01_friends_couch.py` and regenerated `01_friends_couch.json`, `build_all_stage1_props.py`, and `all_stage1_props.json`; lowered `Light_HeroLamp_Warm` (`2600 → 420`), `Light_Window_CoolFill` (`560 → 220`), raised `SkyLight` (`0.42 → 0.60`); added `.glb` mtime-based auto-reimport in `build_c2c_ue59_stage1.py` & `c2c_ue59_helpers.py`; added automatic `+X` sofa facing check + per-prop `Bounds ...` logging in `build_c2c_ue59_stage1.py` and `Config/C2C/world_seed.json` lookup first.
+- **Validation status:** Attempted fix verified via Python compilation and bundle round-trip checks in Linux; Windows re-run confirmation pending.
+
+## UE59-003 — "3 source files changed" DataTable reimport prompt & Launch Game opened UE tutorial map (2026-12-25)
+
+- **Symptom:** After running **Build Full Project** (UE 5.9 ran `-ExecutePythonScript` and exited cleanly): (1) opening `CouchToCartel59.uproject` showed `"3 changes to source files have been changed — would you like to import them?"` leading to a DataTable import dialog; (2) right-clicking `.uproject` → **Launch Game** opened Epic's default UE tutorial level (blue/white room with touch sticks).
+- **Evidence / Root cause:**
+  1. `scripts/build_c2c_ue59_hud_and_systems.py` wrote `world_seed.json`, `wbp_c2c_hud_spec.json`, and `c2c_gameplay_manifest.json` directly inside `Content/Data/`. UE auto-watches `Content/` and treats `.json` files as DataTable import sources (which also confirms the master builder ran all the way through script 6/6!).
+  2. `build_c2c_ue59_all.py` loaded `/Game/Maps/L_Stage1_Couch` in the Editor viewport only; it did not update `Config/DefaultEngine.ini`, so `EditorStartupMap` and `GameDefaultMap` still pointed at the template's tutorial map.
+- **Attempted fix (v1.6.412):** Moved the 3 JSON files in `scripts/build_c2c_ue59_hud_and_systems.py` from `Content/Data/` to `Config/C2C/` (logging a note if legacy copies still sit in `Content/Data/`) and added `update_default_engine_ini_maps()` in `scripts/c2c_ue59_systems_data.py` so `Config/DefaultEngine.ini` sets both `EditorStartupMap` and `GameDefaultMap` to `/Game/Maps/L_Stage1_Couch.L_Stage1_Couch`.
+- **Validation status:** Attempted fix verified via `py_compile` and `python3 scripts/c2c_ue59_systems_data.py` self-test in Linux container; live Windows confirmation pending user re-check.
+
 ## UE59-002 — Couch and coffee table imported standing upright and half in the ground (2026-12-25)
 
 - **Symptom:** User reported the couch and coffee table in `/Game/Maps/L_Stage1_Couch` appeared upright (tipped 90°) and half sunk into the floor.
 - **Root cause:** `spawn_glb_prop_grounded` in `scripts/build_c2c_ue59_stage1.py` called `unreal.Rotator(0.0, yaw, 0.0)` positionally. In UE Python, `unreal.Rotator`'s positional parameter order is `(roll, pitch, yaw)`, so passing `yaw = 90.0` (only triggered for `SM_C2C_FriendsCouch` and `SM_C2C_CoffeeTableSet`, which had `long_axis_pref = "Y"`) set **pitch = 90°** instead of yaw = 90°, standing both props upright and pushing half below `target_pos.z`.
 - **Attempted fix (v1.6.404):** Switched all `unreal.Rotator(...)` calls to explicit keyword args (`roll=0.0, pitch=0.0, yaw=yaw`) and added a post-rotation combined bounding-box pass to snap `final_min_z` flush onto `target_pos.z`.
-- **Validation status:** Attempted fix verified via `python3 -m py_compile` and `npm run test:jinky-unreal-mcp` in Linux container; live Windows UE 5.9 re-run pending user confirmation.
+- **Update (2026-12-25 Windows screenshot):** User reported the couch and table still did not look fixed in `L_Stage1_Couch` (211 actors). Confirmed `v1.6.413` adds explicit `Bounds ...` logging, auto-reimport of newer `.glb` files, solid olive-green couch material, sofa `+X` auto-facing, and lowered lighting so exact runtime bounds/orientation can be confirmed on next run.
+- **Validation status:** Attempted fix (`v1.6.404` + `v1.6.413` diagnostics) **unresolved / awaiting Windows re-run confirmation**.
 
 ## UE59-001 — UE 5.9 prompted to open `CouchToCartel.uproject` as a "copy" (2026-12-25)
 

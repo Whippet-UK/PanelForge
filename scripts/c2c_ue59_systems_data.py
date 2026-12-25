@@ -315,6 +315,60 @@ def build_world_seed_dict() -> Dict[str, Any]:
     }
 
 
+DEFAULT_GAME_MAP_REF = "/Game/Maps/L_Stage1_Couch.L_Stage1_Couch"
+GAME_MAPS_SECTION = "[/Script/EngineSettings.GameMapsSettings]"
+
+
+def update_default_engine_ini_maps(ini_text: str, map_ref: str = DEFAULT_GAME_MAP_REF) -> str:
+    """Set EditorStartupMap and GameDefaultMap under GameMapsSettings without disturbing other settings."""
+    newline = "\r\n" if "\r\n" in ini_text else "\n"
+    lines = ini_text.splitlines()
+    targets = {
+        "EditorStartupMap": f"EditorStartupMap={map_ref}",
+        "GameDefaultMap": f"GameDefaultMap={map_ref}",
+    }
+
+    section_idx = None
+    for idx, line in enumerate(lines):
+        if line.strip().lower() == GAME_MAPS_SECTION.lower():
+            section_idx = idx
+            break
+
+    if section_idx is None:
+        if lines and lines[-1].strip() != "":
+            lines.append("")
+        lines.append(GAME_MAPS_SECTION)
+        lines.append(targets["EditorStartupMap"])
+        lines.append(targets["GameDefaultMap"])
+        return newline.join(lines) + newline
+
+    end_idx = len(lines)
+    for idx in range(section_idx + 1, len(lines)):
+        if lines[idx].strip().startswith("[") and lines[idx].strip().endswith("]"):
+            end_idx = idx
+            break
+
+    found_keys = set()
+    for idx in range(section_idx + 1, end_idx):
+        stripped = lines[idx].strip()
+        if "=" not in stripped or stripped.startswith(";") or stripped.startswith("#"):
+            continue
+        key = stripped.split("=", 1)[0].strip()
+        if key in targets:
+            lines[idx] = targets[key]
+            found_keys.add(key)
+
+    insert_at = end_idx
+    while insert_at > section_idx + 1 and lines[insert_at - 1].strip() == "":
+        insert_at -= 1
+    for key in ("EditorStartupMap", "GameDefaultMap"):
+        if key not in found_keys:
+            lines.insert(insert_at, targets[key])
+            insert_at += 1
+
+    return newline.join(lines) + newline
+
+
 if __name__ == "__main__":
     seed = build_world_seed_dict()
     assert len(seed["properties"]) == 5, "Expected 5 property tiers"
@@ -332,4 +386,14 @@ if __name__ == "__main__":
     assert tick1["produced_units"] == 14
     assert tick1["cash_clean"] > seed["starting_state"]["cash_clean"]
     assert 0 <= tick1["heat_segments"] <= 8
-    print("OK c2c_ue59_systems_data:", f"5 tiers, 3 routes, 4 rivals, HUD spec verified, day-tick sample -> {tick1}")
+
+    sample_ini = "[/Script/Engine.RendererSettings]\nr.DynamicGlobalIlluminationMethod=1\n\n[/Script/EngineSettings.GameMapsSettings]\nEditorStartupMap=/Game/FirstPerson/Lvl_Tutorial.Lvl_Tutorial\nGameDefaultMap=/Game/FirstPerson/Lvl_Tutorial.Lvl_Tutorial\nGlobalDefaultGameMode=/Game/FirstPerson/BP_FirstPersonGameMode.BP_FirstPersonGameMode_C\n"
+    patched = update_default_engine_ini_maps(sample_ini)
+    assert f"EditorStartupMap={DEFAULT_GAME_MAP_REF}" in patched
+    assert f"GameDefaultMap={DEFAULT_GAME_MAP_REF}" in patched
+    assert "GlobalDefaultGameMode=/Game/FirstPerson/BP_FirstPersonGameMode.BP_FirstPersonGameMode_C" in patched
+    assert "Lvl_Tutorial" not in patched
+    appended = update_default_engine_ini_maps("[/Script/Engine.RendererSettings]\nFoo=1\n")
+    assert GAME_MAPS_SECTION in appended and f"GameDefaultMap={DEFAULT_GAME_MAP_REF}" in appended
+
+    print("OK c2c_ue59_systems_data:", f"5 tiers, 3 routes, 4 rivals, HUD spec + DefaultEngine.ini patch verified, day-tick sample -> {tick1}")
