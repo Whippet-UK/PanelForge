@@ -1,18 +1,24 @@
-"""Couch to Cartel — Unreal Engine 5.9 Stage 1 Cutaway Diorama Builder.
+"""Couch to Cartel — Unreal Engine 5.9 Stage 1 Diorama Builder + Blender GLB Importer.
 
-Run inside Unreal Engine 5.9 Editor:
-    Tools > Execute Python Script... -> select this file.
+Run inside Unreal Engine 5.9 Editor (works inside the original project OR a "copy"):
+    Tools > Execute Python Script... -> select:
+    C:\\PanelForge\\scripts\\build_c2c_ue59_stage1.py
 
-What it builds:
+What it builds in ONE click:
 1. Stylized PBR materials under /Game/C2C/Materials/
 2. Cutaway Stage 1 diorama level /Game/Maps/L_Stage1_Couch ("Friend's Couch"):
-   - Dark slate floating diorama base + hardwood floor + cutaway plaster/brick walls
-   - Window frame with cool street-light rim fill
-   - Multi-part sofa, rug, coffee table, shoebox stash, pizza box, corner floor lamp
-   - All 4 world_seed.json gameplay slots:
+   - Dark slate floating studio base + hardwood floor + cutaway plaster/brick walls
+   - Window frame with cool street-light rim fill + burgundy area rug
+   - Auto-imports ALL 6 Blender hero props (.glb) from Content\\Models\\ into /Game/C2C/Models/:
+     SM_C2C_FriendsCouch.glb, SM_C2C_CoffeeTableSet.glb, SM_C2C_CashPallet.glb,
+     SM_C2C_ProductCrate.glb, SM_C2C_WeaponWall.glb, SM_C2C_FloorLamp.glb
+   - Dynamically computes each imported prop's bounds so every mesh grounds flush
+     on the hardwood floor / rug with zero floating and zero overlap (falls back
+     to blockout proxies only if a .glb file is missing).
+   - All 4 world_seed.json gameplay TargetPoint slots:
      slot_cash_pallet, slot_product_crate, slot_weapon_wall, crew_idle_point
    - Warm-vs-cool Lumen lighting + unbound PostProcessVolume
-   - Framed 3/4 diorama camera (and snaps editor viewport right onto it)
+   - Framed 3/4 diorama camera (snaps editor viewport right onto it)
 3. Starter Widget Blueprint asset /Game/UI/WBP_C2C_HUD (safe best-effort).
 """
 
@@ -23,8 +29,15 @@ import unreal
 
 LEVEL_PATH = "/Game/Maps/L_Stage1_Couch"
 MAT_DIR = "/Game/C2C/Materials"
+MODEL_BASE_DIR = "/Game/C2C/Models"
 UI_DIR = "/Game/UI"
 HUD_NAME = "WBP_C2C_HUD"
+
+# Primary path where Blender MCP exports the 6 Stage 1 GLBs.
+PRIMARY_GLB_DIR = r"C:\PanelForge\storage\jinky-projects\couch-to-cartel-ue59\Content\Models"
+
+FLOOR_Z = 10.0  # Top surface of Floor_Hardwood (center Z=0, thickness=20cm)
+RUG_Z = 13.0    # Top surface of Area_Rug (center Z=11.5, thickness=3cm)
 
 DEFAULT_SEED = {
     "starting_state": {"cash_dirty": 3200, "cash_clean": 1500, "day": 1},
@@ -36,16 +49,40 @@ DEFAULT_SEED = {
     ],
 }
 
+# Non-overlapping room coordinates inside the cutaway walls (X >= -290, Y >= -240).
 SLOT_TRANSFORMS = {
-    "slot_cash_pallet": unreal.Vector(145.0, -90.0, 12.0),
-    "slot_product_crate": unreal.Vector(-155.0, 105.0, 12.0),
-    "slot_weapon_wall": unreal.Vector(-282.0, -40.0, 145.0),
-    "crew_idle_point": unreal.Vector(15.0, 95.0, 12.0),
+    "slot_cash_pallet": unreal.Vector(145.0, -80.0, FLOOR_Z),
+    "slot_product_crate": unreal.Vector(125.0, 145.0, FLOOR_Z),
+    "slot_weapon_wall": unreal.Vector(-110.0, -210.0, FLOOR_Z),
+    "crew_idle_point": unreal.Vector(15.0, 95.0, FLOOR_Z + 2.0),
 }
+
+# Blender Stage 1 hero props -> (GLB filename, UE target position, long_axis_pref, extra_yaw, folder, optional proxy slot)
+# long_axis_pref: "Y" rotates +90 yaw if imported X span > Y span; "X" keeps long span along X; None leaves yaw alone.
+GLB_SPECS = [
+    ("SM_C2C_FriendsCouch", "SM_C2C_FriendsCouch.glb", unreal.Vector(-185.0, 20.0, RUG_Z), "Y", 0.0, "C2C_Stage1/Sofa", None),
+    ("SM_C2C_CoffeeTableSet", "SM_C2C_CoffeeTableSet.glb", unreal.Vector(-62.0, 20.0, RUG_Z), "Y", 0.0, "C2C_Stage1/CoffeeTable", None),
+    ("SM_C2C_FloorLamp", "SM_C2C_FloorLamp.glb", unreal.Vector(-225.0, 190.0, FLOOR_Z), None, 0.0, "C2C_Stage1/Lamp", None),
+    ("SM_C2C_CashPallet", "SM_C2C_CashPallet.glb", SLOT_TRANSFORMS["slot_cash_pallet"], "X", 0.0, "C2C_Stage1/SeedSlots", "slot_cash_pallet"),
+    ("SM_C2C_ProductCrate", "SM_C2C_ProductCrate.glb", SLOT_TRANSFORMS["slot_product_crate"], "X", 0.0, "C2C_Stage1/SeedSlots", "slot_product_crate"),
+    ("SM_C2C_WeaponWall", "SM_C2C_WeaponWall.glb", SLOT_TRANSFORMS["slot_weapon_wall"], "X", 0.0, "C2C_Stage1/SeedSlots", "slot_weapon_wall"),
+]
 
 
 def log(msg: str) -> None:
     unreal.log(f"[C2C UE5.9] {msg}")
+
+
+def resolve_glb_dir() -> str | None:
+    candidates = [PRIMARY_GLB_DIR]
+    try:
+        candidates.append(os.path.join(unreal.Paths.project_dir(), "Content", "Models"))
+    except Exception:
+        pass
+    for d in candidates:
+        if d and os.path.isdir(d):
+            return d
+    return None
 
 
 def load_world_seed() -> dict:
@@ -124,10 +161,6 @@ def get_cylinder_mesh() -> unreal.StaticMesh:
     return unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cylinder.Cylinder")
 
 
-def get_sphere_mesh() -> unreal.StaticMesh:
-    return unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Sphere.Sphere")
-
-
 def get_actor_subsystem():
     return unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 
@@ -164,6 +197,102 @@ def look_at_rotation(src: unreal.Vector, dst: unreal.Vector) -> unreal.Rotator:
     return unreal.Rotator(roll=0.0, pitch=pitch, yaw=yaw)
 
 
+def import_glb_meshes(asset_name: str, glb_path: str) -> list:
+    """Import a .glb into /Game/C2C/Models/<asset_name>/ and return all StaticMesh assets."""
+    dest_path = f"{MODEL_BASE_DIR}/{asset_name}"
+    ensure_folder(MODEL_BASE_DIR)
+    ensure_folder(dest_path)
+
+    # Check if already imported in this project so re-runs stay instant & clean.
+    existing = []
+    for asset_path in unreal.EditorAssetLibrary.list_assets(dest_path, recursive=True, include_folder=False):
+        loaded = unreal.EditorAssetLibrary.load_asset(asset_path)
+        if isinstance(loaded, unreal.StaticMesh):
+            existing.append(loaded)
+
+    if not existing:
+        task = unreal.AssetImportTask()
+        task.filename = glb_path
+        task.destination_path = dest_path
+        task.destination_name = asset_name
+        task.automated = True
+        task.replace_existing = True
+        task.save = True
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+
+        for asset_path in unreal.EditorAssetLibrary.list_assets(dest_path, recursive=True, include_folder=False):
+            loaded = unreal.EditorAssetLibrary.load_asset(asset_path)
+            if isinstance(loaded, unreal.StaticMesh):
+                existing.append(loaded)
+
+    return existing
+
+
+def spawn_glb_prop_grounded(
+    asset_name: str,
+    meshes: list,
+    target_pos: unreal.Vector,
+    long_axis_pref: str | None,
+    extra_yaw: float,
+    folder: str,
+) -> int:
+    """Spawn all StaticMesh pieces of an imported prop, preserving relative offsets,
+    orienting the long axis cleanly, and snapping bottom Z flush onto target_pos.z."""
+    if not meshes:
+        return 0
+
+    actor_sub = get_actor_subsystem()
+    spawned = []
+    min_x = min_y = min_z = float("inf")
+    max_x = max_y = max_z = float("-inf")
+
+    for idx, sm in enumerate(meshes):
+        actor = actor_sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
+        actor.set_actor_label(f"{asset_name}_{idx + 1}" if len(meshes) > 1 else asset_name)
+        actor.set_folder_path(folder)
+        actor.static_mesh_component.set_static_mesh(sm)
+        origin, extent = actor.get_actor_bounds(False)
+        min_x = min(min_x, origin.x - extent.x)
+        max_x = max(max_x, origin.x + extent.x)
+        min_y = min(min_y, origin.y - extent.y)
+        max_y = max(max_y, origin.y + extent.y)
+        min_z = min(min_z, origin.z - extent.z)
+        max_z = max(max_z, origin.z + extent.z)
+        spawned.append(actor)
+
+    span_x = max_x - min_x
+    span_y = max_y - min_y
+    cx = (min_x + max_x) * 0.5
+    cy = (min_y + max_y) * 0.5
+
+    yaw = float(extra_yaw)
+    if long_axis_pref == "Y" and span_x > span_y:
+        yaw += 90.0
+    elif long_axis_pref == "X" and span_y > span_x:
+        yaw += 90.0
+
+    rad = math.radians(yaw)
+    cos_a = math.cos(rad)
+    sin_a = math.sin(rad)
+
+    for actor in spawned:
+        # Rotate actor's local offset around the group's (cx, cy) pivot and snap bottom Z to target_pos.z
+        loc = actor.get_actor_location()
+        dx = loc.x - cx
+        dy = loc.y - cy
+        rx = dx * cos_a - dy * sin_a
+        ry = dx * sin_a + dy * cos_a
+        new_loc = unreal.Vector(
+            target_pos.x + rx,
+            target_pos.y + ry,
+            target_pos.z + (loc.z - min_z),
+        )
+        actor.set_actor_location(new_loc, False, False)
+        actor.set_actor_rotation(unreal.Rotator(0.0, yaw, 0.0), False)
+
+    return len(spawned)
+
+
 def try_create_hud_blueprint() -> None:
     ensure_folder(UI_DIR)
     full_path = f"{UI_DIR}/{HUD_NAME}"
@@ -184,9 +313,10 @@ def try_create_hud_blueprint() -> None:
 
 def build_stage1() -> None:
     seed = load_world_seed()
+    glb_dir = resolve_glb_dir()
     log(
-        f"Building L_Stage1_Couch (starting dirty=${seed['starting_state'].get('cash_dirty', 3200)}, "
-        f"clean=${seed['starting_state'].get('cash_clean', 1500)})"
+        f"Building L_Stage1_Couch (dirty=${seed['starting_state'].get('cash_dirty', 3200)}, "
+        f"clean=${seed['starting_state'].get('cash_clean', 1500)}, glb_dir={glb_dir or 'MISSING'})"
     )
 
     ensure_folder("/Game/Maps")
@@ -197,7 +327,6 @@ def build_stage1() -> None:
 
     cube = get_cube_mesh()
     cyl = get_cylinder_mesh()
-    sphere = get_sphere_mesh()
 
     # Palette tailored to warm gritty-stylized diorama over dark slate backdrop
     m_slate = get_or_create_material("M_C2C_BackdropSlate", (0.04, 0.05, 0.075), roughness=0.92)
@@ -227,102 +356,115 @@ def build_stage1() -> None:
     m_crate = get_or_create_material("M_C2C_CrateWood", (0.34, 0.24, 0.13), roughness=0.78)
     m_metal_rack = get_or_create_material("M_C2C_WeaponRack", (0.14, 0.16, 0.19), roughness=0.38, metallic=0.85)
 
-    # 1. Floating dark-slate studio base
+    # 1. Floating dark-slate studio base + hardwood floor
     spawn_mesh("Backdrop_Slab", cube, unreal.Vector(0, 0, -24), unreal.Vector(22.0, 22.0, 0.24), m_slate, folder="C2C_Stage1/Backdrop")
-    spawn_mesh("Floor_Hardwood", cube, unreal.Vector(0, 0, 0), unreal.Vector(6.2, 5.2, 0.20), m_floor, folder="C2C_Stage1/Shell")
+    spawn_mesh("Floor_Hardwood", cube, unreal.Vector(0, 0, 0), unreal.Vector(6.4, 5.4, 0.20), m_floor, folder="C2C_Stage1/Shell")
 
     # 2. Cutaway room walls (Back wall at X = -300, Left wall at Y = -250)
-    spawn_mesh("Wall_Back_Plaster", cube, unreal.Vector(-300, 0, 145), unreal.Vector(0.20, 5.2, 2.9), m_plaster, folder="C2C_Stage1/Shell")
-    spawn_mesh("Wall_Back_Baseboard", cube, unreal.Vector(-288, 0, 18), unreal.Vector(0.06, 5.1, 0.18), m_trim, folder="C2C_Stage1/Shell")
-    spawn_mesh("Wall_Left_Plaster", cube, unreal.Vector(0, -250, 145), unreal.Vector(6.2, 0.20, 2.9), m_plaster, folder="C2C_Stage1/Shell")
-    spawn_mesh("Wall_Left_Baseboard", cube, unreal.Vector(0, -238, 18), unreal.Vector(6.1, 0.06, 0.18), m_trim, folder="C2C_Stage1/Shell")
+    spawn_mesh("Wall_Back_Plaster", cube, unreal.Vector(-300, 0, 145), unreal.Vector(0.20, 5.4, 2.9), m_plaster, folder="C2C_Stage1/Shell")
+    spawn_mesh("Wall_Back_Baseboard", cube, unreal.Vector(-288, 0, 18), unreal.Vector(0.06, 5.3, 0.18), m_trim, folder="C2C_Stage1/Shell")
+    spawn_mesh("Wall_Left_Plaster", cube, unreal.Vector(0, -250, 145), unreal.Vector(6.4, 0.20, 2.9), m_plaster, folder="C2C_Stage1/Shell")
+    spawn_mesh("Wall_Left_Baseboard", cube, unreal.Vector(0, -238, 18), unreal.Vector(6.3, 0.06, 0.18), m_trim, folder="C2C_Stage1/Shell")
     spawn_mesh("Wall_Brick_Accent", cube, unreal.Vector(-289, -175, 145), unreal.Vector(0.06, 1.5, 2.8), m_brick, folder="C2C_Stage1/Shell")
 
-    # Cutaway window on Left Wall with cool blue night-glow pane
-    spawn_mesh("Window_Frame", cube, unreal.Vector(105, -242, 165), unreal.Vector(1.55, 0.10, 1.15), m_trim, folder="C2C_Stage1/Shell")
-    spawn_mesh("Window_NightPane", cube, unreal.Vector(105, -237, 165), unreal.Vector(1.36, 0.04, 0.96), m_window_glow, folder="C2C_Stage1/Shell")
-    spawn_mesh("Window_Mullion_V", cube, unreal.Vector(105, -233, 165), unreal.Vector(0.06, 0.05, 0.98), m_trim, folder="C2C_Stage1/Shell")
-    spawn_mesh("Window_Mullion_H", cube, unreal.Vector(105, -233, 165), unreal.Vector(1.38, 0.05, 0.06), m_trim, folder="C2C_Stage1/Shell")
+    # Cutaway window on Left Wall (at X = 125, clear of Weapon Wall at X = -110)
+    spawn_mesh("Window_Frame", cube, unreal.Vector(125, -242, 165), unreal.Vector(1.55, 0.10, 1.15), m_trim, folder="C2C_Stage1/Shell")
+    spawn_mesh("Window_NightPane", cube, unreal.Vector(125, -237, 165), unreal.Vector(1.36, 0.04, 0.96), m_window_glow, folder="C2C_Stage1/Shell")
+    spawn_mesh("Window_Mullion_V", cube, unreal.Vector(125, -233, 165), unreal.Vector(0.06, 0.05, 0.98), m_trim, folder="C2C_Stage1/Shell")
+    spawn_mesh("Window_Mullion_H", cube, unreal.Vector(125, -233, 165), unreal.Vector(1.38, 0.05, 0.06), m_trim, folder="C2C_Stage1/Shell")
 
     # 3. Area rug
-    spawn_mesh("Area_Rug", cube, unreal.Vector(-40, 20, 11.5), unreal.Vector(3.4, 2.5, 0.03), m_rug, folder="C2C_Stage1/Props")
+    spawn_mesh("Area_Rug", cube, unreal.Vector(-95, 20, 11.5), unreal.Vector(3.1, 2.8, 0.03), m_rug, folder="C2C_Stage1/Props")
 
-    # 4. Multi-part sagging sofa ("Friend's Couch")
-    spawn_mesh("Sofa_Base", cube, unreal.Vector(-185, 20, 42), unreal.Vector(0.95, 2.35, 0.36), m_sofa, folder="C2C_Stage1/Sofa")
-    spawn_mesh("Sofa_Backrest", cube, unreal.Vector(-226, 20, 82), unreal.Vector(0.28, 2.35, 0.78), m_sofa, folder="C2C_Stage1/Sofa")
-    spawn_mesh("Sofa_Arm_L", cube, unreal.Vector(-185, -94, 62), unreal.Vector(0.98, 0.24, 0.56), m_sofa, folder="C2C_Stage1/Sofa")
-    spawn_mesh("Sofa_Arm_R", cube, unreal.Vector(-185, 134, 62), unreal.Vector(0.98, 0.24, 0.56), m_sofa, folder="C2C_Stage1/Sofa")
-    for idx, cy in enumerate((-52, 20, 92)):
-        spawn_mesh(f"Sofa_Cushion_{idx + 1}", cube, unreal.Vector(-172, cy, 62), unreal.Vector(0.76, 0.66, 0.18), m_sofa_cushion, folder="C2C_Stage1/Sofa")
-    for lx in (-222, -148):
-        for ly in (-88, 128):
-            spawn_mesh(f"Sofa_Leg_{lx}_{ly}", cyl, unreal.Vector(lx, ly, 18), unreal.Vector(0.08, 0.08, 0.16), m_wood_dark, folder="C2C_Stage1/Sofa")
+    # 4. Import & place all 6 real Blender hero props (.glb) automatically
+    imported_props = set()
+    if glb_dir:
+        for asset_name, glb_file, target_pos, axis_pref, extra_yaw, folder, proxy_slot in GLB_SPECS:
+            glb_path = os.path.join(glb_dir, glb_file)
+            if not os.path.isfile(glb_path):
+                log(f"GLB missing (using proxy fallback): {glb_path}")
+                continue
+            try:
+                meshes = import_glb_meshes(asset_name, glb_path)
+                placed = spawn_glb_prop_grounded(asset_name, meshes, target_pos, axis_pref, extra_yaw, folder)
+                if placed > 0:
+                    imported_props.add(asset_name)
+                    log(f"Placed {asset_name} ({placed} mesh actors) at {target_pos}")
+                else:
+                    log(f"Imported {asset_name} yielded 0 StaticMeshes (using proxy fallback).")
+            except Exception as exc:
+                log(f"Failed importing {asset_name} (using proxy fallback): {exc}")
 
-    # 5. Coffee table + shoebox stash + pizza box
-    spawn_mesh("CoffeeTable_Top", cube, unreal.Vector(-62, 20, 52), unreal.Vector(0.75, 1.45, 0.06), m_wood_dark, folder="C2C_Stage1/CoffeeTable")
-    for lx in (-94, -30):
-        for ly in (-44, 84):
-            spawn_mesh(f"CoffeeTable_Leg_{lx}_{ly}", cube, unreal.Vector(lx, ly, 31), unreal.Vector(0.07, 0.07, 0.42), m_wood_dark, folder="C2C_Stage1/CoffeeTable")
-    spawn_mesh("Prop_PizzaBox", cube, unreal.Vector(-58, -14, 59), unreal.Vector(0.40, 0.40, 0.07), m_pizza, unreal.Rotator(0, 14, 0), folder="C2C_Stage1/CoffeeTable")
-    spawn_mesh("Prop_ShoeboxStash", cube, unreal.Vector(-64, 54, 62), unreal.Vector(0.32, 0.22, 0.14), m_cash_green, unreal.Rotator(0, -18, 0), folder="C2C_Stage1/CoffeeTable")
+    # 5. Fallback blockout proxies (ONLY spawned if a Blender .glb was missing/failed)
+    if "SM_C2C_FriendsCouch" not in imported_props:
+        spawn_mesh("Sofa_Base", cube, unreal.Vector(-185, 20, 42), unreal.Vector(0.95, 2.35, 0.36), m_sofa, folder="C2C_Stage1/Sofa")
+        spawn_mesh("Sofa_Backrest", cube, unreal.Vector(-226, 20, 82), unreal.Vector(0.28, 2.35, 0.78), m_sofa, folder="C2C_Stage1/Sofa")
+        for idx, cy in enumerate((-52, 20, 92)):
+            spawn_mesh(f"Sofa_Cushion_{idx + 1}", cube, unreal.Vector(-172, cy, 62), unreal.Vector(0.76, 0.66, 0.18), m_sofa_cushion, folder="C2C_Stage1/Sofa")
 
-    # 6. Corner floor lamp (warm hero light source)
-    spawn_mesh("Lamp_Base", cyl, unreal.Vector(-225, 190, 14), unreal.Vector(0.38, 0.38, 0.06), m_brass, folder="C2C_Stage1/Lamp")
-    spawn_mesh("Lamp_Stem", cyl, unreal.Vector(-225, 190, 96), unreal.Vector(0.05, 0.05, 1.62), m_brass, folder="C2C_Stage1/Lamp")
-    spawn_mesh("Lamp_Shade", cyl, unreal.Vector(-225, 190, 178), unreal.Vector(0.50, 0.50, 0.36), m_lamp_shade, folder="C2C_Stage1/Lamp")
+    if "SM_C2C_CoffeeTableSet" not in imported_props:
+        spawn_mesh("CoffeeTable_Top", cube, unreal.Vector(-62, 20, 52), unreal.Vector(0.75, 1.45, 0.06), m_wood_dark, folder="C2C_Stage1/CoffeeTable")
+        spawn_mesh("Prop_PizzaBox", cube, unreal.Vector(-58, -14, 59), unreal.Vector(0.40, 0.40, 0.07), m_pizza, unreal.Rotator(0, 14, 0), folder="C2C_Stage1/CoffeeTable")
+        spawn_mesh("Prop_ShoeboxStash", cube, unreal.Vector(-64, 54, 62), unreal.Vector(0.32, 0.22, 0.14), m_cash_green, unreal.Rotator(0, -18, 0), folder="C2C_Stage1/CoffeeTable")
 
-    # 7. Placeholder slot visual pads + exact world_seed TargetPoint markers
-    slot_visuals = {
-        "slot_cash_pallet": (unreal.Vector(0.85, 0.85, 0.14), m_cash_green),
-        "slot_product_crate": (unreal.Vector(0.75, 0.75, 0.58), m_crate),
-        "slot_weapon_wall": (unreal.Vector(0.10, 1.15, 0.72), m_metal_rack),
-        "crew_idle_point": (unreal.Vector(0.65, 0.65, 0.04), m_brass),
+    if "SM_C2C_FloorLamp" not in imported_props:
+        spawn_mesh("Lamp_Base", cyl, unreal.Vector(-225, 190, 14), unreal.Vector(0.38, 0.38, 0.06), m_brass, folder="C2C_Stage1/Lamp")
+        spawn_mesh("Lamp_Stem", cyl, unreal.Vector(-225, 190, 96), unreal.Vector(0.05, 0.05, 1.62), m_brass, folder="C2C_Stage1/Lamp")
+        spawn_mesh("Lamp_Shade", cyl, unreal.Vector(-225, 190, 178), unreal.Vector(0.50, 0.50, 0.36), m_lamp_shade, folder="C2C_Stage1/Lamp")
+
+    # 6. Exact world_seed TargetPoint markers (proxy mesh ONLY if real GLB wasn't placed)
+    slot_to_glb = {
+        "slot_cash_pallet": ("SM_C2C_CashPallet", unreal.Vector(0.85, 0.85, 0.14), m_cash_green),
+        "slot_product_crate": ("SM_C2C_ProductCrate", unreal.Vector(0.75, 0.75, 0.58), m_crate),
+        "slot_weapon_wall": ("SM_C2C_WeaponWall", unreal.Vector(1.25, 0.12, 0.72), m_metal_rack),
+        "crew_idle_point": ("", unreal.Vector(0.65, 0.65, 0.04), m_brass),
     }
     actor_sub = get_actor_subsystem()
     for slot_name in seed["slots"]:
-        pos = SLOT_TRANSFORMS.get(slot_name, unreal.Vector(0, 0, 12))
+        pos = SLOT_TRANSFORMS.get(slot_name, unreal.Vector(0, 0, FLOOR_Z))
         tp = actor_sub.spawn_actor_from_class(unreal.TargetPoint, pos, unreal.Rotator(0, 0, 0))
         tp.set_actor_label(slot_name)
         tp.set_folder_path("C2C_Stage1/SeedSlots")
-        if slot_name in slot_visuals:
-            sc, mat = slot_visuals[slot_name]
-            pad_z = pos.z + (sc.z * 50.0) if slot_name != "slot_weapon_wall" else pos.z
-            spawn_mesh(f"{slot_name}_proxy", cube, unreal.Vector(pos.x, pos.y, pad_z), sc, mat, folder="C2C_Stage1/SeedSlots")
+        if slot_name in slot_to_glb:
+            glb_name, sc, mat = slot_to_glb[slot_name]
+            if not glb_name or glb_name not in imported_props:
+                pad_z = pos.z + (sc.z * 50.0)
+                spawn_mesh(f"{slot_name}_proxy", cube, unreal.Vector(pos.x, pos.y, pad_z), sc, mat, folder="C2C_Stage1/SeedSlots")
 
-    # 8. Warm-vs-cool Lumen lighting rig
-    lamp_light = actor_sub.spawn_actor_from_class(unreal.PointLight, unreal.Vector(-212, 182, 170), unreal.Rotator(0, 0, 0))
+    # 7. Warm-vs-cool Lumen lighting rig
+    lamp_light = actor_sub.spawn_actor_from_class(unreal.PointLight, unreal.Vector(-212, 182, 172), unreal.Rotator(0, 0, 0))
     lamp_light.set_actor_label("Light_HeroLamp_Warm")
     lamp_light.set_folder_path("C2C_Stage1/Lighting")
     lamp_comp = lamp_light.point_light_component
-    lamp_comp.set_editor_property("intensity", 2400.0)
-    lamp_comp.set_editor_property("attenuation_radius", 720.0)
-    lamp_comp.set_editor_property("light_color", unreal.Color(255, 200, 130, 255))
+    lamp_comp.set_editor_property("intensity", 2600.0)
+    lamp_comp.set_editor_property("attenuation_radius", 760.0)
+    lamp_comp.set_editor_property("light_color", unreal.Color(255, 202, 132, 255))
     lamp_comp.set_editor_property("source_radius", 18.0)
 
-    win_light = actor_sub.spawn_actor_from_class(unreal.RectLight, unreal.Vector(105, -210, 165), unreal.Rotator(pitch=-18.0, yaw=110.0, roll=0.0))
+    win_light = actor_sub.spawn_actor_from_class(unreal.RectLight, unreal.Vector(125, -210, 165), unreal.Rotator(pitch=-18.0, yaw=110.0, roll=0.0))
     win_light.set_actor_label("Light_Window_CoolFill")
     win_light.set_folder_path("C2C_Stage1/Lighting")
     win_comp = win_light.rect_light_component
-    win_comp.set_editor_property("intensity", 480.0)
+    win_comp.set_editor_property("intensity", 560.0)
     win_comp.set_editor_property("source_width", 130.0)
     win_comp.set_editor_property("source_height", 92.0)
-    win_comp.set_editor_property("attenuation_radius", 900.0)
+    win_comp.set_editor_property("attenuation_radius", 980.0)
     win_comp.set_editor_property("light_color", unreal.Color(150, 195, 255, 255))
 
     sky = actor_sub.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 420), unreal.Rotator(0, 0, 0))
     sky.set_actor_label("Light_Ambient_Sky")
     sky.set_folder_path("C2C_Stage1/Lighting")
-    sky.light_component.set_editor_property("intensity", 0.35)
-    sky.light_component.set_editor_property("light_color", unreal.Color(175, 190, 220, 255))
+    sky.light_component.set_editor_property("intensity", 0.42)
+    sky.light_component.set_editor_property("light_color", unreal.Color(180, 195, 225, 255))
 
     ppv = actor_sub.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 100), unreal.Rotator(0, 0, 0))
     ppv.set_actor_label("PPV_C2C_Diorama")
     ppv.set_folder_path("C2C_Stage1/Lighting")
     ppv.set_editor_property("unbound", True)
 
-    # 9. Framed 3/4 isometric cutaway camera
-    cam_pos = unreal.Vector(540.0, 470.0, 390.0)
-    cam_target = unreal.Vector(-70.0, 10.0, 82.0)
+    # 8. Framed 3/4 isometric cutaway camera
+    cam_pos = unreal.Vector(575.0, 495.0, 415.0)
+    cam_target = unreal.Vector(-55.0, 0.0, 82.0)
     cam_rot = look_at_rotation(cam_pos, cam_target)
     cam = actor_sub.spawn_actor_from_class(unreal.CameraActor, cam_pos, cam_rot)
     cam.set_actor_label("Camera_C2C_Stage1")
@@ -337,7 +479,7 @@ def build_stage1() -> None:
         except Exception:
             pass
 
-    # 10. Save level & starter HUD asset
+    # 9. Save level & starter HUD asset
     try_create_hud_blueprint()
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
     try:
@@ -345,7 +487,7 @@ def build_stage1() -> None:
     except Exception:
         unreal.EditorLevelLibrary.save_current_level()
 
-    log("DONE! Saved /Game/Maps/L_Stage1_Couch with materials, Lumen lighting, 4 world_seed slots, and camera.")
+    log(f"DONE! Saved /Game/Maps/L_Stage1_Couch with {len(imported_props)}/6 Blender GLBs placed, lighting, 4 world_seed slots, and camera.")
 
 
 if __name__ == "__main__":

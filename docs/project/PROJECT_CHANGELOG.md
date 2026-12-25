@@ -7,6 +7,22 @@
 
 ---
 
+## v1.6.402 — 2026-12-25 — UE 5.9 Stage 1 Script Auto-Imports & Grounds All 6 Blender GLBs
+
+- **Upgraded `scripts/build_c2c_ue59_stage1.py`**: Added automatic `.glb` import into `/Game/C2C/Models/<asset>/` reading from `C:\PanelForge\storage\jinky-projects\couch-to-cartel-ue59\Content\Models\` first (so it works inside a UE 5.9 "copy" project too) with fallback to the open project's `Content\Models\`. Computes combined mesh bounds dynamically to align long axis and snap every prop flush onto the hardwood floor / area rug with zero overlap (`WeaponWall` flush along left wall clear of the window, `ProductCrate` in front-right clear corner), and skips blockout cube proxies whenever the real Blender `.glb` imports.
+- **Note on UE 5.9 "open a copy" prompt**: Checked `server/services/jinky-unreal-mcp.ts` — `EngineAssociation` is already `'5.9'`; keeping the user in their open copy safely requires no extra reopen.
+- Files: `scripts/build_c2c_ue59_stage1.py`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: `python3 -m py_compile scripts/build_c2c_ue59_stage1.py` and `npm run test:jinky-unreal-mcp` verified in Linux container. Live UE 5.9 Editor execution pending on user's Windows host.
+- Dependencies: none.
+
+## v1.6.401 — 2026-12-25 — Explicit Step-by-Step Instruction Rule & Confirmed Stage 1 Blender 1-Shot Export
+
+- **New mandatory rule (`AGENTS.md`, `AI_START_HERE.md`)**: Never assume the user knows what to click, where to paste, or what JSON/code/command to enter. Always provide exact ordered UI steps, exact copy-paste payload/command, and expected success output.
+- **Confirmed runtime result (`JINKY-008`, `v1.6.398`–`v1.6.399`)**: User confirmed live Windows execution of `execute_file` with `{"path": "scripts/blender_c2c_stage1/all_stage1_props.json"}` completed all 6 Stage 1 props and exported all 6 `.glb` files (`SM_C2C_FriendsCouch.glb`, `SM_C2C_CoffeeTableSet.glb`, `SM_C2C_CashPallet.glb`, `SM_C2C_ProductCrate.glb`, `SM_C2C_WeaponWall.glb`, `SM_C2C_FloorLamp.glb`) to `C:\PanelForge\storage\jinky-projects\couch-to-cartel-ue59\Content\Models\`.
+- Files: `AGENTS.md`, `AI_START_HERE.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Documentation-only update; `JINKY-008` and `scripts/blender_c2c_stage1/all_stage1_props.json` confirmed live by user on Windows.
+- Dependencies: none.
+
 ## v1.6.400 — 2026-12-25 — Persist 1-Shot Blender Asset-Pack Standard & Reconcile `AGENTS.md` Records
 
 - **Persisted 1-shot Blender asset-pack rules (`AGENTS.md`, `AI_START_HERE.md`)**: Documented the user-approved standard for all future multi-asset Blender packs (individual `.py` + `.json`, 1-shot `all_*` & `remaining_*` bundles generated from single source, `manifest.json`, `README.md`, idempotent collection replacement with zero duplicates, separate `.glb` exports, `execute_file` scoped to `scripts/` & `storage/`, `60s`+ execute timeouts, and `py_compile`/JSON validation before finishing).

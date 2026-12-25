@@ -1,3 +1,11 @@
+## 2026-12-25 — v1.6.402 UE 5.9 Stage 1 GLB auto-import & smart grounding
+
+- Updated `scripts/build_c2c_ue59_stage1.py` to auto-import all 6 Blender `.glb` props (copy-safe primary path + fallback), ground via combined mesh bounds, avoid overlaps, and skip cube proxies when GLBs load.
+
+## 2026-12-25 — v1.6.401 explicit-instructions rule & confirmed Stage 1 GLB export
+
+- Added mandatory explicit step-by-step instructions rule to `AGENTS.md` and `AI_START_HERE.md`, and marked `JINKY-008` confirmed working after user ran `all_stage1_props.json` on Windows (6/6 `.glb` files exported).
+
 ## 2026-12-25 — v1.6.400 1-shot Blender asset-pack rule & AGENTS.md record sync
 
 - Added user-approved 1-shot Blender asset-pack rules to `AGENTS.md` and `AI_START_HERE.md`, and backfilled `PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, and `docs/WORK_SESSION_HANDOVER.md` for `v1.6.398`–`v1.6.400` (noting no `.git` remote access in AI Studio container).

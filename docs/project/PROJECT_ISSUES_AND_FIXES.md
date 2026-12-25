@@ -4,12 +4,19 @@
 
 ---
 
+## UE59-001 — UE 5.9 prompted to open `CouchToCartel.uproject` as a "copy" (2026-12-25)
+
+- **Symptom:** User reported UE 5.9 warned the project was an older UE project and recommended opening a copy (which is currently open in UE 5.9).
+- **Evidence checked:** `server/services/jinky-unreal-mcp.ts` already sets `EngineAssociation: '5.9'`. Exact Windows-side UE build/association reason is unverified (hypothesis: preview/minor build stamp mismatch in the installed UE 5.9 binary).
+- **Mitigation (v1.6.402):** Updated `scripts/build_c2c_ue59_stage1.py` to read the 6 exported `.glb` files directly from `C:\PanelForge\storage\jinky-projects\couch-to-cartel-ue59\Content\Models\` (falling back to `<current_project>\Content\Models\`), so it works inside the open UE 5.9 copy without reopening.
+- **Validation status:** Open / awaiting user running `scripts/build_c2c_ue59_stage1.py` inside UE 5.9.
+
 ## JINKY-008 — `execute_file` aborted after 5 seconds (`This operation was aborted`) (2026-12-25)
 
 - **Symptom:** Running `execute_file` on `scripts/blender_c2c_stage1/all_stage1_props.json` returned `This operation was aborted`.
 - **Cause:** `POST /api/jinky/mcp/servers/:id/call` in `server/services/jinky-mcp-adapter.ts` called `postMcpJsonRpc` with the default 5-second discovery timeout (`MCP_TIMEOUT_MS = 5000`), aborting multi-prop Blender builds/GLB exports before the Blender socket bridge finished.
-- **Attempted fix (v1.6.399):** Added `MCP_TOOL_CALL_TIMEOUT_MS = 60000` for `tools/call` requests (keeping `5000ms` for fast discovery/health probes) and aligned `execute_code`/`execute_file` Blender socket timeouts in `server/services/jinky-blender-mcp.ts` to `60000ms`.
-- **Validation status:** Attempted fix verified via unit tests, `compile_applet`, and `lint_applet` in Linux container; live Windows re-test with Blender 5.3.1 pending after pull & restart.
+- **Fix that worked (v1.6.399):** Added `MCP_TOOL_CALL_TIMEOUT_MS = 60000` for `tools/call` requests (keeping `5000ms` for fast discovery/health probes) and aligned `execute_code`/`execute_file` Blender socket timeouts in `server/services/jinky-blender-mcp.ts` to `60000ms`.
+- **Validation status:** **CONFIRMED on Windows (2026-12-25).** User ran `execute_file` with `{"path": "scripts/blender_c2c_stage1/all_stage1_props.json"}` against live Blender 5.3.1 and received `total_props: 6` with all 6 `.glb` files exported to `C:\PanelForge\storage\jinky-projects\couch-to-cartel-ue59\Content\Models\` (`SM_C2C_FriendsCouch.glb` 18 objs, `SM_C2C_CoffeeTableSet.glb` 21 objs, `SM_C2C_CashPallet.glb` 83 objs, `SM_C2C_ProductCrate.glb` 32 objs, `SM_C2C_WeaponWall.glb` 26 objs, `SM_C2C_FloorLamp.glb` 9 objs).
 
 ## JINKY-007 — Generated source blocks hard to distinguish (2026-12-22)
 

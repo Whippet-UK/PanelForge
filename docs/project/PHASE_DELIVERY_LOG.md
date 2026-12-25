@@ -1,3 +1,36 @@
+## v1.6.402 — 2026-12-25 — UE 5.9 Stage 1 GLB auto-importer & copy-safe builder (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Import and ground all 6 exported Blender Stage 1 `.glb` props automatically inside `/Game/Maps/L_Stage1_Couch` in one click — including when running inside a UE 5.9 project copy.
+
+### Files changed
+- `scripts/build_c2c_ue59_stage1.py`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+`python3 -m py_compile` and `npm run test:jinky-unreal-mcp` run in Linux container; live UE 5.9 execution pending on Windows host.
+
+## v1.6.401 — 2026-12-25 — Explicit step-by-step instruction rule & confirmed Stage 1 export (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Record the user-approved rule requiring full step-by-step instructions with exact copy-paste code/JSON, and mark `JINKY-008` + Stage 1 1-shot Blender export confirmed on Windows.
+
+### Files changed
+- `AGENTS.md`
+- `AI_START_HERE.md`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Live Windows execution of `execute_file` on `scripts/blender_c2c_stage1/all_stage1_props.json` confirmed by user (6/6 `.glb` exports). Documentation edits remain pending sync from AI Studio container (no `.git` remote access here).
+
 ## v1.6.400 — 2026-12-25 — Document 1-shot Blender asset-pack rule & reconcile AGENTS.md records (PENDING LOCAL / NOT CONFIRMED UPLOADED)
 
 ### Intent

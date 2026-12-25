@@ -105,3 +105,11 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
 - **Blender MCP execution & timeouts:** Execute saved packs via the Blender Lab MCP bridge's `execute_file` tool (`server/services/jinky-blender-mcp.ts`), which restricts paths strictly to `scripts/` and `storage/` via `realpath` checks and supports `.py`, `{"code": "..."}` `.json`, and `manifest.json` (all or `props: [...]` subset). Keep MCP `tools/call` and Blender socket execute timeouts at `60000ms`+ (`MCP_TOOL_CALL_TIMEOUT_MS`) so multi-prop builds/GLB exports do not abort at the `5000ms` discovery timeout.
 - **Blender 5.x safety & validation:** Check node inputs defensively (e.g. `bsdf.inputs.get("Emission Color")`), compile-check every `.py` with `py_compile`, round-trip parse and `compile()` every `.json` payload, and remove `__pycache__` before finishing. Only mark live Blender geometry/export behavior confirmed after the user confirms it on Windows.
 
+## Explicit step-by-step instructions (no assumed knowledge, user-approved 2026-12-25)
+- Never assume the user knows what to click, where to paste, or what JSON/code/command to enter.
+- Whenever asking the user to run, configure, test, or paste anything, ALWAYS provide:
+  1. Every click/menu step in order (exact app, panel, section, button, and input box names).
+  2. The **exact copy-paste code, JSON, file path, or command** required — even if it was already mentioned earlier in the conversation.
+  3. One short line describing what they should see when it succeeds.
+
+

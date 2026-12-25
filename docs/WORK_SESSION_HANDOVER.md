@@ -1,3 +1,24 @@
+## 110. UE 5.9 Stage 1 builder upgraded with 6-GLB auto-import — 2026-12-25 (v1.6.402)
+
+- **Decision & action**: Stay in the user's open UE 5.9 copy for now (no needless reopen; `EngineAssociation` in `server/services/jinky-unreal-mcp.ts` is already `'5.9'`, logged as `UE59-001`). Upgraded `scripts/build_c2c_ue59_stage1.py` to import all 6 Blender `.glb` props from `C:\PanelForge\storage\jinky-projects\couch-to-cartel-ue59\Content\Models\` (with fallback to open project's `Content\Models\`), dynamically compute combined bounds to align axes & snap bottom Z flush on the floor/rug, eliminate prop overlaps (`WeaponWall` on left wall, `ProductCrate` in front-right clear corner), and replace cube proxies automatically.
+- **Validation**: `python3 -m py_compile` and `npm run test:jinky-unreal-mcp` executed in Linux container; live UE 5.9 Editor run pending on Windows host.
+- **Git / Delivery status (limitation)**: AI Studio container has no `.git` remote; files remain pending sync to GitHub / `C:\PanelForge`.
+- **Exact next action**: User syncs/pulls `scripts/build_c2c_ue59_stage1.py`, runs **Tools → Execute Python Script…** inside UE 5.9, and confirms whether the diorama + all 6 real Blender props appear cleanly.
+
+## 109. Stage 1 Blender 1-shot export confirmed & explicit-instructions rule saved — 2026-12-25 (v1.6.401)
+
+- **Confirmed live on Windows (2026-12-25)**: User ran `execute_file` with `{"path": "scripts/blender_c2c_stage1/all_stage1_props.json"}` against Blender 5.3.1. `JINKY-008` (60s timeout fix) is **CONFIRMED WORKING**: all 6 props built cleanly (`total_props: 6`) and exported to `C:\PanelForge\storage\jinky-projects\couch-to-cartel-ue59\Content\Models\`:
+  - `SM_C2C_FriendsCouch.glb` (18 objects)
+  - `SM_C2C_CoffeeTableSet.glb` (21 objects)
+  - `SM_C2C_CashPallet.glb` (83 objects)
+  - `SM_C2C_ProductCrate.glb` (32 objects)
+  - `SM_C2C_WeaponWall.glb` (26 objects)
+  - `SM_C2C_FloorLamp.glb` (9 objects)
+- **New approved mandatory rule**: User requested that AIs never assume prior knowledge and ALWAYS give full step-by-step instructions including the exact code/JSON/path to enter and expected success output. Recorded in `AGENTS.md` and `AI_START_HERE.md`.
+- **Changed**: `AGENTS.md`, `AI_START_HERE.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **Git / Delivery status (limitation)**: AI Studio container has no `.git` remote; `v1.6.401` doc updates remain pending sync to GitHub / local `C:\PanelForge`.
+- **Exact next action**: Ask user whether to build the next Blender asset pack (e.g., Stage 1 room shell / Rusty Sedan) OR write the UE 5.9 Python script to auto-import all 6 exported `.glb` files and swap them into `/Game/Maps/L_Stage1_Couch`.
+
 ## 108. 1-shot Blender asset rule persisted & `AGENTS.md` records reconciled — 2026-12-25 (v1.6.399–v1.6.400)
 
 - **What was inspected & caught**: User noted the 1-shot asset rules needed to be persisted for all AIs and pointed out missed `AGENTS.md` records. Audit confirmed `PHASE_DELIVERY_LOG.md` and `docs/history/INDEX.md` had not been updated for `v1.6.398` / `v1.6.399`, and the AI Studio container has no `.git` repository (so branch/SHA verification, direct commits, pushes to `main`, and CI monitoring cannot be performed here).
