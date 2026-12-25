@@ -6,7 +6,7 @@ import { resolveBlenderExecutablePath } from './jinky-blender-presets.ts';
 
 const execFileAsync = promisify(execFile);
 
-export const EXTERNAL_TOOL_IDS = ['blender', 'godot', 'pixelorama', 'krita', 'vscode'] as const;
+export const EXTERNAL_TOOL_IDS = ['blender', 'godot', 'unreal', 'pixelorama', 'krita', 'vscode'] as const;
 export type ExternalToolId = (typeof EXTERNAL_TOOL_IDS)[number];
 
 export interface ExternalToolStatus {
@@ -83,6 +83,12 @@ const TOOL_META: Record<
     role: 'Indie 2D/3D game engine (GDScript)',
     envVar: 'GODOT_PATH',
     exampleWin: 'C:\\Tools\\Godot\\Godot_v4.8-stable_win64.exe',
+  },
+  unreal: {
+    name: 'Unreal Engine 5.9',
+    role: '3D engine & built-in MCP server (127.0.0.1:8000/mcp)',
+    envVar: 'UNREAL_PATH',
+    exampleWin: 'D:\\Epic Games\\UE_5.9\\Engine\\Binaries\\Win64\\UnrealEditor.exe',
   },
   pixelorama: {
     name: 'Pixelorama',
@@ -167,6 +173,14 @@ export function processNameMatchesTool(toolId: ExternalToolId, processName: stri
         (lower.startsWith('godot') && lower.endsWith('.exe') && !lower.includes('_console')) ||
         lower === 'godot' ||
         lower === 'godot4'
+      );
+    case 'unreal':
+      return (
+        lower === 'unrealeditor.exe' ||
+        lower === 'unrealeditor-cmd.exe' ||
+        lower === 'unrealeditor-win64-debug.exe' ||
+        lower === 'unrealeditor' ||
+        lower === 'unrealeditor-linux-shipping'
       );
     case 'pixelorama':
       return (
@@ -298,6 +312,26 @@ function getToolMatchers(toolId: Exclude<ExternalToolId, 'blender'>): {
         windowsFiles: [],
         pathNames: process.platform === 'win32' ? ['godot.exe', 'godot4.exe'] : ['godot', 'godot4'],
       };
+    case 'unreal':
+      return {
+        fileMatcher: (name) => {
+          const lower = name.toLowerCase();
+          return lower === 'unrealeditor.exe' || (process.platform !== 'win32' && lower === 'unrealeditor');
+        },
+        windowsDirs: [
+          'D:\\Epic Games\\UE_5.9\\Engine\\Binaries\\Win64',
+          path.join(programFiles, 'Epic Games', 'UE_5.9', 'Engine', 'Binaries', 'Win64'),
+          'D:\\Epic Games\\UE_5.8\\Engine\\Binaries\\Win64',
+          path.join(programFiles, 'Epic Games', 'UE_5.8', 'Engine', 'Binaries', 'Win64'),
+        ],
+        windowsFiles: [
+          'D:\\Epic Games\\UE_5.9\\Engine\\Binaries\\Win64\\UnrealEditor.exe',
+          path.join(programFiles, 'Epic Games', 'UE_5.9', 'Engine', 'Binaries', 'Win64', 'UnrealEditor.exe'),
+          'D:\\Epic Games\\UE_5.8\\Engine\\Binaries\\Win64\\UnrealEditor.exe',
+          path.join(programFiles, 'Epic Games', 'UE_5.8', 'Engine', 'Binaries', 'Win64', 'UnrealEditor.exe'),
+        ],
+        pathNames: process.platform === 'win32' ? ['UnrealEditor.exe'] : ['UnrealEditor'],
+      };
     case 'pixelorama':
       return {
         fileMatcher: (name) => {
@@ -381,8 +415,13 @@ export async function resolveExternalToolPath(
         return { ok: true, executablePath: configured, source: 'env' };
       }
       if (stat.isDirectory()) {
-        const found = await findExecutableInDir(configured, matcher.fileMatcher);
-        if (found) return { ok: true, executablePath: found, source: 'env-dir' };
+        const direct = await findExecutableInDir(configured, matcher.fileMatcher);
+        if (direct) return { ok: true, executablePath: direct, source: 'env-dir' };
+        if (toolId === 'unreal') {
+          const nestedWin64 = path.join(configured, 'Engine', 'Binaries', 'Win64');
+          const nested = await findExecutableInDir(nestedWin64, matcher.fileMatcher);
+          if (nested) return { ok: true, executablePath: nested, source: 'env-dir' };
+        }
         return {
           ok: false,
           reason: `Configured ${meta.envVar} folder does not contain a ${meta.name} executable.`,
@@ -721,14 +760,17 @@ function normalizeToolAlias(raw: string): ExternalToolId | null {
   const lower = raw.trim().toLowerCase();
   if (/^blender(?:\s*5(?:\.\d+)?)?$/.test(lower)) return 'blender';
   if (/^godot(?:\s*4(?:\.\d+)?)?$/.test(lower)) return 'godot';
+  if (/^(?:unreal(?:\s*engine)?(?:\s*5(?:\.\d+)?)?|ue(?:\s*5(?:\.\d+)?)?)$/.test(lower)) return 'unreal';
   if (/^pixelorama$/.test(lower)) return 'pixelorama';
   if (/^krita$/.test(lower)) return 'krita';
   if (/^(?:vs\s*code|vscode|visual\s*studio\s*code)$/.test(lower)) return 'vscode';
   return null;
 }
 
+const TOOL_ALIAS_PATTERN = 'blender(?:\\s*5(?:\\.\\d+)?)?|godot(?:\\s*4(?:\\.\\d+)?)?|unreal(?:\\s*engine)?(?:\\s*5(?:\\.\\d+)?)?|ue(?:\\s*5(?:\\.\\d+)?)?|pixelorama|krita|vs\\s*code|vscode|visual\\s*studio\\s*code';
+
 /**
- * Matches only short, explicit lifecycle commands for the 5 allowlisted creative tools
+ * Matches only short, explicit lifecycle commands for the allowlisted creative tools
  * so normal coding prompts (e.g. "write a Godot player script") always go to the LLM.
  */
 export function matchExternalToolCommand(rawInput: string): ExternalToolCommand | null {
@@ -748,19 +790,19 @@ export function matchExternalToolCommand(rawInput: string): ExternalToolCommand 
     return { action: 'close-all' };
   }
 
-  const switchMatch = /^(?:switch\s+to|only\s+keep|use\s+only|\/tool\s+switch)\s+(blender(?:\s*5(?:\.\d+)?)?|godot(?:\s*4(?:\.\d+)?)?|pixelorama|krita|vs\s*code|vscode|visual\s*studio\s*code)(?:\s+open|\s+only)?$/i.exec(cleaned);
+  const switchMatch = new RegExp(`^(?:switch\\s+to|only\\s+keep|use\\s+only|\\\/tool\\s+switch)\\s+(${TOOL_ALIAS_PATTERN})(?:\\s+open|\\s+only)?$`, 'i').exec(cleaned);
   if (switchMatch) {
     const toolId = normalizeToolAlias(switchMatch[1]);
     if (toolId) return { action: 'switch', toolId };
   }
 
-  const openMatch = /^(?:open|launch|start|run|\/tool\s+open)\s+(blender(?:\s*5(?:\.\d+)?)?|godot(?:\s*4(?:\.\d+)?)?|pixelorama|krita|vs\s*code|vscode|visual\s*studio\s*code)$/i.exec(cleaned);
+  const openMatch = new RegExp(`^(?:open|launch|start|run|\\\/tool\\s+open)\\s+(${TOOL_ALIAS_PATTERN})$`, 'i').exec(cleaned);
   if (openMatch) {
     const toolId = normalizeToolAlias(openMatch[1]);
     if (toolId) return { action: 'open', toolId };
   }
 
-  const closeMatch = /^(?:(force)\s+)?(?:close|quit|exit|stop|kill|\/tool\s+close)\s+(blender(?:\s*5(?:\.\d+)?)?|godot(?:\s*4(?:\.\d+)?)?|pixelorama|krita|vs\s*code|vscode|visual\s*studio\s*code)$/i.exec(cleaned);
+  const closeMatch = new RegExp(`^(?:(force)\\s+)?(?:close|quit|exit|stop|kill|\\\/tool\\s+close)\\s+(${TOOL_ALIAS_PATTERN})$`, 'i').exec(cleaned);
   if (closeMatch) {
     const toolId = normalizeToolAlias(closeMatch[2]);
     if (toolId) return { action: 'close', toolId, force: Boolean(closeMatch[1]) };

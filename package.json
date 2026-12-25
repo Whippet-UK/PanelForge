@@ -99,7 +99,8 @@
     "test:gif-maker-assets": "tsx --test tests/gif-maker-asset-registration.test.ts",
     "test:jinky-godot-quickrun": "tsx --test tests/jinky-godot-quickrun.test.ts",
     "test:jinky-godot-survivor-3d": "tsx --test tests/jinky-godot-survivor-3d.test.ts",
-    "test:jinky-godot-syndicate": "tsx --test tests/jinky-godot-syndicate.test.ts"
+    "test:jinky-godot-syndicate": "tsx --test tests/jinky-godot-syndicate.test.ts",
+    "test:jinky-unreal-mcp": "tsx --test tests/jinky-unreal-mcp.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",

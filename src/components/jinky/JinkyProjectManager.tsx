@@ -2,6 +2,7 @@ import { JinkyActionFeed } from './JinkyActionFeed.tsx';
 import { JinkyBlenderPreset } from './JinkyBlenderPreset.tsx';
 import { JinkyExternalToolsPanel } from './JinkyExternalToolsPanel.tsx';
 import { JinkyGodotPipelinePanel } from './JinkyGodotPipelinePanel.tsx';
+import { JinkyUnrealMcpPanel } from './JinkyUnrealMcpPanel.tsx';
 import { JinkyGameStarter } from './JinkyGameStarter.tsx';
 import { JinkyWorkspaceBrowser } from './JinkyWorkspaceBrowser.tsx';
 import { JinkyGitRepositoryPanel } from './JinkyGitRepositoryPanel.tsx';
@@ -689,6 +690,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           <JinkyBlenderPreset key={activeProject.id} projectId={activeProject.id} record={async (type, data) => { await refreshAssets(activeProject.id); await recordAssetHistory(type, data); }} />
           <JinkyExternalToolsPanel key={activeProject.id + '-tools'} record={recordAssetHistory} />
           <JinkyGodotPipelinePanel key={activeProject.id + '-godot-pipeline'} projectId={activeProject.id} record={recordAssetHistory} />
+          <JinkyUnrealMcpPanel key={activeProject.id + '-unreal-mcp'} />
           <JinkyGameStarter key={activeProject.id + '@' + activeSessionId} projectId={activeProject.id} sessionId={activeSessionId} assets={assets} loadHistory={loadHistory} record={recordAssetHistory} />
           <JinkyWorkspaceBrowser key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyGitRepositoryPanel key={activeProject.id + '-git'} projectId={activeProject.id} record={recordAssetHistory} />

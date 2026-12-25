@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ExternalLink, RefreshCw, Square, XCircle } from 'lucide-react';
 import { InfoTooltip } from '../help/InfoTooltip';
 
-type ExternalToolId = 'blender' | 'godot' | 'pixelorama' | 'krita' | 'vscode';
+type ExternalToolId = 'blender' | 'godot' | 'unreal' | 'pixelorama' | 'krita' | 'vscode';
 
 interface ExternalToolStatus {
   id: ExternalToolId;

@@ -35,6 +35,7 @@ import { registerVoiceGeneratorServices } from './server/services/voice-generato
 import { consumeJinkyPatchApproval, prepareJinkyPatchApproval } from './server/services/jinky-patch-approval-services.ts';
 import { getJinkyResponseStyleDirective, sanitizeJinkyResponseStyle, type JinkyResponseStyle } from './src/utils/jinkyResponseStyle.ts';
 import { registerJinkyMcpAdapterServices } from './server/services/jinky-mcp-adapter.ts';
+import { registerJinkyUnrealMcpServices } from './server/services/jinky-unreal-mcp.ts';
 import { registerJinkyRepairLoopServices } from './server/services/jinky-repair-loop.ts';
 import { registerVideoStudioServices } from './server/services/video-studio-services.ts';
 
@@ -5097,6 +5098,7 @@ Write-Output $changed
   registerJinkyGitRepositoryServices(app, { isLocalRequest });
   registerJinkyTaskServices(app, { isLocalRequest, appendDebugLog });
   registerJinkyMcpAdapterServices(app, { isLocalRequest });
+  registerJinkyUnrealMcpServices(app, { isLocalRequest });
   registerJinkyRepairLoopServices(app, { isLocalRequest });
   registerJinkyProjectArchiveServices(app, { isLocalRequest });
 

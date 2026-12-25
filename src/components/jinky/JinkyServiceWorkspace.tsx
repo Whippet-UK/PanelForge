@@ -20,6 +20,7 @@ import { JinkyProjectManager, type JinkyProjectContext, type JinkyProjectCheckpo
 import { JinkyProfileShortcodesPanel } from './JinkyProfileShortcodesPanel';
 import { JinkyLocalRagPanel } from './JinkyLocalRagPanel';
 import { JinkyMcpAdapterPanel } from './JinkyMcpAdapterPanel';
+import { JinkyUnrealMcpPanel } from './JinkyUnrealMcpPanel';
 import { JinkyRepairLoopPanel } from './JinkyRepairLoopPanel';
 import { expandProfileShortcodes, loadProfileShortcodes, saveProfileShortcodes, type ProfileShortcode } from '../../utils/jinkyProfileShortcodes';
 import {
@@ -4183,7 +4184,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
               )}
 
               {showMcpPanel && (
-                <JinkyMcpAdapterPanel onActivity={recordActivity} />
+                <div className="space-y-2.5">
+                  <JinkyUnrealMcpPanel onActivity={recordActivity} />
+                  <JinkyMcpAdapterPanel onActivity={recordActivity} />
+                </div>
               )}
 
               {showRepairPanel && (
