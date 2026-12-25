@@ -66,6 +66,8 @@ GLB_SPECS = [
     ("SM_C2C_CashPallet", "SM_C2C_CashPallet.glb", SLOT_TRANSFORMS["slot_cash_pallet"], "X", 0.0, "C2C_Stage1/SeedSlots", "slot_cash_pallet"),
     ("SM_C2C_ProductCrate", "SM_C2C_ProductCrate.glb", SLOT_TRANSFORMS["slot_product_crate"], "X", 0.0, "C2C_Stage1/SeedSlots", "slot_product_crate"),
     ("SM_C2C_WeaponWall", "SM_C2C_WeaponWall.glb", SLOT_TRANSFORMS["slot_weapon_wall"], "X", 0.0, "C2C_Stage1/SeedSlots", "slot_weapon_wall"),
+    ("SM_C2C_CrewPawn", "SM_C2C_CrewPawn.glb", unreal.Vector(15.0, 115.0, FLOOR_Z), None, 0.0, "C2C_Stage1/SeedSlots", "crew_idle_point"),
+    ("SM_C2C_RustySedan", "SM_C2C_RustySedan.glb", unreal.Vector(445.0, 20.0, FLOOR_Z), "Y", 0.0, "C2C_Stage1/Exterior", None),
 ]
 
 
@@ -363,9 +365,11 @@ def build_stage1() -> None:
     m_crate = get_or_create_material("M_C2C_CrateWood", (0.34, 0.24, 0.13), roughness=0.78)
     m_metal_rack = get_or_create_material("M_C2C_WeaponRack", (0.14, 0.16, 0.19), roughness=0.38, metallic=0.85)
 
-    # 1. Floating dark-slate studio base + hardwood floor
-    spawn_mesh("Backdrop_Slab", cube, unreal.Vector(0, 0, -24), unreal.Vector(22.0, 22.0, 0.24), m_slate, folder="C2C_Stage1/Backdrop")
+    # 1. Floating dark-slate studio base + hardwood floor + exterior curb apron
+    spawn_mesh("Backdrop_Slab", cube, unreal.Vector(40, 0, -24), unreal.Vector(24.0, 22.0, 0.24), m_slate, folder="C2C_Stage1/Backdrop")
     spawn_mesh("Floor_Hardwood", cube, unreal.Vector(0, 0, 0), unreal.Vector(6.4, 5.4, 0.20), m_floor, folder="C2C_Stage1/Shell")
+    m_curb = get_or_create_material("M_C2C_StreetCurb", (0.18, 0.19, 0.21), roughness=0.90)
+    spawn_mesh("Street_CurbApron", cube, unreal.Vector(455, 20, 0), unreal.Vector(2.5, 5.4, 0.20), m_curb, folder="C2C_Stage1/Exterior")
 
     # 2. Cutaway room walls (Back wall at X = -300, Left wall at Y = -250)
     spawn_mesh("Wall_Back_Plaster", cube, unreal.Vector(-300, 0, 145), unreal.Vector(0.20, 5.4, 2.9), m_plaster, folder="C2C_Stage1/Shell")
@@ -424,7 +428,7 @@ def build_stage1() -> None:
         "slot_cash_pallet": ("SM_C2C_CashPallet", unreal.Vector(0.85, 0.85, 0.14), m_cash_green),
         "slot_product_crate": ("SM_C2C_ProductCrate", unreal.Vector(0.75, 0.75, 0.58), m_crate),
         "slot_weapon_wall": ("SM_C2C_WeaponWall", unreal.Vector(1.25, 0.12, 0.72), m_metal_rack),
-        "crew_idle_point": ("", unreal.Vector(0.65, 0.65, 0.04), m_brass),
+        "crew_idle_point": ("SM_C2C_CrewPawn", unreal.Vector(0.65, 0.65, 0.04), m_brass),
     }
     actor_sub = get_actor_subsystem()
     for slot_name in seed["slots"]:
@@ -470,8 +474,8 @@ def build_stage1() -> None:
     ppv.set_editor_property("unbound", True)
 
     # 8. Framed 3/4 isometric cutaway camera
-    cam_pos = unreal.Vector(575.0, 495.0, 415.0)
-    cam_target = unreal.Vector(-55.0, 0.0, 82.0)
+    cam_pos = unreal.Vector(745.0, 625.0, 485.0)
+    cam_target = unreal.Vector(25.0, 0.0, 78.0)
     cam_rot = look_at_rotation(cam_pos, cam_target)
     cam = actor_sub.spawn_actor_from_class(unreal.CameraActor, cam_pos, cam_rot)
     cam.set_actor_label("Camera_C2C_Stage1")
@@ -494,7 +498,7 @@ def build_stage1() -> None:
     except Exception:
         unreal.EditorLevelLibrary.save_current_level()
 
-    log(f"DONE! Saved /Game/Maps/L_Stage1_Couch with {len(imported_props)}/6 Blender GLBs placed, lighting, 4 world_seed slots, and camera.")
+    log(f"DONE! Saved /Game/Maps/L_Stage1_Couch with {len(imported_props)}/{len(GLB_SPECS)} Blender GLBs placed, lighting, 4 world_seed slots, exterior curb, and camera.")
 
 
 if __name__ == "__main__":

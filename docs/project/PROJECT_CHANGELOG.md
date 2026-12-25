@@ -7,6 +7,18 @@
 
 ---
 
+## v1.6.411 — 2026-12-25 — Tier 4 Warehouse, Tier 5 Hillside Mansion, Stage 1 Polish & UE 5.9 HUD/Systems (`28` GLBs)
+
+- **New 1-shot Blender 5.x packs**:
+  - `scripts/blender_c2c_tier4_warehouse/` (`SM_C2C_PalletRack`, `SM_C2C_RollupDoor`, `SM_C2C_Forklift`, `SM_C2C_OfficeBooth` parked at `Y = 19.5`).
+  - `scripts/blender_c2c_tier5_mansion/` (`SM_C2C_VaultDesk`, `SM_C2C_InfinityPool`, `SM_C2C_PalmCluster`, `SM_C2C_LuxuryCoupe`, `SM_C2C_Helicopter`, `SM_C2C_SecurityGate` parked at `Y = 25.5`).
+- **Verified UE 5.9 levels & Stage 1 polish**: Added `TIER4_LAYOUT` (`10/10`), `TIER5_LAYOUT` (`10/10`), and Stage 1 exterior Rusty Sedan curb slot (`8/8`) in `scripts/c2c_ue59_layout_math.py`; added `scripts/build_c2c_ue59_tier4_warehouse.py` and `scripts/build_c2c_ue59_tier5_mansion.py`; updated `scripts/build_c2c_ue59_stage1.py` with exterior street curb apron, `SM_C2C_RustySedan`, `SM_C2C_CrewPawn`, and wider camera framing.
+- **UE 5.9 HUD & Gameplay Data**: Added pure-Python `scripts/c2c_ue59_systems_data.py` (5 tiers, 3 routes, 2 starting recruits, 4 rivals, slot visibility rules, day-tick economy self-test, `WBP_C2C_HUD` layout spec) and `scripts/build_c2c_ue59_hud_and_systems.py` (writes `Content/Data/world_seed.json`, `wbp_c2c_hud_spec.json`, `c2c_gameplay_manifest.json` and scaffolds `WBP_C2C_HUD` + `BP_C2C_GameMode`).
+- **Wired into Build Full Project**: Updated `scripts/build_c2c_ue59_all.py`, `server/services/jinky-c2c-pipeline.ts` (`6` packs, `28` GLBs total), `src/components/jinky/JinkyC2cPipelineCard.tsx`, and `tests/jinky-c2c-pipeline.test.ts`.
+- Files: `scripts/blender_c2c_tier4_warehouse/*`, `scripts/blender_c2c_tier5_mansion/*`, `scripts/c2c_ue59_layout_math.py`, `scripts/c2c_ue59_systems_data.py`, `scripts/build_c2c_ue59_stage1.py`, `scripts/build_c2c_ue59_tier4_warehouse.py`, `scripts/build_c2c_ue59_tier5_mansion.py`, `scripts/build_c2c_ue59_hud_and_systems.py`, `scripts/build_c2c_ue59_all.py`, `server/services/jinky-c2c-pipeline.ts`, `src/components/jinky/JinkyC2cPipelineCard.tsx`, `tests/jinky-c2c-pipeline.test.ts`, `docs/project/C2C_UE59_BUILD_STATUS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: `22` `.py` files + all Tier 4 & Tier 5 `.json` payloads compiled cleanly, `c2c_ue59_layout_math.py` (`46/46` placements, 0 overlaps), `c2c_ue59_systems_data.py` self-test, `15/15` targeted Node tests, `compile_applet`, and `lint_applet` passed in Linux. Live Windows acceptance pending.
+- Dependencies: none.
+
 ## v1.6.410 — 2026-12-25 — Tier 3 Suburban Grow House Pack & Verified UE 5.9 Level (`18` GLBs)
 
 - **New 1-shot Blender 5.x pack (`scripts/blender_c2c_tier3_grow_house/`)**: `SM_C2C_TrimBench`, `SM_C2C_VentDuctUnit`, `SM_C2C_BlackoutCurtain`, `SM_C2C_SoilRack` parked cleanly at `Y = 14.5` with single-source bundle, `manifest.json`, and `README.md`.

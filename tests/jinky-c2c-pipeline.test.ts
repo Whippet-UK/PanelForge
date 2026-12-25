@@ -144,7 +144,7 @@ test('build_full_project runs live Blender MCP and live UE 5.9 MCP Python runner
     assert.equal(status.unreal.reachable, true);
     assert.equal(status.scripts.blenderBundleExists, true);
     assert.equal(status.scripts.unrealStage1Exists, true);
-    assert.equal(status.glbs.totalCount, 18);
+    assert.equal(status.glbs.totalCount, 28);
 
     const run = await runC2cStage1Pipeline('build_full_project', {
       repoRoot: process.cwd(),
@@ -157,7 +157,7 @@ test('build_full_project runs live Blender MCP and live UE 5.9 MCP Python runner
     });
     assert.equal(run.ok, true);
     assert.ok(run.uprojectPath?.endsWith('CouchToCartel.uproject'));
-    assert.equal(run.steps.length, 6);
+    assert.equal(run.steps.length, 8);
     assert.equal(run.steps[0]?.status, 'ok');
     assert.equal(run.steps[1]?.status, 'ok');
     assert.equal(run.steps[2]?.id, 'blender_build_shared_props');
@@ -166,7 +166,11 @@ test('build_full_project runs live Blender MCP and live UE 5.9 MCP Python runner
     assert.equal(run.steps[3]?.status, 'ok');
     assert.equal(run.steps[4]?.id, 'blender_build_tier3_grow_house');
     assert.equal(run.steps[4]?.status, 'ok');
+    assert.equal(run.steps[5]?.id, 'blender_build_tier4_warehouse');
     assert.equal(run.steps[5]?.status, 'ok');
+    assert.equal(run.steps[6]?.id, 'blender_build_tier5_mansion');
+    assert.equal(run.steps[6]?.status, 'ok');
+    assert.equal(run.steps[7]?.status, 'ok');
     assert.ok(capturedPythonCall.includes('build_c2c_ue59_all.py'));
   } finally {
     await new Promise<void>((resolve) => blenderServer.close(() => resolve()));
@@ -204,11 +208,13 @@ test('build_full_project falls back to headless Blender CLI + UE 5.9 auto-launch
     });
     assert.equal(run.ok, true);
     assert.equal(run.manualFallbackPath, null);
-    assert.equal(headlessCalls.length, 4);
+    assert.equal(headlessCalls.length, 6);
     assert.ok(headlessCalls[0][1].endsWith('build_all_stage1_props.py'));
     assert.ok(headlessCalls[1][1].endsWith('build_all_shared_props.py'));
     assert.ok(headlessCalls[2][1].endsWith('build_all_tier2_laundromat.py'));
     assert.ok(headlessCalls[3][1].endsWith('build_all_tier3_grow_house.py'));
+    assert.ok(headlessCalls[4][1].endsWith('build_all_tier4_warehouse.py'));
+    assert.ok(headlessCalls[5][1].endsWith('build_all_tier5_mansion.py'));
     assert.equal(launchCalls.length, 1);
     assert.ok(launchCalls[0][1].endsWith('CouchToCartel.uproject') && launchCalls[0][2].endsWith('build_c2c_ue59_all.py'));
     assert.ok(run.steps.every((s) => s.status === 'ok'));

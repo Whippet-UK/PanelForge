@@ -231,7 +231,7 @@ export const JinkyC2cPipelineCard: React.FC<{
           <span>Jinky Build Full Project (Blender + UE 5.9 in 1 Go)</span>
           <InfoTooltip
             label="Build Full Project"
-            description="One-button automation: Jinky finds or creates your UE 5.9 .uproject, builds and exports all registered Blender packs (Stage 1 + Shared + Tier 2 + Tier 3 = 18 GLBs, live MCP or headless CLI), and opens UE 5.9 once to build L_Stage1_Couch, L_Tier2_Laundromat, and L_Tier3_GrowHouse with verified coordinates and flat grounding."
+            description="One-button automation: Jinky finds or creates your UE 5.9 .uproject, builds and exports all 6 Blender packs (Stage 1 + Shared + Tiers 2–5 = 28 GLBs, live MCP or headless CLI), and opens UE 5.9 once to build all 5 maps, WBP_C2C_HUD, BP_C2C_GameMode, and synced world_seed.json with verified coordinates and flat grounding."
           />
         </div>
         <button
@@ -316,8 +316,8 @@ export const JinkyC2cPipelineCard: React.FC<{
             {pendingMode === 'fix_ue59_layout'
               ? 'Reuses your exported .glb props and runs the fixed Rotator/grounding script in UE 5.9.'
               : pendingMode === 'blender_only'
-                ? 'Rebuilds & exports all registered Blender .glb packs (18 GLBs total, no duplicates).'
-                : 'Runs project check → all 4 Blender packs (18 GLBs) → single UE 5.9 launch building Tiers 1–3.'}
+                ? 'Rebuilds & exports all 6 registered Blender .glb packs (28 GLBs total, no duplicates).'
+                : 'Runs project check → all 6 Blender packs (28 GLBs) → single UE 5.9 launch building all 5 tiers + WBP_C2C_HUD + synced world_seed.json.'}
           </span>
           <div className="flex items-center gap-1.5">
             <button

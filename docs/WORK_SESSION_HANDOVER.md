@@ -1,8 +1,20 @@
+## 119. Tier 4 Warehouse, Tier 5 Mansion, Stage 1 polish & UE 5.9 HUD/systems — 2026-12-25 (v1.6.411)
+
+- **Built**:
+  - `scripts/blender_c2c_tier4_warehouse/` (`01_pallet_rack`, `02_rollup_door`, `03_forklift`, `04_office_booth` parked at `Y = 19.5`, single-source bundle, `manifest.json`, `README.md`).
+  - `scripts/blender_c2c_tier5_mansion/` (`01_vault_desk`, `02_infinity_pool`, `03_palm_cluster`, `04_luxury_coupe`, `05_helicopter`, `06_security_gate` parked at `Y = 25.5`, single-source bundle, `manifest.json`, `README.md`).
+  - `TIER4_LAYOUT` (`10/10`), `TIER5_LAYOUT` (`10/10`), and Stage 1 exterior Rusty Sedan curb slot (`8/8`) in `scripts/c2c_ue59_layout_math.py` (`46/46` placements verified with zero overlaps).
+  - `scripts/build_c2c_ue59_tier4_warehouse.py` (`/Game/Maps/L_Tier4_Warehouse`), `scripts/build_c2c_ue59_tier5_mansion.py` (`/Game/Maps/L_Tier5_Mansion`), Stage 1 exterior curb apron + `CrewPawn` + `RustySedan` placement in `scripts/build_c2c_ue59_stage1.py`.
+  - `scripts/c2c_ue59_systems_data.py` (pure-Python canonical 5-tier/3-route/2-recruit/4-rival seed, `WBP_C2C_HUD` spec, slot visibility rules, day-tick economy self-test) + `scripts/build_c2c_ue59_hud_and_systems.py` (writes `world_seed.json`, `wbp_c2c_hud_spec.json`, `c2c_gameplay_manifest.json` and creates `WBP_C2C_HUD` / `BP_C2C_GameMode` scaffolds).
+  - Wired everything into `scripts/build_c2c_ue59_all.py`, `server/services/jinky-c2c-pipeline.ts` (`C2C_BLENDER_PACKS`: **6 packs, `28` GLBs total**), `src/components/jinky/JinkyC2cPipelineCard.tsx`, and `tests/jinky-c2c-pipeline.test.ts`.
+- **Validation (Linux container)**: `22` `.py` files + all Tier 4 & Tier 5 `.json` payloads compiled cleanly, `c2c_ue59_layout_math.py` passed (`46/46` zero overlaps across all 5 maps), `c2c_ue59_systems_data.py` self-test passed, `15/15` targeted Node tests passed, `compile_applet` & `lint_applet` running/verified. No `.git` remote in container; pending sync.
+- **Exact next action**: User syncs/pulls `v1.6.398`–`v1.6.411` into `C:\PanelForge`, restarts PanelForge, closes UE 5.9, and clicks **Build Full Project** → **Approve & Build All** for full Windows acceptance (`28/28` GLBs, 5 maps, `WBP_C2C_HUD`, `BP_C2C_GameMode`, `world_seed.json`, and `UE59-002` flat grounding).
+
 ## 118. Tier 3 Suburban Grow House pack & UE 5.9 level — 2026-12-25 (v1.6.410)
 
 - **Built**: `scripts/blender_c2c_tier3_grow_house/` (`01_trim_bench`, `02_vent_duct_unit`, `03_blackout_curtain`, `04_soil_rack` parked at `Y = 14.5`, single-source bundle, `manifest.json`, `README.md`), `TIER3_LAYOUT` in `scripts/c2c_ue59_layout_math.py` (`10/10` zero-overlap verified), `scripts/build_c2c_ue59_tier3_grow_house.py` (`/Game/Maps/L_Tier3_GrowHouse` with all 6 `world_seed.json` slots reusing `GrowRack`, `WeaponWall`, `CashPallet`, `ProductCrate`, `RustySedan`, `CrewPawn`), appended to `scripts/build_c2c_ue59_all.py`, wired into `C2C_BLENDER_PACKS` (`18` GLBs total across 4 packs), `JinkyC2cPipelineCard.tsx`, and `tests/jinky-c2c-pipeline.test.ts`.
 - **Validation (Linux container)**: Python `py_compile`/JSON checks, `c2c_ue59_layout_math.py` (0 overlaps for Tiers 1–3), `15/15` targeted tests, `compile_applet`, and `lint_applet` passed. No `.git` remote in container; pending sync.
-- **Exact next action**: Build **Tier 4 — Distribution Warehouse** (`scripts/blender_c2c_tier4_warehouse/`, park at `Y = 19.5`, `TIER4_LAYOUT`, `scripts/build_c2c_ue59_tier4_warehouse.py`, wire into `build_c2c_ue59_all.py` & `C2C_BLENDER_PACKS`).
+- **Exact next action**: Build **Tier 4 — Distribution Warehouse** (`scripts/blender_c2c_tier4_warehouse/`, park at `Y = 19.5`, `TIER4_LAYOUT`, `scripts/build_c2c_ue59_tier4_warehouse.py`, wire into `build_c2c_ue59_all.py` and `C2C_BLENDER_PACKS`).
 
 ## 117. Shared coordinate validator, Tier 2 Laundromat & master UE 5.9 runner — 2026-12-25 (v1.6.409)
 

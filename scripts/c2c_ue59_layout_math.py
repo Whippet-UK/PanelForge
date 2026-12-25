@@ -107,6 +107,8 @@ STAGE1_LAYOUT: List[RectPlacement] = [
     RectPlacement("SM_C2C_ProductCrate", 125.0, 145.0, 110.0, 82.0, support_z=FLOOR_Z, yaw=0.0),
     RectPlacement("SM_C2C_WeaponWall", -110.0, -206.0, 150.0, 32.0, support_z=FLOOR_Z, yaw=0.0),
     RectPlacement("crew_idle_point", 15.0, 115.0, 68.0, 68.0, support_z=FLOOR_Z, yaw=0.0),
+    # Exterior street curb apron along +X open side (Rusty Sedan)
+    RectPlacement("slot_vehicle", 445.0, 20.0, 190.0, 430.0, support_z=OUTER_PAD_Z, yaw=90.0, ignore_room_bounds=True),
 ]
 
 # ---------------------------------------------------------------------------
@@ -156,10 +158,60 @@ TIER3_LAYOUT: List[RectPlacement] = [
     RectPlacement("slot_vehicle", 525.0, 15.0, 190.0, 430.0, support_z=OUTER_PAD_Z, yaw=90.0, ignore_room_bounds=True),
 ]
 
+# ---------------------------------------------------------------------------
+# Tier 4 — Distribution Warehouse (inner floor: X in [-440, 440], Y in [-340, 340])
+# Plus exterior loading-dock apron along +X (X in [450, 760]) for Cargo Van.
+# Required world_seed slots: slot_cash_pallet, slot_product_crate, slot_grow_rack,
+# slot_weapon_wall, slot_vehicle, crew_idle_point
+# ---------------------------------------------------------------------------
+TIER4_INNER_BOUNDS = (-440.0, 440.0, -340.0, 340.0)
+TIER4_LAYOUT: List[RectPlacement] = [
+    # Back wall (-X): roll-up bay door + heavy-duty pallet rack
+    RectPlacement("SM_C2C_RollupDoor", -414.0, -110.0, 40.0, 264.0, support_z=FLOOR_Z, yaw=90.0),
+    RectPlacement("SM_C2C_PalletRack", -384.0, 175.0, 92.0, 224.0, support_z=FLOOR_Z, yaw=90.0),
+    # Left wall (-Y): weapon wall rack + dispatch desk & filing cabinet
+    RectPlacement("SM_C2C_WeaponWall", -175.0, -304.0, 150.0, 32.0, support_z=FLOOR_Z, yaw=0.0),
+    RectPlacement("SM_C2C_OfficeBooth", 105.0, -280.0, 188.0, 94.0, support_z=FLOOR_Z, yaw=0.0),
+    # Interior warehouse floor
+    RectPlacement("slot_grow_rack", -135.0, -35.0, 170.0, 78.0, support_z=FLOOR_Z, yaw=0.0),
+    RectPlacement("SM_C2C_Forklift", -125.0, 155.0, 214.0, 120.0, support_z=FLOOR_Z, yaw=0.0),
+    RectPlacement("slot_cash_pallet", 235.0, -105.0, 120.0, 100.0, support_z=FLOOR_Z, yaw=0.0),
+    RectPlacement("slot_product_crate", 235.0, 150.0, 110.0, 82.0, support_z=FLOOR_Z, yaw=0.0),
+    RectPlacement("crew_idle_point", 75.0, 40.0, 68.0, 68.0, support_z=FLOOR_Z, yaw=0.0),
+    # Exterior loading dock apron on +X open side (Cargo Van)
+    RectPlacement("slot_vehicle", 590.0, 20.0, 210.0, 460.0, support_z=OUTER_PAD_Z, yaw=90.0, ignore_room_bounds=True),
+]
+
+# ---------------------------------------------------------------------------
+# Tier 5 — Fortified Hillside Mansion (inner terrace: X in [-480, 480], Y in [-380, 380])
+# Plus exterior private driveway (Luxury Coupe) & helipad (Helicopter) on +X edge.
+# Required world_seed slots: slot_cash_pallet, slot_product_crate, slot_weapon_wall,
+# slot_vehicle, crew_idle_point
+# ---------------------------------------------------------------------------
+TIER5_INNER_BOUNDS = (-480.0, 480.0, -380.0, 380.0)
+TIER5_LAYOUT: List[RectPlacement] = [
+    # Back wall (-X): fortified security arch + twin hillside palm planter
+    RectPlacement("SM_C2C_SecurityGate", -450.0, -120.0, 46.0, 244.0, support_z=FLOOR_Z, yaw=90.0),
+    RectPlacement("SM_C2C_PalmCluster", -385.0, 260.0, 154.0, 154.0, support_z=FLOOR_Z, yaw=0.0),
+    # Left wall (-Y): weapon wall rack + executive walnut & gold vault desk
+    RectPlacement("SM_C2C_WeaponWall", -165.0, -344.0, 150.0, 32.0, support_z=FLOOR_Z, yaw=0.0),
+    RectPlacement("SM_C2C_VaultDesk", 135.0, -295.0, 204.0, 118.0, support_z=FLOOR_Z, yaw=0.0),
+    # Villa terrace & open interior
+    RectPlacement("SM_C2C_InfinityPool", -140.0, 120.0, 324.0, 190.0, support_z=FLOOR_Z, yaw=0.0),
+    RectPlacement("slot_cash_pallet", 260.0, -110.0, 120.0, 100.0, support_z=FLOOR_Z, yaw=0.0),
+    RectPlacement("slot_product_crate", 260.0, 140.0, 110.0, 82.0, support_z=FLOOR_Z, yaw=0.0),
+    RectPlacement("crew_idle_point", 105.0, 10.0, 68.0, 68.0, support_z=FLOOR_Z, yaw=0.0),
+    # Exterior private driveway (Luxury Coupe) & helipad (Helicopter) on +X edge
+    RectPlacement("slot_vehicle", 625.0, -210.0, 200.0, 430.0, support_z=OUTER_PAD_Z, yaw=90.0, ignore_room_bounds=True),
+    RectPlacement("SM_C2C_Helicopter", 720.0, 275.0, 240.0, 460.0, support_z=OUTER_PAD_Z, yaw=90.0, ignore_room_bounds=True),
+]
+
 ALL_ROOM_LAYOUTS: Dict[str, Tuple[Tuple[float, float, float, float], List[RectPlacement]]] = {
     "L_Stage1_Couch": (STAGE1_INNER_BOUNDS, STAGE1_LAYOUT),
     "L_Tier2_Laundromat": (TIER2_INNER_BOUNDS, TIER2_LAYOUT),
     "L_Tier3_GrowHouse": (TIER3_INNER_BOUNDS, TIER3_LAYOUT),
+    "L_Tier4_Warehouse": (TIER4_INNER_BOUNDS, TIER4_LAYOUT),
+    "L_Tier5_Mansion": (TIER5_INNER_BOUNDS, TIER5_LAYOUT),
 }
 
 

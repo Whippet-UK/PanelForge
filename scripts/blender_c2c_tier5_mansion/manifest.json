@@ -1,0 +1,76 @@
+{
+  "pack": "c2c_tier5_mansion_blender",
+  "version": "1.0.0",
+  "blender_version": "5.x",
+  "export_dir": "C:\\PanelForge\\storage\\jinky-projects\\couch-to-cartel-ue59\\Content\\Models",
+  "bundles": {
+    "all": {
+      "py": "scripts/blender_c2c_tier5_mansion/build_all_tier5_mansion.py",
+      "json": "scripts/blender_c2c_tier5_mansion/all_tier5_mansion.json",
+      "props": [
+        "01_vault_desk",
+        "02_infinity_pool",
+        "03_palm_cluster",
+        "04_luxury_coupe",
+        "05_helicopter",
+        "06_security_gate"
+      ]
+    }
+  },
+  "props": [
+    {
+      "id": "01_vault_desk",
+      "name": "Executive Vault Desk",
+      "collection": "C2C_VaultDesk",
+      "glb": "SM_C2C_VaultDesk.glb",
+      "ue5_slot": "tier5_vault_desk",
+      "py": "scripts/blender_c2c_tier5_mansion/01_vault_desk.py",
+      "json": "scripts/blender_c2c_tier5_mansion/01_vault_desk.json"
+    },
+    {
+      "id": "02_infinity_pool",
+      "name": "Infinity Pool & Loungers",
+      "collection": "C2C_InfinityPool",
+      "glb": "SM_C2C_InfinityPool.glb",
+      "ue5_slot": "tier5_infinity_pool",
+      "py": "scripts/blender_c2c_tier5_mansion/02_infinity_pool.py",
+      "json": "scripts/blender_c2c_tier5_mansion/02_infinity_pool.json"
+    },
+    {
+      "id": "03_palm_cluster",
+      "name": "Twin Hillside Palm Trees Planter",
+      "collection": "C2C_PalmCluster",
+      "glb": "SM_C2C_PalmCluster.glb",
+      "ue5_slot": "tier5_palm_cluster",
+      "py": "scripts/blender_c2c_tier5_mansion/03_palm_cluster.py",
+      "json": "scripts/blender_c2c_tier5_mansion/03_palm_cluster.json"
+    },
+    {
+      "id": "04_luxury_coupe",
+      "name": "Exotic Luxury Coupe",
+      "collection": "C2C_LuxuryCoupe",
+      "glb": "SM_C2C_LuxuryCoupe.glb",
+      "ue5_slot": "slot_vehicle",
+      "py": "scripts/blender_c2c_tier5_mansion/04_luxury_coupe.py",
+      "json": "scripts/blender_c2c_tier5_mansion/04_luxury_coupe.json"
+    },
+    {
+      "id": "05_helicopter",
+      "name": "Executive Light Helicopter",
+      "collection": "C2C_Helicopter",
+      "glb": "SM_C2C_Helicopter.glb",
+      "ue5_slot": "tier5_helicopter",
+      "py": "scripts/blender_c2c_tier5_mansion/05_helicopter.py",
+      "json": "scripts/blender_c2c_tier5_mansion/05_helicopter.json"
+    },
+    {
+      "id": "06_security_gate",
+      "name": "Fortified Villa Security Arch",
+      "collection": "C2C_SecurityGate",
+      "glb": "SM_C2C_SecurityGate.glb",
+      "ue5_slot": "tier5_security_gate",
+      "py": "scripts/blender_c2c_tier5_mansion/06_security_gate.py",
+      "json": "scripts/blender_c2c_tier5_mansion/06_security_gate.json"
+    }
+  ]
+}

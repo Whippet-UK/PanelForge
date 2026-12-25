@@ -161,6 +161,10 @@ export const C2C_TIER2_BLENDER_BUNDLE = 'scripts/blender_c2c_tier2_laundromat/al
 export const C2C_TIER2_BLENDER_PY = 'scripts/blender_c2c_tier2_laundromat/build_all_tier2_laundromat.py';
 export const C2C_TIER3_BLENDER_BUNDLE = 'scripts/blender_c2c_tier3_grow_house/all_tier3_grow_house.json';
 export const C2C_TIER3_BLENDER_PY = 'scripts/blender_c2c_tier3_grow_house/build_all_tier3_grow_house.py';
+export const C2C_TIER4_BLENDER_BUNDLE = 'scripts/blender_c2c_tier4_warehouse/all_tier4_warehouse.json';
+export const C2C_TIER4_BLENDER_PY = 'scripts/blender_c2c_tier4_warehouse/build_all_tier4_warehouse.py';
+export const C2C_TIER5_BLENDER_BUNDLE = 'scripts/blender_c2c_tier5_mansion/all_tier5_mansion.json';
+export const C2C_TIER5_BLENDER_PY = 'scripts/blender_c2c_tier5_mansion/build_all_tier5_mansion.py';
 export const C2C_STAGE1_UNREAL_SCRIPT = 'scripts/build_c2c_ue59_stage1.py';
 export const C2C_MASTER_UNREAL_SCRIPT = 'scripts/build_c2c_ue59_all.py';
 export const C2C_HEADLESS_BLENDER_TIMEOUT_MS = 120_000;
@@ -193,6 +197,22 @@ export const C2C_TIER3_GLB_FILES = [
   'SM_C2C_VentDuctUnit.glb',
   'SM_C2C_BlackoutCurtain.glb',
   'SM_C2C_SoilRack.glb',
+] as const;
+
+export const C2C_TIER4_GLB_FILES = [
+  'SM_C2C_PalletRack.glb',
+  'SM_C2C_RollupDoor.glb',
+  'SM_C2C_Forklift.glb',
+  'SM_C2C_OfficeBooth.glb',
+] as const;
+
+export const C2C_TIER5_GLB_FILES = [
+  'SM_C2C_VaultDesk.glb',
+  'SM_C2C_InfinityPool.glb',
+  'SM_C2C_PalmCluster.glb',
+  'SM_C2C_LuxuryCoupe.glb',
+  'SM_C2C_Helicopter.glb',
+  'SM_C2C_SecurityGate.glb',
 ] as const;
 
 export const C2C_BLENDER_PACKS: readonly C2cBlenderPackSpec[] = [
@@ -228,6 +248,22 @@ export const C2C_BLENDER_PACKS: readonly C2cBlenderPackSpec[] = [
     bundlePy: C2C_TIER3_BLENDER_PY,
     glbFiles: C2C_TIER3_GLB_FILES,
   },
+  {
+    id: 'tier4_warehouse',
+    stepId: 'blender_build_tier4_warehouse',
+    label: 'Blender 5.x — Tier 4 Warehouse (4 GLBs)',
+    bundleJson: C2C_TIER4_BLENDER_BUNDLE,
+    bundlePy: C2C_TIER4_BLENDER_PY,
+    glbFiles: C2C_TIER4_GLB_FILES,
+  },
+  {
+    id: 'tier5_mansion',
+    stepId: 'blender_build_tier5_mansion',
+    label: 'Blender 5.x — Tier 5 Hillside Mansion (6 GLBs)',
+    bundleJson: C2C_TIER5_BLENDER_BUNDLE,
+    bundlePy: C2C_TIER5_BLENDER_PY,
+    glbFiles: C2C_TIER5_GLB_FILES,
+  },
 ];
 
 export const C2C_ALL_GLB_FILES = [
@@ -235,6 +271,8 @@ export const C2C_ALL_GLB_FILES = [
   ...C2C_SHARED_GLB_FILES,
   ...C2C_TIER2_GLB_FILES,
   ...C2C_TIER3_GLB_FILES,
+  ...C2C_TIER4_GLB_FILES,
+  ...C2C_TIER5_GLB_FILES,
 ] as const;
 
 export function sanitizeC2cPipelineMode(raw: unknown): C2cPipelineMode | null {
@@ -790,7 +828,7 @@ export async function runC2cStage1Pipeline(
               durationMs: Date.now() - t0,
               summary: mode === 'fix_ue59_layout'
                 ? `Launched UE 5.9 with ${targetUnrealRelScript} automatically (~15–45s).`
-                : `Launched UE 5.9 ONCE with ${targetUnrealRelScript} to build L_Stage1_Couch, L_Tier2_Laundromat, and L_Tier3_GrowHouse with verified coordinates and flat grounding.`,
+                : `Launched UE 5.9 ONCE with ${targetUnrealRelScript} to build all 5 tiers (L_Stage1_Couch, L_Tier2_Laundromat, L_Tier3_GrowHouse, L_Tier4_Warehouse, L_Tier5_Mansion), WBP_C2C_HUD, BP_C2C_GameMode, and synced world_seed.json.`,
               detail: `Executable: ${unrealExe}\nProject: ${uprojectPath}\nScript: ${absUnrealScript}\n${mcpDetail}`,
             });
           } catch (launchErr) {

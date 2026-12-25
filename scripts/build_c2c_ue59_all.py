@@ -14,6 +14,9 @@ UE59_BUILD_SCRIPTS = [
     "build_c2c_ue59_stage1.py",
     "build_c2c_ue59_tier2_laundromat.py",
     "build_c2c_ue59_tier3_grow_house.py",
+    "build_c2c_ue59_tier4_warehouse.py",
+    "build_c2c_ue59_tier5_mansion.py",
+    "build_c2c_ue59_hud_and_systems.py",
 ]
 
 

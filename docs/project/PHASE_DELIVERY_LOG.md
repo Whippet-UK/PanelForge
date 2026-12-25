@@ -1,3 +1,30 @@
+## v1.6.411 — 2026-12-25 — Tier 4 Warehouse, Tier 5 Mansion, Stage 1 polish & UE 5.9 HUD/systems (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Complete all remaining C2C tiers, Stage 1 curb polish, and UE 5.9 `WBP_C2C_HUD` / `BP_C2C_GameMode` / synced `world_seed.json` wired into the single `Build Full Project` button (`28` GLBs across `6` packs, `5` verified maps).
+
+### Files changed
+- `scripts/blender_c2c_tier4_warehouse/*` (4 `.py`, 4 `.json`, `build_all_tier4_warehouse.py`, `all_tier4_warehouse.json`, `manifest.json`, `README.md`)
+- `scripts/blender_c2c_tier5_mansion/*` (6 `.py`, 6 `.json`, `build_all_tier5_mansion.py`, `all_tier5_mansion.json`, `manifest.json`, `README.md`)
+- `scripts/c2c_ue59_layout_math.py`
+- `scripts/c2c_ue59_systems_data.py`
+- `scripts/build_c2c_ue59_stage1.py`
+- `scripts/build_c2c_ue59_tier4_warehouse.py`
+- `scripts/build_c2c_ue59_tier5_mansion.py`
+- `scripts/build_c2c_ue59_hud_and_systems.py`
+- `scripts/build_c2c_ue59_all.py`
+- `server/services/jinky-c2c-pipeline.ts`
+- `src/components/jinky/JinkyC2cPipelineCard.tsx`
+- `tests/jinky-c2c-pipeline.test.ts`
+- `docs/project/C2C_UE59_BUILD_STATUS.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+`22` `.py` files + all Tier 4 & Tier 5 `.json` payloads compiled, `c2c_ue59_layout_math.py` (`46/46`, 0 overlaps), `c2c_ue59_systems_data.py` self-test, `15/15` targeted Node tests, `compile_applet`, and `lint_applet` passed in Linux. No `.git` remote access here.
+
 ## v1.6.410 — 2026-12-25 — Tier 3 Suburban Grow House pack & UE 5.9 level (PENDING LOCAL / NOT CONFIRMED UPLOADED)
 
 ### Intent

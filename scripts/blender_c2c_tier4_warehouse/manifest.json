@@ -1,0 +1,56 @@
+{
+  "pack": "c2c_tier4_warehouse_blender",
+  "version": "1.0.0",
+  "blender_version": "5.x",
+  "export_dir": "C:\\PanelForge\\storage\\jinky-projects\\couch-to-cartel-ue59\\Content\\Models",
+  "bundles": {
+    "all": {
+      "py": "scripts/blender_c2c_tier4_warehouse/build_all_tier4_warehouse.py",
+      "json": "scripts/blender_c2c_tier4_warehouse/all_tier4_warehouse.json",
+      "props": [
+        "01_pallet_rack",
+        "02_rollup_door",
+        "03_forklift",
+        "04_office_booth"
+      ]
+    }
+  },
+  "props": [
+    {
+      "id": "01_pallet_rack",
+      "name": "Heavy-Duty Pallet Rack",
+      "collection": "C2C_PalletRack",
+      "glb": "SM_C2C_PalletRack.glb",
+      "ue5_slot": "tier4_pallet_rack",
+      "py": "scripts/blender_c2c_tier4_warehouse/01_pallet_rack.py",
+      "json": "scripts/blender_c2c_tier4_warehouse/01_pallet_rack.json"
+    },
+    {
+      "id": "02_rollup_door",
+      "name": "Corrugated Roll-Up Loading Bay Door",
+      "collection": "C2C_RollupDoor",
+      "glb": "SM_C2C_RollupDoor.glb",
+      "ue5_slot": "tier4_rollup_door",
+      "py": "scripts/blender_c2c_tier4_warehouse/02_rollup_door.py",
+      "json": "scripts/blender_c2c_tier4_warehouse/02_rollup_door.json"
+    },
+    {
+      "id": "03_forklift",
+      "name": "Compact Warehouse Forklift",
+      "collection": "C2C_Forklift",
+      "glb": "SM_C2C_Forklift.glb",
+      "ue5_slot": "tier4_forklift",
+      "py": "scripts/blender_c2c_tier4_warehouse/03_forklift.py",
+      "json": "scripts/blender_c2c_tier4_warehouse/03_forklift.json"
+    },
+    {
+      "id": "04_office_booth",
+      "name": "Dispatch Desk & Filing Cabinet",
+      "collection": "C2C_OfficeBooth",
+      "glb": "SM_C2C_OfficeBooth.glb",
+      "ue5_slot": "tier4_office_booth",
+      "py": "scripts/blender_c2c_tier4_warehouse/04_office_booth.py",
+      "json": "scripts/blender_c2c_tier4_warehouse/04_office_booth.json"
+    }
+  ]
+}

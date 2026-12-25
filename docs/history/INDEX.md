@@ -1,3 +1,7 @@
+## 2026-12-25 — v1.6.411 Tier 4 Warehouse, Tier 5 Mansion, Stage 1 polish & UE 5.9 HUD/systems
+
+- Added `scripts/blender_c2c_tier4_warehouse/` (4 GLBs at `Y=19.5`), `scripts/blender_c2c_tier5_mansion/` (6 GLBs at `Y=25.5`), Stage 1 curb polish, `c2c_ue59_systems_data.py` + `build_c2c_ue59_hud_and_systems.py`, `TIER4_LAYOUT`/`TIER5_LAYOUT` (`46/46` 0-overlap), and wired all 6 packs (`28` GLBs) + 5 maps + HUD/systems into `Build Full Project`.
+
 ## 2026-12-25 — v1.6.410 Tier 3 Suburban Grow House pack & verified UE 5.9 level
 
 - Added `scripts/blender_c2c_tier3_grow_house/` (4 GLBs at `Y=14.5`), `TIER3_LAYOUT` (`10/10` 0-overlap), `build_c2c_ue59_tier3_grow_house.py`, and wired into `build_c2c_ue59_all.py` + `Build Full Project` (`18` GLBs total).
