@@ -76,6 +76,25 @@ export const JinkyMcpAdapterPanel: React.FC<{
     }
   };
 
+  const registerBlenderMcp = async () => {
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch('/api/jinky/blender-mcp/register', { method: 'POST' });
+      const data = await response.json() as { alreadyRegistered?: boolean; endpoint?: string; error?: string };
+      if (!response.ok) throw new Error(data.error || 'Could not register Blender MCP bridge.');
+      setNotice(
+        data.alreadyRegistered
+          ? `Blender MCP (9876) is already registered (${data.endpoint}). Click Discover to load tools.`
+          : `Registered Blender MCP (9876) bridge (${data.endpoint}). Click Discover, then enable & allowlist tools.`,
+      );
+      onActivity?.('Registered Blender MCP (9876)', data.endpoint ?? '');
+      await loadStatus();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not register Blender MCP bridge.');
+    }
+  };
+
   const updateAllowlist = async (server: McpServerConfig, patch: { enabled?: boolean; allowedTools?: string[] }) => {
     setBusyId(server.id);
     setError('');
@@ -198,14 +217,25 @@ export const JinkyMcpAdapterPanel: React.FC<{
             description="Connects strictly to user-registered loopback HTTP JSON-RPC 2.0 MCP servers (127.0.0.1 / localhost). New servers start disabled with zero allowlisted tools; every tool invocation requires explicit allowlisting and confirmation. No remote URLs or arbitrary command spawning."
           />
         </div>
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => void loadStatus()}
-          className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} /> Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void registerBlenderMcp()}
+            className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
+            title="Register the local loopback bridge for Blender MCP add-on on TCP port 9876"
+          >
+            <Plus className="h-3 w-3" /> Add Blender (9876)
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void loadStatus()}
+            className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
+        </div>
       </div>
 
       <div className="grid gap-1.5 sm:grid-cols-[160px_1fr_auto]">
