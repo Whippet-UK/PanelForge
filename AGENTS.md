@@ -112,4 +112,10 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
   2. The **exact copy-paste code, JSON, file path, or command** required — even if it was already mentioned earlier in the conversation.
   3. One short line describing what they should see when it succeeds.
 
+## Couch to Cartel (UE 5.9 + Blender) live resume checkpoint (user-approved 2026-12-25)
+- Maintain `docs/project/C2C_UE59_BUILD_STATUS.md` as the single source of truth for **Couch to Cartel** progress across Blender 5.3.1, UE 5.9, and the **Build Full Project** button (`server/services/jinky-c2c-pipeline.ts`).
+- Before starting any C2C build task, read Section 0 (`Active / Interrupted Task`) and Section 3 (`Master Build Checklist`) of that file.
+- Because the user may hit free-plan token limits or switch AIs mid-task, update Section 0 **before** large multi-file edits (marking what is in progress and the exact next file/step) and **immediately after** finishing or stopping (separating **CONFIRMED (Windows)**, **VERIFIED (Linux only)**, and **NOT BUILT**).
+
+
 

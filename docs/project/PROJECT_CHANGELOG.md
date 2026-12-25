@@ -7,6 +7,41 @@
 
 ---
 
+## v1.6.410 — 2026-12-25 — Tier 3 Suburban Grow House Pack & Verified UE 5.9 Level (`18` GLBs)
+
+- **New 1-shot Blender 5.x pack (`scripts/blender_c2c_tier3_grow_house/`)**: `SM_C2C_TrimBench`, `SM_C2C_VentDuctUnit`, `SM_C2C_BlackoutCurtain`, `SM_C2C_SoilRack` parked cleanly at `Y = 14.5` with single-source bundle, `manifest.json`, and `README.md`.
+- **Verified UE 5.9 level (`scripts/c2c_ue59_layout_math.py`, `scripts/build_c2c_ue59_tier3_grow_house.py`)**: `TIER3_LAYOUT` (`10/10` zero-overlap verified) builds `/Game/Maps/L_Tier3_GrowHouse` with all 6 `world_seed.json` slots (`GrowRack`, `WeaponWall`, `CashPallet`, `ProductCrate`, `RustySedan`, `CrewPawn`).
+- **Wired into Build Full Project**: Appended to `scripts/build_c2c_ue59_all.py`, `C2C_BLENDER_PACKS` (`18` GLBs total across 4 packs), `JinkyC2cPipelineCard.tsx`, and `tests/jinky-c2c-pipeline.test.ts`.
+- Files: `scripts/blender_c2c_tier3_grow_house/*`, `scripts/c2c_ue59_layout_math.py`, `scripts/build_c2c_ue59_tier3_grow_house.py`, `scripts/build_c2c_ue59_all.py`, `server/services/jinky-c2c-pipeline.ts`, `src/components/jinky/JinkyC2cPipelineCard.tsx`, `tests/jinky-c2c-pipeline.test.ts`, `docs/project/C2C_UE59_BUILD_STATUS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Python `py_compile`/JSON checks, `c2c_ue59_layout_math.py` (0 overlaps across Tiers 1–3), `15/15` targeted tests, `compile_applet`, and `lint_applet` passed in Linux. Windows build deferred by user until all packs complete.
+- Dependencies: none.
+
+## v1.6.409 — 2026-12-25 — Shared Coordinate Validator, Tier 2 Downtown Laundromat & Master Single-Launch UE 5.9 Runner (`14` GLBs)
+
+- **Shared coordinate & grounding safety**: Added pure-Python `scripts/c2c_ue59_layout_math.py` (verifies room bounds, wall clearances, and zero floor-footprint overlaps before UE 5.9 runs) and `scripts/c2c_ue59_helpers.py` (permanently enforces keyword `unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw)` + post-rotation bounding-box grounding for every future tier).
+- **Tier 2 Downtown Laundromat (`scripts/blender_c2c_tier2_laundromat/`, `scripts/build_c2c_ue59_tier2_laundromat.py`)**: 1-shot Blender 5.x pack parked cleanly at `Y = 9.5` (`SM_C2C_WasherBank`, `SM_C2C_DryerStack`, `SM_C2C_FoldingCounter`, `SM_C2C_LaundromatSign`) + `/Game/Maps/L_Tier2_Laundromat` builder reusing shared `CashPallet`, `ProductCrate`, `CargoVan` (curb apron), and `CrewPawn`.
+- **Single-launch master runner (`scripts/build_c2c_ue59_all.py`)**: Runs Stage 1 + Tier 2 in one UE 5.9 launch; wired into `server/services/jinky-c2c-pipeline.ts` (`C2C_BLENDER_PACKS`, `14` GLBs total), `src/components/jinky/JinkyC2cPipelineCard.tsx`, and `tests/jinky-c2c-pipeline.test.ts`.
+- Files: `scripts/c2c_ue59_layout_math.py`, `scripts/c2c_ue59_helpers.py`, `scripts/blender_c2c_tier2_laundromat/*`, `scripts/build_c2c_ue59_tier2_laundromat.py`, `scripts/build_c2c_ue59_all.py`, `server/services/jinky-c2c-pipeline.ts`, `src/components/jinky/JinkyC2cPipelineCard.tsx`, `tests/jinky-c2c-pipeline.test.ts`, `docs/project/C2C_UE59_BUILD_STATUS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Python `py_compile`/JSON checks, `python3 scripts/c2c_ue59_layout_math.py` (`L_Stage1_Couch` 7/7 + `L_Tier2_Laundromat` 8/8 clean), `15/15` targeted Node tests, `compile_applet`, and `lint_applet` passed in Linux container. Windows build deferred by user until all packs complete.
+- Dependencies: none.
+
+## v1.6.408 — 2026-12-25 — Shared Props & Vehicles 1-Shot Blender Pack + Data-Driven Pipeline (`10` GLBs)
+
+- **New 1-shot Blender 5.x pack (`scripts/blender_c2c_shared_props/`)**: Added individual `.py` + `.json`, single-source `build_all_shared_props.py` / `all_shared_props.json`, `manifest.json`, and `README.md` for `01_grow_rack` (`SM_C2C_GrowRack.glb`, `slot_grow_rack`), `02_rusty_sedan` (`SM_C2C_RustySedan.glb`, `slot_vehicle_sedan`), `03_cargo_van` (`SM_C2C_CargoVan.glb`, `slot_vehicle`), and `04_crew_pawn` (`SM_C2C_CrewPawn.glb`, `crew_idle_point`). Each script removes/recreates its own collection (no duplicates) and sits non-overlapping at `Y = 4.5`.
+- **Pack-driven Build Full Project (`server/services/jinky-c2c-pipeline.ts`, `src/components/jinky/JinkyC2cPipelineCard.tsx`)**: Added `C2C_BLENDER_PACKS` so every registered pack executes automatically (live MCP or headless CLI fallback) and reports combined GLB inventory (`10` total). Updated UI copy and `tests/jinky-c2c-pipeline.test.ts` (asserting 4-step live MCP run, 2-pack headless CLI fallback, and `totalCount === 10`).
+- **Updated resume checkpoint (`docs/project/C2C_UE59_BUILD_STATUS.md`)**: Practiced advance-bookmark rule before editing and updated Sections 0–3 on completion.
+- Files: `scripts/blender_c2c_shared_props/*`, `server/services/jinky-c2c-pipeline.ts`, `src/components/jinky/JinkyC2cPipelineCard.tsx`, `tests/jinky-c2c-pipeline.test.ts`, `docs/project/C2C_UE59_BUILD_STATUS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Python `py_compile`, JSON round-trip compile, `manifest.json` check, `15/15` targeted Node tests, `compile_applet`, and `lint_applet` (`tsc --noEmit`) passed in Linux container. Live Windows Blender/UE 5.9 execution pending.
+- Dependencies: none.
+
+## v1.6.407 — 2026-12-25 — C2C Single-Source Build Status & Free-Plan AI Resume Checkpoint
+
+- **New single-source checkpoint (`docs/project/C2C_UE59_BUILD_STATUS.md`)**: Recorded exact current build point, verified environment/paths, Windows-confirmed vs Linux-only vs not-built status table, complete remaining-work checklist grounded in `server/services/jinky-godot-syndicate-data.ts` (`friends_couch`, `downtown_laundromat`, `suburban_grow_house`, `distribution_warehouse`, `fortified_hillside_mansion`, shared props, `WBP_C2C_HUD`, economy/gameplay wiring), known technical pitfalls, and a low-token update-before-large-edits protocol so any AI can resume cleanly after interruption.
+- **Indexed across AI entry points**: Linked `docs/project/C2C_UE59_BUILD_STATUS.md` in `AI_START_HERE.md` (required reading order) and `AGENTS.md` (mandatory update rule for all C2C work).
+- Files: `docs/project/C2C_UE59_BUILD_STATUS.md`, `AI_START_HERE.md`, `AGENTS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Documentation-only update; cross-checked all tier IDs, slots, paths, and asset filenames directly against repository files (`manifest.json`, `jinky-godot-syndicate-data.ts`, `jinky-godot-syndicate.ts`, `jinky-unreal-mcp.ts`). Prior code verification (`v1.6.406`) stands at `15/15` targeted tests, `compile_applet`, and `lint_applet` passed.
+- Dependencies: none.
+
 ## v1.6.406 — 2026-12-25 — True Single-Button "Build Full Project" (Auto-Scaffold + Live/Headless Blender + UE 5.9 Auto-Launch)
 
 - **Upgraded `server/services/jinky-c2c-pipeline.ts`**: Added `build_full_project` mode so the user only pulls updates and clicks **Build Full Project**:

@@ -1,3 +1,39 @@
+## 118. Tier 3 Suburban Grow House pack & UE 5.9 level — 2026-12-25 (v1.6.410)
+
+- **Built**: `scripts/blender_c2c_tier3_grow_house/` (`01_trim_bench`, `02_vent_duct_unit`, `03_blackout_curtain`, `04_soil_rack` parked at `Y = 14.5`, single-source bundle, `manifest.json`, `README.md`), `TIER3_LAYOUT` in `scripts/c2c_ue59_layout_math.py` (`10/10` zero-overlap verified), `scripts/build_c2c_ue59_tier3_grow_house.py` (`/Game/Maps/L_Tier3_GrowHouse` with all 6 `world_seed.json` slots reusing `GrowRack`, `WeaponWall`, `CashPallet`, `ProductCrate`, `RustySedan`, `CrewPawn`), appended to `scripts/build_c2c_ue59_all.py`, wired into `C2C_BLENDER_PACKS` (`18` GLBs total across 4 packs), `JinkyC2cPipelineCard.tsx`, and `tests/jinky-c2c-pipeline.test.ts`.
+- **Validation (Linux container)**: Python `py_compile`/JSON checks, `c2c_ue59_layout_math.py` (0 overlaps for Tiers 1–3), `15/15` targeted tests, `compile_applet`, and `lint_applet` passed. No `.git` remote in container; pending sync.
+- **Exact next action**: Build **Tier 4 — Distribution Warehouse** (`scripts/blender_c2c_tier4_warehouse/`, park at `Y = 19.5`, `TIER4_LAYOUT`, `scripts/build_c2c_ue59_tier4_warehouse.py`, wire into `build_c2c_ue59_all.py` & `C2C_BLENDER_PACKS`).
+
+## 117. Shared coordinate validator, Tier 2 Laundromat & master UE 5.9 runner — 2026-12-25 (v1.6.409)
+
+- **User preference recorded**: User will **wait to run Windows build until all planned C2C packs/levels are finished** and emphasized keeping asset coordinates tightly coordinated to prevent overlap/rotation bugs.
+- **Built**:
+  - `scripts/c2c_ue59_layout_math.py`: pure-Python overlap, wall-clearance, and support-Z validator (verified `L_Stage1_Couch` 7/7 and `L_Tier2_Laundromat` 8/8 clean).
+  - `scripts/c2c_ue59_helpers.py`: shared UE 5.9 helper enforcing keyword `unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw)` + post-rotation combined bounding-box grounding.
+  - `scripts/blender_c2c_tier2_laundromat/`: 1-shot Blender 5.x pack (WasherBank, DryerStack, FoldingCounter, LaundromatSign, parked at `Y = 9.5`, `.py`/`.json`/`build_all_*`/`manifest.json`/`README.md`).
+  - `scripts/build_c2c_ue59_tier2_laundromat.py` (`/Game/Maps/L_Tier2_Laundromat`, reusing shared `CashPallet`, `ProductCrate`, `CargoVan`, `CrewPawn`).
+  - `scripts/build_c2c_ue59_all.py`: master UE 5.9 runner opening Unreal **once** for all registered maps.
+  - Wired into `server/services/jinky-c2c-pipeline.ts` (`14` GLBs across 3 packs, targeting `build_c2c_ue59_all.py`), `JinkyC2cPipelineCard.tsx`, and `tests/jinky-c2c-pipeline.test.ts`.
+- **Validation (Linux container)**: Python `py_compile`/JSON checks, `python3 scripts/c2c_ue59_layout_math.py` (clean zero-overlap proof for both levels), `15/15` targeted Node tests, `compile_applet`, and `lint_applet` (`tsc --noEmit`) passed. Live Windows build deferred by user until all packs complete.
+- **Git / Delivery status (limitation)**: AI Studio container has no `.git` remote; `v1.6.398`–`v1.6.409` remain pending sync.
+- **Exact next action**: Build **Tier 3 — Suburban Grow House** (`scripts/blender_c2c_tier3_grow_house/`, `TIER3_LAYOUT`, `scripts/build_c2c_ue59_tier3_grow_house.py`, add to `build_c2c_ue59_all.py` and `C2C_BLENDER_PACKS`).
+
+## 116. Shared Props & Vehicles pack wired into Build Full Project — 2026-12-25 (v1.6.408)
+
+- **Built**: Created 1-shot Blender 5.x pack `scripts/blender_c2c_shared_props/` (`01_grow_rack`, `02_rusty_sedan`, `03_cargo_van`, `04_crew_pawn`, `.py` + `.json`, single-source `build_all_shared_props.py` / `all_shared_props.json`, `manifest.json`, `README.md`). Refactored `server/services/jinky-c2c-pipeline.ts` to use a data-driven `C2C_BLENDER_PACKS` array (now building **Stage 1 + Shared Props = 10 GLBs** automatically via live MCP or headless CLI) and updated `src/components/jinky/JinkyC2cPipelineCard.tsx` and `tests/jinky-c2c-pipeline.test.ts`.
+- **Bookmark protocol**: Used advance bookmark in `docs/project/C2C_UE59_BUILD_STATUS.md` Section 0 **before** edits and cleared it back to clean stopping point after verification passed.
+- **Validation (Linux container)**: All `.py` compiled with `py_compile`, all `.json` round-trip compiled, `manifest.json` parsed, `__pycache__` removed; `15/15` targeted Node tests (`jinky-c2c-pipeline`, `jinky-blender-mcp`, `jinky-unreal-mcp`, `jinky-mcp-adapter`), `compile_applet`, and `lint_applet` (`tsc --noEmit`) passed with zero errors. Live Windows export/UE run pending.
+- **Git / Delivery status (limitation)**: AI Studio container has no `.git` remote; `v1.6.398`–`v1.6.408` remain pending sync.
+- **Exact next action**: User syncs/pulls to `C:\PanelForge`, restarts PanelForge, closes UE 5.9, clicks **Build Full Project** → **Approve & Build All**, and confirms 10/10 GLBs + flat grounded couch/table (`UE59-002`). Next pack in order: Tier 2 `downtown_laundromat`.
+
+## 115. C2C single-source build status & AI resume checkpoint — 2026-12-25 (v1.6.407)
+
+- **User intent**: Ensure every completed item, pending Windows test, and remaining build task is recorded cleanly so any AI can resume instantly if tokens run out mid-task (free plan) or the user switches tools.
+- **Built**: Created `docs/project/C2C_UE59_BUILD_STATUS.md` covering Section 0 (`Active / Interrupted Task`), exact verified paths/endpoints, status table distinguishing **CONFIRMED (Windows)** vs **VERIFIED (Linux only)** vs **NOT BUILT**, master remaining-work checklist across all 5 repo tiers (`friends_couch`, `downtown_laundromat`, `suburban_grow_house`, `distribution_warehouse`, `fortified_hillside_mansion`), shared props (`slot_grow_rack`, `slot_vehicle`, `crew_idle_point`), `WBP_C2C_HUD`/gameplay wiring, and all known technical gotchas. Linked from `AI_START_HERE.md` and `AGENTS.md` (with mandatory update-before-large-edits rule).
+- **Not changed**: No application source code, scripts, or dependencies changed (`compile_applet` / `lint_applet` / `15/15` targeted tests remain green from `v1.6.406`).
+- **Git / Delivery status (limitation)**: AI Studio container has no `.git` remote; `v1.6.398`–`v1.6.407` remain pending sync to `C:\PanelForge`.
+- **Exact next action**: User pulls latest updates into `C:\PanelForge`, restarts PanelForge, closes UE 5.9, runs **Build Full Project** → **Approve & Build All**, and confirms `UE59-002` (couch & coffee table flat on rug in `/Game/Maps/L_Stage1_Couch`). Next AI reads `docs/project/C2C_UE59_BUILD_STATUS.md` first.
+
 ## 114. True single-button "Build Full Project" engine — 2026-12-25 (v1.6.406)
 
 - **User intent**: Zero manual step-by-step clicks — pull updates and click one **Build Full Project** button so Jinky runs Blender + UE 5.9 in one go.

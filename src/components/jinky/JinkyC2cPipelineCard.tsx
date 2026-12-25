@@ -231,7 +231,7 @@ export const JinkyC2cPipelineCard: React.FC<{
           <span>Jinky Build Full Project (Blender + UE 5.9 in 1 Go)</span>
           <InfoTooltip
             label="Build Full Project"
-            description="One-button automation: Jinky finds or creates your UE 5.9 .uproject, builds and exports all 6 Blender props (via live Blender MCP or automatic headless Blender CLI if closed), and runs the fixed UE 5.9 Stage 1 diorama builder (via live UE 5.9 MCP or by auto-launching UE 5.9 with -ExecutePythonScript when closed). Zero JSON pasting."
+            description="One-button automation: Jinky finds or creates your UE 5.9 .uproject, builds and exports all registered Blender packs (Stage 1 + Shared + Tier 2 + Tier 3 = 18 GLBs, live MCP or headless CLI), and opens UE 5.9 once to build L_Stage1_Couch, L_Tier2_Laundromat, and L_Tier3_GrowHouse with verified coordinates and flat grounding."
           />
         </div>
         <button
@@ -314,10 +314,10 @@ export const JinkyC2cPipelineCard: React.FC<{
           <span>
             Approve <strong>{MODE_LABELS[pendingMode]}</strong>?{' '}
             {pendingMode === 'fix_ue59_layout'
-              ? 'Reuses your 6 exported .glb props and runs the fixed Rotator/grounding script in UE 5.9.'
+              ? 'Reuses your exported .glb props and runs the fixed Rotator/grounding script in UE 5.9.'
               : pendingMode === 'blender_only'
-                ? 'Rebuilds & exports all 6 Blender .glb props (live MCP or headless CLI, no duplicates).'
-                : 'Runs project check → Blender 6-prop build (live or headless) → UE 5.9 Stage 1 diorama with flat grounded couch & table.'}
+                ? 'Rebuilds & exports all registered Blender .glb packs (18 GLBs total, no duplicates).'
+                : 'Runs project check → all 4 Blender packs (18 GLBs) → single UE 5.9 launch building Tiers 1–3.'}
           </span>
           <div className="flex items-center gap-1.5">
             <button

@@ -1,3 +1,19 @@
+## 2026-12-25 — v1.6.410 Tier 3 Suburban Grow House pack & verified UE 5.9 level
+
+- Added `scripts/blender_c2c_tier3_grow_house/` (4 GLBs at `Y=14.5`), `TIER3_LAYOUT` (`10/10` 0-overlap), `build_c2c_ue59_tier3_grow_house.py`, and wired into `build_c2c_ue59_all.py` + `Build Full Project` (`18` GLBs total).
+
+## 2026-12-25 — v1.6.409 coordinate validator, Tier 2 Laundromat & master UE 5.9 runner
+
+- Added `c2c_ue59_layout_math.py` (0-overlap check), `c2c_ue59_helpers.py` (yaw-only Rotator + grounding), `scripts/blender_c2c_tier2_laundromat/`, `build_c2c_ue59_tier2_laundromat.py`, and single-launch `build_c2c_ue59_all.py` (`14` GLBs wired into Build Full Project).
+
+## 2026-12-25 — v1.6.408 shared props & vehicles pack wired into Build Full Project
+
+- Added `scripts/blender_c2c_shared_props/` (Grow Rack, Rusty Sedan, Cargo Van, Crew Pawn) and refactored `jinky-c2c-pipeline.ts` around `C2C_BLENDER_PACKS` (`10` GLBs total across Stage 1 + Shared).
+
+## 2026-12-25 — v1.6.407 C2C single-source build status & AI resume checkpoint
+
+- Added `docs/project/C2C_UE59_BUILD_STATUS.md` (indexed in `AI_START_HERE.md` and `AGENTS.md`) tracking exact Windows-confirmed vs Linux-only vs unbuilt C2C tiers/assets/HUD and an interruption-safe Section 0 resume box.
+
 ## 2026-12-25 — v1.6.406 single-button "Build Full Project" automation
 
 - Upgraded `jinky-c2c-pipeline.ts` and `JinkyC2cPipelineCard.tsx` with auto-scaffolded `.uproject`, headless Blender CLI fallback, and UE 5.9 `-ExecutePythonScript` auto-launch.

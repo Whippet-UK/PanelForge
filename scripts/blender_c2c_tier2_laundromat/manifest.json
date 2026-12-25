@@ -1,0 +1,56 @@
+{
+  "pack": "c2c_tier2_laundromat_blender",
+  "version": "1.0.0",
+  "blender_version": "5.x",
+  "export_dir": "C:\\PanelForge\\storage\\jinky-projects\\couch-to-cartel-ue59\\Content\\Models",
+  "bundles": {
+    "all": {
+      "py": "scripts/blender_c2c_tier2_laundromat/build_all_tier2_laundromat.py",
+      "json": "scripts/blender_c2c_tier2_laundromat/all_tier2_laundromat.json",
+      "props": [
+        "01_washer_bank",
+        "02_dryer_stack",
+        "03_folding_counter",
+        "04_laundromat_sign"
+      ]
+    }
+  },
+  "props": [
+    {
+      "id": "01_washer_bank",
+      "name": "Commercial Washer Bank",
+      "collection": "C2C_WasherBank",
+      "glb": "SM_C2C_WasherBank.glb",
+      "ue5_slot": "tier2_washer_bank",
+      "py": "scripts/blender_c2c_tier2_laundromat/01_washer_bank.py",
+      "json": "scripts/blender_c2c_tier2_laundromat/01_washer_bank.json"
+    },
+    {
+      "id": "02_dryer_stack",
+      "name": "Stacked Dryer Bank",
+      "collection": "C2C_DryerStack",
+      "glb": "SM_C2C_DryerStack.glb",
+      "ue5_slot": "tier2_dryer_stack",
+      "py": "scripts/blender_c2c_tier2_laundromat/02_dryer_stack.py",
+      "json": "scripts/blender_c2c_tier2_laundromat/02_dryer_stack.json"
+    },
+    {
+      "id": "03_folding_counter",
+      "name": "Folding Counter & Register",
+      "collection": "C2C_FoldingCounter",
+      "glb": "SM_C2C_FoldingCounter.glb",
+      "ue5_slot": "tier2_folding_counter",
+      "py": "scripts/blender_c2c_tier2_laundromat/03_folding_counter.py",
+      "json": "scripts/blender_c2c_tier2_laundromat/03_folding_counter.json"
+    },
+    {
+      "id": "04_laundromat_sign",
+      "name": "Coin Changer & Neon Sign",
+      "collection": "C2C_LaundromatSign",
+      "glb": "SM_C2C_LaundromatSign.glb",
+      "ue5_slot": "tier2_laundromat_sign",
+      "py": "scripts/blender_c2c_tier2_laundromat/04_laundromat_sign.py",
+      "json": "scripts/blender_c2c_tier2_laundromat/04_laundromat_sign.json"
+    }
+  ]
+}

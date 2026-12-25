@@ -1,3 +1,89 @@
+## v1.6.410 — 2026-12-25 — Tier 3 Suburban Grow House pack & UE 5.9 level (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Deliver Tier 3 Suburban Grow House (4 GLBs + verified `L_Tier3_GrowHouse`) and wire into `Build Full Project` (`18` GLBs total across 4 packs).
+
+### Files changed
+- `scripts/blender_c2c_tier3_grow_house/*` (4 `.py`, 4 `.json`, `build_all_tier3_grow_house.py`, `all_tier3_grow_house.json`, `manifest.json`, `README.md`)
+- `scripts/c2c_ue59_layout_math.py`
+- `scripts/build_c2c_ue59_tier3_grow_house.py`
+- `scripts/build_c2c_ue59_all.py`
+- `server/services/jinky-c2c-pipeline.ts`
+- `src/components/jinky/JinkyC2cPipelineCard.tsx`
+- `tests/jinky-c2c-pipeline.test.ts`
+- `docs/project/C2C_UE59_BUILD_STATUS.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Python `py_compile`/JSON checks, `c2c_ue59_layout_math.py` (0 overlaps), `15/15` targeted tests, `compile_applet`, and `lint_applet` passed in Linux. No `.git` remote access here.
+
+## v1.6.409 — 2026-12-25 — Coordinate validator, Tier 2 Laundromat & master UE 5.9 runner (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Eliminate future overlap/rotation mistakes with a verified pure-Python layout checker + shared UE 5.9 helper, build Tier 2 Downtown Laundromat (4 GLBs + level script), and open UE 5.9 once via `build_c2c_ue59_all.py`.
+
+### Files changed
+- `scripts/c2c_ue59_layout_math.py`
+- `scripts/c2c_ue59_helpers.py`
+- `scripts/blender_c2c_tier2_laundromat/*` (4 `.py`, 4 `.json`, `build_all_tier2_laundromat.py`, `all_tier2_laundromat.json`, `manifest.json`, `README.md`)
+- `scripts/build_c2c_ue59_tier2_laundromat.py`
+- `scripts/build_c2c_ue59_all.py`
+- `server/services/jinky-c2c-pipeline.ts`
+- `src/components/jinky/JinkyC2cPipelineCard.tsx`
+- `tests/jinky-c2c-pipeline.test.ts`
+- `docs/project/C2C_UE59_BUILD_STATUS.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Python `py_compile`/JSON checks, `c2c_ue59_layout_math.py` (0 overlaps), `15/15` targeted tests, `compile_applet`, and `lint_applet` passed in Linux. No `.git` remote access here.
+
+## v1.6.408 — 2026-12-25 — Shared Props & Vehicles pack wired into Build Full Project (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Deliver the 4 reusable shared props/vehicles (`SM_C2C_GrowRack`, `SM_C2C_RustySedan`, `SM_C2C_CargoVan`, `SM_C2C_CrewPawn`) under the 1-shot Blender standard and refactor `Build Full Project` into a data-driven `C2C_BLENDER_PACKS` loop (`10` GLBs total).
+
+### Files changed
+- `scripts/blender_c2c_shared_props/01_grow_rack.py`, `01_grow_rack.json`
+- `scripts/blender_c2c_shared_props/02_rusty_sedan.py`, `02_rusty_sedan.json`
+- `scripts/blender_c2c_shared_props/03_cargo_van.py`, `03_cargo_van.json`
+- `scripts/blender_c2c_shared_props/04_crew_pawn.py`, `04_crew_pawn.json`
+- `scripts/blender_c2c_shared_props/build_all_shared_props.py`, `all_shared_props.json`
+- `scripts/blender_c2c_shared_props/manifest.json`, `README.md`
+- `server/services/jinky-c2c-pipeline.ts`
+- `src/components/jinky/JinkyC2cPipelineCard.tsx`
+- `tests/jinky-c2c-pipeline.test.ts`
+- `docs/project/C2C_UE59_BUILD_STATUS.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Python `py_compile`/JSON checks, `15/15` targeted tests, `compile_applet`, and `lint_applet` passed in Linux container. No `.git` remote access in AI Studio container; pending sync.
+
+## v1.6.407 — 2026-12-25 — C2C single-source build status & AI resume checkpoint (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Guarantee any AI can resume Couch to Cartel (UE 5.9 + Blender) from the exact project point with zero lost context if tokens run out mid-task or the user switches AIs.
+
+### Files changed
+- `docs/project/C2C_UE59_BUILD_STATUS.md`
+- `AI_START_HERE.md`
+- `AGENTS.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Documentation-only update verified against repo files (`manifest.json`, `jinky-godot-syndicate-data.ts`, `jinky-godot-syndicate.ts`, `jinky-unreal-mcp.ts`). No `.git` remote access in AI Studio container; pending sync.
+
 ## v1.6.406 — 2026-12-25 — Single-button "Build Full Project" (Blender live/headless + UE 5.9 auto-launch) (PENDING LOCAL / NOT CONFIRMED UPLOADED)
 
 ### Intent

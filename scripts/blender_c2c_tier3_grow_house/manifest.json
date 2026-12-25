@@ -1,0 +1,56 @@
+{
+  "pack": "c2c_tier3_grow_house_blender",
+  "version": "1.0.0",
+  "blender_version": "5.x",
+  "export_dir": "C:\\PanelForge\\storage\\jinky-projects\\couch-to-cartel-ue59\\Content\\Models",
+  "bundles": {
+    "all": {
+      "py": "scripts/blender_c2c_tier3_grow_house/build_all_tier3_grow_house.py",
+      "json": "scripts/blender_c2c_tier3_grow_house/all_tier3_grow_house.json",
+      "props": [
+        "01_trim_bench",
+        "02_vent_duct_unit",
+        "03_blackout_curtain",
+        "04_soil_rack"
+      ]
+    }
+  },
+  "props": [
+    {
+      "id": "01_trim_bench",
+      "name": "Trimming Bench & Scale",
+      "collection": "C2C_TrimBench",
+      "glb": "SM_C2C_TrimBench.glb",
+      "ue5_slot": "tier3_trim_bench",
+      "py": "scripts/blender_c2c_tier3_grow_house/01_trim_bench.py",
+      "json": "scripts/blender_c2c_tier3_grow_house/01_trim_bench.json"
+    },
+    {
+      "id": "02_vent_duct_unit",
+      "name": "Carbon Filter & Vent Duct Unit",
+      "collection": "C2C_VentDuctUnit",
+      "glb": "SM_C2C_VentDuctUnit.glb",
+      "ue5_slot": "tier3_vent_duct",
+      "py": "scripts/blender_c2c_tier3_grow_house/02_vent_duct_unit.py",
+      "json": "scripts/blender_c2c_tier3_grow_house/02_vent_duct_unit.json"
+    },
+    {
+      "id": "03_blackout_curtain",
+      "name": "Blackout Window Panel",
+      "collection": "C2C_BlackoutCurtain",
+      "glb": "SM_C2C_BlackoutCurtain.glb",
+      "ue5_slot": "tier3_blackout_curtain",
+      "py": "scripts/blender_c2c_tier3_grow_house/03_blackout_curtain.py",
+      "json": "scripts/blender_c2c_tier3_grow_house/03_blackout_curtain.json"
+    },
+    {
+      "id": "04_soil_rack",
+      "name": "Soil Bags & Nutrient Rack",
+      "collection": "C2C_SoilRack",
+      "glb": "SM_C2C_SoilRack.glb",
+      "ue5_slot": "tier3_soil_rack",
+      "py": "scripts/blender_c2c_tier3_grow_house/04_soil_rack.py",
+      "json": "scripts/blender_c2c_tier3_grow_house/04_soil_rack.json"
+    }
+  ]
+}

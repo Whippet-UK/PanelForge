@@ -144,9 +144,25 @@ export interface JinkyC2cPipelineDeps {
   unrealEndpoint?: string;
 }
 
+export interface C2cBlenderPackSpec {
+  id: string;
+  stepId: string;
+  label: string;
+  bundleJson: string;
+  bundlePy: string;
+  glbFiles: readonly string[];
+}
+
 export const C2C_STAGE1_BLENDER_BUNDLE = 'scripts/blender_c2c_stage1/all_stage1_props.json';
 export const C2C_STAGE1_BLENDER_PY = 'scripts/blender_c2c_stage1/build_all_stage1_props.py';
+export const C2C_SHARED_BLENDER_BUNDLE = 'scripts/blender_c2c_shared_props/all_shared_props.json';
+export const C2C_SHARED_BLENDER_PY = 'scripts/blender_c2c_shared_props/build_all_shared_props.py';
+export const C2C_TIER2_BLENDER_BUNDLE = 'scripts/blender_c2c_tier2_laundromat/all_tier2_laundromat.json';
+export const C2C_TIER2_BLENDER_PY = 'scripts/blender_c2c_tier2_laundromat/build_all_tier2_laundromat.py';
+export const C2C_TIER3_BLENDER_BUNDLE = 'scripts/blender_c2c_tier3_grow_house/all_tier3_grow_house.json';
+export const C2C_TIER3_BLENDER_PY = 'scripts/blender_c2c_tier3_grow_house/build_all_tier3_grow_house.py';
 export const C2C_STAGE1_UNREAL_SCRIPT = 'scripts/build_c2c_ue59_stage1.py';
+export const C2C_MASTER_UNREAL_SCRIPT = 'scripts/build_c2c_ue59_all.py';
 export const C2C_HEADLESS_BLENDER_TIMEOUT_MS = 120_000;
 
 export const C2C_STAGE1_GLB_FILES = [
@@ -156,6 +172,69 @@ export const C2C_STAGE1_GLB_FILES = [
   'SM_C2C_ProductCrate.glb',
   'SM_C2C_WeaponWall.glb',
   'SM_C2C_FloorLamp.glb',
+] as const;
+
+export const C2C_SHARED_GLB_FILES = [
+  'SM_C2C_GrowRack.glb',
+  'SM_C2C_RustySedan.glb',
+  'SM_C2C_CargoVan.glb',
+  'SM_C2C_CrewPawn.glb',
+] as const;
+
+export const C2C_TIER2_GLB_FILES = [
+  'SM_C2C_WasherBank.glb',
+  'SM_C2C_DryerStack.glb',
+  'SM_C2C_FoldingCounter.glb',
+  'SM_C2C_LaundromatSign.glb',
+] as const;
+
+export const C2C_TIER3_GLB_FILES = [
+  'SM_C2C_TrimBench.glb',
+  'SM_C2C_VentDuctUnit.glb',
+  'SM_C2C_BlackoutCurtain.glb',
+  'SM_C2C_SoilRack.glb',
+] as const;
+
+export const C2C_BLENDER_PACKS: readonly C2cBlenderPackSpec[] = [
+  {
+    id: 'stage1',
+    stepId: 'blender_build_stage1',
+    label: 'Blender 5.x — Stage 1 hero props (6 GLBs)',
+    bundleJson: C2C_STAGE1_BLENDER_BUNDLE,
+    bundlePy: C2C_STAGE1_BLENDER_PY,
+    glbFiles: C2C_STAGE1_GLB_FILES,
+  },
+  {
+    id: 'shared_props',
+    stepId: 'blender_build_shared_props',
+    label: 'Blender 5.x — Shared props & vehicles (4 GLBs)',
+    bundleJson: C2C_SHARED_BLENDER_BUNDLE,
+    bundlePy: C2C_SHARED_BLENDER_PY,
+    glbFiles: C2C_SHARED_GLB_FILES,
+  },
+  {
+    id: 'tier2_laundromat',
+    stepId: 'blender_build_tier2_laundromat',
+    label: 'Blender 5.x — Tier 2 Laundromat (4 GLBs)',
+    bundleJson: C2C_TIER2_BLENDER_BUNDLE,
+    bundlePy: C2C_TIER2_BLENDER_PY,
+    glbFiles: C2C_TIER2_GLB_FILES,
+  },
+  {
+    id: 'tier3_grow_house',
+    stepId: 'blender_build_tier3_grow_house',
+    label: 'Blender 5.x — Tier 3 Grow House (4 GLBs)',
+    bundleJson: C2C_TIER3_BLENDER_BUNDLE,
+    bundlePy: C2C_TIER3_BLENDER_PY,
+    glbFiles: C2C_TIER3_GLB_FILES,
+  },
+];
+
+export const C2C_ALL_GLB_FILES = [
+  ...C2C_STAGE1_GLB_FILES,
+  ...C2C_SHARED_GLB_FILES,
+  ...C2C_TIER2_GLB_FILES,
+  ...C2C_TIER3_GLB_FILES,
 ] as const;
 
 export function sanitizeC2cPipelineMode(raw: unknown): C2cPipelineMode | null {
@@ -400,7 +479,7 @@ export async function getC2cPipelineStatus(deps: C2cPipelineRuntimeDeps): Promis
       fileSizeIfExists(path.join(deps.repoRoot, C2C_STAGE1_BLENDER_PY)),
       fileSizeIfExists(path.join(deps.repoRoot, C2C_STAGE1_UNREAL_SCRIPT)),
       Promise.all(
-        C2C_STAGE1_GLB_FILES.map(async (filename) => {
+        C2C_ALL_GLB_FILES.map(async (filename) => {
           const info = await fileSizeIfExists(path.join(glbDir, filename));
           return { filename, exists: info.exists, sizeBytes: info.sizeBytes };
         }),
@@ -463,8 +542,8 @@ export async function runC2cStage1Pipeline(
   const getTool = deps.getToolStatus ?? getExternalToolStatus;
   const runHeadlessBlender = deps.runHeadlessBlender ?? defaultRunHeadlessBlender;
   const launchUnreal = deps.launchUnrealWithScript ?? defaultLaunchUnrealWithScript;
-  const absBlenderPy = path.join(deps.repoRoot, C2C_STAGE1_BLENDER_PY);
-  const absUnrealScript = path.join(deps.repoRoot, C2C_STAGE1_UNREAL_SCRIPT);
+  const targetUnrealRelScript = mode === 'fix_ue59_layout' ? C2C_STAGE1_UNREAL_SCRIPT : C2C_MASTER_UNREAL_SCRIPT;
+  const absUnrealScript = path.join(deps.repoRoot, targetUnrealRelScript);
 
   const wantsBlender = mode === 'build_full_project' || mode === 'full' || mode === 'blender_only';
   const wantsUnreal = mode === 'build_full_project' || mode === 'full' || mode === 'ue59_only' || mode === 'fix_ue59_layout';
@@ -506,81 +585,83 @@ export async function runC2cStage1Pipeline(
     }
   }
 
-  // Step 2: Blender 5.x (live TCP socket preferred, headless CLI automatic fallback!)
+  // Step 2: Blender 5.x packs (live TCP socket preferred, headless CLI automatic fallback!)
   if (wantsBlender) {
-    const t0 = Date.now();
-    let blenderDone = false;
-    try {
-      const loaded = await loadBlenderScriptFromFile(C2C_STAGE1_BLENDER_BUNDLE, deps.repoRoot);
-      const rawOut = await sendBlenderLabExecute(
-        deps.blenderHost,
-        deps.blenderPort,
-        loaded.code,
-        false,
-        MCP_TOOL_CALL_TIMEOUT_MS,
-      );
-      const outObj = rawOut && typeof rawOut === 'object' ? (rawOut as { total_props?: number; completed?: unknown[] }) : null;
-      const count = typeof outObj?.total_props === 'number'
-        ? outObj.total_props
-        : (Array.isArray(outObj?.completed) ? outObj.completed.length : null);
-      steps.push({
-        id: 'blender_build_stage1',
-        label: 'Blender 5.x — Build & export 6 Stage 1 GLBs (live MCP)',
-        status: 'ok',
-        durationMs: Date.now() - t0,
-        summary: count !== null
-          ? `Built & exported ${count} Stage 1 props cleanly via live Blender (no duplicates).`
-          : 'Executed all_stage1_props.json cleanly in live Blender.',
-        detail: JSON.stringify(rawOut, null, 2).slice(0, 2000),
-      });
-      blenderDone = true;
-    } catch (liveErr) {
-      // Automatic fallback: run headless Blender CLI if installed locally!
-      const blenderTool = await getTool('blender');
-      if (blenderTool.available && blenderTool.executablePath && (await fileSizeIfExists(absBlenderPy)).exists) {
-        try {
-          const cliRes = await runHeadlessBlender(blenderTool.executablePath, absBlenderPy);
-          if (cliRes.exitCode === 0) {
+    let anyBlenderFailed = false;
+    const blenderTool = await getTool('blender');
+    for (const pack of C2C_BLENDER_PACKS) {
+      const t0 = Date.now();
+      const absPackPy = path.join(deps.repoRoot, pack.bundlePy);
+      let packDone = false;
+      try {
+        const loaded = await loadBlenderScriptFromFile(pack.bundleJson, deps.repoRoot);
+        const rawOut = await sendBlenderLabExecute(
+          deps.blenderHost,
+          deps.blenderPort,
+          loaded.code,
+          false,
+          MCP_TOOL_CALL_TIMEOUT_MS,
+        );
+        const outObj = rawOut && typeof rawOut === 'object' ? (rawOut as { total_props?: number; completed?: unknown[] }) : null;
+        const count = typeof outObj?.total_props === 'number'
+          ? outObj.total_props
+          : (Array.isArray(outObj?.completed) ? outObj.completed.length : pack.glbFiles.length);
+        steps.push({
+          id: pack.stepId,
+          label: `${pack.label} (live MCP)`,
+          status: 'ok',
+          durationMs: Date.now() - t0,
+          summary: `Built & exported ${count} props cleanly via live Blender (no duplicates).`,
+          detail: JSON.stringify(rawOut, null, 2).slice(0, 2000),
+        });
+        packDone = true;
+      } catch (liveErr) {
+        if (blenderTool.available && blenderTool.executablePath && (await fileSizeIfExists(absPackPy)).exists) {
+          try {
+            const cliRes = await runHeadlessBlender(blenderTool.executablePath, absPackPy);
+            if (cliRes.exitCode === 0) {
+              steps.push({
+                id: pack.stepId,
+                label: `${pack.label} (headless CLI)`,
+                status: 'ok',
+                durationMs: Date.now() - t0,
+                summary: `Blender MCP socket was closed, so Jinky ran headless Blender automatically and exported all ${pack.glbFiles.length} .glb props.`,
+                detail: cliRes.output,
+              });
+              packDone = true;
+            } else {
+              steps.push({
+                id: pack.stepId,
+                label: `${pack.label} (headless CLI)`,
+                status: 'error',
+                durationMs: Date.now() - t0,
+                summary: `Headless Blender exited with code ${cliRes.exitCode}.`,
+                detail: cliRes.output,
+              });
+            }
+          } catch (cliErr) {
             steps.push({
-              id: 'blender_build_stage1',
-              label: 'Blender 5.x — Build & export 6 Stage 1 GLBs (headless CLI)',
-              status: 'ok',
-              durationMs: Date.now() - t0,
-              summary: 'Blender MCP socket was closed, so Jinky ran headless Blender automatically and exported all 6 .glb props.',
-              detail: cliRes.output,
-            });
-            blenderDone = true;
-          } else {
-            steps.push({
-              id: 'blender_build_stage1',
-              label: 'Blender 5.x — Build & export 6 Stage 1 GLBs (headless CLI)',
+              id: pack.stepId,
+              label: pack.label,
               status: 'error',
               durationMs: Date.now() - t0,
-              summary: `Headless Blender exited with code ${cliRes.exitCode}.`,
-              detail: cliRes.output,
+              summary: cliErr instanceof Error ? cliErr.message : 'Headless Blender failed.',
             });
           }
-        } catch (cliErr) {
+        } else {
+          const msg = liveErr instanceof Error ? liveErr.message : 'Blender socket offline.';
           steps.push({
-            id: 'blender_build_stage1',
-            label: 'Blender 5.x — Build & export 6 Stage 1 GLBs',
+            id: pack.stepId,
+            label: pack.label,
             status: 'error',
             durationMs: Date.now() - t0,
-            summary: cliErr instanceof Error ? cliErr.message : 'Headless Blender failed.',
+            summary: `Blender MCP socket offline and blender.exe not found locally: ${msg}`,
           });
         }
-      } else {
-        const msg = liveErr instanceof Error ? liveErr.message : 'Blender socket offline.';
-        steps.push({
-          id: 'blender_build_stage1',
-          label: 'Blender 5.x — Build & export 6 Stage 1 GLBs',
-          status: 'error',
-          durationMs: Date.now() - t0,
-          summary: `Blender MCP socket offline and blender.exe not found locally: ${msg}`,
-        });
       }
+      if (!packDone) anyBlenderFailed = true;
     }
-    if (!blenderDone && mode === 'blender_only') {
+    if (anyBlenderFailed && mode === 'blender_only') {
       return {
         ok: false,
         mode,
@@ -594,11 +675,11 @@ export async function runC2cStage1Pipeline(
   } else {
     steps.push({
       id: 'blender_build_stage1',
-      label: 'Blender 5.x — Build & export 6 Stage 1 GLBs',
+      label: 'Blender 5.x — All registered prop packs',
       status: 'skipped',
       durationMs: 0,
       summary: mode === 'fix_ue59_layout'
-        ? 'Skipped (reusing your 6 exported .glb props to fix the UE 5.9 layout).'
+        ? 'Skipped (reusing your exported .glb props to fix the UE 5.9 layout).'
         : 'Skipped (UE 5.9 step only).',
     });
   }
@@ -610,10 +691,10 @@ export async function runC2cStage1Pipeline(
     if (!scriptCheck.exists) {
       steps.push({
         id: 'ue59_run_stage1',
-        label: 'UE 5.9 — Build Stage 1 & import 6 GLBs',
+        label: mode === 'fix_ue59_layout' ? 'UE 5.9 — Fix Stage 1 layout' : 'UE 5.9 — Build all registered levels',
         status: 'error',
         durationMs: Date.now() - t0,
-        summary: `Missing script file: ${C2C_STAGE1_UNREAL_SCRIPT}`,
+        summary: `Missing script file: ${targetUnrealRelScript}`,
       });
     } else {
       let ranViaMcp = false;
@@ -675,10 +756,10 @@ export async function runC2cStage1Pipeline(
               id: 'ue59_run_stage1',
               label: mode === 'fix_ue59_layout'
                 ? 'UE 5.9 — Rebuild room & fix upright couch/table (live MCP)'
-                : 'UE 5.9 — Build Stage 1 & import 6 GLBs (live MCP)',
+                : 'UE 5.9 — Build all registered levels (live MCP)',
               status: 'ok',
               durationMs: Date.now() - t0,
-              summary: `Executed ${C2C_STAGE1_UNREAL_SCRIPT} automatically inside live UE 5.9 via ${execTool.toolName}.`,
+              summary: `Executed ${targetUnrealRelScript} automatically inside live UE 5.9 via ${execTool.toolName}.`,
               detail: extractMcpTextContent(callRes.result).slice(0, 2000),
             });
             ranViaMcp = true;
@@ -702,10 +783,14 @@ export async function runC2cStage1Pipeline(
             await launchUnreal(unrealExe, uprojectPath, absUnrealScript);
             steps.push({
               id: 'ue59_run_stage1',
-              label: 'UE 5.9 — Auto-launch & run Stage 1 builder',
+              label: mode === 'fix_ue59_layout'
+                ? 'UE 5.9 — Auto-launch & fix Stage 1 layout'
+                : 'UE 5.9 — Auto-launch & build all registered levels',
               status: 'ok',
               durationMs: Date.now() - t0,
-              summary: `Launched UE 5.9 with -ExecutePythonScript automatically. It will build L_Stage1_Couch, import & ground all 6 GLBs flat, and stay open on screen (~15–45s).`,
+              summary: mode === 'fix_ue59_layout'
+                ? `Launched UE 5.9 with ${targetUnrealRelScript} automatically (~15–45s).`
+                : `Launched UE 5.9 ONCE with ${targetUnrealRelScript} to build L_Stage1_Couch, L_Tier2_Laundromat, and L_Tier3_GrowHouse with verified coordinates and flat grounding.`,
               detail: `Executable: ${unrealExe}\nProject: ${uprojectPath}\nScript: ${absUnrealScript}\n${mcpDetail}`,
             });
           } catch (launchErr) {

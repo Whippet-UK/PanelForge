@@ -7,7 +7,7 @@
 2. [Work-session handover](docs/WORK_SESSION_HANDOVER.md) — latest checkpoint, approved scope, exact status, blockers and next action.
 3. [Current build roadmap](docs/project/BUILD_ROADMAP.md) — phase order and approved/deferred scope.
 4. [Project changelog](docs/project/PROJECT_CHANGELOG.md) — latest entries and relevant history.
-5. Relevant active specifications in this folder; for Jinky work read [Phase 23 specification](docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md), for AudioDeck read [Phase 21 plan](docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md).
+5. Relevant active specifications in this folder; for Jinky work read [Phase 23 specification](docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md), for Couch to Cartel (UE 5.9 + Blender) work read [C2C UE 5.9 build status & resume checkpoint](docs/project/C2C_UE59_BUILD_STATUS.md), for AudioDeck read [Phase 21 plan](docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md).
 6. [Issue and fix register](docs/project/PROJECT_ISSUES_AND_FIXES.md) — relevant unresolved issues and prior failed attempts.
 7. [Feature catalogue](docs/project/PROJECT_FEATURE_CATALOG.md) — accurate user-facing capability/status claims.
 8. [Dependency/download inventory](docs/project/DEPENDENCIES_AND_DOWNLOADS.md) and [transfer ledger](docs/project/CROSS_PROJECT_TRANSFER_LEDGER.md) before dependency, model, download, copy or transfer work.

@@ -1,0 +1,56 @@
+{
+  "pack": "c2c_shared_props_blender",
+  "version": "1.0.0",
+  "blender_version": "5.x",
+  "export_dir": "C:\\PanelForge\\storage\\jinky-projects\\couch-to-cartel-ue59\\Content\\Models",
+  "bundles": {
+    "all": {
+      "py": "scripts/blender_c2c_shared_props/build_all_shared_props.py",
+      "json": "scripts/blender_c2c_shared_props/all_shared_props.json",
+      "props": [
+        "01_grow_rack",
+        "02_rusty_sedan",
+        "03_cargo_van",
+        "04_crew_pawn"
+      ]
+    }
+  },
+  "props": [
+    {
+      "id": "01_grow_rack",
+      "name": "Hydroponic Grow Rack",
+      "collection": "C2C_GrowRack",
+      "glb": "SM_C2C_GrowRack.glb",
+      "ue5_slot": "slot_grow_rack",
+      "py": "scripts/blender_c2c_shared_props/01_grow_rack.py",
+      "json": "scripts/blender_c2c_shared_props/01_grow_rack.json"
+    },
+    {
+      "id": "02_rusty_sedan",
+      "name": "Rusty Sedan",
+      "collection": "C2C_RustySedan",
+      "glb": "SM_C2C_RustySedan.glb",
+      "ue5_slot": "slot_vehicle_sedan",
+      "py": "scripts/blender_c2c_shared_props/02_rusty_sedan.py",
+      "json": "scripts/blender_c2c_shared_props/02_rusty_sedan.json"
+    },
+    {
+      "id": "03_cargo_van",
+      "name": "Syndicate Cargo Van",
+      "collection": "C2C_CargoVan",
+      "glb": "SM_C2C_CargoVan.glb",
+      "ue5_slot": "slot_vehicle",
+      "py": "scripts/blender_c2c_shared_props/03_cargo_van.py",
+      "json": "scripts/blender_c2c_shared_props/03_cargo_van.json"
+    },
+    {
+      "id": "04_crew_pawn",
+      "name": "Crew Pawn Figure",
+      "collection": "C2C_CrewPawn",
+      "glb": "SM_C2C_CrewPawn.glb",
+      "ue5_slot": "crew_idle_point",
+      "py": "scripts/blender_c2c_shared_props/04_crew_pawn.py",
+      "json": "scripts/blender_c2c_shared_props/04_crew_pawn.json"
+    }
+  ]
+}
