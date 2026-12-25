@@ -7,6 +7,16 @@
 
 ---
 
+## v1.6.416 — 2026-12-25 — Final Launch-Ready & Playable Couch to Cartel UE 5.9 Build
+
+- **Complete winnable campaign loop (`scripts/c2c_ue59_runtime.py`, `scripts/c2c_ue59_systems_data.py`)**: Added `hire_cost`, atomic save writes, `buy_vehicle("boat"|"plane")`, `buy_weapon()`, `assign_recruit()`, `compute_slot_scales()`, `check_victory()`, live UE actor scaling + visibility, and a full Tier 1→Tier 5 victory `--selftest`.
+- **Self-contained live UE 5.9 playable menu (`scripts/c2c_ue59_hud_menu.py`, `scripts/build_c2c_ue59_hud_and_systems.py`)**: Installed `c2c_ue59_systems_data.py`, `c2c_ue59_runtime.py`, `c2c_ue59_hud_menu.py`, and `init_unreal.py` directly into `<Project>/Content/Python/`, auto-registering a clickable **Couch to Cartel** top menu bar inside Unreal Editor (Status, Play PIE, Next Day, Routes, T1–T5 map switching, Black Market, Crew, Turf Wars, Refresh 3D Props, New Game).
+- **Clean launch defaults & single HUD (`scripts/build_c2c_ue59_hud_and_systems.py`, `scripts/build_c2c_ue59_stage1.py`, `scripts/c2c_ue59_systems_data.py`)**: Set `GlobalDefaultGameMode=BP_C2C_GameMode` (`default_pawn_class=None`) in `DefaultEngine.ini` and `WorldSettings` on all 5 maps, cleared `DefaultTouchInterface=None` in `DefaultInput.ini`, enabled `PythonScriptPlugin` & `EditorScriptingUtilities` in `.uproject`, upgraded `WBP_C2C_HUD` with 8 color-coded Heat Meter segments + event banner, switched compile to `BlueprintEditorLibrary.compile_blueprint`, fixed `load_world_seed()` `property_id` lookup, and removed duplicate empty `/Game/UI/WBP_C2C_HUD`.
+- **Final build audit (`scripts/build_c2c_ue59_all.py`)**: Added `audit_built_project()` verifying all 5 maps, single DirectionalLight, cameras, PlayerStarts, HUD, GameMode, PlayerController, INIs, save state, and `Content/Python/` scripts.
+- Files: `scripts/c2c_ue59_systems_data.py`, `scripts/c2c_ue59_runtime.py`, `scripts/c2c_ue59_hud_menu.py`, `scripts/build_c2c_ue59_hud_and_systems.py`, `scripts/build_c2c_ue59_stage1.py`, `scripts/build_c2c_ue59_all.py`, `docs/project/C2C_UE59_BUILD_STATUS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: All 12 UE Python scripts compiled, `c2c_ue59_systems_data.py`, `c2c_ue59_runtime.py --selftest` (full T1→T5 victory), `c2c_ue59_hud_menu.py`, `c2c_ue59_layout_math.py` (`46/46`), stubbed-`unreal` dry-run integration test (`0` audit issues), and `15/15` targeted Node tests passed in Linux. Zero unsupported glTF shader nodes across all 6 Blender packs. Windows final build/play pending.
+- Dependencies: none.
+
 ## v1.6.415 — 2026-12-25 — Playable UE 5.9 Pass (auto-possess cameras, UMG HUD tree, PlayerController & runtime engine)
 
 - **Playable cameras & starts (`scripts/c2c_ue59_helpers.py`, `scripts/build_c2c_ue59_stage1.py`)**: Added `configure_playable_camera_and_start()` setting `auto_possess_player = PLAYER0`, `auto_possess_ai = DISABLED`, and spawning matching `PlayerStart_<label>` across all 5 maps (Stage 1 + Tiers 2–5).

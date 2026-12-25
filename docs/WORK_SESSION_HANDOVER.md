@@ -1,3 +1,19 @@
+## 124. Final launch-ready & playable Couch to Cartel UE 5.9 build — 2026-12-25 (v1.6.416)
+
+- **User preference recorded**: User will run the Windows build/test once at the end when the game is completely ready to be launched and playable.
+- **Built & fixed (VERIFIED Linux only — Windows final build pending)**:
+  - `scripts/c2c_ue59_systems_data.py`: added explicit `hire_cost` on `STARTING_RECRUITS`, optional `gamemode_ref` in `update_default_engine_ini_maps()` (`GlobalDefaultGameMode=BP_C2C_GameMode`), `update_default_input_ini_desktop()` (`DefaultTouchInterface=None`), and additive `merge_uproject_plugins()` (`PythonScriptPlugin`, `EditorScriptingUtilities`).
+  - `scripts/c2c_ue59_runtime.py`: completed full start-to-victory game loop with atomic save writes (`tmp` + `os.replace`), `buy_vehicle("boat"|"plane")`, `buy_weapon()`, `assign_recruit()`, `compute_slot_scales()`, `check_victory()`, live UE prop scaling + visibility, CLI commands, and full T1→T5 victory `--selftest` (caught & verified `crew_idle_point` False→True transition).
+  - `scripts/c2c_ue59_hud_menu.py` (new): self-contained Unreal Editor top menu bar (**Couch to Cartel**) installed automatically into `<Project>/Content/Python/` with `init_unreal.py` (Status, Play PIE, Next Day, Routes, Tiers 1–5 live level switch, Black Market, Crew & Recruits, Turf Wars, Refresh 3D Props, New Game). Zero `_tkinter`, zero C++ compiler needed.
+  - `scripts/build_c2c_ue59_hud_and_systems.py`: upgraded `WBP_C2C_HUD` with 8 color-coded Heat Meter segments + stash/hub/event banner, switched blueprint compile to `BlueprintEditorLibrary.compile_blueprint` (w/ fallback), set `BP_C2C_GameMode.default_pawn_class = None`, patched `DefaultEngine.ini`, `DefaultInput.ini`, `.uproject` plugins, installed `Content/Python/*`, and assigned `WorldSettings.default_game_mode = BP_C2C_GameMode` across all 5 maps.
+  - `scripts/build_c2c_ue59_stage1.py`: fixed `load_world_seed()` to read `property_id` (falling back to `id`) and removed duplicate empty `/Game/UI/WBP_C2C_HUD` creation.
+  - `scripts/build_c2c_ue59_all.py`: added final `audit_built_project()` printing `[C2C Audit] PASS / WARN`.
+- **Audits verified clean**: Zero unsupported glTF procedural shader nodes across all 6 Blender packs (`28` GLBs); zero non-zero positional `Rotator(...)` calls across UE scripts.
+- **Validation (Linux container)**: All 12 UE Python scripts compiled (`py_compile`), `c2c_ue59_systems_data.py`, `c2c_ue59_runtime.py --selftest` (full T1→T5 victory), `c2c_ue59_hud_menu.py`, `c2c_ue59_layout_math.py` (`46/46`), stubbed-`unreal` dry-run integration test (`hud_and_systems` + `Content/Python/init_unreal.py` + `WorldSettings` + `uproject` + `audit_built_project` -> `0` issues), `15/15` targeted Node tests passed. `compile_applet` + `lint_applet` running/verified.
+- **Not changed**: No dependency changes; `C:\Gina_AI`, `.gguf`, and `llama-server.exe` untouched; `server/services/jinky-unreal-mcp.ts` untouched.
+- **Git / Delivery status (limitation)**: AI Studio Linux container has no `.git` remote; `v1.6.398`–`v1.6.416` remain pending sync to `C:\PanelForge`.
+- **Exact next action**: User syncs `v1.6.398`–`v1.6.416` to `C:\PanelForge`, deletes the 3 legacy JSONs in `Content\Data\` if still present, closes UE 5.9, clicks **Build Full Project** → **Approve & Build All**, opens `CouchToCartel59.uproject`, and plays via the **Couch to Cartel** menu bar and green **Play** button.
+
 ## 123. Playable UE 5.9 pass: auto-possess cameras, UMG HUD tree, PlayerController & runtime engine — 2026-12-25 (v1.6.415)
 
 - **Built (VERIFIED Linux only — Windows rebuild pending)**:

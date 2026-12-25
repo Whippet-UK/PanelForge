@@ -32,6 +32,14 @@ SLOT_ACTOR_PREFIXES: Dict[str, str] = {
     "crew_idle_point": "SM_C2C_CrewPawn",
 }
 
+VEHICLE_COSTS_CLEAN: Dict[str, int] = {
+    "boat": 12000,
+    "plane": 85000,
+}
+
+WEAPON_COST_DIRTY = 2500
+MAX_WEAPONS = 10
+
 RECRUIT_POOL: List[Dict[str, Any]] = [
     *sys_data.STARTING_RECRUITS,
     {
@@ -87,6 +95,7 @@ def create_new_game_state(seed: Optional[Dict[str, Any]] = None) -> Dict[str, An
         "owns_plane": bool(base.get("owns_plane", False)),
         "recruits": copy.deepcopy(sys_data.STARTING_RECRUITS[:1]),
         "defeated_rival_ids": [],
+        "victory": False,
         "last_event": "Started at Friend's Couch. Build stash, launder cash, expand across all 5 tiers.",
     }
 
@@ -105,9 +114,12 @@ def load_or_create_save(save_path: str, seed_path: Optional[str] = None) -> Dict
 
 
 def save_game_state(save_path: str, state: Dict[str, Any]) -> None:
-    os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
-    with open(save_path, "w", encoding="utf-8") as fh:
+    target = os.path.abspath(save_path)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    tmp_path = f"{target}.{os.getpid()}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as fh:
         json.dump(state, fh, indent=2)
+    os.replace(tmp_path, target)
 
 
 def get_active_property(state: Dict[str, Any]) -> Dict[str, Any]:
@@ -128,6 +140,22 @@ def compute_slot_visibility(state: Dict[str, Any]) -> Dict[str, bool]:
         "slot_vehicle": int(active.get("tier", 1)) >= 1,
         "crew_idle_point": assigned_count >= 1,
     }
+
+
+def compute_slot_scales(state: Dict[str, Any]) -> Dict[str, float]:
+    """Return gentle visual growth multipliers (0.85..1.18) for cash pallet & product crate stacks."""
+    cash_ratio = max(0.0, min(1.0, float(state.get("cash_dirty", 0)) / 100000.0))
+    stash_ratio = max(0.0, min(1.0, float(state.get("stash_units", 0)) / 400.0))
+    return {
+        "slot_cash_pallet": round(0.85 + cash_ratio * 0.33, 3),
+        "slot_product_crate": round(0.85 + stash_ratio * 0.33, 3),
+    }
+
+
+def check_victory(state: Dict[str, Any]) -> bool:
+    owns_mansion = "fortified_hillside_mansion" in state.get("owned_property_ids", [])
+    all_rivals_down = all(r["id"] in state.get("defeated_rival_ids", []) for r in sys_data.RIVALS)
+    return bool(owns_mansion and all_rivals_down)
 
 
 def advance_day(state: Dict[str, Any]) -> Dict[str, Any]:
@@ -179,10 +207,13 @@ def buy_property(state: Dict[str, Any], property_id: str) -> Dict[str, Any]:
     nxt["owned_property_ids"].append(property_id)
     nxt["active_property_id"] = property_id
     nxt["reputation"] += int(prop["tier"]) * 4
+    nxt["victory"] = check_victory(nxt)
     nxt["last_event"] = (
         f"Bought & switched to {prop['display_name']} "
         f"(${dirty_cost:,} dirty + ${clean_cost:,} clean cash)!"
     )
+    if nxt["victory"]:
+        nxt["last_event"] += " VICTORY — You control the entire city!"
     return nxt
 
 
@@ -211,6 +242,51 @@ def hire_recruit(state: Dict[str, Any], recruit_id: str) -> Dict[str, Any]:
     rec["assigned_property_id"] = nxt["active_property_id"]
     nxt["recruits"].append(rec)
     nxt["last_event"] = f"Hired {rec['display_name']} (\"{rec['alias']}\") for ${hire_cost:,} clean cash."
+    return nxt
+
+
+def assign_recruit(state: Dict[str, Any], recruit_id: str, property_id: str) -> Dict[str, Any]:
+    pmap = _prop_map()
+    if property_id not in state.get("owned_property_ids", []):
+        raise ValueError(f"Property not owned yet: {property_id}")
+    nxt = copy.deepcopy(state)
+    rec = next((r for r in nxt.get("recruits", []) if r["id"] == recruit_id), None)
+    if rec is None:
+        raise ValueError(f"Recruit not hired yet: {recruit_id}")
+    rec["assigned_property_id"] = property_id
+    nxt["last_event"] = f"Assigned {rec['display_name']} to {pmap[property_id]['display_name']}."
+    return nxt
+
+
+def buy_vehicle(state: Dict[str, Any], kind: str) -> Dict[str, Any]:
+    key = kind.strip().lower()
+    if key not in VEHICLE_COSTS_CLEAN:
+        raise ValueError(f"Unknown vehicle: {kind} (expected 'boat' or 'plane')")
+    flag = "owns_boat" if key == "boat" else "owns_plane"
+    nxt = copy.deepcopy(state)
+    if nxt.get(flag):
+        nxt["last_event"] = f"Already own a {key}."
+        return nxt
+    cost = VEHICLE_COSTS_CLEAN[key]
+    if nxt["cash_clean"] < cost:
+        raise ValueError(f"Need ${cost:,} clean cash to buy a {key} (have ${nxt['cash_clean']:,}).")
+    nxt["cash_clean"] -= cost
+    nxt[flag] = True
+    nxt["reputation"] += 6 if key == "boat" else 14
+    nxt["last_event"] = f"Purchased {key} for ${cost:,} clean cash! Unlocked {'Sea' if key == 'boat' else 'Air'} route."
+    return nxt
+
+
+def buy_weapon(state: Dict[str, Any]) -> Dict[str, Any]:
+    nxt = copy.deepcopy(state)
+    if int(nxt.get("owned_weapons", 0)) >= MAX_WEAPONS:
+        raise ValueError(f"Weapon rack already full ({MAX_WEAPONS}/{MAX_WEAPONS}).")
+    if nxt["cash_dirty"] < WEAPON_COST_DIRTY:
+        raise ValueError(f"Need ${WEAPON_COST_DIRTY:,} dirty cash for weapon crate (have ${nxt['cash_dirty']:,}).")
+    nxt["cash_dirty"] -= WEAPON_COST_DIRTY
+    nxt["owned_weapons"] = int(nxt.get("owned_weapons", 0)) + 1
+    nxt["heat"] = round(min(100.0, nxt["heat"] + 2.5), 2)
+    nxt["last_event"] = f"Stocked weapon crate #{nxt['owned_weapons']} for ${WEAPON_COST_DIRTY:,} dirty cash (+10 turf power)."
     return nxt
 
 
@@ -263,9 +339,12 @@ def resolve_turf_war(state: Dict[str, Any], rival_id: str) -> Dict[str, Any]:
         nxt["reputation"] += 12
         nxt["heat"] = round(min(100.0, nxt["heat"] + 12.0), 2)
         nxt["defeated_rival_ids"].append(rival_id)
+        nxt["victory"] = check_victory(nxt)
         nxt["last_event"] = (
             f"Won turf war vs {rival['syndicate_name']}! Captured ${payout:,} dirty cash (+12 rep)."
         )
+        if nxt["victory"]:
+            nxt["last_event"] += " VICTORY — You control the entire city!"
     else:
         fine = int(round(nxt["cash_dirty"] * 0.12))
         nxt["cash_dirty"] = max(0, nxt["cash_dirty"] - fine)
@@ -297,15 +376,24 @@ def format_hud_snapshot(state: Dict[str, Any]) -> Dict[str, Any]:
             for r in state.get("recruits", [])[:5]
         ],
         "slot_visibility": compute_slot_visibility(state),
+        "slot_scales": compute_slot_scales(state),
+        "owns_boat": bool(state.get("owns_boat", False)),
+        "owns_plane": bool(state.get("owns_plane", False)),
+        "owned_weapons": int(state.get("owned_weapons", 0)),
+        "reputation": int(state.get("reputation", 0)),
+        "owned_property_ids": list(state.get("owned_property_ids", [])),
+        "defeated_rival_ids": list(state.get("defeated_rival_ids", [])),
+        "victory": bool(state.get("victory", check_victory(state))),
         "last_event": state.get("last_event", ""),
     }
 
 
 def apply_slot_visibility_in_unreal(state: Dict[str, Any]) -> int:
-    """Optional live UE 5.9 hook: shows/hides slot prop actors inside the active map."""
+    """Live UE 5.9 hook: shows/hides slot prop actors inside the active map (and scales cash/stash stacks)."""
     import unreal  # type: ignore
 
     vis = compute_slot_visibility(state)
+    scales = compute_slot_scales(state)
     actor_sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     updated = 0
     for actor in actor_sub.get_all_level_actors():
@@ -314,6 +402,12 @@ def apply_slot_visibility_in_unreal(state: Dict[str, Any]) -> int:
             if label.startswith(prefix):
                 actor.set_actor_hidden_in_game(not vis[slot_name])
                 actor.set_is_temporarily_hidden_in_editor(not vis[slot_name])
+                if slot_name in scales and vis[slot_name]:
+                    s = scales[slot_name]
+                    try:
+                        actor.set_actor_scale3d(unreal.Vector(s, s, s))
+                    except Exception:
+                        pass
                 updated += 1
                 break
     return updated
@@ -326,19 +420,50 @@ def _run_selftest() -> None:
     assert st["day"] == 2
     st = run_route(st, "local_street", 10)
     assert st["cash_dirty"] > 3200
+    st = buy_weapon(st)
+    assert st["owned_weapons"] == 2
+
+    # Full start-to-victory progression across all 5 tiers, boat, plane, crew, and all 4 rivals
     st["cash_clean"] = 20000
     st = buy_property(st, "downtown_laundromat")
     assert st["active_property_id"] == "downtown_laundromat"
-    assert "downtown_laundromat" in st["owned_property_ids"]
+    st = hire_recruit(st, "recruit_toby_spark")
     st = hire_recruit(st, "recruit_dante_reyes")
-    assert len(st["recruits"]) == 2
-    st = resolve_turf_war(st, "rival_vespera_cruz")
-    assert "rival_vespera_cruz" in st["defeated_rival_ids"]
+    st = assign_recruit(st, "recruit_toby_spark", "friends_couch")
+    assert len(st["recruits"]) == 3
+
+    st["cash_dirty"] = 20000
+    st["cash_clean"] = 25000
+    st = buy_property(st, "suburban_grow_house")
+    st = buy_vehicle(st, "boat")
+    assert st["owns_boat"] is True
+    st = advance_day(st)
+    st = run_route(st, "coastal_ferry_corridor", 5)
+
+    st["cash_dirty"] = 35000
+    st["cash_clean"] = 120000
+    st = buy_property(st, "distribution_warehouse")
+    st = buy_vehicle(st, "plane")
+    assert st["owns_plane"] is True
+    st = hire_recruit(st, "recruit_vera_lin")
+    st = run_route(st, "emerald_air_corridor", 5)
+
+    st["cash_dirty"] = 70000
+    st["cash_clean"] = 100000
+    st = buy_property(st, "fortified_hillside_mansion")
+    assert compute_slot_visibility(st)["crew_idle_point"] is False
+    st = assign_recruit(st, "recruit_vera_lin", "fortified_hillside_mansion")
+    for rival in sys_data.RIVALS:
+        st = resolve_turf_war(st, rival["id"])
+    assert len(st["defeated_rival_ids"]) == 4
+    assert st["victory"] is True
+
     snap = format_hud_snapshot(st)
+    assert snap["victory"] is True
     assert snap["slot_visibility"]["slot_cash_pallet"] is True
     assert snap["slot_visibility"]["crew_idle_point"] is True
     assert snap["heat_segments"] in range(0, 9)
-    print(f"OK c2c_ue59_runtime selftest: {snap['property_text']} | {snap['dirty_cash_text']} | {snap['clean_cash_text']} | {snap['day_text']} | defeated={len(st['defeated_rival_ids'])}")
+    print(f"OK c2c_ue59_runtime full-campaign selftest: {snap['property_text']} | {snap['dirty_cash_text']} | {snap['clean_cash_text']} | {snap['day_text']} | defeated={len(st['defeated_rival_ids'])} | victory={snap['victory']}")
 
 
 if __name__ == "__main__":
@@ -361,6 +486,12 @@ if __name__ == "__main__":
                 st = switch_property(st, args[1])
             elif cmd == "hire" and len(args) >= 2:
                 st = hire_recruit(st, args[1])
+            elif cmd == "assign" and len(args) >= 3:
+                st = assign_recruit(st, args[1], args[2])
+            elif cmd == "buy-vehicle" and len(args) >= 2:
+                st = buy_vehicle(st, args[1])
+            elif cmd == "buy-weapon":
+                st = buy_weapon(st)
             elif cmd == "route" and len(args) >= 3:
                 st = run_route(st, args[1], int(args[2]))
             elif cmd == "turf" and len(args) >= 2:

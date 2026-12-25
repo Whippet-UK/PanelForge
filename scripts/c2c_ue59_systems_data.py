@@ -167,6 +167,7 @@ STARTING_RECRUITS: List[Dict[str, Any]] = [
         "alias": "Gravel",
         "assigned_property_id": "friends_couch",
         "daily_wage": 190,
+        "hire_cost": 0,
         "perks": ["Iron Lungs"],
         "stats": {"stealth": 5, "muscle": 8, "negotiation": 3, "logistics": 4, "loyalty": 8},
     },
@@ -176,6 +177,7 @@ STARTING_RECRUITS: List[Dict[str, Any]] = [
         "alias": "Bunsen",
         "assigned_property_id": "",
         "daily_wage": 165,
+        "hire_cost": 1200,
         "perks": ["Master Chemist"],
         "stats": {"stealth": 4, "muscle": 2, "negotiation": 6, "logistics": 8, "loyalty": 5},
     },
@@ -316,30 +318,28 @@ def build_world_seed_dict() -> Dict[str, Any]:
 
 
 DEFAULT_GAME_MAP_REF = "/Game/Maps/L_Stage1_Couch.L_Stage1_Couch"
+DEFAULT_GAMEMODE_REF = "/Game/C2C/Blueprints/BP_C2C_GameMode.BP_C2C_GameMode_C"
 GAME_MAPS_SECTION = "[/Script/EngineSettings.GameMapsSettings]"
+INPUT_SETTINGS_SECTION = "[/Script/Engine.InputSettings]"
+REQUIRED_UPROJECT_PLUGINS = ("PythonScriptPlugin", "EditorScriptingUtilities")
 
 
-def update_default_engine_ini_maps(ini_text: str, map_ref: str = DEFAULT_GAME_MAP_REF) -> str:
-    """Set EditorStartupMap and GameDefaultMap under GameMapsSettings without disturbing other settings."""
+def _upsert_ini_keys(ini_text: str, section_header: str, targets: Dict[str, str]) -> str:
     newline = "\r\n" if "\r\n" in ini_text else "\n"
     lines = ini_text.splitlines()
-    targets = {
-        "EditorStartupMap": f"EditorStartupMap={map_ref}",
-        "GameDefaultMap": f"GameDefaultMap={map_ref}",
-    }
 
     section_idx = None
     for idx, line in enumerate(lines):
-        if line.strip().lower() == GAME_MAPS_SECTION.lower():
+        if line.strip().lower() == section_header.lower():
             section_idx = idx
             break
 
     if section_idx is None:
         if lines and lines[-1].strip() != "":
             lines.append("")
-        lines.append(GAME_MAPS_SECTION)
-        lines.append(targets["EditorStartupMap"])
-        lines.append(targets["GameDefaultMap"])
+        lines.append(section_header)
+        for kv in targets.values():
+            lines.append(kv)
         return newline.join(lines) + newline
 
     end_idx = len(lines)
@@ -361,12 +361,58 @@ def update_default_engine_ini_maps(ini_text: str, map_ref: str = DEFAULT_GAME_MA
     insert_at = end_idx
     while insert_at > section_idx + 1 and lines[insert_at - 1].strip() == "":
         insert_at -= 1
-    for key in ("EditorStartupMap", "GameDefaultMap"):
+    for key, kv in targets.items():
         if key not in found_keys:
-            lines.insert(insert_at, targets[key])
+            lines.insert(insert_at, kv)
             insert_at += 1
 
     return newline.join(lines) + newline
+
+
+def update_default_engine_ini_maps(
+    ini_text: str,
+    map_ref: str = DEFAULT_GAME_MAP_REF,
+    gamemode_ref: str | None = None,
+) -> str:
+    """Set EditorStartupMap, GameDefaultMap (and optionally GlobalDefaultGameMode) without disturbing other settings."""
+    targets = {
+        "EditorStartupMap": f"EditorStartupMap={map_ref}",
+        "GameDefaultMap": f"GameDefaultMap={map_ref}",
+    }
+    if gamemode_ref:
+        targets["GlobalDefaultGameMode"] = f"GlobalDefaultGameMode={gamemode_ref}"
+    return _upsert_ini_keys(ini_text, GAME_MAPS_SECTION, targets)
+
+
+def update_default_input_ini_desktop(ini_text: str) -> str:
+    """Clear DefaultTouchInterface so mobile thumbsticks never appear on Windows desktop Launch Game."""
+    return _upsert_ini_keys(
+        ini_text,
+        INPUT_SETTINGS_SECTION,
+        {"DefaultTouchInterface": "DefaultTouchInterface=None"},
+    )
+
+
+def merge_uproject_plugins(uproject_data: Dict[str, Any], required_plugins: tuple = REQUIRED_UPROJECT_PLUGINS) -> tuple:
+    """Ensure required editor plugins are enabled additively; returns (updated_dict, changed_bool)."""
+    import copy as _copy
+
+    out = _copy.deepcopy(uproject_data)
+    plugins = out.get("Plugins")
+    if not isinstance(plugins, list):
+        plugins = []
+        out["Plugins"] = plugins
+
+    changed = False
+    for name in required_plugins:
+        existing = next((p for p in plugins if isinstance(p, dict) and p.get("Name") == name), None)
+        if existing is None:
+            plugins.append({"Name": name, "Enabled": True})
+            changed = True
+        elif existing.get("Enabled") is not True:
+            existing["Enabled"] = True
+            changed = True
+    return out, changed
 
 
 if __name__ == "__main__":
@@ -393,7 +439,18 @@ if __name__ == "__main__":
     assert f"GameDefaultMap={DEFAULT_GAME_MAP_REF}" in patched
     assert "GlobalDefaultGameMode=/Game/FirstPerson/BP_FirstPersonGameMode.BP_FirstPersonGameMode_C" in patched
     assert "Lvl_Tutorial" not in patched
+    patched_gm = update_default_engine_ini_maps(sample_ini, DEFAULT_GAME_MAP_REF, DEFAULT_GAMEMODE_REF)
+    assert f"GlobalDefaultGameMode={DEFAULT_GAMEMODE_REF}" in patched_gm
+    assert "BP_FirstPersonGameMode" not in patched_gm
     appended = update_default_engine_ini_maps("[/Script/Engine.RendererSettings]\nFoo=1\n")
     assert GAME_MAPS_SECTION in appended and f"GameDefaultMap={DEFAULT_GAME_MAP_REF}" in appended
 
-    print("OK c2c_ue59_systems_data:", f"5 tiers, 3 routes, 4 rivals, HUD spec + DefaultEngine.ini patch verified, day-tick sample -> {tick1}")
+    input_patched = update_default_input_ini_desktop("[/Script/Engine.InputSettings]\nDefaultTouchInterface=/Engine/MobileResources/HUD/DefaultVirtualJoysticks.DefaultVirtualJoysticks\n")
+    assert "DefaultTouchInterface=None" in input_patched and "DefaultVirtualJoysticks" not in input_patched
+
+    merged, changed = merge_uproject_plugins({"FileVersion": 3, "Plugins": [{"Name": "ModelContextProtocol", "Enabled": True}]})
+    assert changed is True and len(merged["Plugins"]) == 3
+    merged2, changed2 = merge_uproject_plugins(merged)
+    assert changed2 is False and len(merged2["Plugins"]) == 3
+
+    print("OK c2c_ue59_systems_data:", f"5 tiers, 3 routes, 4 rivals, HUD spec + INI/uproject helpers verified, day-tick sample -> {tick1}")

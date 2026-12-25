@@ -99,7 +99,10 @@ def load_world_seed() -> dict:
             with open(seed_path, "r", encoding="utf-8") as fh:
                 data = json.load(fh)
             props = data.get("properties") or []
-            couch = next((p for p in props if p.get("id") == "friends_couch"), None)
+            couch = next(
+                (p for p in props if p.get("property_id") == "friends_couch" or p.get("id") == "friends_couch"),
+                None,
+            )
             slots = (couch or {}).get("required_empty_slots") or DEFAULT_SEED["slots"]
             return {
                 "starting_state": data.get("starting_state") or DEFAULT_SEED["starting_state"],
@@ -362,21 +365,8 @@ def spawn_glb_prop_grounded(
 
 
 def try_create_hud_blueprint() -> None:
-    ensure_folder(UI_DIR)
-    full_path = f"{UI_DIR}/{HUD_NAME}"
-    if unreal.EditorAssetLibrary.does_asset_exist(full_path):
-        log(f"{full_path} already exists — leaving untouched.")
-        return
-    try:
-        asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
-        factory = unreal.WidgetBlueprintFactory()
-        factory.set_editor_property("parent_class", unreal.UserWidget)
-        bp = asset_tools.create_asset(HUD_NAME, UI_DIR, unreal.WidgetBlueprint, factory)
-        if bp:
-            unreal.EditorAssetLibrary.save_loaded_asset(bp)
-            log(f"Created starter HUD blueprint: {full_path}")
-    except Exception as exc:
-        log(f"Skipped starter HUD blueprint creation (safe to build via MCP): {exc}")
+    # Single source of truth lives at /Game/C2C/UI/WBP_C2C_HUD (built by build_c2c_ue59_hud_and_systems.py).
+    return
 
 
 def build_stage1() -> None:
@@ -552,8 +542,7 @@ def build_stage1() -> None:
         except Exception:
             pass
 
-    # 9. Save level & starter HUD asset
-    try_create_hud_blueprint()
+    # 9. Save level (WBP_C2C_HUD is built canonically by build_c2c_ue59_hud_and_systems.py)
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
     try:
         level_sub.save_current_level()

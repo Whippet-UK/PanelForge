@@ -1,3 +1,7 @@
+## 2026-12-25 — v1.6.416 Final launch-ready & playable Couch to Cartel UE 5.9 build
+
+- Completed T1→T5 victory loop (`buy_vehicle`, `buy_weapon`, `assign_recruit`, atomic saves, stack scaling), added self-contained `Content/Python/` live **Couch to Cartel** menu (`c2c_ue59_hud_menu.py` + `init_unreal.py`), wired `GlobalDefaultGameMode` + `WorldSettings` on all 5 maps, cleared desktop touch sticks, merged `.uproject` plugins, upgraded 8-bar Heat Meter HUD, removed duplicate HUD, and added final `[C2C Audit]`.
+
 ## 2026-12-25 — v1.6.415 Playable UE 5.9 pass (auto-possess cameras, UMG HUD tree, PlayerController & runtime engine)
 
 - Added `configure_playable_camera_and_start()` across all 5 maps, pure-Python `scripts/c2c_ue59_runtime.py` (fixed `property_id`/`dirty_cost`/`clean_cost`), dark-slate UMG `WidgetTree` inside `WBP_C2C_HUD`, `PC_C2C_PlayerController` wired into `BP_C2C_GameMode`, and `Saved/C2C/save_state.json` seeding.
