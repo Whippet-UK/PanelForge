@@ -80,6 +80,9 @@ test('scaffoldCouchToCartelUnrealProject writes valid .uproject with ModelContex
 
     assert.ok(buildCouchToCartelUprojectJson().includes('ModelContextProtocol'));
     assert.ok(buildUnrealMcpStarterPrompts().length >= 5);
+    const stage1Script = await fs.readFile(path.join(out.projectDir, 'Scripts', 'build_c2c_stage1.py'), 'utf8');
+    assert.ok(stage1Script.includes('/Game/Maps/L_Stage1_Couch'));
+    assert.ok(stage1Script.includes('slot_cash_pallet'));
   } finally {
     await fs.rm(tempBase, { recursive: true, force: true });
   }

@@ -280,11 +280,13 @@ export async function scaffoldCouchToCartelUnrealProject(
   const dataDir = path.join(projectDir, 'Content', 'Data');
   const configDir = path.join(projectDir, 'Config');
   const docsDir = path.join(projectDir, 'Docs');
+  const scriptsDir = path.join(projectDir, 'Scripts');
 
   await Promise.all([
     fs.mkdir(dataDir, { recursive: true }),
     fs.mkdir(configDir, { recursive: true }),
     fs.mkdir(docsDir, { recursive: true }),
+    fs.mkdir(scriptsDir, { recursive: true }),
   ]);
 
   const godotFiles = buildSyndicateGodotFiles(
@@ -309,10 +311,11 @@ export async function scaffoldCouchToCartelUnrealProject(
     '',
     '## Quick Start',
     '1. Open `CouchToCartel.uproject` from **Jinky → Unreal 5.9 MCP → Launch UE 5.9** (or double-click it).',
-    '2. Confirm the **Model Context Protocol** plugin is enabled under `Edit > Plugins`.',
-    '3. Go to `Edit > Editor Preferences > Agentic Workflows > Model Context Protocol`, enable **Auto Start Server**, and verify endpoint `http://127.0.0.1:8000/mcp`.',
-    '4. Back in PanelForge/Jinky, click **Check UE 5.9 & MCP** and **Register in MCP Adapter**, then allowlist the tools you want Jinky to run.',
-    '5. Run the short step-by-step prompts in `Docs/JINKY_MCP_PROMPTS.md` using your local model (100% free & local).',
+    '2. To build the Stage 1 cutaway diorama (`L_Stage1_Couch`) in one click: inside UE 5.9 open **Tools → Execute Python Script…** and select `Scripts/build_c2c_stage1.py`.',
+    '3. Confirm the **Model Context Protocol** plugin is enabled under `Edit > Plugins`.',
+    '4. Go to `Edit > Editor Preferences > Agentic Workflows > Model Context Protocol`, enable **Auto Start Server**, and verify endpoint `http://127.0.0.1:8000/mcp`.',
+    '5. Back in PanelForge/Jinky, click **Check UE 5.9 & MCP** and **Register in MCP Adapter**, then allowlist the tools you want Jinky to run.',
+    '6. Run the short step-by-step prompts in `Docs/JINKY_MCP_PROMPTS.md` using your local model (100% free & local).',
     '',
     '## Free Asset Tips',
     '- Ask Jinky to search **Fab** for **free** stylized interior/villa/vehicle packs using `FabToolset`.',
@@ -328,12 +331,21 @@ export async function scaffoldCouchToCartelUnrealProject(
     ),
   ].join('\n');
 
+  const repoStage1Script = path.join(process.cwd(), 'scripts', 'build_c2c_ue59_stage1.py');
+  let stage1ScriptContent = '# Place build_c2c_ue59_stage1.py here.\n';
+  try {
+    stage1ScriptContent = await fs.readFile(repoStage1Script, 'utf8');
+  } catch {
+    // Keep minimal stub if repository script is unavailable.
+  }
+
   await Promise.all([
     fs.writeFile(uprojectPath, buildCouchToCartelUprojectJson(), 'utf8'),
     fs.writeFile(path.join(dataDir, 'world_seed.json'), worldSeedJson, 'utf8'),
     fs.writeFile(path.join(configDir, 'DefaultEngine.ini'), engineIni, 'utf8'),
     fs.writeFile(path.join(projectDir, 'README_UNREAL_MCP.md'), readme, 'utf8'),
     fs.writeFile(path.join(docsDir, 'JINKY_MCP_PROMPTS.md'), promptsMd, 'utf8'),
+    fs.writeFile(path.join(scriptsDir, 'build_c2c_stage1.py'), stage1ScriptContent, 'utf8'),
   ]);
 
   return {
@@ -345,6 +357,7 @@ export async function scaffoldCouchToCartelUnrealProject(
       'Config/DefaultEngine.ini',
       'README_UNREAL_MCP.md',
       'Docs/JINKY_MCP_PROMPTS.md',
+      'Scripts/build_c2c_stage1.py',
     ],
   };
 }
