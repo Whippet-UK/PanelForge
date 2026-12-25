@@ -7,6 +7,14 @@
 
 ---
 
+## v1.6.398 — 2026-12-25 — C2C Stage 1 Blender Prop Pack (JSON + Python + 1-Shot Bundles) & `execute_file` MCP Tool
+
+- **Saved reusable C2C Stage 1 Blender prop library (`scripts/blender_c2c_stage1/`)**: Added standalone `.py` scripts and ready-to-paste `.json` (`{"code": "..."}`) payloads for all 6 Stage 1 hero props (`01_friends_couch`, `02_coffee_table_set`, `03_cash_pallet`, `04_product_crate`, `05_weapon_wall`, `06_floor_lamp`), plus 1-shot bundles (`build_all_stage1_props.py` / `all_stage1_props.json` and `build_remaining_stage1_props.py` / `remaining_stage1_props.json`), `manifest.json`, and `README.md`.
+- **Direct file execution in Blender MCP bridge (`server/services/jinky-blender-mcp.ts`)**: Added `execute_file` tool (restricted strictly via `realpath` checks to `.json` / `.py` files inside `scripts/` or `storage/`, rejecting UNC paths and traversal, capped at 256 KB) supporting single `.py`, single `{"code": "..."}` `.json`, and `manifest.json` (all props or optional `props: [...]` subset). Increased `execute_code` / `execute_file` socket timeout from `15s` to `30s` for multi-prop GLB export runs.
+- Files: `scripts/blender_c2c_stage1/*`, `server/services/jinky-blender-mcp.ts`, `tests/jinky-blender-mcp.test.ts`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: Python `py_compile`, JSON round-trip compilation, `tests/jinky-blender-mcp.test.ts`, `lint_applet`, and `compile_applet` verified in Linux container. Live Blender 5.3.1 execution of the saved bundles and `execute_file` pending on user's Windows host after pulling and restarting PanelForge.
+- Dependencies: none.
+
 ## v1.6.397 — 2026-12-24 — In-Prompt Photo Upload, Photo Edit / Face Swap Card & Vision Forwarding
 
 - **In-prompt photo upload composer (`src/components/jinky/JinkyServiceWorkspace.tsx`)**: Replaced the plain chat textarea with a unified rounded composer containing an inline multi-photo upload strip (`Attach photos` button up to 4 images, drag-and-drop overlay, and `Ctrl+V` clipboard paste). Each attached thumbnail supports one-click removal and an explicit role selector (`Base`, `Face`, `Ref`, `Edges`). Base64 `dataUrl` payloads are stripped via `stripPhotoDataUrlsFromMessage` before writing chat history to `localStorage`.

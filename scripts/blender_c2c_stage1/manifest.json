@@ -1,0 +1,86 @@
+{
+  "pack": "c2c_stage1_blender_props",
+  "version": "1.0.0",
+  "blender_version": "5.x",
+  "export_dir": "C:\\PanelForge\\storage\\jinky-projects\\couch-to-cartel-ue59\\Content\\Models",
+  "bundles": {
+    "all": {
+      "py": "scripts/blender_c2c_stage1/build_all_stage1_props.py",
+      "json": "scripts/blender_c2c_stage1/all_stage1_props.json",
+      "props": [
+        "01_friends_couch",
+        "02_coffee_table_set",
+        "03_cash_pallet",
+        "04_product_crate",
+        "05_weapon_wall",
+        "06_floor_lamp"
+      ]
+    },
+    "remaining": {
+      "py": "scripts/blender_c2c_stage1/build_remaining_stage1_props.py",
+      "json": "scripts/blender_c2c_stage1/remaining_stage1_props.json",
+      "props": [
+        "03_cash_pallet",
+        "04_product_crate",
+        "05_weapon_wall",
+        "06_floor_lamp"
+      ]
+    }
+  },
+  "props": [
+    {
+      "id": "01_friends_couch",
+      "name": "Friend's Couch",
+      "collection": "C2C_FriendsCouch",
+      "glb": "SM_C2C_FriendsCouch.glb",
+      "ue5_slot": "couch_hero",
+      "py": "scripts/blender_c2c_stage1/01_friends_couch.py",
+      "json": "scripts/blender_c2c_stage1/01_friends_couch.json"
+    },
+    {
+      "id": "02_coffee_table_set",
+      "name": "Coffee Table Set",
+      "collection": "C2C_CoffeeTableSet",
+      "glb": "SM_C2C_CoffeeTableSet.glb",
+      "ue5_slot": "coffee_table_hero",
+      "py": "scripts/blender_c2c_stage1/02_coffee_table_set.py",
+      "json": "scripts/blender_c2c_stage1/02_coffee_table_set.json"
+    },
+    {
+      "id": "03_cash_pallet",
+      "name": "Cash Pallet",
+      "collection": "C2C_CashPallet",
+      "glb": "SM_C2C_CashPallet.glb",
+      "ue5_slot": "slot_cash_pallet",
+      "py": "scripts/blender_c2c_stage1/03_cash_pallet.py",
+      "json": "scripts/blender_c2c_stage1/03_cash_pallet.json"
+    },
+    {
+      "id": "04_product_crate",
+      "name": "Product Crate",
+      "collection": "C2C_ProductCrate",
+      "glb": "SM_C2C_ProductCrate.glb",
+      "ue5_slot": "slot_product_crate",
+      "py": "scripts/blender_c2c_stage1/04_product_crate.py",
+      "json": "scripts/blender_c2c_stage1/04_product_crate.json"
+    },
+    {
+      "id": "05_weapon_wall",
+      "name": "Weapon Wall Rack",
+      "collection": "C2C_WeaponWall",
+      "glb": "SM_C2C_WeaponWall.glb",
+      "ue5_slot": "slot_weapon_wall",
+      "py": "scripts/blender_c2c_stage1/05_weapon_wall.py",
+      "json": "scripts/blender_c2c_stage1/05_weapon_wall.json"
+    },
+    {
+      "id": "06_floor_lamp",
+      "name": "Brass Corner Floor Lamp",
+      "collection": "C2C_FloorLamp",
+      "glb": "SM_C2C_FloorLamp.glb",
+      "ue5_slot": "floor_lamp_hero",
+      "py": "scripts/blender_c2c_stage1/06_floor_lamp.py",
+      "json": "scripts/blender_c2c_stage1/06_floor_lamp.json"
+    }
+  ]
+}

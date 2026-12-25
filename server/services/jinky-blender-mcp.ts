@@ -66,11 +66,28 @@ export const BLENDER_MCP_TOOLS: readonly BlenderMcpToolDescriptor[] = [
       required: ['code'],
     },
   },
+  {
+    name: 'execute_file',
+    description: 'Execute a saved .json ({"code": "..."}), .py, or manifest.json script file from inside scripts/ or storage/ — run one prop or all props in 1 shot.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Repo-relative or absolute path inside scripts/ or storage/' },
+        props: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional list of prop IDs to execute when path points to a manifest.json bundle',
+        },
+      },
+      required: ['path'],
+    },
+  },
 ];
 
 export interface JinkyBlenderMcpDeps {
   isLocalRequest: (req: Request) => boolean;
   storageDir?: string;
+  repoRoot?: string;
   serverPort?: number;
   blenderHost?: string;
   blenderPort?: number;
@@ -142,6 +159,128 @@ export function validateBlenderSocketConfig(rawHost: unknown, rawPort: unknown):
     : Number(rawPort);
   if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
   return { host, port };
+}
+
+function isPathInsideDir(targetPath: string, allowedDir: string): boolean {
+  const rel = path.relative(allowedDir, targetPath);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+export async function resolveAllowedBlenderScriptPath(
+  rawPath: string,
+  repoRoot: string = process.cwd(),
+): Promise<string> {
+  const trimmed = rawPath.trim();
+  if (!trimmed) throw new Error('Parameter "path" is required.');
+  if (trimmed.includes('\0')) throw new Error('Invalid null byte in script path.');
+  if (/^(\\\\|\/\/)/.test(trimmed)) throw new Error('Network/UNC script paths are not allowed.');
+
+  const resolvedRoot = await fs.realpath(repoRoot);
+  const allowedRoots = [path.join(resolvedRoot, 'scripts'), path.join(resolvedRoot, 'storage')];
+  const candidate = path.isAbsolute(trimmed) ? path.resolve(trimmed) : path.resolve(resolvedRoot, trimmed);
+  const ext = path.extname(candidate).toLowerCase();
+  if (ext !== '.json' && ext !== '.py') {
+    throw new Error('Only .json and .py script files are allowed.');
+  }
+
+  let realCandidate: string;
+  try {
+    realCandidate = await fs.realpath(candidate);
+  } catch {
+    throw new Error(`Script file not found: ${trimmed}`);
+  }
+
+  const allowed = allowedRoots.some((root) => isPathInsideDir(realCandidate, root));
+  if (!allowed) {
+    throw new Error('Script path must be inside the PanelForge scripts/ or storage/ directory.');
+  }
+
+  const stat = await fs.stat(realCandidate);
+  if (!stat.isFile()) {
+    throw new Error('Script path must point to a regular file.');
+  }
+  if (stat.size > MCP_MAX_RESPONSE_BYTES) {
+    throw new Error('Script file exceeds 256 KB safety limit.');
+  }
+  return realCandidate;
+}
+
+export async function loadBlenderScriptFromFile(
+  rawPath: string,
+  repoRoot: string = process.cwd(),
+  propFilter?: string[],
+): Promise<{ filePath: string; code: string; executedProps?: string[] }> {
+  const filePath = await resolveAllowedBlenderScriptPath(rawPath, repoRoot);
+  const ext = path.extname(filePath).toLowerCase();
+  const raw = await fs.readFile(filePath, 'utf8');
+
+  if (ext === '.py') {
+    if (!raw.trim()) throw new Error('Python script file is empty.');
+    return { filePath, code: raw };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('JSON script file contains invalid JSON.');
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('JSON script file must be an object.');
+  }
+
+  const obj = parsed as { code?: unknown; props?: unknown };
+  if (typeof obj.code === 'string' && obj.code.trim()) {
+    return { filePath, code: obj.code };
+  }
+
+  if (Array.isArray(obj.props)) {
+    const requested = Array.isArray(propFilter) && propFilter.length > 0
+      ? new Set(propFilter.map((item) => item.trim()).filter(Boolean))
+      : null;
+
+    const entries: Array<{ id: string; code: string }> = [];
+    for (const item of obj.props) {
+      if (!item || typeof item !== 'object') continue;
+      const entry = item as { id?: unknown; py?: unknown; json?: unknown };
+      const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+      if (!id) continue;
+      if (requested && !requested.has(id)) continue;
+      const refPath = typeof entry.py === 'string' && entry.py.trim()
+        ? entry.py.trim()
+        : (typeof entry.json === 'string' && entry.json.trim() ? entry.json.trim() : '');
+      if (!refPath) continue;
+      const loaded = await loadBlenderScriptFromFile(refPath, repoRoot);
+      entries.push({ id, code: loaded.code });
+    }
+    if (entries.length === 0) {
+      throw new Error('No matching prop entries found in manifest.json.');
+    }
+
+    const mappingEntries = entries
+      .map((entry) => `    ${JSON.stringify(entry.id)}: ${JSON.stringify(entry.code)},`)
+      .join('\n');
+    const combinedCode = [
+      'PROPS = {',
+      mappingEntries,
+      '}',
+      'completed = []',
+      'for pid, src in PROPS.items():',
+      '    ns = {}',
+      '    exec(compile(src, pid, "exec"), ns, ns)',
+      '    completed.append(ns.get("result", {"prop": pid}))',
+      'result = {"total_props": len(completed), "completed": completed}',
+    ].join('\n');
+
+    return {
+      filePath,
+      code: combinedCode,
+      executedProps: entries.map((entry) => entry.id),
+    };
+  }
+
+  throw new Error('JSON file must contain either a "code" string or a "props" manifest array.');
 }
 
 export async function sendBlenderLabExecute(
@@ -246,6 +385,7 @@ export async function probeBlenderSocket(
 export async function handleBlenderMcpRpcRequest(
   body: unknown,
   socketConfig: BlenderSocketConfig = { host: DEFAULT_BLENDER_MCP_HOST, port: DEFAULT_BLENDER_MCP_PORT },
+  repoRoot: string = process.cwd(),
 ): Promise<{ statusCode: number; payload: Record<string, unknown> | null }> {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return {
@@ -337,10 +477,35 @@ export async function handleBlenderMcpRpcRequest(
             payload: { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'Parameter "code" is required.' }], isError: true } },
           };
         }
-        const result = await sendBlenderLabExecute(socketConfig.host, socketConfig.port, code, false, 15000);
+        const result = await sendBlenderLabExecute(socketConfig.host, socketConfig.port, code, false, 30000);
         return {
           statusCode: 200,
           payload: { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] } },
+        };
+      }
+      if (toolName === 'execute_file') {
+        const filePathArg = typeof args.path === 'string' ? args.path : '';
+        const propsFilter = Array.isArray(args.props)
+          ? args.props.filter((item): item is string => typeof item === 'string')
+          : undefined;
+        const loaded = await loadBlenderScriptFromFile(filePathArg, repoRoot, propsFilter);
+        const result = await sendBlenderLabExecute(socketConfig.host, socketConfig.port, loaded.code, false, 30000);
+        return {
+          statusCode: 200,
+          payload: {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [{
+                type: 'text',
+                text: JSON.stringify({
+                  sourceFile: path.relative(repoRoot, loaded.filePath).replace(/\\/g, '/'),
+                  ...(loaded.executedProps ? { executedProps: loaded.executedProps } : {}),
+                  result,
+                }, null, 2),
+              }],
+            },
+          },
         };
       }
       return {
@@ -404,7 +569,8 @@ async function ensureBlenderMcpServerRegistered(
 }
 
 export function registerJinkyBlenderMcpServices(app: Express, deps: JinkyBlenderMcpDeps): void {
-  const storageDir = deps.storageDir ?? path.join(process.cwd(), 'server', 'storage');
+  const repoRoot = deps.repoRoot ?? process.cwd();
+  const storageDir = deps.storageDir ?? path.join(repoRoot, 'server', 'storage');
   const serverPort = deps.serverPort ?? (Number(process.env.PORT || 3000) || 3000);
   const socketConfig = validateBlenderSocketConfig(deps.blenderHost, deps.blenderPort) ?? {
     host: DEFAULT_BLENDER_MCP_HOST,
@@ -437,7 +603,7 @@ export function registerJinkyBlenderMcpServices(app: Express, deps: JinkyBlender
 
   app.post('/api/jinky/blender-mcp/mcp', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
-    const outcome = await handleBlenderMcpRpcRequest(req.body, socketConfig);
+    const outcome = await handleBlenderMcpRpcRequest(req.body, socketConfig, repoRoot);
     if (outcome.payload === null) return res.status(outcome.statusCode).end();
     return res.status(outcome.statusCode).json(outcome.payload);
   });
