@@ -4,14 +4,19 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
-  Play,
   RefreshCw,
+  Rocket,
   Trash2,
   Wrench,
 } from 'lucide-react';
 import { InfoTooltip } from '../help/InfoTooltip';
 
-type C2cPipelineMode = 'full' | 'blender_only' | 'ue59_only' | 'fix_ue59_layout';
+type C2cPipelineMode =
+  | 'build_full_project'
+  | 'full'
+  | 'blender_only'
+  | 'ue59_only'
+  | 'fix_ue59_layout';
 
 interface C2cPipelineStepResult {
   id: string;
@@ -23,23 +28,33 @@ interface C2cPipelineStepResult {
 }
 
 interface C2cPipelineStatus {
+  project: {
+    uprojectPath: string | null;
+    exists: boolean;
+  };
   blender: {
     host: string;
     port: number;
     reachable: boolean;
     health: 'online' | 'offline' | 'error';
+    executablePath: string | null;
+    cliAvailable: boolean;
     error: string | null;
   };
   unreal: {
     endpoint: string;
     reachable: boolean;
     health: 'online' | 'offline' | 'error';
+    running: boolean;
+    executablePath: string | null;
+    cliAvailable: boolean;
     toolCount: number;
     tools: string[];
     error: string | null;
   };
   scripts: {
     blenderBundleExists: boolean;
+    blenderPyExists: boolean;
     unrealStage1Exists: boolean;
     blenderBundlePath: string;
     unrealStage1Path: string;
@@ -55,6 +70,7 @@ interface C2cPipelineRunResult {
   ok: boolean;
   mode: C2cPipelineMode;
   totalDurationMs: number;
+  uprojectPath: string | null;
   steps: C2cPipelineStepResult[];
   manualFallbackPath: string | null;
   error?: string;
@@ -71,9 +87,10 @@ interface LiveFeedEntry {
 }
 
 const MODE_LABELS: Record<C2cPipelineMode, string> = {
-  full: 'Run Full Stage 1 (Blender → UE 5.9)',
-  blender_only: 'Rebuild 6 Blender Props Only',
-  ue59_only: 'Build UE 5.9 Room Only',
+  build_full_project: 'Build Full Project',
+  full: 'Build Full Project',
+  blender_only: 'Rebuild Blender Only',
+  ue59_only: 'Build UE 5.9 Only',
   fix_ue59_layout: 'Fix Couch & Table in UE 5.9',
 };
 
@@ -108,18 +125,20 @@ export const JinkyC2cPipelineCard: React.FC<{
     try {
       const response = await fetch('/api/jinky/c2c/pipeline/status', { cache: 'no-store' });
       const data = (await response.json()) as C2cPipelineStatus & { error?: string };
-      if (!response.ok) throw new Error(data.error || 'Could not inspect Stage 1 pipeline status.');
+      if (!response.ok) throw new Error(data.error || 'Could not inspect Build Full Project readiness.');
       setStatus(data);
       if (logIt) {
+        const bMode = data.blender.reachable ? 'MCP online' : data.blender.cliAvailable ? 'headless CLI ready' : 'missing';
+        const uMode = data.unreal.reachable ? 'MCP online' : data.unreal.cliAvailable ? (data.unreal.running ? 'running' : 'auto-launch ready') : 'missing';
         pushLog({
-          label: 'Checked Blender & UE 5.9 readiness',
-          status: data.blender.reachable && data.unreal.reachable ? 'ok' : 'info',
-          summary: `Blender ${data.blender.health} · UE 5.9 MCP ${data.unreal.health} · ${data.glbs.readyCount}/${data.glbs.totalCount} GLBs saved`,
+          label: 'Checked project readiness',
+          status: (data.blender.reachable || data.blender.cliAvailable) && data.unreal.cliAvailable ? 'ok' : 'info',
+          summary: `Blender: ${bMode} · UE 5.9: ${uMode} · ${data.glbs.readyCount}/${data.glbs.totalCount} GLBs`,
         });
       }
     } catch (cause) {
       const msg = cause instanceof Error ? cause.message : 'Status check failed.';
-      pushLog({ label: 'Pipeline status check failed', status: 'error', summary: msg });
+      pushLog({ label: 'Readiness check failed', status: 'error', summary: msg });
     } finally {
       setChecking(false);
     }
@@ -146,7 +165,7 @@ export const JinkyC2cPipelineCard: React.FC<{
     pushLog({
       label: MODE_LABELS[mode],
       status: 'info',
-      summary: 'Running approved pipeline against local Blender / UE 5.9 endpoints...',
+      summary: 'Jinky is running the full build pipeline automatically…',
     });
 
     try {
@@ -157,7 +176,7 @@ export const JinkyC2cPipelineCard: React.FC<{
       });
       const data = (await response.json()) as C2cPipelineRunResult;
       if (response.status >= 400 && !Array.isArray(data.steps)) {
-        throw new Error(data.error || 'Stage 1 pipeline failed to start.');
+        throw new Error(data.error || 'Build pipeline failed to start.');
       }
 
       if (data.manualFallbackPath) setManualFallbackPath(data.manualFallbackPath);
@@ -179,7 +198,7 @@ export const JinkyC2cPipelineCard: React.FC<{
     } catch (cause) {
       const msg = cause instanceof Error ? cause.message : 'Pipeline execution failed.';
       pushLog({ label: MODE_LABELS[mode], status: 'error', summary: msg });
-      onActivity?.('Stage 1 pipeline failed', msg, 'error');
+      onActivity?.('Build pipeline failed', msg, 'error');
     } finally {
       setRunningMode(null);
     }
@@ -205,14 +224,14 @@ export const JinkyC2cPipelineCard: React.FC<{
   };
 
   return (
-    <div className="space-y-2 rounded-md border border-violet-500/35 bg-[#0D1017] p-2.5">
+    <div className="space-y-2 rounded-md border border-violet-500/40 bg-[#0D1017] p-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-violet-100">
-          <Play className="h-3.5 w-3.5 text-violet-400" />
-          <span>Jinky One-Click Stage 1 Builder (Blender + UE 5.9)</span>
+          <Rocket className="h-3.5 w-3.5 text-violet-400" />
+          <span>Jinky Build Full Project (Blender + UE 5.9 in 1 Go)</span>
           <InfoTooltip
-            label="Jinky One-Click Stage 1 Builder"
-            description="Runs your saved Blender 1-shot prop pack (scripts/blender_c2c_stage1/all_stage1_props.json) and the fixed UE 5.9 Stage 1 diorama script (scripts/build_c2c_ue59_stage1.py) behind one approval click — no manual JSON pasting needed. If your UE 5.9 MCP build does not expose a Python runner tool, it reports the real toolsets and gives you the exact script path to copy."
+            label="Build Full Project"
+            description="One-button automation: Jinky finds or creates your UE 5.9 .uproject, builds and exports all 6 Blender props (via live Blender MCP or automatic headless Blender CLI if closed), and runs the fixed UE 5.9 Stage 1 diorama builder (via live UE 5.9 MCP or by auto-launching UE 5.9 with -ExecutePythonScript when closed). Zero JSON pasting."
           />
         </div>
         <button
@@ -226,28 +245,30 @@ export const JinkyC2cPipelineCard: React.FC<{
       </div>
 
       <p className="text-[10px] text-slate-400">
-        Click one button below to have Jinky drive Blender and UE 5.9 directly. Every action asks for a single inline approval first and logs live timing below.
+        Pull updates and press <strong>Build Full Project</strong> — Jinky handles the project check, Blender props (live or headless), and UE 5.9 room build + upright couch/table fix automatically.
       </p>
 
       {status && (
         <div className="flex flex-wrap items-center gap-1.5 text-[9px] uppercase">
           <span
             className={`rounded border px-1.5 py-0.5 ${
-              status.blender.reachable
+              status.blender.reachable || status.blender.cliAvailable
                 ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
                 : 'border-slate-700 text-slate-400'
             }`}
           >
-            Blender 9876: {status.blender.health}
+            Blender: {status.blender.reachable ? 'MCP live' : status.blender.cliAvailable ? 'headless ready' : 'missing'}
           </span>
           <span
             className={`rounded border px-1.5 py-0.5 ${
-              status.unreal.reachable
+              status.unreal.reachable || (status.unreal.cliAvailable && !status.unreal.running)
                 ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
-                : 'border-slate-700 text-slate-400'
+                : status.unreal.running
+                  ? 'border-amber-500/40 bg-amber-950/30 text-amber-300'
+                  : 'border-slate-700 text-slate-400'
             }`}
           >
-            UE 5.9 MCP 8000: {status.unreal.reachable ? `online (${status.unreal.toolCount})` : status.unreal.health}
+            UE 5.9: {status.unreal.reachable ? `MCP (${status.unreal.toolCount})` : status.unreal.running ? 'open (no Py MCP)' : status.unreal.cliAvailable ? 'auto-launch ready' : 'missing'}
           </span>
           <span
             className={`rounded border px-1.5 py-0.5 ${
@@ -256,7 +277,7 @@ export const JinkyC2cPipelineCard: React.FC<{
                 : 'border-amber-500/40 bg-amber-950/30 text-amber-300'
             }`}
           >
-            GLBs saved: {status.glbs.readyCount}/{status.glbs.totalCount}
+            GLBs: {status.glbs.readyCount}/{status.glbs.totalCount}
           </span>
         </div>
       )}
@@ -265,10 +286,10 @@ export const JinkyC2cPipelineCard: React.FC<{
         <button
           type="button"
           disabled={runningMode !== null}
-          onClick={() => setPendingMode('full')}
-          className="inline-flex items-center gap-1 rounded border border-violet-500/50 bg-violet-500/20 px-2.5 py-1 text-[10px] font-semibold text-violet-100 hover:bg-violet-500/30 disabled:opacity-40"
+          onClick={() => setPendingMode('build_full_project')}
+          className="inline-flex items-center gap-1.5 rounded border border-violet-400/60 bg-violet-600/30 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-violet-600/45 disabled:opacity-40"
         >
-          <Play className="h-3 w-3" /> {MODE_LABELS.full}
+          <Rocket className="h-3.5 w-3.5" /> Build Full Project
         </button>
         <button
           type="button"
@@ -276,7 +297,7 @@ export const JinkyC2cPipelineCard: React.FC<{
           onClick={() => setPendingMode('fix_ue59_layout')}
           className="inline-flex items-center gap-1 rounded border border-amber-500/50 bg-amber-500/15 px-2.5 py-1 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/25 disabled:opacity-40"
         >
-          <Wrench className="h-3 w-3" /> {MODE_LABELS.fix_ue59_layout}
+          <Wrench className="h-3 w-3" /> Fix Couch &amp; Table in UE 5.9
         </button>
         <button
           type="button"
@@ -284,27 +305,27 @@ export const JinkyC2cPipelineCard: React.FC<{
           onClick={() => setPendingMode('blender_only')}
           className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900/60 px-2 py-1 text-[10px] text-slate-200 hover:bg-slate-800 disabled:opacity-40"
         >
-          {MODE_LABELS.blender_only}
+          Rebuild Blender Only
         </button>
       </div>
 
       {pendingMode && (
-        <div role="region" aria-label="Confirm Stage 1 run" className="flex flex-wrap items-center justify-between gap-2 rounded border border-violet-500/50 bg-violet-950/30 px-2.5 py-1.5 text-[10px] text-violet-100">
+        <div role="region" aria-label="Confirm Build Full Project" className="flex flex-wrap items-center justify-between gap-2 rounded border border-violet-500/50 bg-violet-950/35 px-2.5 py-1.5 text-[10px] text-violet-100">
           <span>
             Approve <strong>{MODE_LABELS[pendingMode]}</strong>?{' '}
             {pendingMode === 'fix_ue59_layout'
               ? 'Reuses your 6 exported .glb props and runs the fixed Rotator/grounding script in UE 5.9.'
               : pendingMode === 'blender_only'
-                ? 'Replaces each matching C2C collection cleanly (no duplicates) and re-exports 6 .glb files.'
-                : 'Rebuilds all 6 Blender props (no duplicates) and then runs the fixed UE 5.9 Stage 1 builder.'}
+                ? 'Rebuilds & exports all 6 Blender .glb props (live MCP or headless CLI, no duplicates).'
+                : 'Runs project check → Blender 6-prop build (live or headless) → UE 5.9 Stage 1 diorama with flat grounded couch & table.'}
           </span>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => void executePipeline(pendingMode)}
-              className="rounded border border-emerald-500/50 bg-emerald-600/30 px-2 py-0.5 font-semibold text-emerald-100 hover:bg-emerald-600/45"
+              className="rounded border border-emerald-500/50 bg-emerald-600/35 px-2.5 py-0.5 font-semibold text-emerald-100 hover:bg-emerald-600/50"
             >
-              Approve &amp; Run
+              Approve &amp; Build All
             </button>
             <button
               type="button"
@@ -326,8 +347,7 @@ export const JinkyC2cPipelineCard: React.FC<{
       {manualFallbackPath && (
         <div role="alert" className="space-y-1 rounded border border-amber-500/45 bg-amber-950/25 px-2.5 py-1.5 text-[10px] text-amber-100">
           <p>
-            UE 5.9 MCP did not expose a direct Python script runner on this build. Run it in UE 5.9 via{' '}
-            <strong>Tools → Execute Python Script…</strong> and paste this exact path:
+            Tip: close UE 5.9 and press <strong>Build Full Project</strong> again so Jinky can auto-launch and build it with zero clicks — or run it inside UE 5.9 via <strong>Tools → Execute Python Script…</strong>:
           </p>
           <div className="flex items-center gap-1.5">
             <code className="min-w-0 flex-1 truncate rounded bg-[#07090D] px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
@@ -370,7 +390,7 @@ export const JinkyC2cPipelineCard: React.FC<{
           <div className="max-h-48 overflow-y-auto divide-y divide-slate-800/70">
             {feed.length === 0 ? (
               <p className="px-2 py-2 text-[10px] text-slate-500">
-                No runs yet. Click a button above to have Jinky run Stage 1.
+                No builds run yet. Click <strong>Build Full Project</strong> to run everything in one go.
               </p>
             ) : (
               feed.map((entry) => {

@@ -7,6 +7,17 @@
 
 ---
 
+## v1.6.406 — 2026-12-25 — True Single-Button "Build Full Project" (Auto-Scaffold + Live/Headless Blender + UE 5.9 Auto-Launch)
+
+- **Upgraded `server/services/jinky-c2c-pipeline.ts`**: Added `build_full_project` mode so the user only pulls updates and clicks **Build Full Project**:
+  1. Auto-finds `CouchToCartel59.uproject`, configured `.uproject`, or `couch-to-cartel-ue59/CouchToCartel.uproject` — or scaffolds a fresh project automatically if none exist.
+  2. Builds & exports all 6 Blender Stage 1 `.glb` props via live Blender Lab MCP socket (`127.0.0.1:9876`) **or** automatically falls back to headless `blender --background --python scripts/blender_c2c_stage1/build_all_stage1_props.py` (`shell: false`) when Blender is closed.
+  3. Runs the fixed `scripts/build_c2c_ue59_stage1.py` (`UE59-002` flat grounded couch/table) via live UE 5.9 MCP Python execution **or** automatically launches `UnrealEditor.exe <uproject> -ExecutePythonScript=<script>` (`shell: false`) when UE 5.9 is not already running. Never silently kills an open UE 5.9 editor.
+- **Upgraded `src/components/jinky/JinkyC2cPipelineCard.tsx`**: Promoted a single hero **Build Full Project** button with live/headless/auto-launch readiness badges and docked **Live Action Feed**.
+- Files: `server/services/jinky-c2c-pipeline.ts`, `src/components/jinky/JinkyC2cPipelineCard.tsx`, `tests/jinky-c2c-pipeline.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Fixed `ExternalToolStatus` helper types and closure narrowing in `tests/jinky-c2c-pipeline.test.ts`. Verified in Linux container: `15/15` targeted Node tests passed (`jinky-c2c-pipeline`, `jinky-blender-mcp`, `jinky-unreal-mcp`, `jinky-mcp-adapter`), `compile_applet` succeeded, and `lint_applet` (`tsc --noEmit`) passed cleanly. Live Windows execution pending after sync & restart.
+- Dependencies: none.
+
 ## v1.6.405 — 2026-12-25 — Jinky One-Click Stage 1 Builder (Blender 5.x + UE 5.9 MCP Pipeline)
 
 - **New backend pipeline (`server/services/jinky-c2c-pipeline.ts`, mounted in `server.ts`)**: Added local-only `GET /api/jinky/c2c/pipeline/status` (honest live probes for Blender `127.0.0.1:9876`, UE 5.9 MCP `http://127.0.0.1:8000/mcp`, script existence, and `.glb` inventory) and approval-gated `POST /api/jinky/c2c/pipeline/run` (`confirmed: true`, modes: `full`, `blender_only`, `ue59_only`, `fix_ue59_layout`). Executes `scripts/blender_c2c_stage1/all_stage1_props.json` over Blender's TCP `\0`-framed socket, probes UE 5.9 MCP for a Python execution toolset to run the fixed `scripts/build_c2c_ue59_stage1.py` (`v1.6.404`), and returns honest discovered toolsets + exact manual script path fallback if the local UE 5.9 build does not expose a Python runner.

@@ -1,3 +1,11 @@
+## 114. True single-button "Build Full Project" engine — 2026-12-25 (v1.6.406)
+
+- **User intent**: Zero manual step-by-step clicks — pull updates and click one **Build Full Project** button so Jinky runs Blender + UE 5.9 in one go.
+- **Built**: Upgraded `server/services/jinky-c2c-pipeline.ts` and `src/components/jinky/JinkyC2cPipelineCard.tsx` so `build_full_project` auto-finds/scaffolds `.uproject`, runs Blender live MCP **or** headless `blender --background --python`, and runs the fixed `build_c2c_ue59_stage1.py` (`UE59-002` flat grounded couch/table) via live UE 5.9 MCP **or** auto-launched `UnrealEditor.exe <uproject> -ExecutePythonScript=<script>` when UE 5.9 is closed (never silently kills an open editor).
+- **Validation**: Fixed `ExternalToolStatus` helper types and closure narrowing in `tests/jinky-c2c-pipeline.test.ts`; verified in Linux container: `npx tsx --test tests/jinky-c2c-pipeline.test.ts tests/jinky-blender-mcp.test.ts tests/jinky-unreal-mcp.test.ts tests/jinky-mcp-adapter.test.ts` (**15/15 passed**), `compile_applet` (passed), and `lint_applet` / `tsc --noEmit` (passed, zero errors). Live Windows execution remains pending user test run.
+- **Git / Delivery status (limitation)**: AI Studio container has no `.git` remote; files remain pending sync.
+- **Exact next action**: User syncs/pulls to `C:\PanelForge`, restarts PanelForge, closes UE 5.9 (so Jinky can auto-launch it with `-ExecutePythonScript`), clicks **Build Full Project** → **Approve & Build All**, and confirms the couch & coffee table sit flat in the rebuilt `L_Stage1_Couch` room.
+
 ## 113. Jinky wired with one-click Stage 1 Builder (Blender + UE 5.9) — 2026-12-25 (v1.6.405)
 
 - **Built**:

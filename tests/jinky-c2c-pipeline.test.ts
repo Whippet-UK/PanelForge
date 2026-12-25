@@ -1,14 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import {
   getC2cPipelineStatus,
   runC2cStage1Pipeline,
   sanitizeC2cPipelineMode,
 } from '../server/services/jinky-c2c-pipeline.ts';
+import type { ExternalToolStatus } from '../server/services/jinky-external-tools.ts';
 
-test('sanitizeC2cPipelineMode accepts only approved Stage 1 pipeline modes', () => {
+function fakeTool(id: 'blender' | 'unreal', available: boolean, running: boolean, executablePath: string | null): ExternalToolStatus {
+  return {
+    id,
+    name: id === 'blender' ? 'Blender' : 'Unreal Engine 5.9',
+    role: id === 'blender' ? '3D Modeling' : 'Game Engine',
+    envVar: id === 'blender' ? 'BLENDER_EXE_PATH' : 'UNREAL_EXE_PATH',
+    available,
+    executablePath: executablePath ?? undefined,
+    source: available ? 'path' : undefined,
+    running,
+    runningPids: running ? [1234] : [],
+    managedByPanelForge: false,
+    reason: available ? 'found' : 'missing',
+  };
+}
+
+test('sanitizeC2cPipelineMode accepts only approved pipeline modes', () => {
+  assert.equal(sanitizeC2cPipelineMode('build_full_project'), 'build_full_project');
   assert.equal(sanitizeC2cPipelineMode('full'), 'full');
   assert.equal(sanitizeC2cPipelineMode('blender_only'), 'blender_only');
   assert.equal(sanitizeC2cPipelineMode('ue59_only'), 'ue59_only');
@@ -16,8 +37,8 @@ test('sanitizeC2cPipelineMode accepts only approved Stage 1 pipeline modes', () 
   assert.equal(sanitizeC2cPipelineMode('shell'), null);
 });
 
-test('runC2cStage1Pipeline executes Blender 1-shot pack and UE 5.9 Python runner over real loopback MCP', async () => {
-  // Mock Blender Lab MCP v1.0.3 socket server (\0 delimited, type: execute, strict_json: bool)
+test('build_full_project runs live Blender MCP and live UE 5.9 MCP Python runner end to end', async () => {
+  const tempBase = await fs.mkdtemp(path.join(os.tmpdir(), 'c2c-live-'));
   const blenderServer = net.createServer((socket) => {
     let buf = Buffer.alloc(0);
     socket.on('data', (chunk) => {
@@ -112,34 +133,81 @@ test('runC2cStage1Pipeline executes Blender 1-shot pack and UE 5.9 Python runner
   try {
     const status = await getC2cPipelineStatus({
       repoRoot: process.cwd(),
+      storageDir: path.join(tempBase, 'storage'),
+      projectsBaseDir: path.join(tempBase, 'projects'),
       blenderHost: '127.0.0.1',
       blenderPort,
       unrealEndpoint,
+      getToolStatus: async (t) => fakeTool(t, true, true, t === 'blender' ? 'C:\\Blender\\blender.exe' : 'D:\\UE_5.9\\UnrealEditor.exe'),
     });
     assert.equal(status.blender.reachable, true);
     assert.equal(status.unreal.reachable, true);
     assert.equal(status.scripts.blenderBundleExists, true);
     assert.equal(status.scripts.unrealStage1Exists, true);
 
-    const run = await runC2cStage1Pipeline('full', {
+    const run = await runC2cStage1Pipeline('build_full_project', {
       repoRoot: process.cwd(),
+      storageDir: path.join(tempBase, 'storage'),
+      projectsBaseDir: path.join(tempBase, 'projects'),
       blenderHost: '127.0.0.1',
       blenderPort,
       unrealEndpoint,
+      getToolStatus: async (t) => fakeTool(t, true, true, t === 'blender' ? 'C:\\Blender\\blender.exe' : 'D:\\UE_5.9\\UnrealEditor.exe'),
     });
     assert.equal(run.ok, true);
-    assert.equal(run.manualFallbackPath, null);
+    assert.ok(run.uprojectPath?.endsWith('CouchToCartel.uproject'));
     assert.equal(run.steps[0]?.status, 'ok');
-    assert.ok(run.steps[0]?.summary.includes('6 Stage 1 props'));
     assert.equal(run.steps[1]?.status, 'ok');
+    assert.equal(run.steps[2]?.status, 'ok');
     assert.ok(capturedPythonCall.includes('build_c2c_ue59_stage1.py'));
   } finally {
     await new Promise<void>((resolve) => blenderServer.close(() => resolve()));
     await new Promise<void>((resolve) => unrealServer.close(() => resolve()));
+    await fs.rm(tempBase, { recursive: true, force: true });
   }
 });
 
-test('runC2cStage1Pipeline returns honest manualFallbackPath when UE 5.9 MCP exposes no Python toolset', async () => {
+test('build_full_project falls back to headless Blender CLI + UE 5.9 auto-launch when both apps are closed', async () => {
+  const tempBase = await fs.mkdtemp(path.join(os.tmpdir(), 'c2c-cli-'));
+  const headlessCalls: Array<[string, string]> = [];
+  const launchCalls: Array<[string, string, string]> = [];
+
+  try {
+    const run = await runC2cStage1Pipeline('build_full_project', {
+      repoRoot: process.cwd(),
+      storageDir: path.join(tempBase, 'storage'),
+      projectsBaseDir: path.join(tempBase, 'projects'),
+      blenderHost: '127.0.0.1',
+      blenderPort: 1,
+      unrealEndpoint: 'http://127.0.0.1:1/mcp',
+      getToolStatus: async (t) => fakeTool(
+        t,
+        true,
+        false,
+        t === 'blender' ? 'C:\\Program Files\\Blender\\blender.exe' : 'D:\\Epic Games\\UE_5.9\\Engine\\Binaries\\Win64\\UnrealEditor.exe',
+      ),
+      runHeadlessBlender: async (exe, script) => {
+        headlessCalls.push([exe, script]);
+        return { exitCode: 0, output: 'Exported 6 GLB files.' };
+      },
+      launchUnrealWithScript: async (exe, proj, script) => {
+        launchCalls.push([exe, proj, script]);
+      },
+    });
+    assert.equal(run.ok, true);
+    assert.equal(run.manualFallbackPath, null);
+    assert.equal(headlessCalls.length, 1);
+    assert.ok(headlessCalls[0][1].endsWith('build_all_stage1_props.py'));
+    assert.equal(launchCalls.length, 1);
+    assert.ok(launchCalls[0][1].endsWith('CouchToCartel.uproject') && launchCalls[0][2].endsWith('build_c2c_ue59_stage1.py'));
+    assert.ok(run.steps.every((s) => s.status === 'ok'));
+  } finally {
+    await fs.rm(tempBase, { recursive: true, force: true });
+  }
+});
+
+test('fix_ue59_layout reports honest manualFallbackPath without killing already-running UE 5.9', async () => {
+  const tempBase = await fs.mkdtemp(path.join(os.tmpdir(), 'c2c-open-'));
   const unrealServer = http.createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => { body += chunk; });
@@ -173,16 +241,20 @@ test('runC2cStage1Pipeline returns honest manualFallbackPath when UE 5.9 MCP exp
   try {
     const run = await runC2cStage1Pipeline('fix_ue59_layout', {
       repoRoot: process.cwd(),
+      storageDir: path.join(tempBase, 'storage'),
+      projectsBaseDir: path.join(tempBase, 'projects'),
       blenderHost: '127.0.0.1',
       blenderPort: 1,
       unrealEndpoint: `http://127.0.0.1:${unrealPort}/mcp`,
+      getToolStatus: async (t) => fakeTool(t, true, t === 'unreal', 'D:\\UE_5.9\\UnrealEditor.exe'),
     });
     assert.equal(run.ok, false);
-    assert.equal(run.steps[0]?.status, 'skipped');
-    assert.equal(run.steps[1]?.status, 'error');
+    assert.equal(run.steps[1]?.status, 'skipped');
+    assert.equal(run.steps[2]?.status, 'error');
+    assert.ok(run.steps[2]?.summary.includes('Close UE 5.9'));
     assert.ok(run.manualFallbackPath?.endsWith('scripts/build_c2c_ue59_stage1.py') || run.manualFallbackPath?.endsWith('scripts\\build_c2c_ue59_stage1.py'));
-    assert.ok(run.steps[1]?.detail?.includes('UnrealEd.EditorActorSubsystem'));
   } finally {
     await new Promise<void>((resolve) => unrealServer.close(() => resolve()));
+    await fs.rm(tempBase, { recursive: true, force: true });
   }
 });

@@ -1,3 +1,7 @@
+## 2026-12-25 — v1.6.406 single-button "Build Full Project" automation
+
+- Upgraded `jinky-c2c-pipeline.ts` and `JinkyC2cPipelineCard.tsx` with auto-scaffolded `.uproject`, headless Blender CLI fallback, and UE 5.9 `-ExecutePythonScript` auto-launch.
+
 ## 2026-12-25 — v1.6.405 Jinky one-click Stage 1 builder (Blender + UE 5.9)
 
 - Added `server/services/jinky-c2c-pipeline.ts`, `JinkyC2cPipelineCard.tsx`, and `tests/jinky-c2c-pipeline.test.ts` wiring one-click approval-gated Blender 1-shot + UE 5.9 Stage 1 automation with docked Live Action Feed and honest fallback when UE 5.9 MCP exposes no Python toolset.

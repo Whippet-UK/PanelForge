@@ -1,3 +1,20 @@
+## v1.6.406 — 2026-12-25 — Single-button "Build Full Project" (Blender live/headless + UE 5.9 auto-launch) (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Allow the user to pull updates and click one **Build Full Project** button that ensures the UE 5.9 `.uproject`, runs Blender (live MCP or headless CLI), and builds/fixes UE 5.9 (live MCP or auto-launched `-ExecutePythonScript`).
+
+### Files changed
+- `server/services/jinky-c2c-pipeline.ts`
+- `src/components/jinky/JinkyC2cPipelineCard.tsx`
+- `tests/jinky-c2c-pipeline.test.ts`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Targeted Node tests, `compile_applet`, and `lint_applet` executed in Linux container; live Windows execution pending after sync & restart.
+
 ## v1.6.405 — 2026-12-25 — Jinky One-Click Stage 1 Builder (Blender + UE 5.9) (PENDING LOCAL / NOT CONFIRMED UPLOADED)
 
 ### Intent
