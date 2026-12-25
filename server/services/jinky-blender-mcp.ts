@@ -477,7 +477,7 @@ export async function handleBlenderMcpRpcRequest(
             payload: { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'Parameter "code" is required.' }], isError: true } },
           };
         }
-        const result = await sendBlenderLabExecute(socketConfig.host, socketConfig.port, code, false, 30000);
+        const result = await sendBlenderLabExecute(socketConfig.host, socketConfig.port, code, false, 60000);
         return {
           statusCode: 200,
           payload: { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] } },
@@ -489,7 +489,7 @@ export async function handleBlenderMcpRpcRequest(
           ? args.props.filter((item): item is string => typeof item === 'string')
           : undefined;
         const loaded = await loadBlenderScriptFromFile(filePathArg, repoRoot, propsFilter);
-        const result = await sendBlenderLabExecute(socketConfig.host, socketConfig.port, loaded.code, false, 30000);
+        const result = await sendBlenderLabExecute(socketConfig.host, socketConfig.port, loaded.code, false, 60000);
         return {
           statusCode: 200,
           payload: {

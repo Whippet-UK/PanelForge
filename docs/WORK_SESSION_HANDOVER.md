@@ -1,3 +1,10 @@
+## 107. Approved reusable Blender asset-pack workflow — 2026-12-25 (v1.6.398)
+
+- **User-approved standard for all future 3D assets**: Store every asset pack under `scripts/<pack>/` containing individual `.py` scripts, matching ready-to-paste `.json` (`{"code": "..."}`) files, 1-shot bundle scripts/JSONs, `manifest.json`, and `README.md`. Execute individually, by subset (`manifest.json` + `props`), or all at once via the Blender MCP bridge's `execute_file` tool (`server/services/jinky-blender-mcp.ts`).
+- Delivered pack #1: `scripts/blender_c2c_stage1/` (6 Couch to Cartel Stage 1 hero props: couch, coffee table set, cash pallet, product crate, weapon wall rack, brass floor lamp; exports separate `.glb` files to `Content\Models\`).
+- Validation: `tests/jinky-blender-mcp.test.ts` (3/3), `compile_applet`, and `lint_applet` passed in Linux container. Not yet executed live on user's Windows PC (awaiting GitHub sync/pull + restart and enabling `execute_file` in Blender MCP allowlist).
+- Next: Sync/run `remaining_stage1_props.json` or `all_stage1_props.json` on Windows, then proceed with next approved asset pack or the UE 5.9 `.glb` auto-import & slot-swap script.
+
 ## 106. Phase 23 execution-surface audit — 2026-12-22
 
 - Audited the current capability catalogue, task orchestrator, executor registry, task execution preflight and adapter registrations against the Phase 23 roadmap.

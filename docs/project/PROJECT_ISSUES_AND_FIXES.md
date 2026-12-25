@@ -4,6 +4,13 @@
 
 ---
 
+## JINKY-008 — `execute_file` aborted after 5 seconds (`This operation was aborted`) (2026-12-25)
+
+- **Symptom:** Running `execute_file` on `scripts/blender_c2c_stage1/all_stage1_props.json` returned `This operation was aborted`.
+- **Cause:** `POST /api/jinky/mcp/servers/:id/call` in `server/services/jinky-mcp-adapter.ts` called `postMcpJsonRpc` with the default 5-second discovery timeout (`MCP_TIMEOUT_MS = 5000`), aborting multi-prop Blender builds/GLB exports before the Blender socket bridge finished.
+- **Attempted fix (v1.6.399):** Added `MCP_TOOL_CALL_TIMEOUT_MS = 60000` for `tools/call` requests (keeping `5000ms` for fast discovery/health probes) and aligned `execute_code`/`execute_file` Blender socket timeouts in `server/services/jinky-blender-mcp.ts` to `60000ms`.
+- **Validation status:** Attempted fix verified via unit tests, `compile_applet`, and `lint_applet` in Linux container; live Windows re-test with Blender 5.3.1 pending after pull & restart.
+
 ## JINKY-007 — Generated source blocks hard to distinguish (2026-12-22)
 
 - **Symptom:** Fenced code in assistant replies was only embedded in the ordinary response text, making generated source difficult to find and inspect as a distinct artifact.

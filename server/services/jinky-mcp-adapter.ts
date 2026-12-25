@@ -16,6 +16,7 @@ export const MCP_PROTOCOL_VERSION = '2024-11-05';
 export const MAX_MCP_SERVERS = 16;
 export const MAX_MCP_ALLOWED_TOOLS = 64;
 export const MCP_TIMEOUT_MS = 5000;
+export const MCP_TOOL_CALL_TIMEOUT_MS = 60000;
 export const MCP_MAX_RESPONSE_BYTES = 256 * 1024;
 const MCP_TOOL_NAME_RE = /^[a-zA-Z0-9._:/-]{1,80}$/;
 
@@ -427,7 +428,11 @@ export function registerJinkyMcpAdapterServices(app: Express, deps: JinkyMcpAdap
         'tools/call',
         { name: toolName, arguments: args },
         3,
-        { sessionId: session.sessionId, protocolVersion: session.protocolVersion },
+        {
+          sessionId: session.sessionId,
+          protocolVersion: session.protocolVersion,
+          timeoutMs: MCP_TOOL_CALL_TIMEOUT_MS,
+        },
       );
       return res.json({ ok: true, serverId: server.id, tool: toolName, result });
     } catch (error) {

@@ -7,6 +7,14 @@
 
 ---
 
+## v1.6.399 — 2026-12-25 — Fix 5s Abort on Multi-Prop MCP `tools/call` (`execute_file` / `execute_code`)
+
+- **Root cause:** `POST /api/jinky/mcp/servers/:id/call` inherited the `5s` `MCP_TIMEOUT_MS` discovery timeout, aborting 1-shot Blender multi-prop builds/GLB exports with `This operation was aborted`.
+- **Fix:** Added `MCP_TOOL_CALL_TIMEOUT_MS = 60000` in `server/services/jinky-mcp-adapter.ts` for `tools/call` (leaving discovery/init probes at `5000ms`) and matched `execute_code` / `execute_file` Blender socket timeouts to `60000ms` in `server/services/jinky-blender-mcp.ts`.
+- Files: `server/services/jinky-mcp-adapter.ts`, `server/services/jinky-blender-mcp.ts`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PROJECT_CHANGELOG.md`.
+- Validation: `jinky-mcp-adapter` and `jinky-blender-mcp` tests, `compile_applet`, and `lint_applet` run in Linux container; live Windows Blender 5.3.1 re-test pending after pull & restart.
+- Dependencies: none.
+
 ## v1.6.398 — 2026-12-25 — C2C Stage 1 Blender Prop Pack (JSON + Python + 1-Shot Bundles) & `execute_file` MCP Tool
 
 - **Saved reusable C2C Stage 1 Blender prop library (`scripts/blender_c2c_stage1/`)**: Added standalone `.py` scripts and ready-to-paste `.json` (`{"code": "..."}`) payloads for all 6 Stage 1 hero props (`01_friends_couch`, `02_coffee_table_set`, `03_cash_pallet`, `04_product_crate`, `05_weapon_wall`, `06_floor_lamp`), plus 1-shot bundles (`build_all_stage1_props.py` / `all_stage1_props.json` and `build_remaining_stage1_props.py` / `remaining_stage1_props.json`), `manifest.json`, and `README.md`.
