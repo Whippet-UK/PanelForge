@@ -32,8 +32,7 @@ def build_level() -> None:
     if errors:
         raise RuntimeError("Tier 5 layout validation failed:\n" + "\n".join(errors))
 
-    level_sub = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    level_sub.new_level(LEVEL_PATH)
+    level_sub = h.reset_and_load_clean_level(LEVEL_PATH)
 
     m_slate = h.get_or_create_material("M_C2C_StudioSlate", (0.04, 0.05, 0.07), roughness=0.92)
     m_marble = h.get_or_create_material("M_C2C_VillaMarble", (0.84, 0.81, 0.76), roughness=0.28)
@@ -67,6 +66,7 @@ def build_level() -> None:
     key.set_folder_path(f"{FOLDER}/Lighting")
     key.light_component.set_intensity(4.4)
     key.light_component.set_light_color(unreal.LinearColor(1.0, 0.86, 0.68, 1.0))
+    h.set_forward_shading_priority(key, 1)
 
     pool_bounce = actor_sub.spawn_actor_from_class(unreal.PointLight, unreal.Vector(-140.0, 120.0, 130.0), h.rot_yaw(0.0))
     pool_bounce.set_actor_label("Fill_PoolTurquoise")

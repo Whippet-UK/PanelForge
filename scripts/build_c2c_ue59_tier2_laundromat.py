@@ -34,8 +34,7 @@ def build_level() -> None:
     if errors:
         raise RuntimeError("Tier 2 layout validation failed:\n" + "\n".join(errors))
 
-    level_sub = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    level_sub.new_level(LEVEL_PATH)
+    level_sub = h.reset_and_load_clean_level(LEVEL_PATH)
 
     m_slate = h.get_or_create_material("M_C2C_StudioSlate", (0.04, 0.05, 0.07), roughness=0.92)
     m_tile = h.get_or_create_material("M_C2C_LaundromatTile", (0.58, 0.62, 0.60), roughness=0.48)
@@ -67,6 +66,7 @@ def build_level() -> None:
     key.set_folder_path(f"{FOLDER}/Lighting")
     key.light_component.set_intensity(4.5)
     key.light_component.set_light_color(unreal.LinearColor(0.76, 0.88, 1.0, 1.0))
+    h.set_forward_shading_priority(key, 1)
 
     fill = actor_sub.spawn_actor_from_class(unreal.PointLight, unreal.Vector(-80.0, 0.0, 240.0), h.rot_yaw(0.0))
     fill.set_actor_label("Fill_FluorescentWarm")

@@ -1,3 +1,11 @@
+## 2026-12-25 — v1.6.415 Playable UE 5.9 pass (auto-possess cameras, UMG HUD tree, PlayerController & runtime engine)
+
+- Added `configure_playable_camera_and_start()` across all 5 maps, pure-Python `scripts/c2c_ue59_runtime.py` (fixed `property_id`/`dirty_cost`/`clean_cost`), dark-slate UMG `WidgetTree` inside `WBP_C2C_HUD`, `PC_C2C_PlayerController` wired into `BP_C2C_GameMode`, and `Saved/C2C/save_state.json` seeding.
+
+## 2026-12-25 — v1.6.414 Fix UE59-005 (idempotent clean level rebuilds, no duplicate DirectionalLights)
+
+- Added `reset_and_load_clean_level()` and `set_forward_shading_priority()` in `c2c_ue59_helpers.py` and switched all 5 C2C map builders to clean existing levels instead of silently falling through on `new_level()`.
+
 ## 2026-12-25 — v1.6.413 Fix UE59-004 (couch glTF material, lighting blowout, GLB mtime re-import & bounds logs)
 
 - Replaced `ShaderNodeTexChecker` in `01_friends_couch.py` with solid olive-green PBR color, rebuilt Stage 1 bundle, lowered Stage 1 lamp/window light intensities, added `.glb` mtime auto-reimport, sofa `+X` auto-facing, and per-prop bounds logging.

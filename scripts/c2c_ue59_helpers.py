@@ -249,6 +249,24 @@ def spawn_target_slot(slot_name: str, location: "unreal.Vector", folder: str) ->
     tp.tags.append(unreal.Name(slot_name))
 
 
+def configure_playable_camera_and_start(cam_actor, cam_pos: "unreal.Vector", cam_rot: "unreal.Rotator", label: str, folder: str) -> None:
+    """Make the framed diorama camera auto-possess Player 0 on Play/Launch Game and spawn a matching PlayerStart."""
+    try:
+        cam_actor.set_editor_property("auto_possess_player", unreal.AutoReceiveInput.PLAYER0)
+    except Exception:
+        pass
+    try:
+        cam_actor.set_editor_property("auto_possess_ai", unreal.AutoPossessAI.DISABLED)
+    except Exception:
+        pass
+    try:
+        ps = get_actor_subsystem().spawn_actor_from_class(unreal.PlayerStart, cam_pos, cam_rot)
+        ps.set_actor_label(f"PlayerStart_{label}")
+        ps.set_folder_path(folder)
+    except Exception:
+        pass
+
+
 def frame_camera(cam_pos: "unreal.Vector", look_at: "unreal.Vector", label: str, folder: str) -> None:
     rot = look_at_rotation(cam_pos, look_at)
     cam = get_actor_subsystem().spawn_actor_from_class(unreal.CameraActor, cam_pos, rot)
@@ -258,7 +276,49 @@ def frame_camera(cam_pos: "unreal.Vector", look_at: "unreal.Vector", label: str,
         cam.camera_component.set_field_of_view(42.0)
     except Exception:
         pass
+    configure_playable_camera_and_start(cam, cam_pos, rot, label, folder)
     try:
         unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(cam_pos, rot)
     except Exception:
         pass
+
+
+def reset_and_load_clean_level(level_path: str):
+    """Guarantee an empty, isolated level at level_path even if the map already exists.
+    Fixes UE59-005: UE's new_level(existing_path) returns False and leaves the previous map
+    open, causing Tier 2-5 builders to stack DirectionalLights & actors on top of Stage 1."""
+    ensure_folder("/Game/Maps")
+    level_sub = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    actor_sub = get_actor_subsystem()
+
+    if unreal.EditorAssetLibrary.does_asset_exist(level_path):
+        loaded = level_sub.load_level(level_path)
+        if not loaded:
+            raise RuntimeError(f"Failed to load existing level for clean rebuild: {level_path}")
+        removed = 0
+        for act in list(actor_sub.get_all_level_actors()):
+            try:
+                cls_name = act.get_class().get_name() if act.get_class() else ""
+                if cls_name in ("WorldSettings", "Brush", "DefaultPhysicsVolume", "LevelBounds"):
+                    continue
+                if actor_sub.destroy_actor(act):
+                    removed += 1
+            except Exception:
+                pass
+        log("Level", f"Cleared {removed} existing actors from {level_path} for clean rebuild.")
+    else:
+        ok = level_sub.new_level(level_path)
+        if not ok:
+            ok = unreal.EditorLevelLibrary.new_level(level_path)
+        if not ok:
+            raise RuntimeError(f"Failed to create new level: {level_path}")
+        log("Level", f"Created new empty level {level_path}.")
+    return level_sub
+
+
+def set_forward_shading_priority(dir_light_actor, priority: int = 1) -> None:
+    try:
+        dir_light_actor.light_component.set_editor_property("forward_shading_priority", int(priority))
+    except Exception:
+        pass
+

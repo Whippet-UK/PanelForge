@@ -9,12 +9,10 @@
 
 ## 0. Active / Interrupted Task (UPDATE THIS FIRST)
 
-- **Last updated:** 2026-12-25 (`v1.6.413`)
-- **Current build point:** **ALL 5 C2C tiers + 6 Blender packs (`28` GLBs) imported on Windows; `v1.6.412` (`UE59-003`) + `v1.6.413` (`UE59-004`: solid green couch PBR material, lowered Stage 1 lamp/window lighting, GLB mtime auto-reimport, sofa `+X` auto-facing, and per-prop `Bounds ...` logs) applied and verified in Linux.**
-- **In-progress / interrupted work:** *None — awaiting Windows re-run of `Build Full Project` (and exact `Bounds ...` Output Log lines if `FriendsCouch` / `CoffeeTableSet` still look off).*
-- **User screenshot evidence (2026-12-25):** Content Browser confirmed all packs imported into `Content/C2C/Models/` and `L_Stage1_Couch` opened with `211 actors`. Back wall/rug/couch were blown out white (`intensity=2600` + `ShaderNodeTexChecker` dropped by glTF exporter).
-- **Exact next action for the user (Windows verification):**
-  - Sync `v1.6.412`–`v1.6.413` into `C:\PanelForge`, close UE 5.9, run **Build Full Project** → **Approve & Build All**, open `L_Stage1_Couch`, and check **FriendsCouch + CoffeeTableSet**. If anything still looks rotated/misplaced, paste the `[C2C UE59] Bounds ...` lines from **Window → Output Log**.
+- **Last updated:** 2026-12-25 (`v1.6.415` — complete in Linux, awaiting Windows rebuild)
+- **Current build point:** **All 6 Blender packs (`28` GLBs), all 5 UE 5.9 maps (`46/46` placements), `v1.6.412`–`v1.6.414` bug fixes (`UE59-003`/`004`/`005`), and the `v1.6.415` playable pass (auto-possess cameras + `PlayerStart`, UMG `WidgetTree` inside `WBP_C2C_HUD`, `PC_C2C_PlayerController`, `BP_C2C_GameMode`, `c2c_ue59_runtime.py`, `Saved/C2C/save_state.json`) are verified in Linux.**
+- **In-progress / interrupted work:** None.
+- **Exact next action:** User syncs `v1.6.412`–`v1.6.415` into `C:\PanelForge`, deletes any legacy JSONs in `CouchToCartel59\Content\Data\`, closes UE 5.9, runs **Build Full Project** → **Approve & Build All**, then opens `CouchToCartel59.uproject` and clicks **Play** to confirm `UE59-002`–`UE59-005` plus the `v1.6.415` playable HUD/camera/controller pass on Windows.
 
 ---
 
@@ -39,8 +37,9 @@
 | Tier 4 Warehouse pack | `scripts/blender_c2c_tier4_warehouse/` (`manifest.json`, `README.md`, 4 individual `.py`+`.json`, `build_all_tier4_warehouse.py`/`all_tier4_warehouse.json`) |
 | Tier 5 Mansion pack | `scripts/blender_c2c_tier5_mansion/` (`manifest.json`, `README.md`, 6 individual `.py`+`.json`, `build_all_tier5_mansion.py`/`all_tier5_mansion.json`) |
 | Pure-Python layout math validator | `scripts/c2c_ue59_layout_math.py` (`assert`/overlap/wall-clearance checks in cm for all 5 levels) |
-| Pure-Python HUD/economy/seed spec | `scripts/c2c_ue59_systems_data.py` (5 tiers, 3 routes, 2 recruits, 4 rivals, slot visibility rules, day-tick economy check, `WBP_C2C_HUD` spec) |
-| Shared UE 5.9 rotation/grounding helper | `scripts/c2c_ue59_helpers.py` (enforces `rot_yaw(yaw)` keyword args + post-rotation bounding-box grounding) |
+| Pure-Python HUD/economy/seed spec | `scripts/c2c_ue59_systems_data.py` (5 tiers, 3 routes, 2 recruits, 4 rivals, slot visibility rules, day-tick economy check, `WBP_C2C_HUD` spec, `DefaultEngine.ini` map patcher) |
+| Pure-Python runtime & save engine | `scripts/c2c_ue59_runtime.py` (`create_new_game_state`, `advance_day` w/ heat>=80 raid, `buy_property` checking `dirty_cost`+`clean_cost`, `switch_property`, `hire_recruit`, `run_route`, `resolve_turf_war`, `compute_slot_visibility`, `format_hud_snapshot`, optional UE hook `apply_slot_visibility_in_unreal`, CLI + `--selftest`) |
+| Shared UE 5.9 rotation/grounding helper | `scripts/c2c_ue59_helpers.py` (enforces `rot_yaw(yaw)` keyword args, post-rotation bounding-box grounding, `.glb` mtime auto-reimport, `reset_and_load_clean_level`, `set_forward_shading_priority`, `configure_playable_camera_and_start`) |
 | UE 5.9 level, HUD & master scripts | `scripts/build_c2c_ue59_stage1.py`, `scripts/build_c2c_ue59_tier2_laundromat.py`, `scripts/build_c2c_ue59_tier3_grow_house.py`, `scripts/build_c2c_ue59_tier4_warehouse.py`, `scripts/build_c2c_ue59_tier5_mansion.py`, `scripts/build_c2c_ue59_hud_and_systems.py`, `scripts/build_c2c_ue59_all.py` |
 | Targeted pipeline tests | `tests/jinky-c2c-pipeline.test.ts`, `tests/jinky-blender-mcp.test.ts`, `tests/jinky-unreal-mcp.test.ts`, `tests/jinky-mcp-adapter.test.ts` |
 | Reference world data (all 5 tiers, slots, items, recruits) | `server/services/jinky-godot-syndicate-data.ts` and `server/services/jinky-godot-syndicate.ts` (`EXPECTED_SYNDICATE_GLBS`) |
@@ -68,10 +67,10 @@ Status legend:
 | Tier 3 Suburban Grow House (`4` GLBs + `L_Tier3_GrowHouse`) | `v1.6.410` | **VERIFIED (Linux only)** | `scripts/blender_c2c_tier3_grow_house/`: `SM_C2C_TrimBench`, `SM_C2C_VentDuctUnit`, `SM_C2C_BlackoutCurtain`, `SM_C2C_SoilRack` + `scripts/build_c2c_ue59_tier3_grow_house.py`. Zero overlaps verified (`10/10`). |
 | Tier 4 Distribution Warehouse (`4` GLBs + `L_Tier4_Warehouse`) | `v1.6.411` | **VERIFIED (Linux only)** | `scripts/blender_c2c_tier4_warehouse/`: `SM_C2C_PalletRack`, `SM_C2C_RollupDoor`, `SM_C2C_Forklift`, `SM_C2C_OfficeBooth` + `scripts/build_c2c_ue59_tier4_warehouse.py`. Zero overlaps verified (`10/10`). |
 | Tier 5 Fortified Hillside Mansion (`6` GLBs + `L_Tier5_Mansion`) | `v1.6.411` | **VERIFIED (Linux only)** | `scripts/blender_c2c_tier5_mansion/`: `SM_C2C_VaultDesk`, `SM_C2C_InfinityPool`, `SM_C2C_PalmCluster`, `SM_C2C_LuxuryCoupe`, `SM_C2C_Helicopter`, `SM_C2C_SecurityGate` + `scripts/build_c2c_ue59_tier5_mansion.py`. Zero overlaps verified (`10/10`). |
-| UE 5.9 `WBP_C2C_HUD`, `BP_C2C_GameMode` & gameplay data sync | `v1.6.411`–`v1.6.412` | **VERIFIED (Linux only)** | `scripts/c2c_ue59_systems_data.py` + `scripts/build_c2c_ue59_hud_and_systems.py` (writes `Config/C2C/{world_seed,wbp_c2c_hud_spec,c2c_gameplay_manifest}.json`, sets `EditorStartupMap`/`GameDefaultMap` to `L_Stage1_Couch`, creates Widget Blueprint & GameMode scaffolds). Fixes `UE59-003`. |
-| Shared UE 5.9 coordinate validator & grounding helper | `v1.6.409`–`v1.6.411` | **VERIFIED (Linux only)** | `scripts/c2c_ue59_layout_math.py` (`L_Stage1_Couch` 8/8, `L_Tier2_Laundromat` 8/8, `L_Tier3_GrowHouse` 10/10, `L_Tier4_Warehouse` 10/10, `L_Tier5_Mansion` 10/10 clean — `46/46`). |
+| UE 5.9 `WBP_C2C_HUD`, `PC_C2C_PlayerController`, `BP_C2C_GameMode`, runtime engine & save seeder | `v1.6.411`–`v1.6.415` | **VERIFIED (Linux only)** | `scripts/c2c_ue59_systems_data.py`, `scripts/c2c_ue59_runtime.py` (`--selftest` passed), `scripts/build_c2c_ue59_hud_and_systems.py` (dark-slate UMG `WidgetTree`, `PC_C2C_PlayerController`, `BP_C2C_GameMode` wired to it, `Config/C2C/*.json`, `Saved/C2C/save_state.json`, `DefaultEngine.ini` default maps). Auto-possess `PLAYER0` diorama cameras + `PlayerStart` wired across all 5 maps. |
+| Shared UE 5.9 coordinate validator & grounding helper | `v1.6.409`–`v1.6.415` | **VERIFIED (Linux only)** | `scripts/c2c_ue59_layout_math.py` (`L_Stage1_Couch` 8/8, `L_Tier2_Laundromat` 8/8, `L_Tier3_GrowHouse` 10/10, `L_Tier4_Warehouse` 10/10, `L_Tier5_Mansion` 10/10 clean — `46/46`). |
 | Project-wide AI rules (1-shot Blender + explicit instructions + resume checkpoint) | `v1.6.400`–`v1.6.407` | **Active** | Persisted in `AGENTS.md` and `AI_START_HERE.md`. |
-| GitHub push of `v1.6.398`–`v1.6.411` | — | **PENDING SYNC** | AI Studio Linux container has **no `.git` directory / remote**; user must sync/pull changes to `C:\PanelForge`. |
+| GitHub push of `v1.6.398`–`v1.6.415` | — | **PENDING SYNC** | AI Studio Linux container has **no `.git` directory / remote**; user must sync/pull changes to `C:\PanelForge`. |
 
 ---
 
@@ -104,11 +103,13 @@ From `EXPECTED_SYNDICATE_GLBS` (`server/services/jinky-godot-syndicate.ts`) and 
 *Note on tier numbering:* `jinky-godot-syndicate-data.ts` numbers `downtown_laundromat` as `tier: 2` and `suburban_grow_house` as `tier: 3` (`tier1` couch → `tier2` laundromat → `tier3` grow house → `tier4` warehouse → `tier5` mansion). Follow that exact repo numbering.
 
 ### D. UE 5.9 HUD, Systems & Gameplay Wiring
-- [x] `WBP_C2C_HUD` dark-slate HUD Widget Blueprint + `Config/C2C/wbp_c2c_hud_spec.json` (`DIRTY CASH` green, `CLEAN CASH` gold, 8-bar `HEAT LEVEL`, `PROPERTIES / RECRUITS / ROUTES / TURF WARS / NEXT DAY`, bottom-left crew portrait cards) — **VERIFIED (Linux only)** (`v1.6.411`–`v1.6.412`, scaffold + spec JSON)
-- [x] Economy / laundering / heat / day-cycle state spec & synced `Config/C2C/world_seed.json` (`scripts/c2c_ue59_systems_data.py` self-test verified) — **VERIFIED (Linux only)** (`v1.6.411`–`v1.6.412`; live Blueprint UMG/logic wiring remains optional next pass after Windows visual acceptance)
-- [x] Property switching manifest across Tiers 1–5 & dynamic slot visibility rules (`Config/C2C/c2c_gameplay_manifest.json`) — **VERIFIED (Linux only)** (`v1.6.411`–`v1.6.412`)
+- [x] `WBP_C2C_HUD` dark-slate HUD Widget Blueprint (UMG `WidgetTree` with top bar, cash/heat/day labels, 5 nav buttons, bottom-left Marcus Koval crew card) + `Config/C2C/wbp_c2c_hud_spec.json` — **VERIFIED (Linux only)** (`v1.6.411`–`v1.6.415`; Windows visual check pending)
+- [x] Playable `AutoPossessPlayer=PLAYER0` diorama cameras + matching `PlayerStart` across all 5 maps, `PC_C2C_PlayerController` (mouse cursor + click/mouseover events), and `BP_C2C_GameMode` wired to it — **VERIFIED (Linux only)** (`v1.6.415`; Windows **Play** test pending)
+- [x] Pure-Python runtime/save engine `scripts/c2c_ue59_runtime.py` (`--selftest` passed: economy tick, raid event, buy/switch property w/ `dirty_cost`+`clean_cost`, hire recruit, run route, turf war, slot visibility, optional UE actor toggle) + `Saved/C2C/save_state.json` seeding — **VERIFIED (Linux only)** (`v1.6.415`)
+- [x] Economy / laundering / heat / day-cycle state spec & synced `Config/C2C/world_seed.json` (`scripts/c2c_ue59_systems_data.py` self-test verified) — **VERIFIED (Linux only)** (`v1.6.411`–`v1.6.412`)
+- [x] Property switching manifest across Tiers 1–5 & dynamic slot visibility rules (`Config/C2C/c2c_gameplay_manifest.json`) — **VERIFIED (Linux only)** (`v1.6.411`–`v1.6.415`)
 - [x] Multi-route map (`local_street`, `coastal_ferry_corridor`, `emerald_air_corridor`), starting recruits & rivals synced in `world_seed.json` — **VERIFIED (Linux only)** (`v1.6.411`–`v1.6.412`)
-- [x] Wire **every** approved asset pack & UE 5.9 map/HUD script into `server/services/jinky-c2c-pipeline.ts` so the **single Build Full Project button** builds all `6` packs (`28` GLBs), all `5` maps, `WBP_C2C_HUD`, `BP_C2C_GameMode`, `Config/C2C/*.json`, and `DefaultEngine.ini` default maps in one click — **VERIFIED (Linux only)** (`v1.6.411`–`v1.6.412`)
+- [x] Wire **every** approved asset pack & UE 5.9 map/HUD script into `server/services/jinky-c2c-pipeline.ts` so the **single Build Full Project button** builds all `6` packs (`28` GLBs), all `5` maps, `WBP_C2C_HUD`, `PC_C2C_PlayerController`, `BP_C2C_GameMode`, `Config/C2C/*.json`, `Saved/C2C/save_state.json`, and `DefaultEngine.ini` default maps in one click — **VERIFIED (Linux only)** (`v1.6.411`–`v1.6.415`)
 
 ### E. Optional / External (Only When Approved)
 - [ ] Search/import free Fab assets via live UE 5.9 MCP `FabToolset` (only if user approves replacing procedural Blender props)

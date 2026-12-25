@@ -4,6 +4,13 @@
 
 ---
 
+## UE59-005 — "Multiple directional lights competing" warning & 4 red-X bulb icons in `L_Stage1_Couch` (2026-12-25)
+
+- **Symptom (user Windows check):** User confirmed all 5 maps seem ok, but **Stage 1 (`L_Stage1_Couch`)** displays `"Multiple directional light are competing to be the single one for forward shading, translucent, water or volumetric fog, please adjust their ForwardShadingPriority..."` with **4** `X`/bulb icons on screen.
+- **Root cause:** `build_c2c_ue59_stage1.py` and `build_c2c_ue59_tier2..5_*.py` all called `level_sub.new_level(LEVEL_PATH)` without checking its return value or clearing existing actors. When a map already existed on disk, UE 5.9's `new_level(existing_path)` returned `False` and **left `L_Stage1_Couch` open**, so Tiers 2, 3, 4, and 5 each spawned their own `DirectionalLight` (`4` total!) + `PointLight` + props right on top of `L_Stage1_Couch` (UE shows a red `X` over overlapping stationary lights beyond 4).
+- **Attempted fix (`v1.6.414`):** Added shared `reset_and_load_clean_level(level_path)` in `scripts/c2c_ue59_helpers.py` (loads existing map and destroys all non-system actors for 100% idempotent clean rebuilds, or creates new level and raises on failure), switched all 5 level builders (`stage1`, `tier2`, `tier3`, `tier4`, `tier5`) to call it, and added `set_forward_shading_priority(key, 1)` on each Tier 2–5 `DirectionalLight`.
+- **Validation status:** All 6 Python files passed `py_compile` in Linux container; live Windows re-run confirmation pending.
+
 ## UE59-004 — Stage 1 couch exported pure white, room lighting blown out, stale GLB cache & missing bounds logs (2026-12-25)
 
 - **Symptom (Windows screenshot `L_Stage1_Couch`, 211 actors):** All 28 GLBs imported into `Content/C2C/Models/` and `CashPallet`, `ProductCrate`, `WeaponWall`, and `FloorLamp` are visible; however, the back wall/rug/couch area is washed out pure white, the couch color is missing/white, and exact bounds/facing of `FriendsCouch` and `CoffeeTableSet` weren't printed in UE's Output Log.

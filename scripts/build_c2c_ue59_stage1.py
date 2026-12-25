@@ -388,10 +388,12 @@ def build_stage1() -> None:
     )
 
     ensure_folder("/Game/Maps")
-    level_sub = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    ok = level_sub.new_level(LEVEL_PATH)
-    if not ok:
-        unreal.EditorLevelLibrary.new_level(LEVEL_PATH)
+    import sys as _sys
+    _script_dir = os.path.dirname(os.path.abspath(__file__))
+    if _script_dir not in _sys.path:
+        _sys.path.insert(0, _script_dir)
+    import c2c_ue59_helpers as _h
+    level_sub = _h.reset_and_load_clean_level(LEVEL_PATH)
 
     cube = get_cube_mesh()
     cyl = get_cylinder_mesh()
@@ -540,6 +542,7 @@ def build_stage1() -> None:
     cam.set_actor_label("Camera_C2C_Stage1")
     cam.set_folder_path("C2C_Stage1/Camera")
     cam.camera_component.set_editor_property("field_of_view", 42.0)
+    _h.configure_playable_camera_and_start(cam, cam_pos, cam_rot, "Stage1", "C2C_Stage1/Camera")
 
     try:
         level_sub.set_level_viewport_camera_info(cam_pos, cam_rot)

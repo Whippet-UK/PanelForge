@@ -1,3 +1,23 @@
+## 123. Playable UE 5.9 pass: auto-possess cameras, UMG HUD tree, PlayerController & runtime engine — 2026-12-25 (v1.6.415)
+
+- **Built (VERIFIED Linux only — Windows rebuild pending)**:
+  - `scripts/c2c_ue59_helpers.py`: added `configure_playable_camera_and_start()` (`auto_possess_player = PLAYER0`, `auto_possess_ai = DISABLED`, matching `PlayerStart_<label>`) and invoked it from `frame_camera()` (covers Tiers 2–5).
+  - `scripts/build_c2c_ue59_stage1.py`: calls `configure_playable_camera_and_start()` on `Camera_C2C_Stage1`.
+  - `scripts/c2c_ue59_runtime.py` (new): pure-Python save/gameplay engine (`create_new_game_state`, `load_or_create_save`, `save_game_state`, `advance_day` w/ heat>=80 raid event, `buy_property`, `switch_property`, `hire_recruit`, `run_route`, `resolve_turf_war`, `compute_slot_visibility`, `format_hud_snapshot`, optional UE hook `apply_slot_visibility_in_unreal`, CLI + `--selftest`). Fixed `LEVEL_MAPS` key mismatch (`property_id`, `dirty_cost`, `clean_cost`) caught by `--selftest`.
+  - `scripts/build_c2c_ue59_hud_and_systems.py`: populates dark-slate UMG `WidgetTree` inside `/Game/C2C/UI/WBP_C2C_HUD` defensively (top bar, cash/heat/day labels, 5 nav buttons, bottom-left Marcus Koval crew card), creates `/Game/C2C/Blueprints/PC_C2C_PlayerController` (`b_show_mouse_cursor=True`, click/mouseover events), wires `BP_C2C_GameMode` `player_controller_class` to it, seeds `Saved/C2C/save_state.json` (if absent), and records `player_controller_blueprint` + `runtime_script` in `Config/C2C/c2c_gameplay_manifest.json`.
+- **Not changed**: No dependency changes; `C:\Gina_AI`, `.gguf`, and `llama-server.exe` untouched; `server/services/jinky-unreal-mcp.ts` untouched.
+- **Validation (Linux container)**: `py_compile` passed on all 10 UE 5.9 scripts, `c2c_ue59_runtime.py --selftest` passed (`Downtown Laundromat (T2) | DIRTY CASH: $9,282 | CLEAN CASH: $4,200 | DAY 2 | defeated=1`), `c2c_ue59_systems_data.py` passed, `c2c_ue59_layout_math.py` passed (`46/46` placements, 0 overlaps), `__pycache__` removed. Windows rebuild/Play verification pending.
+- **Git / Delivery status (limitation)**: AI Studio Linux container has no `.git` remote; `v1.6.398`–`v1.6.415` remain pending sync to `C:\PanelForge`.
+- **Exact next action**: User syncs `v1.6.412`–`v1.6.415` into `C:\PanelForge`, deletes any legacy JSON files in `CouchToCartel59\Content\Data\`, closes UE 5.9, runs **Build Full Project** → **Approve & Build All**, reopens `CouchToCartel59.uproject`, and clicks **Play** to confirm `UE59-002`–`UE59-005` + playable camera/HUD/controller on Windows.
+
+## 122. Fix UE59-005: prevent duplicate DirectionalLights on rebuild across all 5 levels — 2026-12-25 (v1.6.414)
+
+- **User-reported Windows status**: User checked all 5 maps (`all seem ok`), but `L_Stage1_Couch` showed `"Multiple directional light are competing to be the single one for forward shading..."` and `4` `X`/bulb icons.
+- **Root cause**: `new_level(LEVEL_PATH)` returns `False` when a map already exists on disk, leaving `L_Stage1_Couch` open so Tiers 2–5 (`4` builders!) each spawned their own `DirectionalLight` + `PointLight` + props onto Stage 1.
+- **Fixed**: Added `reset_and_load_clean_level()` and `set_forward_shading_priority()` in `scripts/c2c_ue59_helpers.py`, updated all 5 builders (`stage1`, `tier2`, `tier3`, `tier4`, `tier5`).
+- **Validation**: All 6 Python scripts compiled cleanly in Linux (`py_compile`). Windows confirmation pending.
+- **Exact next action**: Delete the extra `Key_*` / leaked Tier 2–5 lights in `L_Stage1_Couch` and save (or sync `v1.6.414` and re-run **Build Full Project**).
+
 ## 121. Fix UE59-004: couch glTF material, Stage 1 lighting blowout, GLB mtime re-import & bounds logs — 2026-12-25 (v1.6.413)
 
 - **Windows screenshot evidence**: User opened `L_Stage1_Couch` (`211 actors`) and Content Browser confirmed `SM_C2C_*` packs imported. Room back wall/rug/couch were blown out pure white, and user reported the couch & table still did not look fixed.

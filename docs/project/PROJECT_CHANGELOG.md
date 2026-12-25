@@ -7,6 +7,23 @@
 
 ---
 
+## v1.6.415 — 2026-12-25 — Playable UE 5.9 Pass (auto-possess cameras, UMG HUD tree, PlayerController & runtime engine)
+
+- **Playable cameras & starts (`scripts/c2c_ue59_helpers.py`, `scripts/build_c2c_ue59_stage1.py`)**: Added `configure_playable_camera_and_start()` setting `auto_possess_player = PLAYER0`, `auto_possess_ai = DISABLED`, and spawning matching `PlayerStart_<label>` across all 5 maps (Stage 1 + Tiers 2–5).
+- **Pure-Python runtime & save engine (`scripts/c2c_ue59_runtime.py`)**: Added save/load, day-cycle ticks with heat>=80 raid event, property buy/switch (enforcing both `dirty_cost` and `clean_cost` via `LEVEL_MAPS["property_id"]`), crew hiring, route runs, turf war resolution, dynamic slot visibility, HUD snapshot formatting, optional UE actor visibility hook, CLI commands, and `--selftest`. Fixed an initial `LEVEL_MAPS` key mismatch (`id`/`cost_clean` → `property_id`/`dirty_cost`/`clean_cost`) caught by `--selftest`.
+- **UMG HUD, PlayerController & save seeding (`scripts/build_c2c_ue59_hud_and_systems.py`)**: Populates dark-slate UMG `WidgetTree` inside `/Game/C2C/UI/WBP_C2C_HUD` defensively, creates `/Game/C2C/Blueprints/PC_C2C_PlayerController` (`b_show_mouse_cursor=True`, click/mouseover events), wires `BP_C2C_GameMode` `player_controller_class` to it, seeds `Saved/C2C/save_state.json` if missing, and logs both into `Config/C2C/c2c_gameplay_manifest.json`.
+- Files: `scripts/c2c_ue59_helpers.py`, `scripts/build_c2c_ue59_stage1.py`, `scripts/c2c_ue59_runtime.py`, `scripts/build_c2c_ue59_hud_and_systems.py`, `docs/project/C2C_UE59_BUILD_STATUS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Linux `py_compile` passed on all 10 UE 5.9 scripts, `c2c_ue59_runtime.py --selftest`, `c2c_ue59_systems_data.py`, and `c2c_ue59_layout_math.py` (`46/46`) passed cleanly. Windows rebuild confirmation pending.
+- Dependencies: none.
+
+## v1.6.414 — 2026-12-25 — Fix UE59-005 (idempotent clean level rebuilds across all 5 C2C maps)
+
+- **Root cause**: UE 5.9's `new_level(existing_path)` returns `False` when a map already exists on disk, leaving `L_Stage1_Couch` open so Tiers 2–5 stacked `4` `DirectionalLight`s + overlapping lights onto Stage 1 (causing the forward-shading warning and `4` red-`X` bulb icons).
+- **Fixed**: Added shared `reset_and_load_clean_level()` (loads existing map and destroys all non-system actors, or creates new and raises on failure) and `set_forward_shading_priority(key, 1)` in `scripts/c2c_ue59_helpers.py`; updated `build_c2c_ue59_stage1.py`, `tier2_laundromat.py`, `tier3_grow_house.py`, `tier4_warehouse.py`, and `tier5_mansion.py`.
+- Files: `scripts/c2c_ue59_helpers.py`, `scripts/build_c2c_ue59_stage1.py`, `scripts/build_c2c_ue59_tier2_laundromat.py`, `scripts/build_c2c_ue59_tier3_grow_house.py`, `scripts/build_c2c_ue59_tier4_warehouse.py`, `scripts/build_c2c_ue59_tier5_mansion.py`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/C2C_UE59_BUILD_STATUS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Linux `py_compile` passed on all 6 scripts; user confirmed all 5 maps looked ok on Windows prior to cleanup; re-run confirmation of `UE59-005` pending.
+- Dependencies: none.
+
 ## v1.6.413 — 2026-12-25 — Fix UE59-004 (couch glTF material, Stage 1 lighting, GLB auto-reimport & bounds logs)
 
 - **Solid PBR couch material (`scripts/blender_c2c_stage1/01_friends_couch.py`)**: Replaced `ShaderNodeTexChecker` (dropped by Blender's glTF exporter → pure white) with solid olive-green `Base Color`, and regenerated `01_friends_couch.json`, `build_all_stage1_props.py`, and `all_stage1_props.json` from single source.

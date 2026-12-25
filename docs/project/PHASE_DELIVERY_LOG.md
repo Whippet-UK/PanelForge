@@ -1,3 +1,44 @@
+## v1.6.415 — 2026-12-25 — Playable UE 5.9 pass (auto-possess cameras, UMG HUD tree, PlayerController & runtime engine) (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Wire auto-possess diorama cameras + `PlayerStart` across all 5 maps, populate the dark-slate UMG `WidgetTree` in `WBP_C2C_HUD`, add `PC_C2C_PlayerController` wired into `BP_C2C_GameMode`, add the pure-Python `scripts/c2c_ue59_runtime.py` gameplay/save engine, and seed `Saved/C2C/save_state.json`.
+
+### Files changed
+- `scripts/c2c_ue59_helpers.py`
+- `scripts/build_c2c_ue59_stage1.py`
+- `scripts/c2c_ue59_runtime.py`
+- `scripts/build_c2c_ue59_hud_and_systems.py`
+- `docs/project/C2C_UE59_BUILD_STATUS.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Linux `py_compile` (all 10 UE 5.9 scripts), `c2c_ue59_runtime.py --selftest`, `c2c_ue59_systems_data.py`, and `c2c_ue59_layout_math.py` (`46/46`) passed; Windows confirmation pending.
+
+## v1.6.414 — 2026-12-25 — Fix UE59-005 (idempotent clean level rebuilds across all 5 C2C maps) (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Fix the `4` competing DirectionalLights warning and red-`X` bulb icons caused by `new_level()` returning `False` on existing maps during rebuilds.
+
+### Files changed
+- `scripts/c2c_ue59_helpers.py`
+- `scripts/build_c2c_ue59_stage1.py`
+- `scripts/build_c2c_ue59_tier2_laundromat.py`
+- `scripts/build_c2c_ue59_tier3_grow_house.py`
+- `scripts/build_c2c_ue59_tier4_warehouse.py`
+- `scripts/build_c2c_ue59_tier5_mansion.py`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/C2C_UE59_BUILD_STATUS.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Linux `py_compile` passed on all 6 scripts; Windows confirmation pending.
+
 ## v1.6.413 — 2026-12-25 — Fix UE59-004 (couch glTF material, Stage 1 lighting, GLB auto-reimport & bounds logs) (PENDING LOCAL / NOT CONFIRMED UPLOADED)
 
 ### Intent
