@@ -276,19 +276,26 @@ def spawn_glb_prop_grounded(
     sin_a = math.sin(rad)
 
     for actor in spawned:
-        # Rotate actor's local offset around the group's (cx, cy) pivot and snap bottom Z to target_pos.z
+        # Rotate actor's local offset around the group's (cx, cy) pivot.
         loc = actor.get_actor_location()
         dx = loc.x - cx
         dy = loc.y - cy
         rx = dx * cos_a - dy * sin_a
         ry = dx * sin_a + dy * cos_a
-        new_loc = unreal.Vector(
-            target_pos.x + rx,
-            target_pos.y + ry,
-            target_pos.z + (loc.z - min_z),
-        )
-        actor.set_actor_location(new_loc, False, False)
-        actor.set_actor_rotation(unreal.Rotator(0.0, yaw, 0.0), False)
+        actor.set_actor_location(unreal.Vector(target_pos.x + rx, target_pos.y + ry, loc.z), False, False)
+        # IMPORTANT: UE Python unreal.Rotator(roll, pitch, yaw) — ALWAYS use keyword args!
+        actor.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw), False)
+
+    # Re-measure combined bounds AFTER rotation so every prop sits flush on target_pos.z (never sunk/floating).
+    final_min_z = float("inf")
+    for actor in spawned:
+        origin, extent = actor.get_actor_bounds(False)
+        final_min_z = min(final_min_z, origin.z - extent.z)
+    if final_min_z != float("inf"):
+        dz = target_pos.z - final_min_z
+        for actor in spawned:
+            loc = actor.get_actor_location()
+            actor.set_actor_location(unreal.Vector(loc.x, loc.y, loc.z + dz), False, False)
 
     return len(spawned)
 
@@ -404,8 +411,8 @@ def build_stage1() -> None:
 
     if "SM_C2C_CoffeeTableSet" not in imported_props:
         spawn_mesh("CoffeeTable_Top", cube, unreal.Vector(-62, 20, 52), unreal.Vector(0.75, 1.45, 0.06), m_wood_dark, folder="C2C_Stage1/CoffeeTable")
-        spawn_mesh("Prop_PizzaBox", cube, unreal.Vector(-58, -14, 59), unreal.Vector(0.40, 0.40, 0.07), m_pizza, unreal.Rotator(0, 14, 0), folder="C2C_Stage1/CoffeeTable")
-        spawn_mesh("Prop_ShoeboxStash", cube, unreal.Vector(-64, 54, 62), unreal.Vector(0.32, 0.22, 0.14), m_cash_green, unreal.Rotator(0, -18, 0), folder="C2C_Stage1/CoffeeTable")
+        spawn_mesh("Prop_PizzaBox", cube, unreal.Vector(-58, -14, 59), unreal.Vector(0.40, 0.40, 0.07), m_pizza, unreal.Rotator(roll=0.0, pitch=0.0, yaw=14.0), folder="C2C_Stage1/CoffeeTable")
+        spawn_mesh("Prop_ShoeboxStash", cube, unreal.Vector(-64, 54, 62), unreal.Vector(0.32, 0.22, 0.14), m_cash_green, unreal.Rotator(roll=0.0, pitch=0.0, yaw=-18.0), folder="C2C_Stage1/CoffeeTable")
 
     if "SM_C2C_FloorLamp" not in imported_props:
         spawn_mesh("Lamp_Base", cyl, unreal.Vector(-225, 190, 14), unreal.Vector(0.38, 0.38, 0.06), m_brass, folder="C2C_Stage1/Lamp")

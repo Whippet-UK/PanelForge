@@ -37,6 +37,7 @@ import { getJinkyResponseStyleDirective, sanitizeJinkyResponseStyle, type JinkyR
 import { registerJinkyMcpAdapterServices } from './server/services/jinky-mcp-adapter.ts';
 import { registerJinkyUnrealMcpServices } from './server/services/jinky-unreal-mcp.ts';
 import { registerJinkyBlenderMcpServices } from './server/services/jinky-blender-mcp.ts';
+import { registerJinkyC2cPipelineServices } from './server/services/jinky-c2c-pipeline.ts';
 import { registerJinkyRepairLoopServices } from './server/services/jinky-repair-loop.ts';
 import { registerVideoStudioServices } from './server/services/video-studio-services.ts';
 
@@ -5101,6 +5102,7 @@ Write-Output $changed
   registerJinkyMcpAdapterServices(app, { isLocalRequest });
   registerJinkyUnrealMcpServices(app, { isLocalRequest });
   registerJinkyBlenderMcpServices(app, { isLocalRequest, serverPort: PORT });
+  registerJinkyC2cPipelineServices(app, { isLocalRequest });
   registerJinkyRepairLoopServices(app, { isLocalRequest });
   registerJinkyProjectArchiveServices(app, { isLocalRequest });
 

@@ -1,3 +1,29 @@
+## 113. Jinky wired with one-click Stage 1 Builder (Blender + UE 5.9) — 2026-12-25 (v1.6.405)
+
+- **Built**:
+  - `server/services/jinky-c2c-pipeline.ts` (mounted in `server.ts`): `GET /api/jinky/c2c/pipeline/status` & `POST /api/jinky/c2c/pipeline/run` (`confirmed: true`, modes: `full`, `blender_only`, `ue59_only`, `fix_ue59_layout`).
+  - `src/components/jinky/JinkyC2cPipelineCard.tsx` (mounted inside `src/components/jinky/JinkyUnrealMcpPanel.tsx`): live Blender/UE/GLB chips, 3 single-click approval-gated buttons, inline fallback copy path, `InfoTooltip`, and docked **Live Action Feed**.
+  - `tests/jinky-c2c-pipeline.test.ts`: covers loopback mock Blender TCP + UE Streamable HTTP with Python toolset AND honest `manualFallbackPath` when UE MCP exposes no Python toolset.
+- **Validation**: Running tests + `compile_applet` + `lint_applet` in Linux container; live Windows execution pending after sync & restart.
+- **Git / Delivery status (limitation)**: AI Studio container has no `.git` remote; files remain pending sync.
+- **Exact next action**: User syncs/pulls to `C:\PanelForge`, restarts PanelForge, opens **Unreal Engine 5.9 MCP Bridge**, clicks **Fix Couch & Table in UE 5.9** → **Approve & Run**, and checks the docked Live Action Feed.
+
+## 112. Fix upright/half-sunk couch & coffee table (`UE59-002`) — 2026-12-25 (v1.6.404)
+
+- **Bug & root cause**: User reported couch and coffee table imported upright and half in the ground. Found `unreal.Rotator(0.0, yaw, 0.0)` in `scripts/build_c2c_ue59_stage1.py` passed `yaw = 90.0` into the **pitch** slot (`unreal.Rotator(roll, pitch, yaw)`).
+- **Attempted fix**: Switched to keyword `unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw)` and added post-rotation combined bounding-box grounding onto `target_pos.z`.
+- **Honest automation gap reported to user**: Jinky's chat loop is **not** yet wired to autonomously run Blender MCP + UE 5.9 MCP tools end-to-end; once the user confirms `UE59-002` is fixed, wiring Jinky to run allowlisted Blender/UE 5.9 build tools (with one approval click) is the proposed next step.
+- **Validation**: `python3 -m py_compile` and `npm run test:jinky-unreal-mcp` (`5/5`) run in Linux container. Live Windows UE 5.9 re-run pending.
+- **Git / Delivery status (limitation)**: AI Studio container has no `.git` remote; files remain pending sync.
+- **Exact next action**: User pulls updated `scripts/build_c2c_ue59_stage1.py`, re-runs it in UE 5.9, confirms couch and coffee table sit flat on the rug, then decides whether to wire Jinky for one-click Blender+UE 5.9 automation next.
+
+## 111. Stage 1 UE 5.9 diorama & 6/6 Blender GLBs confirmed live — 2026-12-25 (v1.6.403)
+
+- **Confirmed live on Windows (2026-12-25)**: User created clean UE 5.9 project `C:\PanelForge\storage\jinky-projects\CouchToCartel59\`, ran `C:\PanelForge\scripts\build_c2c_ue59_stage1.py`, and confirmed the build completed and opened the Content Browser with `/Game/Maps/L_Stage1_Couch` and all 6 Blender `.glb` hero props placed (`UE59-001` closed).
+- **Records updated**: `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **Git / Delivery status (limitation)**: AI Studio container has no `.git` remote; doc updates remain pending sync.
+- **Exact next action**: Ask user whether anything in `L_Stage1_Couch` needs rotating/scaling/repositioning, OR proceed to the next approved step (Stage 1 visual polish / Rusty Sedan & street diorama pack in Blender, or playable HUD/economy/day-cycle Blueprint/Python hookup in UE 5.9).
+
 ## 110. UE 5.9 Stage 1 builder upgraded with 6-GLB auto-import — 2026-12-25 (v1.6.402)
 
 - **Decision & action**: Stay in the user's open UE 5.9 copy for now (no needless reopen; `EngineAssociation` in `server/services/jinky-unreal-mcp.ts` is already `'5.9'`, logged as `UE59-001`). Upgraded `scripts/build_c2c_ue59_stage1.py` to import all 6 Blender `.glb` props from `C:\PanelForge\storage\jinky-projects\couch-to-cartel-ue59\Content\Models\` (with fallback to open project's `Content\Models\`), dynamically compute combined bounds to align axes & snap bottom Z flush on the floor/rug, eliminate prop overlaps (`WeaponWall` on left wall, `ProductCrate` in front-right clear corner), and replace cube proxies automatically.

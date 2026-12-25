@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Box, Check, Copy, ExternalLink, FolderPlus, Plug, RefreshCw, Save } from 'lucide-react';
 import { InfoTooltip } from '../help/InfoTooltip';
+import { JinkyC2cPipelineCard } from './JinkyC2cPipelineCard';
 
 interface UnrealMcpConfig {
   schemaVersion: 1;
@@ -335,6 +336,8 @@ export const JinkyUnrealMcpPanel: React.FC<{
       {editor && !editor.available && !notice && (
         <p className="text-[10px] text-amber-300/90">{editor.reason}</p>
       )}
+
+      <JinkyC2cPipelineCard onActivity={onActivity} />
 
       {prompts.length > 0 && (
         <div className="space-y-1 border-t border-slate-800 pt-2">

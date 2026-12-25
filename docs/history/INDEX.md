@@ -1,3 +1,15 @@
+## 2026-12-25 — v1.6.405 Jinky one-click Stage 1 builder (Blender + UE 5.9)
+
+- Added `server/services/jinky-c2c-pipeline.ts`, `JinkyC2cPipelineCard.tsx`, and `tests/jinky-c2c-pipeline.test.ts` wiring one-click approval-gated Blender 1-shot + UE 5.9 Stage 1 automation with docked Live Action Feed and honest fallback when UE 5.9 MCP exposes no Python toolset.
+
+## 2026-12-25 — v1.6.404 fix upright/half-sunk couch & coffee table (`UE59-002`)
+
+- Fixed `unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw)` keyword args and post-rotation `final_min_z` grounding in `scripts/build_c2c_ue59_stage1.py`.
+
+## 2026-12-25 — v1.6.403 UE 5.9 Stage 1 diorama & 6/6 GLB import confirmed
+
+- User confirmed `build_c2c_ue59_stage1.py` completed `/Game/Maps/L_Stage1_Couch` with all 6 Blender `.glb` props inside `CouchToCartel59` on Windows (`UE59-001` resolved).
+
 ## 2026-12-25 — v1.6.402 UE 5.9 Stage 1 GLB auto-import & smart grounding
 
 - Updated `scripts/build_c2c_ue59_stage1.py` to auto-import all 6 Blender `.glb` props (copy-safe primary path + fallback), ground via combined mesh bounds, avoid overlaps, and skip cube proxies when GLBs load.

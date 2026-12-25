@@ -1,3 +1,53 @@
+## v1.6.405 — 2026-12-25 — Jinky One-Click Stage 1 Builder (Blender + UE 5.9) (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Wire Jinky so a single approval click in PanelForge runs the 1-shot Blender Stage 1 prop pack and the fixed UE 5.9 Stage 1 diorama builder/layout fix (with truthful fallback if UE 5.9 MCP lacks a Python toolset).
+
+### Files changed
+- `server/services/jinky-c2c-pipeline.ts`
+- `server.ts`
+- `src/components/jinky/JinkyC2cPipelineCard.tsx`
+- `src/components/jinky/JinkyUnrealMcpPanel.tsx`
+- `tests/jinky-c2c-pipeline.test.ts`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Targeted Node tests, `compile_applet`, and `lint_applet` executed in Linux container; live Windows execution pending after sync & restart.
+
+## v1.6.404 — 2026-12-25 — Fix upright/half-sunk couch & coffee table in UE 5.9 (`UE59-002`) (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Fix `unreal.Rotator(0.0, yaw, 0.0)` passing `yaw = 90` into `pitch` and snap props flush onto the floor/rug using post-rotation bounds.
+
+### Files changed
+- `scripts/build_c2c_ue59_stage1.py`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+`python3 -m py_compile` and `npm run test:jinky-unreal-mcp` run in Linux container; live UE 5.9 re-run pending on Windows host.
+
+## v1.6.403 — 2026-12-25 — Confirm Stage 1 UE 5.9 diorama & 6/6 GLB import (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Record live Windows confirmation that `scripts/build_c2c_ue59_stage1.py` built `/Game/Maps/L_Stage1_Couch` with all 6 Blender `.glb` props inside `CouchToCartel59`.
+
+### Files changed
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Confirmed by user on Windows UE 5.9 (2026-12-25). Documentation edits remain pending sync from AI Studio container (no `.git` remote access here).
+
 ## v1.6.402 — 2026-12-25 — UE 5.9 Stage 1 GLB auto-importer & copy-safe builder (PENDING LOCAL / NOT CONFIRMED UPLOADED)
 
 ### Intent

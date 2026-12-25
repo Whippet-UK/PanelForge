@@ -4,12 +4,19 @@
 
 ---
 
+## UE59-002 — Couch and coffee table imported standing upright and half in the ground (2026-12-25)
+
+- **Symptom:** User reported the couch and coffee table in `/Game/Maps/L_Stage1_Couch` appeared upright (tipped 90°) and half sunk into the floor.
+- **Root cause:** `spawn_glb_prop_grounded` in `scripts/build_c2c_ue59_stage1.py` called `unreal.Rotator(0.0, yaw, 0.0)` positionally. In UE Python, `unreal.Rotator`'s positional parameter order is `(roll, pitch, yaw)`, so passing `yaw = 90.0` (only triggered for `SM_C2C_FriendsCouch` and `SM_C2C_CoffeeTableSet`, which had `long_axis_pref = "Y"`) set **pitch = 90°** instead of yaw = 90°, standing both props upright and pushing half below `target_pos.z`.
+- **Attempted fix (v1.6.404):** Switched all `unreal.Rotator(...)` calls to explicit keyword args (`roll=0.0, pitch=0.0, yaw=yaw`) and added a post-rotation combined bounding-box pass to snap `final_min_z` flush onto `target_pos.z`.
+- **Validation status:** Attempted fix verified via `python3 -m py_compile` and `npm run test:jinky-unreal-mcp` in Linux container; live Windows UE 5.9 re-run pending user confirmation.
+
 ## UE59-001 — UE 5.9 prompted to open `CouchToCartel.uproject` as a "copy" (2026-12-25)
 
-- **Symptom:** User reported UE 5.9 warned the project was an older UE project and recommended opening a copy (which is currently open in UE 5.9).
-- **Evidence checked:** `server/services/jinky-unreal-mcp.ts` already sets `EngineAssociation: '5.9'`. Exact Windows-side UE build/association reason is unverified (hypothesis: preview/minor build stamp mismatch in the installed UE 5.9 binary).
-- **Mitigation (v1.6.402):** Updated `scripts/build_c2c_ue59_stage1.py` to read the 6 exported `.glb` files directly from `C:\PanelForge\storage\jinky-projects\couch-to-cartel-ue59\Content\Models\` (falling back to `<current_project>\Content\Models\`), so it works inside the open UE 5.9 copy without reopening.
-- **Validation status:** Open / awaiting user running `scripts/build_c2c_ue59_stage1.py` inside UE 5.9.
+- **Symptom:** User reported UE 5.9 warned the project was an older UE project and recommended opening a copy.
+- **Evidence checked:** `server/services/jinky-unreal-mcp.ts` already sets `EngineAssociation: '5.9'`. Exact Windows-side UE build/association reason remains unverified.
+- **Resolution & confirmation (v1.6.402–v1.6.403):** User created a clean UE 5.9 project (`C:\PanelForge\storage\jinky-projects\CouchToCartel59\`) and ran `C:\PanelForge\scripts\build_c2c_ue59_stage1.py`. Because the script reads `.glb` files from `C:\PanelForge\storage\jinky-projects\couch-to-cartel-ue59\Content\Models\`, it worked cleanly inside the new project and the user confirmed it completed (`DONE! Saved /Game/Maps/L_Stage1_Couch with 6/6 Blender GLBs placed...`).
+- **Validation status:** **CONFIRMED on Windows (2026-12-25)** for Stage 1 build + 6/6 GLB placement. (Visual rotation/scale spot-check in viewport remains optional if user reports any tweaks.)
 
 ## JINKY-008 — `execute_file` aborted after 5 seconds (`This operation was aborted`) (2026-12-25)
 

@@ -7,6 +7,29 @@
 
 ---
 
+## v1.6.405 — 2026-12-25 — Jinky One-Click Stage 1 Builder (Blender 5.x + UE 5.9 MCP Pipeline)
+
+- **New backend pipeline (`server/services/jinky-c2c-pipeline.ts`, mounted in `server.ts`)**: Added local-only `GET /api/jinky/c2c/pipeline/status` (honest live probes for Blender `127.0.0.1:9876`, UE 5.9 MCP `http://127.0.0.1:8000/mcp`, script existence, and `.glb` inventory) and approval-gated `POST /api/jinky/c2c/pipeline/run` (`confirmed: true`, modes: `full`, `blender_only`, `ue59_only`, `fix_ue59_layout`). Executes `scripts/blender_c2c_stage1/all_stage1_props.json` over Blender's TCP `\0`-framed socket, probes UE 5.9 MCP for a Python execution toolset to run the fixed `scripts/build_c2c_ue59_stage1.py` (`v1.6.404`), and returns honest discovered toolsets + exact manual script path fallback if the local UE 5.9 build does not expose a Python runner.
+- **New approval-gated UI card (`src/components/jinky/JinkyC2cPipelineCard.tsx`, mounted in `src/components/jinky/JinkyUnrealMcpPanel.tsx`)**: Added **Jinky One-Click Stage 1 Builder (Blender + UE 5.9)** with live readiness chips, 3 single-click buttons (**Run Full Stage 1**, **Fix Couch & Table in UE 5.9**, **Rebuild 6 Blender Props Only**), inline approval bar, one-click fallback path copy, `InfoTooltip`, and a docked chronological **Live Action Feed** (elapsed timer, expand/collapse, clear).
+- Files: `server/services/jinky-c2c-pipeline.ts`, `server.ts`, `src/components/jinky/JinkyC2cPipelineCard.tsx`, `src/components/jinky/JinkyUnrealMcpPanel.tsx`, `tests/jinky-c2c-pipeline.test.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: `tests/jinky-c2c-pipeline.test.ts` + `tests/jinky-blender-mcp.test.ts` + `tests/jinky-unreal-mcp.test.ts`, `compile_applet`, and `lint_applet` executed in Linux container; live Windows run pending after sync & restart.
+- Dependencies: none.
+
+## v1.6.404 — 2026-12-25 — Fix Upright / Half-Sunk Couch & Coffee Table in UE 5.9 (`UE59-002`)
+
+- **Root cause:** `unreal.Rotator(0.0, yaw, 0.0)` in `scripts/build_c2c_ue59_stage1.py` passed `yaw` into the **pitch** slot (`unreal.Rotator(roll, pitch, yaw)`), tipping the couch and coffee table 90° upright and pushing half below the rug surface.
+- **Fix:** Switched to explicit keyword args (`unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw)`) across `spawn_glb_prop_grounded` and proxy spawns, and re-measured combined actor bounds **after** applying rotation so every prop snaps flush onto the floor/rug.
+- Files: `scripts/build_c2c_ue59_stage1.py`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: `python3 -m py_compile` and `npm run test:jinky-unreal-mcp` run in Linux container; live Windows UE 5.9 re-run pending user confirmation.
+- Dependencies: none.
+
+## v1.6.403 — 2026-12-25 — Confirm Stage 1 UE 5.9 Diorama & 6/6 Blender GLB Import on Windows
+
+- **Confirmed live on Windows**: User created clean UE 5.9 project `C:\PanelForge\storage\jinky-projects\CouchToCartel59\`, ran `C:\PanelForge\scripts\build_c2c_ue59_stage1.py`, and confirmed it completed the Stage 1 build (`/Game/Maps/L_Stage1_Couch`) and imported all 6 Blender `.glb` hero props.
+- Files: `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: User-confirmed Windows UE 5.9 execution (no code changed in this entry).
+- Dependencies: none.
+
 ## v1.6.402 — 2026-12-25 — UE 5.9 Stage 1 Script Auto-Imports & Grounds All 6 Blender GLBs
 
 - **Upgraded `scripts/build_c2c_ue59_stage1.py`**: Added automatic `.glb` import into `/Game/C2C/Models/<asset>/` reading from `C:\PanelForge\storage\jinky-projects\couch-to-cartel-ue59\Content\Models\` first (so it works inside a UE 5.9 "copy" project too) with fallback to the open project's `Content\Models\`. Computes combined mesh bounds dynamically to align long axis and snap every prop flush onto the hardwood floor / area rug with zero overlap (`WeaponWall` flush along left wall clear of the window, `ProductCrate` in front-right clear corner), and skips blockout cube proxies whenever the real Blender `.glb` imports.
