@@ -678,6 +678,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   }, [profileShortcodes]);
   const [showRagPanel, setShowRagPanel] = useState(false);
   const [showMcpPanel, setShowMcpPanel] = useState(false);
+  const [mcpRefreshTick, setMcpRefreshTick] = useState(0);
   const [showRepairPanel, setShowRepairPanel] = useState(false);
   const [ragDocuments, setRagDocuments] = useState<RagDocument[]>(() => loadLocalRagDocuments());
   const [ragEnabled, setRagEnabled] = useState(false);
@@ -4185,8 +4186,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
               {showMcpPanel && (
                 <div className="space-y-2.5">
-                  <JinkyUnrealMcpPanel onActivity={recordActivity} />
-                  <JinkyMcpAdapterPanel onActivity={recordActivity} />
+                  <JinkyUnrealMcpPanel onActivity={recordActivity} onMcpRegistered={() => setMcpRefreshTick((n) => n + 1)} />
+                  <JinkyMcpAdapterPanel onActivity={recordActivity} refreshTrigger={mcpRefreshTick} />
                 </div>
               )}
 

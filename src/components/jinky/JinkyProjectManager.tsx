@@ -3,6 +3,7 @@ import { JinkyBlenderPreset } from './JinkyBlenderPreset.tsx';
 import { JinkyExternalToolsPanel } from './JinkyExternalToolsPanel.tsx';
 import { JinkyGodotPipelinePanel } from './JinkyGodotPipelinePanel.tsx';
 import { JinkyUnrealMcpPanel } from './JinkyUnrealMcpPanel.tsx';
+import { JinkyMcpAdapterPanel } from './JinkyMcpAdapterPanel.tsx';
 import { JinkyGameStarter } from './JinkyGameStarter.tsx';
 import { JinkyWorkspaceBrowser } from './JinkyWorkspaceBrowser.tsx';
 import { JinkyGitRepositoryPanel } from './JinkyGitRepositoryPanel.tsx';
@@ -108,6 +109,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
   const [libraryAssets, setLibraryAssets] = useState<JinkyProjectAsset[]>([]);
   const [selectedLibraryAsset, setSelectedLibraryAsset] = useState('');
   const [assetBusy, setAssetBusy] = useState(false);
+  const [mcpRefreshTick, setMcpRefreshTick] = useState(0);
   const [activeSessionId, setActiveSessionId] = useState('');
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [newName, setNewName] = useState('');
@@ -690,7 +692,8 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           <JinkyBlenderPreset key={activeProject.id} projectId={activeProject.id} record={async (type, data) => { await refreshAssets(activeProject.id); await recordAssetHistory(type, data); }} />
           <JinkyExternalToolsPanel key={activeProject.id + '-tools'} record={recordAssetHistory} />
           <JinkyGodotPipelinePanel key={activeProject.id + '-godot-pipeline'} projectId={activeProject.id} record={recordAssetHistory} />
-          <JinkyUnrealMcpPanel key={activeProject.id + '-unreal-mcp'} />
+          <JinkyUnrealMcpPanel key={activeProject.id + '-unreal-mcp'} onMcpRegistered={() => setMcpRefreshTick((n) => n + 1)} />
+          <JinkyMcpAdapterPanel key={activeProject.id + '-mcp-adapter'} refreshTrigger={mcpRefreshTick} />
           <JinkyGameStarter key={activeProject.id + '@' + activeSessionId} projectId={activeProject.id} sessionId={activeSessionId} assets={assets} loadHistory={loadHistory} record={recordAssetHistory} />
           <JinkyWorkspaceBrowser key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyGitRepositoryPanel key={activeProject.id + '-git'} projectId={activeProject.id} record={recordAssetHistory} />

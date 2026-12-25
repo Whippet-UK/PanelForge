@@ -23,7 +23,8 @@ interface McpServerConfig {
 
 export const JinkyMcpAdapterPanel: React.FC<{
   onActivity?: (message: string, detail?: string, tone?: 'normal' | 'error') => void;
-}> = ({ onActivity }) => {
+  refreshTrigger?: number;
+}> = ({ onActivity, refreshTrigger = 0 }) => {
   const { requestConfirm, confirmDialog } = useInlineConfirm();
   const [servers, setServers] = useState<McpServerConfig[]>([]);
   const [name, setName] = useState('');
@@ -53,7 +54,7 @@ export const JinkyMcpAdapterPanel: React.FC<{
 
   useEffect(() => {
     void loadStatus();
-  }, [loadStatus]);
+  }, [loadStatus, refreshTrigger]);
 
   const addServer = async () => {
     setError('');
