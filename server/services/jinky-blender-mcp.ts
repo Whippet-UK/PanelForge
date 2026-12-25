@@ -1,10 +1,12 @@
 /**
- * Blender MCP (TCP socket port 9876) → Loopback HTTP MCP Bridge for Jinky.
+ * Blender Lab MCP (official Blender 5.x extension, TCP socket port 9876) →
+ * Loopback HTTP MCP Bridge for Jinky.
  *
- * Bridges the standard `blender-mcp` / `mcp-for-blender` add-on's local TCP JSON
- * socket (`127.0.0.1:9876`) into a loopback HTTP JSON-RPC 2.0 MCP endpoint at
- * `/api/jinky/blender-mcp/mcp` so PanelForge's Local MCP Server Adapter can
- * discover, allowlist, and run Blender tools with explicit confirmation.
+ * Exact wire protocol verified against Blender Lab MCP v1.0.3 (`mcp_to_blender_server.py`):
+ * - Transport: local TCP socket (`127.0.0.1:9876` / `localhost:9876`)
+ * - Framing: UTF-8 JSON terminated by a null byte (`\0`)
+ * - Request: `{ "type": "execute", "code": "<python>", "strict_json": false }`
+ * - Response: `{ "status": "ok", "result": ... }` or `{ "status": "error", "message": "..." }`
  *
  * Security & trust boundaries:
  * - Local requests only (`isLocalRequest`).
@@ -22,7 +24,7 @@ import { MCP_MAX_RESPONSE_BYTES, MCP_PROTOCOL_VERSION } from './jinky-mcp-adapte
 export const DEFAULT_BLENDER_MCP_HOST = '127.0.0.1';
 export const DEFAULT_BLENDER_MCP_PORT = 9876;
 export const BLENDER_MCP_SERVER_NAME = 'Blender MCP (port 9876)';
-export const BLENDER_SOCKET_TIMEOUT_MS = 4500;
+export const BLENDER_SOCKET_TIMEOUT_MS = 5000;
 
 export interface BlenderSocketConfig {
   host: string;
@@ -38,17 +40,17 @@ export interface BlenderMcpToolDescriptor {
 export const BLENDER_MCP_TOOLS: readonly BlenderMcpToolDescriptor[] = [
   {
     name: 'ping_blender',
-    description: 'Check whether the local Blender MCP socket add-on is reachable and responding.',
+    description: 'Check whether the local Blender Lab MCP socket (port 9876) is reachable and return Blender version and active scene.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'get_scene_info',
-    description: 'Inspect the open Blender scene (objects, materials, cameras, lights).',
+    description: 'Inspect the open Blender scene (objects, transforms, materials, cameras, lights).',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'get_object_info',
-    description: 'Inspect detailed transform, type, and material info for one named Blender object.',
+    description: 'Inspect detailed transform, type, dimensions, and materials for one named Blender object.',
     inputSchema: {
       type: 'object',
       properties: { name: { type: 'string', description: 'Exact Blender object name' } },
@@ -57,7 +59,7 @@ export const BLENDER_MCP_TOOLS: readonly BlenderMcpToolDescriptor[] = [
   },
   {
     name: 'execute_code',
-    description: 'Execute Python code (bpy) inside the running Blender session.',
+    description: 'Execute Python code (bpy) inside the running Blender session. Assign `result = ...` to return structured data.',
     inputSchema: {
       type: 'object',
       properties: { code: { type: 'string', description: 'Blender Python code to execute' } },
@@ -74,6 +76,64 @@ export interface JinkyBlenderMcpDeps {
   blenderPort?: number;
 }
 
+const PY_PING = `
+import bpy
+result = {
+  "blender_version": bpy.app.version_string,
+  "filepath": bpy.data.filepath,
+  "scene": bpy.context.scene.name if bpy.context.scene else None,
+  "object_count": len(bpy.data.objects),
+}
+`.trim();
+
+const PY_SCENE_INFO = `
+import bpy
+scene = bpy.context.scene
+objects = []
+for obj in list(scene.objects)[:120]:
+  objects.append({
+    "name": obj.name,
+    "type": obj.type,
+    "location": [round(float(v), 4) for v in obj.location],
+    "visible": not obj.hide_viewport,
+  })
+result = {
+  "blender_version": bpy.app.version_string,
+  "scene": scene.name,
+  "object_count": len(scene.objects),
+  "objects": objects,
+  "materials": [m.name for m in list(bpy.data.materials)[:80]],
+  "cameras": [o.name for o in scene.objects if o.type == "CAMERA"][:20],
+  "lights": [o.name for o in scene.objects if o.type == "LIGHT"][:40],
+}
+`.trim();
+
+function buildObjectInfoPython(name: string): string {
+  const safeNameLiteral = JSON.stringify(name);
+  return `
+import bpy
+obj = bpy.data.objects.get(${safeNameLiteral})
+if obj is None:
+  result = {"found": False, "name": ${safeNameLiteral}}
+else:
+  mats = []
+  if hasattr(obj, "material_slots"):
+    mats = [slot.material.name for slot in obj.material_slots if slot.material]
+  result = {
+    "found": True,
+    "name": obj.name,
+    "type": obj.type,
+    "location": [round(float(v), 4) for v in obj.location],
+    "rotation_euler": [round(float(v), 4) for v in obj.rotation_euler],
+    "scale": [round(float(v), 4) for v in obj.scale],
+    "dimensions": [round(float(v), 4) for v in obj.dimensions],
+    "parent": obj.parent.name if obj.parent else None,
+    "materials": mats,
+    "visible": not obj.hide_viewport,
+  }
+`.trim();
+}
+
 export function validateBlenderSocketConfig(rawHost: unknown, rawPort: unknown): BlenderSocketConfig | null {
   const host = typeof rawHost === 'string' && rawHost.trim() ? rawHost.trim().toLowerCase() : DEFAULT_BLENDER_MCP_HOST;
   if (host !== '127.0.0.1' && host !== 'localhost') return null;
@@ -84,18 +144,19 @@ export function validateBlenderSocketConfig(rawHost: unknown, rawPort: unknown):
   return { host, port };
 }
 
-export async function sendBlenderSocketCommand(
+export async function sendBlenderLabExecute(
   host: string,
   port: number,
-  commandType: string,
-  params: Record<string, unknown> = {},
+  code: string,
+  strictJson: boolean = false,
   timeoutMs: number = BLENDER_SOCKET_TIMEOUT_MS,
 ): Promise<unknown> {
   const valid = validateBlenderSocketConfig(host, port);
   if (!valid) {
     throw new Error('Blender MCP socket must use loopback host (127.0.0.1 or localhost) and valid port.');
   }
-  const payload = JSON.stringify({ type: commandType, params });
+  // Blender Lab MCP v1.0.3 requires null-byte (\0) framing, type: "execute", and boolean strict_json.
+  const payload = `${JSON.stringify({ type: 'execute', code, strict_json: strictJson })}\0`;
 
   return await new Promise<unknown>((resolve, reject) => {
     let settled = false;
@@ -117,20 +178,18 @@ export async function sendBlenderSocketCommand(
       finish(new Error(`Blender MCP socket timed out waiting for ${valid.host}:${valid.port}.`));
     }, timeoutMs);
 
-    const tryParseCompleteJson = (): boolean => {
-      if (chunks.length === 0) return false;
-      const text = Buffer.concat(chunks).toString('utf8').trim();
-      if (!text) return false;
+    const parseRawText = (raw: string): boolean => {
+      const cleaned = raw.replace(/\0+$/g, '').trim();
+      if (!cleaned) return false;
       try {
-        const parsed = JSON.parse(text) as { status?: string; result?: unknown; message?: string };
+        const parsed = JSON.parse(cleaned) as { status?: string; result?: unknown; message?: string };
         if (parsed.status === 'error') {
-          finish(new Error(typeof parsed.message === 'string' ? parsed.message.slice(0, 240) : 'Blender MCP command failed.'));
+          finish(new Error(typeof parsed.message === 'string' ? parsed.message.slice(0, 300) : 'Blender MCP execution error.'));
         } else {
-          finish(undefined, parsed.result ?? parsed);
+          finish(undefined, parsed.result !== undefined ? parsed.result : parsed);
         }
         return true;
       } catch {
-        // Incomplete JSON frame — keep reading until complete or EOF.
         return false;
       }
     };
@@ -146,11 +205,19 @@ export async function sendBlenderSocketCommand(
         return;
       }
       chunks.push(chunk);
-      tryParseCompleteJson();
+      const buf = Buffer.concat(chunks);
+      const nullIdx = buf.indexOf(0);
+      if (nullIdx !== -1) {
+        if (!parseRawText(buf.subarray(0, nullIdx).toString('utf8'))) {
+          finish(new Error('Blender MCP returned malformed JSON before null terminator.'));
+        }
+      } else {
+        parseRawText(buf.toString('utf8'));
+      }
     });
 
     socket.on('end', () => {
-      if (!settled && !tryParseCompleteJson()) {
+      if (!settled && !parseRawText(Buffer.concat(chunks).toString('utf8'))) {
         finish(new Error('Blender MCP closed the connection before sending a valid JSON response.'));
       }
     });
@@ -164,15 +231,15 @@ export async function sendBlenderSocketCommand(
 export async function probeBlenderSocket(
   host: string = DEFAULT_BLENDER_MCP_HOST,
   port: number = DEFAULT_BLENDER_MCP_PORT,
-): Promise<{ reachable: boolean; health: 'online' | 'offline' | 'error'; endpoint: string; error: string | null }> {
+): Promise<{ reachable: boolean; health: 'online' | 'offline' | 'error'; endpoint: string; info?: unknown; error: string | null }> {
   const endpoint = `${host}:${port}`;
   try {
-    await sendBlenderSocketCommand(host, port, 'get_scene_info', {}, 2500);
-    return { reachable: true, health: 'online', endpoint, error: null };
+    const info = await sendBlenderLabExecute(host, port, PY_PING, false, 4000);
+    return { reachable: true, health: 'online', endpoint, info, error: null };
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unable to reach Blender MCP socket.';
     const offline = /ECONNREFUSED|timed out|ECONNRESET/i.test(msg);
-    return { reachable: false, health: offline ? 'offline' : 'error', endpoint, error: msg.slice(0, 240) };
+    return { reachable: false, health: offline ? 'offline' : 'error', endpoint, error: msg.slice(0, 260) };
   }
 }
 
@@ -202,7 +269,7 @@ export async function handleBlenderMcpRpcRequest(
         result: {
           protocolVersion: MCP_PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: 'PanelForge-Blender-MCP-Bridge', version: '1.0.0' },
+          serverInfo: { name: 'PanelForge-Blender-MCP-Bridge', version: '1.1.0' },
         },
       },
     };
@@ -242,7 +309,7 @@ export async function handleBlenderMcpRpcRequest(
         };
       }
       if (toolName === 'get_scene_info') {
-        const result = await sendBlenderSocketCommand(socketConfig.host, socketConfig.port, 'get_scene_info', {});
+        const result = await sendBlenderLabExecute(socketConfig.host, socketConfig.port, PY_SCENE_INFO, false, 8000);
         return {
           statusCode: 200,
           payload: { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] } },
@@ -256,7 +323,7 @@ export async function handleBlenderMcpRpcRequest(
             payload: { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'Parameter "name" is required.' }], isError: true } },
           };
         }
-        const result = await sendBlenderSocketCommand(socketConfig.host, socketConfig.port, 'get_object_info', { name });
+        const result = await sendBlenderLabExecute(socketConfig.host, socketConfig.port, buildObjectInfoPython(name), false, 8000);
         return {
           statusCode: 200,
           payload: { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] } },
@@ -270,7 +337,7 @@ export async function handleBlenderMcpRpcRequest(
             payload: { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'Parameter "code" is required.' }], isError: true } },
           };
         }
-        const result = await sendBlenderSocketCommand(socketConfig.host, socketConfig.port, 'execute_code', { code }, 15000);
+        const result = await sendBlenderLabExecute(socketConfig.host, socketConfig.port, code, false, 15000);
         return {
           statusCode: 200,
           payload: { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] } },

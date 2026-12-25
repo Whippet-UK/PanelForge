@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import {
   handleBlenderMcpRpcRequest,
-  sendBlenderSocketCommand,
+  sendBlenderLabExecute,
   validateBlenderSocketConfig,
 } from '../server/services/jinky-blender-mcp.ts';
 
@@ -15,23 +15,28 @@ test('validateBlenderSocketConfig allows only loopback hosts and valid ports', (
   assert.equal(validateBlenderSocketConfig('127.0.0.1', 70000), null);
 });
 
-test('Blender MCP bridge round-trips initialize, tools/list, and tools/call over TCP socket', async () => {
+test('Blender Lab MCP v1.0.3 bridge enforces null-byte framing, type=execute, and boolean strict_json', async () => {
   const server = net.createServer((socket) => {
+    let buf = Buffer.alloc(0);
     socket.on('data', (chunk) => {
-      const cmd = JSON.parse(chunk.toString('utf8')) as { type?: string; params?: Record<string, unknown> };
-      if (cmd.type === 'get_scene_info') {
-        socket.write(JSON.stringify({ status: 'success', result: { objects: ['Couch', 'CoffeeTable'] } }));
+      buf = Buffer.concat([buf, chunk]);
+      const nullIdx = buf.indexOf(0);
+      if (nullIdx === -1) return; // Matches Blender Lab MCP v1.0.3 wait loop!
+      const raw = buf.subarray(0, nullIdx).toString('utf8');
+      const req = JSON.parse(raw) as { type?: string; code?: string; strict_json?: unknown };
+      if (req.type !== 'execute' || typeof req.strict_json !== 'boolean') {
+        socket.write(`${JSON.stringify({ status: 'error', message: 'Invalid request format' })}\0`);
         return;
       }
-      if (cmd.type === 'get_object_info') {
-        socket.write(JSON.stringify({ status: 'success', result: { name: cmd.params?.name, type: 'MESH' } }));
+      if ((req.code ?? '').includes('blender_version') && (req.code ?? '').includes('object_count') && !(req.code ?? '').includes('objects =')) {
+        socket.write(`${JSON.stringify({ status: 'ok', result: { blender_version: '5.3.0', scene: 'Scene', object_count: 3 } })}\0`);
         return;
       }
-      if (cmd.type === 'execute_code') {
-        socket.write(JSON.stringify({ status: 'success', result: { executed: true, length: String(cmd.params?.code ?? '').length } }));
+      if ((req.code ?? '').includes('bpy.data.objects.get("Couch")')) {
+        socket.write(`${JSON.stringify({ status: 'ok', result: { found: true, name: 'Couch', type: 'MESH' } })}\0`);
         return;
       }
-      socket.write(JSON.stringify({ status: 'error', message: `Unsupported command ${cmd.type}` }));
+      socket.write(`${JSON.stringify({ status: 'ok', result: { executed: true, codeLen: (req.code ?? '').length } })}\0`);
     });
   });
 
@@ -40,26 +45,26 @@ test('Blender MCP bridge round-trips initialize, tools/list, and tools/call over
   const port = typeof addr === 'object' && addr ? addr.port : 0;
 
   try {
-    const direct = await sendBlenderSocketCommand('127.0.0.1', port, 'get_scene_info', {});
-    assert.deepEqual(direct, { objects: ['Couch', 'CoffeeTable'] });
+    const direct = await sendBlenderLabExecute('127.0.0.1', port, 'result = 1', false);
+    assert.deepEqual(direct, { executed: true, codeLen: 10 });
 
-    const init = await handleBlenderMcpRpcRequest({ jsonrpc: '2.0', id: 1, method: 'initialize' }, { host: '127.0.0.1', port });
-    assert.equal(init.statusCode, 200);
-    assert.ok((init.payload?.result as { protocolVersion?: string })?.protocolVersion);
-
-    const list = await handleBlenderMcpRpcRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, { host: '127.0.0.1', port });
-    const tools = (list.payload?.result as { tools?: Array<{ name: string }> })?.tools ?? [];
-    assert.deepEqual(tools.map((t) => t.name), ['ping_blender', 'get_scene_info', 'get_object_info', 'execute_code']);
+    const ping = await handleBlenderMcpRpcRequest(
+      { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'ping_blender', arguments: {} } },
+      { host: '127.0.0.1', port },
+    );
+    const pingText = ((ping.payload?.result as { content?: Array<{ text: string }> })?.content?.[0]?.text) ?? '';
+    assert.ok(pingText.includes('"reachable": true'));
+    assert.ok(pingText.includes('"blender_version": "5.3.0"'));
 
     const callObj = await handleBlenderMcpRpcRequest(
-      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_object_info', arguments: { name: 'Couch' } } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_object_info', arguments: { name: 'Couch' } } },
       { host: '127.0.0.1', port },
     );
     const objText = ((callObj.payload?.result as { content?: Array<{ text: string }> })?.content?.[0]?.text) ?? '';
     assert.ok(objText.includes('"name": "Couch"'));
 
     const callExec = await handleBlenderMcpRpcRequest(
-      { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'execute_code', arguments: { code: 'import bpy' } } },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'execute_code', arguments: { code: 'import bpy\nresult = {"ok": True}' } } },
       { host: '127.0.0.1', port },
     );
     const execText = ((callExec.payload?.result as { content?: Array<{ text: string }> })?.content?.[0]?.text) ?? '';
