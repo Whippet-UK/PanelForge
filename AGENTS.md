@@ -90,3 +90,18 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
 - Keep React UI and shared client types under `src/`, tests under `tests/`, and package/workflow configuration in their existing root/configuration locations.
 - When moving a source module, update every server, frontend, test, script, TypeScript config, documentation and workflow reference in the same change. Run TypeScript validation, relevant tests and the production build before calling the move complete.
 - Do not move `server.ts` or `vite.config.ts` without first proving the runtime/build entry points and deployment scripts have been updated and validated.
+
+## Blender 3D asset-pack builds (1-shot standard, user-approved 2026-12-25)
+- Always build multi-asset Blender packs for **1-shot execution** while preserving individual reusability. Never ask the user to manually copy/paste props one by one when a pack can be built together.
+- Save every asset pack under `scripts/<pack>/` (reference pack: `scripts/blender_c2c_stage1/`) with all of the following:
+  1. Individual self-contained `.py` scripts (`01_<asset>.py`, `02_<asset>.py`, ...) so any single asset can be regenerated or edited independently.
+  2. Matching ready-to-paste MCP `.json` files (`01_<asset>.json`, ...) formatted as `{"code": "<python>"}` so the user always has a reusable copy for `execute_code` or `execute_file`.
+  3. 1-shot bundle script + JSON (`build_all_<pack>.py` and `all_<pack>.json`), plus a remaining-assets bundle (`build_remaining_<pack>.py` / `remaining_<pack>.json`) when earlier assets already exist in the user's open scene.
+  4. A `manifest.json` listing each asset's `id`, `name`, Blender `collection`, exported `.glb` filename, engine/game slot mapping, and `.py`/`.json` paths.
+  5. A concise `README.md` showing exact `execute_file` (all, single, and `manifest.json` + `props` subset), `execute_code`, and `blender --python` commands.
+- **No duplicates (idempotent rebuilds):** Every asset script MUST remove and recreate its own named Blender collection (and unlink/remove objects inside that collection) before building, so re-running a single script or an `all_*` bundle replaces cleanly instead of duplicating meshes.
+- **Separate exports, non-overlapping layout:** Place assets in non-overlapping world positions inside the shared scene, select only the asset's collection objects, and export each asset as its own `.glb` (`use_selection=True`, `export_apply=True`) to the target engine project's `Content\Models\` folder (with a safe Desktop fallback).
+- **Single source of truth (zero drift):** Compose `build_all_*` / `build_remaining_*` bundles directly from the individual `.py` source files and run each asset in an isolated `exec(..., ns, ns)` namespace. Do not maintain separate copy-pasted geometry code.
+- **Blender MCP execution & timeouts:** Execute saved packs via the Blender Lab MCP bridge's `execute_file` tool (`server/services/jinky-blender-mcp.ts`), which restricts paths strictly to `scripts/` and `storage/` via `realpath` checks and supports `.py`, `{"code": "..."}` `.json`, and `manifest.json` (all or `props: [...]` subset). Keep MCP `tools/call` and Blender socket execute timeouts at `60000ms`+ (`MCP_TOOL_CALL_TIMEOUT_MS`) so multi-prop builds/GLB exports do not abort at the `5000ms` discovery timeout.
+- **Blender 5.x safety & validation:** Check node inputs defensively (e.g. `bsdf.inputs.get("Emission Color")`), compile-check every `.py` with `py_compile`, round-trip parse and `compile()` every `.json` payload, and remove `__pycache__` before finishing. Only mark live Blender geometry/export behavior confirmed after the user confirms it on Windows.
+

@@ -1,3 +1,16 @@
+## 108. 1-shot Blender asset rule persisted & `AGENTS.md` records reconciled — 2026-12-25 (v1.6.399–v1.6.400)
+
+- **What was inspected & caught**: User noted the 1-shot asset rules needed to be persisted for all AIs and pointed out missed `AGENTS.md` records. Audit confirmed `PHASE_DELIVERY_LOG.md` and `docs/history/INDEX.md` had not been updated for `v1.6.398` / `v1.6.399`, and the AI Studio container has no `.git` repository (so branch/SHA verification, direct commits, pushes to `main`, and CI monitoring cannot be performed here).
+- **Decided / Approved**: User approved the reusable 1-shot Blender asset-pack workflow as mandatory for all future 3D assets. Persisted in `AGENTS.md` (`## Blender 3D asset-pack builds (1-shot standard, user-approved 2026-12-25)`) and indexed in `AI_START_HERE.md`.
+- **Changed**:
+  - `v1.6.399` (`JINKY-008`, attempted fix): Added `MCP_TOOL_CALL_TIMEOUT_MS = 60000` in `server/services/jinky-mcp-adapter.ts` for `tools/call` (keeping `5000ms` for discovery/health probes) and bumped Blender `execute_code`/`execute_file` socket timeout to `60000ms` in `server/services/jinky-blender-mcp.ts`.
+  - `v1.6.400`: Updated `AGENTS.md`, `AI_START_HERE.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, and this handover.
+- **Not changed**: No dependencies added/removed; no `C:\Gina_AI` files, `.gguf` models, or `llama-server.exe` touched.
+- **Git / Delivery status (limitation stated per `AGENTS.md`)**: AI Studio container has no `.git` directory or GitHub push credentials — branch/head SHA, commit, push to `main`, and GitHub Actions CI checks were **NOT** run from here. Files are pending sync to GitHub / local `C:\PanelForge`.
+- **Tested (Linux container)**: `npx tsx --test tests/jinky-blender-mcp.test.ts tests/jinky-mcp-adapter.test.ts` (`6/6` pass), `compile_applet` (pass), `lint_applet` / `tsc --noEmit` (pass).
+- **Not tested / Pending**: Live Windows Blender 5.3.1 re-test of `execute_file` with `scripts/blender_c2c_stage1/all_stage1_props.json` (and verifying exported `.glb` files in `Content\Models\`). `JINKY-008` remains an attempted fix until confirmed on Windows.
+- **Exact next action**: Sync/pull latest changes to `C:\PanelForge`, restart PanelForge, re-run `execute_file` with `{"path": "scripts/blender_c2c_stage1/all_stage1_props.json"}`, and confirm whether all 6 Stage 1 props appear cleanly with zero duplicates.
+
 ## 107. Approved reusable Blender asset-pack workflow — 2026-12-25 (v1.6.398)
 
 - **User-approved standard for all future 3D assets**: Store every asset pack under `scripts/<pack>/` containing individual `.py` scripts, matching ready-to-paste `.json` (`{"code": "..."}`) files, 1-shot bundle scripts/JSONs, `manifest.json`, and `README.md`. Execute individually, by subset (`manifest.json` + `props`), or all at once via the Blender MCP bridge's `execute_file` tool (`server/services/jinky-blender-mcp.ts`).

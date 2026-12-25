@@ -7,6 +7,14 @@
 
 ---
 
+## v1.6.400 — 2026-12-25 — Persist 1-Shot Blender Asset-Pack Standard & Reconcile `AGENTS.md` Records
+
+- **Persisted 1-shot Blender asset-pack rules (`AGENTS.md`, `AI_START_HERE.md`)**: Documented the user-approved standard for all future multi-asset Blender packs (individual `.py` + `.json`, 1-shot `all_*` & `remaining_*` bundles generated from single source, `manifest.json`, `README.md`, idempotent collection replacement with zero duplicates, separate `.glb` exports, `execute_file` scoped to `scripts/` & `storage/`, `60s`+ execute timeouts, and `py_compile`/JSON validation before finishing).
+- **Reconciled missed `AGENTS.md` records**: Backfilled `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, and `docs/WORK_SESSION_HANDOVER.md` for `v1.6.398`–`v1.6.400`. Explicitly noted the AI Studio container limitation (no `.git` directory / cannot verify branch SHA, commit, or push directly to GitHub `main`).
+- Files: `AGENTS.md`, `AI_START_HERE.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Documentation-only update; prior code verification for `v1.6.398`–`v1.6.399` passed `6/6` targeted Node tests, `compile_applet`, and `lint_applet` in Linux container. Live Windows execution remains pending.
+- Dependencies: none.
+
 ## v1.6.399 — 2026-12-25 — Fix 5s Abort on Multi-Prop MCP `tools/call` (`execute_file` / `execute_code`)
 
 - **Root cause:** `POST /api/jinky/mcp/servers/:id/call` inherited the `5s` `MCP_TIMEOUT_MS` discovery timeout, aborting 1-shot Blender multi-prop builds/GLB exports with `This operation was aborted`.

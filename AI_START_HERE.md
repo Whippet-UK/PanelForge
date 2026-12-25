@@ -29,6 +29,7 @@
 - Record material decisions and changes in the same session. Follow AGENTS for changelog, issue/delivery records and lightweight `docs/history/` index entries (use Git history for exact source diffs).
 - Report only validation actually performed; distinguish source review, Git writes, CI, local tests/builds and user-confirmed Windows runtime behaviour.
 - Before stopping, update the [handover](docs/WORK_SESSION_HANDOVER.md) with commit, paths, status, validation, blockers and exact next action.
+- For Blender 3D asset packs, follow the **1-shot standard** in [AGENTS.md](AGENTS.md) (individual `.py` + `.json`, 1-shot bundle, `manifest.json`, idempotent collections, separate `.glb` exports, `execute_file`); reference pack: [scripts/blender_c2c_stage1/README.md](scripts/blender_c2c_stage1/README.md).
 - If access or capability prevents compliance, state the limitation and do not claim work was completed.
 
 ## Document map

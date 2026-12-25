@@ -1,3 +1,15 @@
+## 2026-12-25 — v1.6.400 1-shot Blender asset-pack rule & AGENTS.md record sync
+
+- Added user-approved 1-shot Blender asset-pack rules to `AGENTS.md` and `AI_START_HERE.md`, and backfilled `PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, and `docs/WORK_SESSION_HANDOVER.md` for `v1.6.398`–`v1.6.400` (noting no `.git` remote access in AI Studio container).
+
+## 2026-12-25 — v1.6.399 MCP tool-call 60s timeout fix (`JINKY-008`)
+
+- Added `MCP_TOOL_CALL_TIMEOUT_MS = 60000` for `tools/call` requests and matched Blender `execute_code`/`execute_file` socket timeouts to `60s` so 1-shot multi-prop GLB exports do not abort at `5s`.
+
+## 2026-12-25 — v1.6.398 C2C Stage 1 Blender prop pack & `execute_file` tool
+
+- Added reusable `scripts/blender_c2c_stage1/` (`.py`, `.json`, 1-shot bundles, `manifest.json`, `README.md`) and secure `execute_file` tool in `server/services/jinky-blender-mcp.ts`.
+
 ## 2026-12-22 — v1.6.385 Jinky Preview Display
 
 - Renamed explicit preview controls to Preview Display and added detection for clearly markup-led unfenced HTML fragments.

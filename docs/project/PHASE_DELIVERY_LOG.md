@@ -1,3 +1,56 @@
+## v1.6.400 — 2026-12-25 — Document 1-shot Blender asset-pack rule & reconcile AGENTS.md records (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Persist the user-approved 1-shot Blender asset-pack standard inside `AGENTS.md` and `AI_START_HERE.md`, and close missed documentation updates from `v1.6.398` and `v1.6.399` (`PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`).
+
+### Files changed
+- `AGENTS.md`
+- `AI_START_HERE.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Documentation-only change. No `.git` remote is accessible inside the AI Studio container, so files are marked pending local sync rather than uploaded/pushed.
+
+## v1.6.399 — 2026-12-25 — Fix 5s abort on multi-prop MCP `tools/call` (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Prevent `This operation was aborted` when running 1-shot multi-prop Blender builds/GLB exports through `execute_file` or `execute_code`.
+
+### Files changed
+- `server/services/jinky-mcp-adapter.ts`
+- `server/services/jinky-blender-mcp.ts`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+
+### Validation
+`tests/jinky-blender-mcp.test.ts` + `tests/jinky-mcp-adapter.test.ts` (`6/6`), `compile_applet`, and `lint_applet` passed in Linux container. Live Windows Blender 5.3.1 re-test remains pending after sync & restart.
+
+## v1.6.398 — 2026-12-25 — C2C Stage 1 Blender Prop Pack & `execute_file` MCP Tool (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Deliver all 6 Stage 1 Blender props as reusable `.py` + `.json` files, 1-shot bundles, and `manifest.json`, plus secure `execute_file` execution in the Blender Lab MCP bridge.
+
+### Files changed
+- `scripts/blender_c2c_stage1/01_friends_couch.py` / `01_friends_couch.json`
+- `scripts/blender_c2c_stage1/02_coffee_table_set.py` / `02_coffee_table_set.json`
+- `scripts/blender_c2c_stage1/03_cash_pallet.py` / `03_cash_pallet.json`
+- `scripts/blender_c2c_stage1/04_product_crate.py` / `04_product_crate.json`
+- `scripts/blender_c2c_stage1/05_weapon_wall.py` / `05_weapon_wall.json`
+- `scripts/blender_c2c_stage1/06_floor_lamp.py` / `06_floor_lamp.json`
+- `scripts/blender_c2c_stage1/build_remaining_stage1_props.py` / `remaining_stage1_props.json`
+- `scripts/blender_c2c_stage1/build_all_stage1_props.py` / `all_stage1_props.json`
+- `scripts/blender_c2c_stage1/manifest.json`
+- `scripts/blender_c2c_stage1/README.md`
+- `server/services/jinky-blender-mcp.ts`
+- `tests/jinky-blender-mcp.test.ts`
+- `docs/project/PROJECT_CHANGELOG.md`
+
+### Validation
+Python `py_compile`, JSON round-trip compile checks, `tests/jinky-blender-mcp.test.ts` (`3/3`), `compile_applet`, and `lint_applet` passed in Linux container. Live Windows Blender 5.3.1 run of the bundle remains pending (blocked by `JINKY-008` 5s timeout until `v1.6.399` is pulled & restarted).
+
 ## v1.6.385 — 2026-12-22 — Jinky Preview Display and HTML artifact detection
 
 ### Intent
