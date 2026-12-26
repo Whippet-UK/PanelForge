@@ -1,3 +1,7 @@
+## 2026-12-25 — v1.6.420 Fix duplicate React keys in JinkyProjectManager
+
+- Added unique component suffixes to sibling React keys inside `src/components/jinky/JinkyProjectManager.tsx` to fix the 4 duplicate-key runtime warnings.
+
 ## 2026-12-25 — v1.6.419 Generic Game Builder panel & collapsible UE/Blender/MCP UI
 
 - Consolidated Build Full Project, UE 5.9 Bridge, Blender settings/presets, MCP Adapter, and External Tools into one collapsible `JinkyGameBuilderPanel`, added generic project/recipe selectors + **Build UE 5.9 Only** + `/api/jinky/game-builder/pipeline/*` routes, and replaced C2C-hardcoded UI buttons with reusable project-generic labels.

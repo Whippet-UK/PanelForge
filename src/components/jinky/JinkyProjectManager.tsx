@@ -684,7 +684,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
             <button type="button" onClick={() => void linkSharedAsset()} disabled={assetBusy || !selectedLibraryAsset} className="rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50 disabled:opacity-40">Link asset</button>
             <button type="button" onClick={() => void refreshLibraryAssets().catch(cause => setError(cause instanceof Error ? cause.message : 'Shared asset library refresh failed.'))} disabled={assetBusy} className="rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-400 hover:text-white disabled:opacity-40">Refresh library</button>
           </div>
-          <JinkyActionFeed key={activeProject.id + '@' + activeSessionId} projectId={activeProject.id} sessionId={activeSessionId} loadHistory={loadHistory} />
+          <JinkyActionFeed key={activeProject.id + '@' + activeSessionId + '-action-feed'} projectId={activeProject.id} sessionId={activeSessionId} loadHistory={loadHistory} />
           <JinkyGameBuilderPanel
             key={activeProject.id + '-game-builder'}
             projectId={activeProject.id}
@@ -693,12 +693,12 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
             onToolsRecord={recordAssetHistory}
           />
           <JinkyGodotPipelinePanel key={activeProject.id + '-godot-pipeline'} projectId={activeProject.id} record={recordAssetHistory} />
-          <JinkyGameStarter key={activeProject.id + '@' + activeSessionId} projectId={activeProject.id} sessionId={activeSessionId} assets={assets} loadHistory={loadHistory} record={recordAssetHistory} />
-          <JinkyWorkspaceBrowser key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
+          <JinkyGameStarter key={activeProject.id + '@' + activeSessionId + '-game-starter'} projectId={activeProject.id} sessionId={activeSessionId} assets={assets} loadHistory={loadHistory} record={recordAssetHistory} />
+          <JinkyWorkspaceBrowser key={activeProject.id + '-workspace-browser'} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyGitRepositoryPanel key={activeProject.id + '-git'} projectId={activeProject.id} record={recordAssetHistory} />
-          <JinkyCreativeRoutePlanner key={activeProject.id} initialBrief={activeProject.originalBrief} showBriefControls />
+          <JinkyCreativeRoutePlanner key={activeProject.id + '-route-planner'} initialBrief={activeProject.originalBrief} showBriefControls />
           <JinkyWebsiteAssetPlanner
-            key={activeProject.id + '@' + activeSessionId}
+            key={activeProject.id + '@' + activeSessionId + '-website-planner'}
             projectId={activeProject.id}
             sessionId={activeSessionId}
             assets={assets}

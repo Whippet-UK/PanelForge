@@ -1,3 +1,8 @@
+## 128. Fix duplicate React keys in JinkyProjectManager — 2026-12-25 (v1.6.420)
+
+- **Fixed**: Added unique suffixes (`-action-feed`, `-game-starter`, `-workspace-browser`, `-route-planner`, `-website-planner`) to sibling panel keys in `src/components/jinky/JinkyProjectManager.tsx` that previously collided on `activeProject.id` and `activeProject.id + '@' + activeSessionId`.
+- **Validation**: `compile_applet` and `lint_applet` (`tsc --noEmit`) passed in Linux; Windows sync pending. No dependency changes.
+
 ## 127. Generic Game Builder panel & collapsible UE/Blender/MCP UI — 2026-12-25 (v1.6.419)
 
 - **User requests addressed**:

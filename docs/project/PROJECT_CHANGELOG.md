@@ -7,6 +7,13 @@
 
 ---
 
+## v1.6.420 — 2026-12-25 — Fix duplicate React keys in JinkyProjectManager
+
+- Gave each sibling panel in `src/components/jinky/JinkyProjectManager.tsx` a unique React `key` suffix (`-action-feed`, `-game-starter`, `-workspace-browser`, `-route-planner`, `-website-planner`) to eliminate the 4 duplicate-key console errors on `activeProject.id` and `activeProject.id + '@' + activeSessionId`.
+- Files: `src/components/jinky/JinkyProjectManager.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: `compile_applet` and `lint_applet` (`tsc --noEmit`) run.
+- Dependencies: none.
+
 ## v1.6.419 — 2026-12-25 — Generic Game Builder panel & collapsible UE/Blender/MCP UI
 
 - **Project-generic pipeline backend (`server/services/jinky-c2c-pipeline.ts`)**: Added `listAvailableUnrealProjects()` scanning `storage/jinky-projects/*/*.uproject`, `BUILTIN_GAME_BUILDER_RECIPES`, safe `selectedProjectPath` override, and generic `/api/jinky/game-builder/pipeline/{status,run}` aliases while preserving `/api/jinky/c2c/pipeline/*` compatibility.

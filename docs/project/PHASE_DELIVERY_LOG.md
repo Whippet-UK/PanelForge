@@ -1,3 +1,18 @@
+## v1.6.420 — 2026-12-25 — Fix duplicate React keys in JinkyProjectManager (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Eliminate duplicate React `key` warnings on sibling panels inside `JinkyProjectManager.tsx`.
+
+### Files changed
+- `src/components/jinky/JinkyProjectManager.tsx`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+`compile_applet` and `lint_applet` (`tsc --noEmit`) passed in Linux.
+
 ## v1.6.419 — 2026-12-25 — Generic Game Builder panel & collapsible UE/Blender/MCP UI (PENDING LOCAL / NOT CONFIRMED UPLOADED)
 
 ### Intent
