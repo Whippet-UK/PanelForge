@@ -1,3 +1,7 @@
+## 2026-12-25 — v1.6.417 Fix UE59-006 (Play under floor) & UE59-007 (white couch glare)
+
+- Switched `BP_C2C_GameMode.default_pawn_class` to `unreal.DefaultPawn` (fixes Play spawning at `(0,0,0)` under floor), removed ineffective `CameraActor.auto_possess_player`, added fresh `M_C2C_SofaOlive*` / `M_C2C_SofaPillow*` overrides on `SM_C2C_FriendsCouch`, lowered Stage 1 lamp (`420 → 55`), and confirmed `UE59-002`/`003`/`005` + live **Couch to Cartel** menu on Windows.
+
 ## 2026-12-25 — v1.6.416 Final launch-ready & playable Couch to Cartel UE 5.9 build
 
 - Completed T1→T5 victory loop (`buy_vehicle`, `buy_weapon`, `assign_recruit`, atomic saves, stack scaling), added self-contained `Content/Python/` live **Couch to Cartel** menu (`c2c_ue59_hud_menu.py` + `init_unreal.py`), wired `GlobalDefaultGameMode` + `WorldSettings` on all 5 maps, cleared desktop touch sticks, merged `.uproject` plugins, upgraded 8-bar Heat Meter HUD, removed duplicate HUD, and added final `[C2C Audit]`.

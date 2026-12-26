@@ -58,6 +58,15 @@ def audit_built_project() -> list:
         if not unreal.EditorAssetLibrary.does_asset_exist(bp_path):
             issues.append(f"Missing Blueprint asset: {bp_path}")
 
+    gm_bp = unreal.EditorAssetLibrary.load_asset("/Game/C2C/Blueprints/BP_C2C_GameMode")
+    if gm_bp is not None:
+        try:
+            gm_cdo = unreal.get_default_object(gm_bp.generated_class())
+            if gm_cdo.get_editor_property("default_pawn_class") is None:
+                issues.append("BP_C2C_GameMode.default_pawn_class is None (Play would spawn under floor at 0,0,0)")
+        except Exception:
+            pass
+
     for rel_path in (
         "Config/DefaultEngine.ini",
         "Config/DefaultInput.ini",

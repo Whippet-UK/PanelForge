@@ -393,13 +393,13 @@ def ensure_gamemode_blueprint(pc_bp=None):
             cdo = unreal.get_default_object(bp.generated_class())
             if pc_bp:
                 cdo.set_editor_property("player_controller_class", pc_bp.generated_class())
-            cdo.set_editor_property("default_pawn_class", None)
+            cdo.set_editor_property("default_pawn_class", unreal.DefaultPawn)
             _compile_blueprint(bp)
-        except Exception:
-            pass
+        except Exception as exc:
+            h.log("Systems", f"Warning setting BP_C2C_GameMode defaults: {exc}")
         try:
             unreal.EditorAssetLibrary.save_loaded_asset(bp)
-            h.log("Systems", f"Ready GameMode Blueprint {full_path} (default_pawn_class=None).")
+            h.log("Systems", f"Ready GameMode Blueprint {full_path} (default_pawn_class=DefaultPawn).")
         except Exception:
             pass
     return bp

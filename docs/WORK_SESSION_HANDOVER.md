@@ -1,3 +1,18 @@
+## 125. Fix UE59-006 (Play under floor) & UE59-007 (white couch glare) + Windows confirmations — 2026-12-25 (v1.6.417)
+
+- **Windows screenshot evidence (`image_ceb55c3a.png` & `image_9a4fd887.png`)**:
+  - **CONFIRMED working on Windows:** Live **`Couch to Cartel`** top menu bar next to `Help`; `UE59-002` (all 8 Stage 1 props + sedan flat & cleanly grounded, zero overlaps); `UE59-003` (no DataTable popup, opened directly onto `L_Stage1_Couch`); `UE59-005` (no competing DirectionalLights warning, zero red-`X` bulb icons).
+  - **Bugs spotted:** (1) Pressing **Play** spawned under the floor at `(0,0,0)` with zero movement (`UE59-006`); (2) `SM_C2C_FriendsCouch` still appeared bright white beside the floor lamp (`UE59-007`).
+- **Fixed (`v1.6.417`, VERIFIED Linux only)**:
+  - `scripts/build_c2c_ue59_hud_and_systems.py`: changed `BP_C2C_GameMode.default_pawn_class` from `None` → **`unreal.DefaultPawn`** (spawns cleanly at `PlayerStart` above/outside the room with `WASD` + `Q/E` + mouse controls).
+  - `scripts/c2c_ue59_helpers.py`: removed ineffective `auto_possess_player` on non-Pawn `CameraActor` and logged `PlayerStart` spawn position.
+  - `scripts/build_c2c_ue59_stage1.py`: forced fresh olive-green PBR material overrides (`M_C2C_SofaOliveFabric`, `M_C2C_SofaOliveCushion`, `M_C2C_SofaPillowRust`, `M_C2C_SofaPillowMustard`, walnut legs) onto `SM_C2C_FriendsCouch` pieces and lowered `Light_HeroLamp_Warm` (`420 → 55`), `Light_Window_CoolFill` (`220 → 80`), `SkyLight` (`0.60 → 0.55`).
+  - `scripts/build_c2c_ue59_all.py`: added `default_pawn_class is not None` check to `audit_built_project()`.
+  - `scripts/c2c_ue59_hud_menu.py`: added controls & menu location line to `format_status_report()`.
+- **Validation (Linux container)**: `py_compile`, `c2c_ue59_hud_menu.py`, and stubbed-`unreal` dry run (`default_pawn_class is DefaultPawn`, `0` audit issues) passed. Windows re-run confirmation pending.
+- **Git / Delivery status**: No `.git` remote in Linux container; pending sync to `C:\PanelForge`. No dependency changes; `C:\Gina_AI` untouched.
+- **Exact next action**: User syncs `v1.6.417` into `C:\PanelForge`, closes UE 5.9, runs **Build Full Project** → **Approve & Build All**, reopens `CouchToCartel59.uproject`, presses **Play** (move with `WASD` + `Q/E` + mouse), and uses **Couch to Cartel** menu next to `Help`.
+
 ## 124. Final launch-ready & playable Couch to Cartel UE 5.9 build — 2026-12-25 (v1.6.416)
 
 - **User preference recorded**: User will run the Windows build/test once at the end when the game is completely ready to be launched and playable.

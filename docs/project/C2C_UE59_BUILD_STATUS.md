@@ -9,10 +9,10 @@
 
 ## 0. Active / Interrupted Task (UPDATE THIS FIRST)
 
-- **Last updated:** 2026-12-25 (`v1.6.416` — FINAL BUILD READY in Linux, awaiting user's single Windows build/launch)
-- **Current build point:** **Complete launch-ready Couch to Cartel UE 5.9 build (`28` GLBs, `5` maps / `46/46` zero-overlap placements, `UE59-002`–`UE59-005` fixes, full T1→T5 victory loop, self-contained `Content/Python/` live **Couch to Cartel** menu, 8-bar Heat Meter `WBP_C2C_HUD`, `PC_C2C_PlayerController`, `BP_C2C_GameMode` wired on all 5 maps, desktop `DefaultInput.ini`, `.uproject` plugins, and automatic `[C2C Audit]`).**
+- **Last updated:** 2026-12-25 (`v1.6.417` — fixed `UE59-006` Play under floor & `UE59-007` white couch)
+- **Current build point:** **Windows screenshot (`image_ceb55c3a.png`) confirmed `UE59-002` (flat props), `UE59-003` (no DataTable popup, opens `L_Stage1_Couch`), `UE59-005` (no competing lights / red-X icons), and the live `Couch to Cartel` top menu bar. `v1.6.417` fixes Play spawning under the floor (`UE59-006`: `default_pawn_class=unreal.DefaultPawn`) and white couch/glare (`UE59-007`: direct `M_C2C_SofaOlive*` material overrides + `Light_HeroLamp_Warm` `420 → 55`).**
 - **In-progress / interrupted work:** None.
-- **Exact next action:** User requested testing once at the end — when ready, sync `v1.6.398`–`v1.6.416` into `C:\PanelForge`, run **Build Full Project** → **Approve & Build All**, open `CouchToCartel59.uproject`, and play from the top **Couch to Cartel** menu bar + green **Play** button.
+- **Exact next action:** Sync `v1.6.417` into `C:\PanelForge`, close UE 5.9, run **Build Full Project** → **Approve & Build All**, reopen `CouchToCartel59.uproject`, press **Play** (move with `WASD` + `Q/E` + mouse), and use the **Couch to Cartel** menu next to `Help` to play.
 
 ---
 
@@ -61,7 +61,7 @@ Status legend:
 | `execute_file` + 60s MCP `tools/call` timeout (`JINKY-008`) | `v1.6.398`–`v1.6.399` | **CONFIRMED (Windows)** | Fixed 5s abort; user ran `scripts/blender_c2c_stage1/all_stage1_props.json` successfully. |
 | Stage 1 Blender 6-prop pack (`.glb` exports) | `v1.6.398`–`v1.6.401` | **CONFIRMED (Windows)** | All 6 `.glb` files exported: `SM_C2C_FriendsCouch.glb` (18 objs), `SM_C2C_CoffeeTableSet.glb` (21 objs), `SM_C2C_CashPallet.glb` (83 objs), `SM_C2C_ProductCrate.glb` (32 objs), `SM_C2C_WeaponWall.glb` (26 objs), `SM_C2C_FloorLamp.glb` (9 objs). |
 | Stage 1 UE 5.9 diorama (`L_Stage1_Couch`) initial import | `v1.6.402`–`v1.6.403` | **CONFIRMED (Windows)** | Built `/Game/Maps/L_Stage1_Couch` with 6/6 GLBs inside `CouchToCartel59` (`UE59-001` closed). |
-| Couch & coffee table rotation/grounding fix (`UE59-002`) | `v1.6.404` | **VERIFIED (Linux only)** | Replaced positional `unreal.Rotator(0.0, yaw, 0.0)` (which put `90°` into **pitch**) with `unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw)` + post-rotation combined bounding-box grounding. Pending user's Windows run. |
+| Couch & coffee table rotation/grounding fix (`UE59-002`) | `v1.6.404`–`v1.6.417` | **CONFIRMED (Windows)** | Screenshot `image_ceb55c3a.png` confirmed all 8 Stage 1 props + exterior sedan flat & cleanly grounded with zero overlaps. (`UE59-007` white couch fix added in `v1.6.417`, pending re-run.) |
 | Single-button **Build Full Project** backend + UI card | `v1.6.405`–`v1.6.411` | **VERIFIED (Linux only)** | Pack-driven `C2C_BLENDER_PACKS` (all 6 packs, **`28` GLBs total**). Launches UE 5.9 **once** via `scripts/build_c2c_ue59_all.py` (5 maps + `WBP_C2C_HUD` + `BP_C2C_GameMode` + `world_seed.json`). `15/15` tests, layout math check (`46/46`), `compile_applet`, and `lint_applet` passed in Linux. |
 | Shared Props & Vehicles pack (`4` GLBs) | `v1.6.408` | **VERIFIED (Linux only)** | `scripts/blender_c2c_shared_props/`: `SM_C2C_GrowRack.glb`, `SM_C2C_RustySedan.glb`, `SM_C2C_CargoVan.glb`, `SM_C2C_CrewPawn.glb`. |
 | Tier 2 Downtown Laundromat (`4` GLBs + `L_Tier2_Laundromat`) | `v1.6.409` | **VERIFIED (Linux only)** | `scripts/blender_c2c_tier2_laundromat/` + `scripts/build_c2c_ue59_tier2_laundromat.py`. Zero overlaps verified (`8/8`). |
@@ -82,7 +82,7 @@ All 5 game tiers and slot names below come directly from `server/services/jinky-
 ### A. Stage 1 — Friend's Couch (`friends_couch`, `tier: 1`)
 - [x] Blender hero prop pack `scripts/blender_c2c_stage1/` (6 props: `SM_C2C_FriendsCouch`, `SM_C2C_CoffeeTableSet`, `SM_C2C_CashPallet`, `SM_C2C_ProductCrate`, `SM_C2C_WeaponWall`, `SM_C2C_FloorLamp`) — **CONFIRMED (Windows)**
 - [x] UE 5.9 script `scripts/build_c2c_ue59_stage1.py` auto-importing all 6 `.glb` props into `/Game/Maps/L_Stage1_Couch` — **CONFIRMED (Windows)**
-- [ ] Confirm `UE59-002` fix (couch & coffee table flat on rug) on Windows via **Build Full Project** button — **VERIFIED (Linux only)**
+- [x] Confirm `UE59-002` fix (couch & coffee table flat on rug) on Windows — **CONFIRMED (Windows screenshot `image_ceb55c3a.png`)**
 - [x] Stage 1 street curb apron polish: exterior curb slab + `SM_C2C_RustySedan` + `SM_C2C_CrewPawn` auto-placed when exported (`8/8` layout verified) — **VERIFIED (Linux only)**
 
 ### B. Remaining Shared Prop Packs (reused across Tiers 2–5)

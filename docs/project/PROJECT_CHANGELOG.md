@@ -7,6 +7,15 @@
 
 ---
 
+## v1.6.417 — 2026-12-25 — Fix UE59-006 (Play under floor) & UE59-007 (white couch glare)
+
+- **Windows confirmations (`image_ceb55c3a.png`)**: Live **Couch to Cartel** top menu bar, `UE59-002` (flat props), `UE59-003` (no DataTable popup), and `UE59-005` (no competing lights / red-`X` icons) confirmed on Windows.
+- **Fix `UE59-006` (`scripts/build_c2c_ue59_hud_and_systems.py`, `scripts/c2c_ue59_helpers.py`, `scripts/build_c2c_ue59_all.py`, `scripts/c2c_ue59_hud_menu.py`)**: Changed `BP_C2C_GameMode.default_pawn_class` from `None` to `unreal.DefaultPawn` so **Play** spawns at `PlayerStart` above the room with `WASD` + `Q/E` + mouse flight instead of stranded at `(0,0,0)` under the floor; removed ineffective `CameraActor.auto_possess_player`, added `default_pawn_class` check to `[C2C Audit]`, and noted menu/controls in status report.
+- **Fix `UE59-007` (`scripts/build_c2c_ue59_stage1.py`)**: Assigned fresh olive-green/walnut/rust/mustard PBR material assets (`M_C2C_SofaOlive*`, `M_C2C_SofaPillow*`) directly onto `SM_C2C_FriendsCouch` mesh pieces and lowered `Light_HeroLamp_Warm` (`420 → 55`), `Light_Window_CoolFill` (`220 → 80`), and `SkyLight` (`0.60 → 0.55`).
+- Files: `scripts/build_c2c_ue59_hud_and_systems.py`, `scripts/c2c_ue59_helpers.py`, `scripts/build_c2c_ue59_stage1.py`, `scripts/build_c2c_ue59_all.py`, `scripts/c2c_ue59_hud_menu.py`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/C2C_UE59_BUILD_STATUS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Linux `py_compile`, `c2c_ue59_hud_menu.py`, and stubbed-`unreal` dry run (`default_pawn_class is DefaultPawn`, `0` audit issues) passed; Windows re-run confirmation pending.
+- Dependencies: none.
+
 ## v1.6.416 — 2026-12-25 — Final Launch-Ready & Playable Couch to Cartel UE 5.9 Build
 
 - **Complete winnable campaign loop (`scripts/c2c_ue59_runtime.py`, `scripts/c2c_ue59_systems_data.py`)**: Added `hire_cost`, atomic save writes, `buy_vehicle("boat"|"plane")`, `buy_weapon()`, `assign_recruit()`, `compute_slot_scales()`, `check_victory()`, live UE actor scaling + visibility, and a full Tier 1→Tier 5 victory `--selftest`.

@@ -1,3 +1,24 @@
+## v1.6.417 — 2026-12-25 — Fix UE59-006 (Play under floor) & UE59-007 (white couch glare) (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Fix **Play** spawning stranded under the floor at `(0,0,0)` (`default_pawn_class = unreal.DefaultPawn`) and force rich olive-green PBR material overrides + softer lamp light onto `SM_C2C_FriendsCouch`.
+
+### Files changed
+- `scripts/build_c2c_ue59_hud_and_systems.py`
+- `scripts/c2c_ue59_helpers.py`
+- `scripts/build_c2c_ue59_stage1.py`
+- `scripts/build_c2c_ue59_all.py`
+- `scripts/c2c_ue59_hud_menu.py`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/C2C_UE59_BUILD_STATUS.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Linux `py_compile`, `c2c_ue59_hud_menu.py`, and stubbed-`unreal` dry run (`default_pawn_class is DefaultPawn`, `0` audit issues) passed; Windows re-run confirmation pending.
+
 ## v1.6.416 — 2026-12-25 — Final launch-ready & playable Couch to Cartel UE 5.9 build (PENDING LOCAL / NOT CONFIRMED UPLOADED)
 
 ### Intent

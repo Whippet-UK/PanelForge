@@ -262,6 +262,7 @@ def spawn_glb_prop_grounded(
     long_axis_pref: str | None,
     extra_yaw: float,
     folder: str,
+    couch_mats: dict | None = None,
 ) -> int:
     """Spawn all StaticMesh pieces of an imported prop, preserving relative offsets,
     orienting the long axis cleanly, and snapping bottom Z flush onto target_pos.z."""
@@ -356,6 +357,30 @@ def spawn_glb_prop_grounded(
             actor.set_actor_location(unreal.Vector(loc.x, loc.y, loc.z + dz), False, False)
         b_min_x, b_max_x, b_min_y, b_max_y, final_min_z, b_max_z = apply_grounding_and_measure()
 
+    # Force rich olive-green fabric, walnut legs, and rust/mustard pillows onto SM_C2C_FriendsCouch
+    # so stale glTF Interchange material caches can never leave the couch glowing pure white.
+    if asset_name == "SM_C2C_FriendsCouch" and couch_mats:
+        for actor in spawned:
+            sm_name = (actor.static_mesh_component.static_mesh.get_name() or "").lower()
+            chosen = None
+            if "leg" in sm_name:
+                chosen = couch_mats.get("wood")
+            elif "pillow_0" in sm_name or "pillow_rust" in sm_name or "pillow_1" in sm_name:
+                chosen = couch_mats.get("rust")
+            elif "pillow" in sm_name:
+                chosen = couch_mats.get("mustard")
+            elif "cushion" in sm_name:
+                chosen = couch_mats.get("cushion")
+            else:
+                chosen = couch_mats.get("fabric")
+            if chosen is not None:
+                try:
+                    slot_count = max(1, int(actor.static_mesh_component.get_num_materials()))
+                    for si in range(slot_count):
+                        actor.static_mesh_component.set_material(si, chosen)
+                except Exception:
+                    actor.static_mesh_component.set_material(0, chosen)
+
     log(
         f"Bounds {asset_name}: yaw={yaw:.1f} pieces={len(spawned)} "
         f"X=[{b_min_x:.1f},{b_max_x:.1f}] Y=[{b_min_y:.1f},{b_max_y:.1f}] Z=[{final_min_z:.1f},{b_max_z:.1f}] "
@@ -395,9 +420,18 @@ def build_stage1() -> None:
     m_trim = get_or_create_material("M_C2C_DarkTrim", (0.10, 0.08, 0.065), roughness=0.68)
     m_brick = get_or_create_material("M_C2C_BrickAccent", (0.28, 0.11, 0.08), roughness=0.86)
     m_rug = get_or_create_material("M_C2C_RugBurgundy", (0.26, 0.07, 0.08), roughness=0.95)
-    m_sofa = get_or_create_material("M_C2C_SofaPlaid", (0.22, 0.25, 0.17), roughness=0.92)
-    m_sofa_cushion = get_or_create_material("M_C2C_SofaCushion", (0.27, 0.29, 0.20), roughness=0.90)
+    m_sofa = get_or_create_material("M_C2C_SofaOliveFabric", (0.16, 0.21, 0.13), roughness=0.92)
+    m_sofa_cushion = get_or_create_material("M_C2C_SofaOliveCushion", (0.21, 0.26, 0.16), roughness=0.90)
+    m_pillow_rust = get_or_create_material("M_C2C_SofaPillowRust", (0.48, 0.16, 0.10), roughness=0.92)
+    m_pillow_mustard = get_or_create_material("M_C2C_SofaPillowMustard", (0.62, 0.42, 0.12), roughness=0.90)
     m_wood_dark = get_or_create_material("M_C2C_WoodTable", (0.17, 0.10, 0.055), roughness=0.52)
+    couch_mats = {
+        "fabric": m_sofa,
+        "cushion": m_sofa_cushion,
+        "wood": m_wood_dark,
+        "rust": m_pillow_rust,
+        "mustard": m_pillow_mustard,
+    }
     m_brass = get_or_create_material("M_C2C_BrassLamp", (0.72, 0.54, 0.22), roughness=0.28, metallic=0.92)
     m_lamp_shade = get_or_create_material(
         "M_C2C_LampShade",
@@ -448,7 +482,15 @@ def build_stage1() -> None:
                 continue
             try:
                 meshes = import_glb_meshes(asset_name, glb_path)
-                placed = spawn_glb_prop_grounded(asset_name, meshes, target_pos, axis_pref, extra_yaw, folder)
+                placed = spawn_glb_prop_grounded(
+                    asset_name,
+                    meshes,
+                    target_pos,
+                    axis_pref,
+                    extra_yaw,
+                    folder,
+                    couch_mats=couch_mats if asset_name == "SM_C2C_FriendsCouch" else None,
+                )
                 if placed > 0:
                     imported_props.add(asset_name)
                     log(f"Placed {asset_name} ({placed} mesh actors) at {target_pos}")
@@ -493,30 +535,30 @@ def build_stage1() -> None:
                 pad_z = pos.z + (sc.z * 50.0)
                 spawn_mesh(f"{slot_name}_proxy", cube, unreal.Vector(pos.x, pos.y, pad_z), sc, mat, folder="C2C_Stage1/SeedSlots")
 
-    # 7. Warm-vs-cool Lumen lighting rig
+    # 7. Warm-vs-cool Lumen lighting rig (balanced so couch & walls never blow out white)
     lamp_light = actor_sub.spawn_actor_from_class(unreal.PointLight, unreal.Vector(-212, 182, 172), unreal.Rotator(0, 0, 0))
     lamp_light.set_actor_label("Light_HeroLamp_Warm")
     lamp_light.set_folder_path("C2C_Stage1/Lighting")
     lamp_comp = lamp_light.point_light_component
-    lamp_comp.set_editor_property("intensity", 420.0)
-    lamp_comp.set_editor_property("attenuation_radius", 680.0)
+    lamp_comp.set_editor_property("intensity", 55.0)
+    lamp_comp.set_editor_property("attenuation_radius", 600.0)
     lamp_comp.set_editor_property("light_color", unreal.Color(255, 202, 132, 255))
-    lamp_comp.set_editor_property("source_radius", 22.0)
+    lamp_comp.set_editor_property("source_radius", 18.0)
 
     win_light = actor_sub.spawn_actor_from_class(unreal.RectLight, unreal.Vector(125, -210, 165), unreal.Rotator(pitch=-18.0, yaw=110.0, roll=0.0))
     win_light.set_actor_label("Light_Window_CoolFill")
     win_light.set_folder_path("C2C_Stage1/Lighting")
     win_comp = win_light.rect_light_component
-    win_comp.set_editor_property("intensity", 220.0)
+    win_comp.set_editor_property("intensity", 80.0)
     win_comp.set_editor_property("source_width", 130.0)
     win_comp.set_editor_property("source_height", 92.0)
-    win_comp.set_editor_property("attenuation_radius", 920.0)
+    win_comp.set_editor_property("attenuation_radius", 860.0)
     win_comp.set_editor_property("light_color", unreal.Color(150, 195, 255, 255))
 
     sky = actor_sub.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 420), unreal.Rotator(0, 0, 0))
     sky.set_actor_label("Light_Ambient_Sky")
     sky.set_folder_path("C2C_Stage1/Lighting")
-    sky.light_component.set_editor_property("intensity", 0.60)
+    sky.light_component.set_editor_property("intensity", 0.55)
     sky.light_component.set_editor_property("light_color", unreal.Color(190, 202, 228, 255))
 
     ppv = actor_sub.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 100), unreal.Rotator(0, 0, 0))

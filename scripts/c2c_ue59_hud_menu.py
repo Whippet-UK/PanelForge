@@ -87,6 +87,8 @@ def format_status_report(state: Dict[str, Any]) -> str:
     if snap["last_event"]:
         lines.append("")
         lines.append(f"Last Event: {snap['last_event']}")
+    lines.append("")
+    lines.append("Controls: Top bar 'Couch to Cartel' menu (next to Help) runs all actions; Play mode uses WASD + Q/E + Mouse.")
     return "\n".join(lines)
 
 

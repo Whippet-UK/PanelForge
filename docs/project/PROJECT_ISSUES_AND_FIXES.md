@@ -4,12 +4,26 @@
 
 ---
 
+## UE59-007 — Stage 1 couch still glowing white in `image_ceb55c3a.png` (2026-12-25)
+
+- **Symptom (Windows screenshot `image_ceb55c3a.png`):** All 8 Stage 1 props + exterior sedan are flat, cleanly positioned, and non-overlapping, with no red-`X` bulb icons; however, `SM_C2C_FriendsCouch` still appears bright white beside the floor lamp.
+- **Root cause hypothesis:** Cached white glTF/Interchange material assets inside `Content/C2C/Models/SM_C2C_FriendsCouch/` and/or `Light_HeroLamp_Warm` (`intensity = 420.0`) still overexposing the adjacent sofa cushions.
+- **Attempted fix (`v1.6.417`):** In `scripts/build_c2c_ue59_stage1.py`, created fresh material asset names (`M_C2C_SofaOliveFabric`, `M_C2C_SofaOliveCushion`, `M_C2C_SofaPillowRust`, `M_C2C_SofaPillowMustard`) and explicitly assigned them to every `SM_C2C_FriendsCouch` piece (`leg`→walnut wood, `pillow`→rust/mustard, `cushion`→olive cushion, rest→olive fabric) inside `spawn_glb_prop_grounded()`. Lowered `Light_HeroLamp_Warm` (`420 → 55`), `Light_Window_CoolFill` (`220 → 80`), and `SkyLight` (`0.60 → 0.55`).
+- **Validation status:** Attempted fix verified via Python `py_compile` in Linux; live Windows re-run confirmation pending.
+
+## UE59-006 — Pressing Play / Launch Game spawned under the floor at `(0,0,0)` and unable to move (2026-12-25)
+
+- **Symptom (Windows screenshot `image_9a4fd887.png`):** Clicking **Play** placed the camera stuck inside the dark horizontal gap between `Backdrop_Slab` and the underside of `Floor_Hardwood` with zero movement controls.
+- **Evidence / Root cause:** `scripts/build_c2c_ue59_hud_and_systems.py` set `BP_C2C_GameMode.default_pawn_class = None` while `configure_playable_camera_and_start()` set `auto_possess_player = PLAYER0` on a non-Pawn `CameraActor`. With `default_pawn_class = None`, UE 5.9 never spawns a pawn at `PlayerStart_Stage1` and leaves the `PlayerController` stranded at world origin `(0, 0, 0)` (literally under the floor!).
+- **Attempted fix (`v1.6.417`):** Set `BP_C2C_GameMode.default_pawn_class = unreal.DefaultPawn` in `scripts/build_c2c_ue59_hud_and_systems.py` (spawns at `PlayerStart` in open air above/outside the room with built-in `WASD` + `Q/E` + mouse movement), removed the ineffective `auto_possess_player` property call from `scripts/c2c_ue59_helpers.py`, added a `default_pawn_class is not None` check to `audit_built_project()` in `scripts/build_c2c_ue59_all.py`, and added an explicit controls/menu hint line in `scripts/c2c_ue59_hud_menu.py`.
+- **Validation status:** Attempted fix verified via Linux `py_compile` + stubbed-`unreal` dry run (`default_pawn_class is DefaultPawn`, `0` audit issues); live Windows re-run confirmation pending.
+
 ## UE59-005 — "Multiple directional lights competing" warning & 4 red-X bulb icons in `L_Stage1_Couch` (2026-12-25)
 
 - **Symptom (user Windows check):** User confirmed all 5 maps seem ok, but **Stage 1 (`L_Stage1_Couch`)** displays `"Multiple directional light are competing to be the single one for forward shading, translucent, water or volumetric fog, please adjust their ForwardShadingPriority..."` with **4** `X`/bulb icons on screen.
 - **Root cause:** `build_c2c_ue59_stage1.py` and `build_c2c_ue59_tier2..5_*.py` all called `level_sub.new_level(LEVEL_PATH)` without checking its return value or clearing existing actors. When a map already existed on disk, UE 5.9's `new_level(existing_path)` returned `False` and **left `L_Stage1_Couch` open**, so Tiers 2, 3, 4, and 5 each spawned their own `DirectionalLight` (`4` total!) + `PointLight` + props right on top of `L_Stage1_Couch` (UE shows a red `X` over overlapping stationary lights beyond 4).
 - **Attempted fix (`v1.6.414`):** Added shared `reset_and_load_clean_level(level_path)` in `scripts/c2c_ue59_helpers.py` (loads existing map and destroys all non-system actors for 100% idempotent clean rebuilds, or creates new level and raises on failure), switched all 5 level builders (`stage1`, `tier2`, `tier3`, `tier4`, `tier5`) to call it, and added `set_forward_shading_priority(key, 1)` on each Tier 2–5 `DirectionalLight`.
-- **Validation status:** All 6 Python files passed `py_compile` in Linux container; live Windows re-run confirmation pending.
+- **Validation status:** **CONFIRMED (Windows screenshot `image_ceb55c3a.png`):** No competing DirectionalLights warning and zero red-`X` bulb icons visible in `L_Stage1_Couch`.
 
 ## UE59-004 — Stage 1 couch exported pure white, room lighting blown out, stale GLB cache & missing bounds logs (2026-12-25)
 
@@ -29,7 +43,7 @@
   1. `scripts/build_c2c_ue59_hud_and_systems.py` wrote `world_seed.json`, `wbp_c2c_hud_spec.json`, and `c2c_gameplay_manifest.json` directly inside `Content/Data/`. UE auto-watches `Content/` and treats `.json` files as DataTable import sources (which also confirms the master builder ran all the way through script 6/6!).
   2. `build_c2c_ue59_all.py` loaded `/Game/Maps/L_Stage1_Couch` in the Editor viewport only; it did not update `Config/DefaultEngine.ini`, so `EditorStartupMap` and `GameDefaultMap` still pointed at the template's tutorial map.
 - **Attempted fix (v1.6.412):** Moved the 3 JSON files in `scripts/build_c2c_ue59_hud_and_systems.py` from `Content/Data/` to `Config/C2C/` (logging a note if legacy copies still sit in `Content/Data/`) and added `update_default_engine_ini_maps()` in `scripts/c2c_ue59_systems_data.py` so `Config/DefaultEngine.ini` sets both `EditorStartupMap` and `GameDefaultMap` to `/Game/Maps/L_Stage1_Couch.L_Stage1_Couch`.
-- **Validation status:** Attempted fix verified via `py_compile` and `python3 scripts/c2c_ue59_systems_data.py` self-test in Linux container; live Windows confirmation pending user re-check.
+- **Validation status:** **CONFIRMED (Windows screenshot `image_ceb55c3a.png`):** No DataTable import popup, opened directly onto `L_Stage1_Couch`, and **Couch to Cartel** menu bar appeared live next to `Help`.
 
 ## UE59-002 — Couch and coffee table imported standing upright and half in the ground (2026-12-25)
 
@@ -37,7 +51,7 @@
 - **Root cause:** `spawn_glb_prop_grounded` in `scripts/build_c2c_ue59_stage1.py` called `unreal.Rotator(0.0, yaw, 0.0)` positionally. In UE Python, `unreal.Rotator`'s positional parameter order is `(roll, pitch, yaw)`, so passing `yaw = 90.0` (only triggered for `SM_C2C_FriendsCouch` and `SM_C2C_CoffeeTableSet`, which had `long_axis_pref = "Y"`) set **pitch = 90°** instead of yaw = 90°, standing both props upright and pushing half below `target_pos.z`.
 - **Attempted fix (v1.6.404):** Switched all `unreal.Rotator(...)` calls to explicit keyword args (`roll=0.0, pitch=0.0, yaw=yaw`) and added a post-rotation combined bounding-box pass to snap `final_min_z` flush onto `target_pos.z`.
 - **Update (2026-12-25 Windows screenshot):** User reported the couch and table still did not look fixed in `L_Stage1_Couch` (211 actors). Confirmed `v1.6.413` adds explicit `Bounds ...` logging, auto-reimport of newer `.glb` files, solid olive-green couch material, sofa `+X` auto-facing, and lowered lighting so exact runtime bounds/orientation can be confirmed on next run.
-- **Validation status:** Attempted fix (`v1.6.404` + `v1.6.413` diagnostics) **unresolved / awaiting Windows re-run confirmation**.
+- **Validation status:** **CONFIRMED (Windows screenshot `image_ceb55c3a.png`):** Couch, coffee table, cash pallet, crate, weapon wall, floor lamp, crew pawn, and exterior rusty sedan all sit flat and non-overlapping on the floor/rug/curb. (White couch color tracked separately under `UE59-007`.)
 
 ## UE59-001 — UE 5.9 prompted to open `CouchToCartel.uproject` as a "copy" (2026-12-25)
 

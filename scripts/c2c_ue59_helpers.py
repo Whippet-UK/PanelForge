@@ -250,21 +250,16 @@ def spawn_target_slot(slot_name: str, location: "unreal.Vector", folder: str) ->
 
 
 def configure_playable_camera_and_start(cam_actor, cam_pos: "unreal.Vector", cam_rot: "unreal.Rotator", label: str, folder: str) -> None:
-    """Make the framed diorama camera auto-possess Player 0 on Play/Launch Game and spawn a matching PlayerStart."""
-    try:
-        cam_actor.set_editor_property("auto_possess_player", unreal.AutoReceiveInput.PLAYER0)
-    except Exception:
-        pass
-    try:
-        cam_actor.set_editor_property("auto_possess_ai", unreal.AutoPossessAI.DISABLED)
-    except Exception:
-        pass
+    """Spawn a clear open-air PlayerStart matching the framed diorama camera.
+    BP_C2C_GameMode uses unreal.DefaultPawn so Play/Launch Game spawns right here
+    (above/outside the walls) with smooth WASD + Q/E + mouse movement."""
     try:
         ps = get_actor_subsystem().spawn_actor_from_class(unreal.PlayerStart, cam_pos, cam_rot)
         ps.set_actor_label(f"PlayerStart_{label}")
         ps.set_folder_path(folder)
-    except Exception:
-        pass
+        log("Camera", f"Spawned PlayerStart_{label} at ({cam_pos.x:.0f}, {cam_pos.y:.0f}, {cam_pos.z:.0f}) yaw={cam_rot.yaw:.1f}.")
+    except Exception as exc:
+        log("Camera", f"Could not spawn PlayerStart_{label}: {exc}")
 
 
 def frame_camera(cam_pos: "unreal.Vector", look_at: "unreal.Vector", label: str, folder: str) -> None:
