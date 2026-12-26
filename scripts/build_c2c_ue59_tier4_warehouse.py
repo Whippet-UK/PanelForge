@@ -70,6 +70,8 @@ def build_level() -> None:
     sodium.point_light_component.set_light_color(unreal.LinearColor(1.0, 0.78, 0.44, 1.0))
     sodium.point_light_component.set_attenuation_radius(760.0)
 
+    h.ensure_ambient_sky(f"{FOLDER}/Lighting", "SkyLight_Tier4", 0.35)
+
     pp = actor_sub.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0.0, 0.0, 0.0), h.rot_yaw(0.0))
     pp.set_actor_label("PostProcess_Tier4")
     pp.set_folder_path(f"{FOLDER}/Lighting")

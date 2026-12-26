@@ -9,10 +9,10 @@
 
 ## 0. Active / Interrupted Task (UPDATE THIS FIRST)
 
-- **Last updated:** 2026-12-25 (`v1.6.417` — fixed `UE59-006` Play under floor & `UE59-007` white couch)
-- **Current build point:** **Windows screenshot (`image_ceb55c3a.png`) confirmed `UE59-002` (flat props), `UE59-003` (no DataTable popup, opens `L_Stage1_Couch`), `UE59-005` (no competing lights / red-X icons), and the live `Couch to Cartel` top menu bar. `v1.6.417` fixes Play spawning under the floor (`UE59-006`: `default_pawn_class=unreal.DefaultPawn`) and white couch/glare (`UE59-007`: direct `M_C2C_SofaOlive*` material overrides + `Light_HeroLamp_Warm` `420 → 55`).**
+- **Last updated:** 2026-12-25 (`v1.6.419` — project-generic Game Builder panel & collapsible UE/Blender/MCP UI)
+- **Current build point:** **Windows screenshot (`image_ceb55c3a.png`) confirmed `UE59-002`, `UE59-003`, `UE59-005`, and the live `Couch to Cartel` top menu bar. `v1.6.417`–`v1.6.418` fixed Play under floor (`UE59-006`), white couch glare (`UE59-007`), `DefaultPawn.static_class()`, `Next Goal`, **Focus Diorama Camera**, and Tier 2–5 ambient `SkyLight`. `v1.6.419` consolidates Build Full Project, UE 5.9 Bridge, Blender settings/presets, MCP Adapter, and Local Creative Tools into one collapsible **`JinkyGameBuilderPanel`** with project-generic buttons, `.uproject` auto-discovery, Build Recipe selector, **Build UE 5.9 Only**, and generic `/api/jinky/game-builder/pipeline/*` routes.**
 - **In-progress / interrupted work:** None.
-- **Exact next action:** Sync `v1.6.417` into `C:\PanelForge`, close UE 5.9, run **Build Full Project** → **Approve & Build All**, reopen `CouchToCartel59.uproject`, press **Play** (move with `WASD` + `Q/E` + mouse), and use the **Couch to Cartel** menu next to `Help` to play.
+- **Exact next action:** Sync `v1.6.417`–`v1.6.419` into `C:\PanelForge`, restart PanelForge, close UE 5.9 (Blender can stay closed once GLBs are exported), open the **Game Builder** panel, click **Build Full Project** (or **Build UE 5.9 Only**) → **Approve & Run**, reopen `CouchToCartel59.uproject`, and press **Play** (`WASD` + `Q/E` + mouse).
 
 ---
 

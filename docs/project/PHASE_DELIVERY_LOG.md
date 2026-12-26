@@ -1,3 +1,49 @@
+## v1.6.419 — 2026-12-25 — Generic Game Builder panel & collapsible UE/Blender/MCP UI (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Make the Blender + UE 5.9 + MCP pipeline project-generic for future games and consolidate UE settings, Blender presets, Build Full Project, MCP Adapter, and External Tools into one clean collapsible **Game Builder** panel.
+
+### Files changed
+- `server/services/jinky-c2c-pipeline.ts`
+- `src/components/jinky/JinkyGameBuilderPanel.tsx`
+- `src/components/jinky/JinkyC2cPipelineCard.tsx`
+- `src/components/jinky/JinkyUnrealMcpPanel.tsx`
+- `src/components/jinky/JinkyProjectManager.tsx`
+- `src/components/jinky/JinkyServiceWorkspace.tsx`
+- `tests/jinky-c2c-pipeline.test.ts`
+- `docs/project/C2C_UE59_BUILD_STATUS.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+`16/16` targeted Node tests passed, `compile_applet` succeeded, and `lint_applet` (`tsc --noEmit`) passed in Linux; Windows sync/check pending.
+
+## v1.6.418 — 2026-12-25 — Harden DefaultPawn UClass, Next Goal, Focus Diorama Camera & Tier 2–5 ambient SkyLight (PENDING LOCAL / NOT CONFIRMED UPLOADED)
+
+### Intent
+Harden `BP_C2C_GameMode.default_pawn_class` via `unreal.DefaultPawn.static_class()`, add actionable `Next Goal` progression guidance and **Focus Diorama Camera** menu entry, and give Tiers 2–5 soft ambient `SkyLight` shadow fill with zero extra DirectionalLights.
+
+### Files changed
+- `scripts/build_c2c_ue59_hud_and_systems.py`
+- `scripts/build_c2c_ue59_all.py`
+- `scripts/c2c_ue59_runtime.py`
+- `scripts/c2c_ue59_hud_menu.py`
+- `scripts/c2c_ue59_helpers.py`
+- `scripts/build_c2c_ue59_tier2_laundromat.py`
+- `scripts/build_c2c_ue59_tier3_grow_house.py`
+- `scripts/build_c2c_ue59_tier4_warehouse.py`
+- `scripts/build_c2c_ue59_tier5_mansion.py`
+- `docs/project/C2C_UE59_BUILD_STATUS.md`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/history/INDEX.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+
+### Validation
+Linux `py_compile` (10 scripts), `c2c_ue59_systems_data.py`, `c2c_ue59_runtime.py --selftest`, `c2c_ue59_hud_menu.py`, `c2c_ue59_layout_math.py`, and stubbed-`unreal` dry run (`static_class()`, `SkyLight` `unreal.Color`, `C2C_FocusCam`, `0` audit issues) passed; Windows re-run confirmation pending.
+
 ## v1.6.417 — 2026-12-25 — Fix UE59-006 (Play under floor) & UE59-007 (white couch glare) (PENDING LOCAL / NOT CONFIRMED UPLOADED)
 
 ### Intent

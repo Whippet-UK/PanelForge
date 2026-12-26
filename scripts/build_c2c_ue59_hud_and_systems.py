@@ -13,7 +13,7 @@ Configures the active UE 5.9 project so it opens ready to launch and play with Z
 7. /Game/C2C/UI/WBP_C2C_HUD: dark-slate top bar, 8 color-coded Heat Meter segments, stash/hub readout,
    5 nav buttons, bottom-left Marcus Koval crew card, and bottom-center event banner
 8. /Game/C2C/Blueprints/PC_C2C_PlayerController (mouse cursor + click/hover events)
-9. /Game/C2C/Blueprints/BP_C2C_GameMode (default_pawn_class=None, wired to PC_C2C_PlayerController)
+9. /Game/C2C/Blueprints/BP_C2C_GameMode (default_pawn_class=DefaultPawn, wired to PC_C2C_PlayerController)
 10. Assigns WorldSettings.default_game_mode = BP_C2C_GameMode on ALL 5 diorama maps.
 """
 
@@ -370,6 +370,22 @@ def ensure_player_controller_blueprint():
     return bp
 
 
+def _resolve_default_pawn_class():
+    """Prefer DefaultPawn.static_class() (proper UClass) in UE 5.9 Python, with wrapper fallback."""
+    pawn_cls = getattr(unreal, "DefaultPawn", None)
+    if pawn_cls is None:
+        return None
+    static_fn = getattr(pawn_cls, "static_class", None)
+    if callable(static_fn):
+        try:
+            ucls = static_fn()
+            if ucls is not None:
+                return ucls
+        except Exception:
+            pass
+    return pawn_cls
+
+
 def ensure_gamemode_blueprint(pc_bp=None):
     h.ensure_folder(BP_DIR)
     full_path = f"{BP_DIR}/{GAMEMODE_NAME}"
@@ -388,18 +404,22 @@ def ensure_gamemode_blueprint(pc_bp=None):
             h.log("Systems", f"Skipped BP_C2C_GameMode asset creation: {exc}")
             return None
 
+    pawn_label = "unset"
     if bp:
         try:
             cdo = unreal.get_default_object(bp.generated_class())
             if pc_bp:
                 cdo.set_editor_property("player_controller_class", pc_bp.generated_class())
-            cdo.set_editor_property("default_pawn_class", unreal.DefaultPawn)
+            pawn_uclass = _resolve_default_pawn_class()
+            if pawn_uclass is not None:
+                cdo.set_editor_property("default_pawn_class", pawn_uclass)
+                pawn_label = pawn_uclass.get_name() if hasattr(pawn_uclass, "get_name") else str(pawn_uclass)
             _compile_blueprint(bp)
         except Exception as exc:
             h.log("Systems", f"Warning setting BP_C2C_GameMode defaults: {exc}")
         try:
             unreal.EditorAssetLibrary.save_loaded_asset(bp)
-            h.log("Systems", f"Ready GameMode Blueprint {full_path} (default_pawn_class=DefaultPawn).")
+            h.log("Systems", f"Ready GameMode Blueprint {full_path} (default_pawn_class={pawn_label}).")
         except Exception:
             pass
     return bp

@@ -71,10 +71,29 @@ export interface C2cGlbInventoryItem {
   sizeBytes: number;
 }
 
+export interface GameBuilderProjectOption {
+  name: string;
+  slug: string;
+  uprojectPath: string;
+}
+
+export interface GameBuilderRecipeOption {
+  id: string;
+  label: string;
+  description: string;
+  blenderPackCount: number;
+  glbCount: number;
+}
+
 export interface C2cPipelineStatus {
   project: {
     uprojectPath: string | null;
     exists: boolean;
+    availableProjects?: GameBuilderProjectOption[];
+  };
+  recipe?: {
+    activeId: string;
+    available: GameBuilderRecipeOption[];
   };
   blender: {
     host: string;
@@ -129,6 +148,7 @@ export interface C2cPipelineRuntimeDeps {
   blenderHost: string;
   blenderPort: number;
   unrealEndpoint: string;
+  selectedProjectPath?: string | null;
   getToolStatus?: (tool: 'blender' | 'unreal') => Promise<ExternalToolStatus>;
   runHeadlessBlender?: (exePath: string, scriptPath: string) => Promise<{ exitCode: number; output: string }>;
   launchUnrealWithScript?: (exePath: string, uprojectPath: string, scriptPath: string) => Promise<void>;
@@ -309,7 +329,68 @@ async function readConfiguredUnrealProject(storageDir: string): Promise<{ projec
   }
 }
 
-async function resolveExistingUprojectPath(storageDir: string, projectsBaseDir: string): Promise<string | null> {
+export const BUILTIN_GAME_BUILDER_RECIPES: readonly GameBuilderRecipeOption[] = [
+  {
+    id: 'couch_to_cartel_ue59',
+    label: 'Couch to Cartel (6 packs · 5 maps)',
+    description: 'Builds all 6 Blender 5.x prop packs (28 GLBs) and all 5 UE 5.9 diorama maps, HUD, GameMode, and live menu.',
+    blenderPackCount: C2C_BLENDER_PACKS.length,
+    glbCount: C2C_ALL_GLB_FILES.length,
+  },
+];
+
+async function listAvailableUnrealProjects(
+  storageDir: string,
+  projectsBaseDir: string,
+): Promise<GameBuilderProjectOption[]> {
+  const found = new Map<string, GameBuilderProjectOption>();
+  const addOption = (uprojectPath: string) => {
+    const normalized = validateUnrealProjectPath(uprojectPath);
+    if (!normalized) return;
+    const key = normalized.toLowerCase();
+    if (found.has(key)) return;
+    const name = path.basename(normalized, path.extname(normalized));
+    const slug = path.basename(path.dirname(normalized));
+    found.set(key, { name, slug, uprojectPath: normalized });
+  };
+
+  const { projectPath } = await readConfiguredUnrealProject(storageDir);
+  if (projectPath && (await fileSizeIfExists(projectPath)).exists) {
+    addOption(projectPath);
+  }
+
+  try {
+    const entries = await fs.readdir(projectsBaseDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const dirPath = path.join(projectsBaseDir, entry.name);
+      try {
+        const inner = await fs.readdir(dirPath, { withFileTypes: true });
+        for (const item of inner) {
+          if (item.isFile() && item.name.toLowerCase().endsWith('.uproject')) {
+            addOption(path.join(dirPath, item.name));
+          }
+        }
+      } catch {
+        // Ignore unreadable project subdirectories
+      }
+    }
+  } catch {
+    // Projects base dir may not exist yet
+  }
+
+  return Array.from(found.values());
+}
+
+async function resolveExistingUprojectPath(
+  storageDir: string,
+  projectsBaseDir: string,
+  preferredPath?: string | null,
+): Promise<string | null> {
+  const safePreferred = validateUnrealProjectPath(preferredPath);
+  if (safePreferred && (await fileSizeIfExists(safePreferred)).exists) {
+    return safePreferred;
+  }
   const { projectPath } = await readConfiguredUnrealProject(storageDir);
   const candidates = [
     path.join(projectsBaseDir, 'CouchToCartel59', 'CouchToCartel59.uproject'),
@@ -506,13 +587,14 @@ export async function getC2cPipelineStatus(deps: C2cPipelineRuntimeDeps): Promis
   const glbDir = path.join(deps.projectsBaseDir, 'couch-to-cartel-ue59', 'Content', 'Models');
   const getTool = deps.getToolStatus ?? getExternalToolStatus;
 
-  const [blenderProbe, unrealProbe, blenderTool, unrealTool, existingProject, bundleStat, pyStat, unrealStat, glbStats] =
+  const [blenderProbe, unrealProbe, blenderTool, unrealTool, existingProject, availableProjects, bundleStat, pyStat, unrealStat, glbStats] =
     await Promise.all([
       probeBlenderSocket(deps.blenderHost, deps.blenderPort),
       probeUnrealMcpEndpoint(deps.unrealEndpoint),
       getTool('blender'),
       getTool('unreal'),
-      resolveExistingUprojectPath(deps.storageDir, deps.projectsBaseDir),
+      resolveExistingUprojectPath(deps.storageDir, deps.projectsBaseDir, deps.selectedProjectPath),
+      listAvailableUnrealProjects(deps.storageDir, deps.projectsBaseDir),
       fileSizeIfExists(path.join(deps.repoRoot, C2C_STAGE1_BLENDER_BUNDLE)),
       fileSizeIfExists(path.join(deps.repoRoot, C2C_STAGE1_BLENDER_PY)),
       fileSizeIfExists(path.join(deps.repoRoot, C2C_STAGE1_UNREAL_SCRIPT)),
@@ -530,6 +612,11 @@ export async function getC2cPipelineStatus(deps: C2cPipelineRuntimeDeps): Promis
     project: {
       uprojectPath: existingProject,
       exists: Boolean(existingProject),
+      availableProjects,
+    },
+    recipe: {
+      activeId: BUILTIN_GAME_BUILDER_RECIPES[0].id,
+      available: [...BUILTIN_GAME_BUILDER_RECIPES],
     },
     blender: {
       host: deps.blenderHost,
@@ -587,7 +674,11 @@ export async function runC2cStage1Pipeline(
   const wantsUnreal = mode === 'build_full_project' || mode === 'full' || mode === 'ue59_only' || mode === 'fix_ue59_layout';
 
   // Step 1: Ensure a UE 5.9 project exists (zero manual New Project wizard)
-  let uprojectPath: string | null = await resolveExistingUprojectPath(deps.storageDir, deps.projectsBaseDir);
+  let uprojectPath: string | null = await resolveExistingUprojectPath(
+    deps.storageDir,
+    deps.projectsBaseDir,
+    deps.selectedProjectPath,
+  );
   if (wantsUnreal) {
     const t0 = Date.now();
     if (uprojectPath) {
@@ -891,12 +982,13 @@ export function registerJinkyC2cPipelineServices(app: Express, deps: JinkyC2cPip
     unrealEndpoint,
   };
 
-  app.get('/api/jinky/c2c/pipeline/status', async (req, res) => {
+  const handleStatus = async (req: Request, res: import('express').Response) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
-    return res.json(await getC2cPipelineStatus(runtimeDeps));
-  });
+    const projectPath = typeof req.query?.projectPath === 'string' ? validateUnrealProjectPath(req.query.projectPath) : null;
+    return res.json(await getC2cPipelineStatus({ ...runtimeDeps, selectedProjectPath: projectPath }));
+  };
 
-  app.post('/api/jinky/c2c/pipeline/run', async (req, res) => {
+  const handleRun = async (req: Request, res: import('express').Response) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
     if (req.body?.confirmed !== true) {
       return res.status(400).json({ error: 'Explicit approval (confirmed: true) is required before running Build Full Project.' });
@@ -905,7 +997,16 @@ export function registerJinkyC2cPipelineServices(app: Express, deps: JinkyC2cPip
     if (!mode) {
       return res.status(400).json({ error: 'Invalid mode. Use build_full_project, full, blender_only, ue59_only, or fix_ue59_layout.' });
     }
-    const outcome = await runC2cStage1Pipeline(mode, runtimeDeps);
+    const projectPath = typeof req.body?.projectPath === 'string' ? validateUnrealProjectPath(req.body.projectPath) : null;
+    const outcome = await runC2cStage1Pipeline(mode, { ...runtimeDeps, selectedProjectPath: projectPath });
     return res.status(outcome.ok ? 200 : 207).json(outcome);
-  });
+  };
+
+  // Generic Game Builder pipeline routes
+  app.get('/api/jinky/game-builder/pipeline/status', handleStatus);
+  app.post('/api/jinky/game-builder/pipeline/run', handleRun);
+
+  // Backwards-compatible C2C route aliases
+  app.get('/api/jinky/c2c/pipeline/status', handleStatus);
+  app.post('/api/jinky/c2c/pipeline/run', handleRun);
 }

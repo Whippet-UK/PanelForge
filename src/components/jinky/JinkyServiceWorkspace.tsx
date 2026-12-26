@@ -19,8 +19,7 @@ import {
 import { JinkyProjectManager, type JinkyProjectContext, type JinkyProjectCheckpoint, type JinkyProjectRecord, type JinkyProjectWorkspaceEntry } from './JinkyProjectManager';
 import { JinkyProfileShortcodesPanel } from './JinkyProfileShortcodesPanel';
 import { JinkyLocalRagPanel } from './JinkyLocalRagPanel';
-import { JinkyMcpAdapterPanel } from './JinkyMcpAdapterPanel';
-import { JinkyUnrealMcpPanel } from './JinkyUnrealMcpPanel';
+import { JinkyGameBuilderPanel } from './JinkyGameBuilderPanel';
 import { JinkyRepairLoopPanel } from './JinkyRepairLoopPanel';
 import { expandProfileShortcodes, loadProfileShortcodes, saveProfileShortcodes, type ProfileShortcode } from '../../utils/jinkyProfileShortcodes';
 import {
@@ -4185,10 +4184,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
               )}
 
               {showMcpPanel && (
-                <div className="space-y-2.5">
-                  <JinkyUnrealMcpPanel onActivity={recordActivity} onMcpRegistered={() => setMcpRefreshTick((n) => n + 1)} />
-                  <JinkyMcpAdapterPanel onActivity={recordActivity} refreshTrigger={mcpRefreshTick} />
-                </div>
+                <JinkyGameBuilderPanel
+                  projectId={activeProject?.id}
+                  projectName={activeProject?.name}
+                  onActivity={recordActivity}
+                  refreshTrigger={mcpRefreshTick}
+                  onMcpRegistered={() => setMcpRefreshTick((n) => n + 1)}
+                />
               )}
 
               {showRepairPanel && (

@@ -1,3 +1,31 @@
+## 127. Generic Game Builder panel & collapsible UE/Blender/MCP UI — 2026-12-25 (v1.6.419)
+
+- **User requests addressed**:
+  1. Answered whether Blender needs to stay open (**No** once `.glb`s are exported; headless CLI runs automatically when closed, or click **Build UE 5.9 Only**).
+  2. Made the pipeline buttons/labels project-generic and consolidated UE 5.9, Blender, Build Full Project, MCP Adapter, and Local Creative Tools into one clean collapsible **Game Builder** panel (`src/components/jinky/JinkyGameBuilderPanel.tsx`).
+- **Built & changed (VERIFIED Linux only)**:
+  - `server/services/jinky-c2c-pipeline.ts`: added `listAvailableUnrealProjects()` scanning `storage/jinky-projects/*/*.uproject`, `BUILTIN_GAME_BUILDER_RECIPES`, safe `selectedProjectPath` override, and generic route aliases `/api/jinky/game-builder/pipeline/{status,run}` (keeping `/api/jinky/c2c/pipeline/*` backwards compatible).
+  - `src/components/jinky/JinkyGameBuilderPanel.tsx` (new): unified collapsible panel (`Build Full Project` default open; `UE 5.9 Bridge & Project Settings`, `Blender Settings & Asset Presets`, `MCP Servers & Tool Adapter`, `Local Creative Tools` default collapsed) with `Expand all` / `Collapse all` and `localStorage` persistence (`panelforge.gameBuilder.sections.v1`).
+  - `src/components/jinky/JinkyC2cPipelineCard.tsx`: switched to generic `/api/jinky/game-builder/pipeline/*` routes, added **Target UE 5.9 Project** + **Build Recipe** selectors, added **Build UE 5.9 Only** button, renamed buttons generically (**Build Full Project**, **Rebuild Starter Map & Layout**, **Rebuild 3D Assets Only**, **Approve & Run**), and added clear note that Blender can stay closed after exporting GLBs.
+  - `src/components/jinky/JinkyUnrealMcpPanel.tsx`: replaced hardcoded `couch-to-cartel-ue59` / `Create C2C UE 5.9 Project` with editable **New Project Folder Slug** + **Create UE 5.9 Project** and added `hidePipelineCard` / `defaultProjectSlug` props.
+  - `src/components/jinky/JinkyProjectManager.tsx` & `src/components/jinky/JinkyServiceWorkspace.tsx`: mounted single `<JinkyGameBuilderPanel />` in place of separate stacked panels. Removed unused `mcpRefreshTick` state in `JinkyProjectManager.tsx`.
+  - `tests/jinky-c2c-pipeline.test.ts`: added test for multi-project discovery + `selectedProjectPath` override.
+- **Validation (Linux container)**: `16/16` targeted Node tests passed, `compile_applet` succeeded, `lint_applet` (`tsc --noEmit`) passed. Windows sync & live check pending.
+- **Git / Delivery status**: No `.git` remote in Linux container; `v1.6.398`–`v1.6.419` remain pending sync to `C:\PanelForge`. No dependency changes; `C:\Gina_AI` and `server/services/jinky-unreal-mcp.ts` untouched.
+- **Exact next action**: User syncs `v1.6.417`–`v1.6.419` into `C:\PanelForge`, restarts PanelForge, closes UE 5.9 (Blender can stay closed if GLBs are already exported), opens **Game Builder**, runs **Build Full Project** or **Build UE 5.9 Only** → **Approve & Run**, reopens `CouchToCartel59.uproject`, and tests **Play**.
+
+## 126. Harden DefaultPawn UClass, add Next Goal, Focus Diorama Camera & Tier 2–5 ambient SkyLight — 2026-12-25 (v1.6.418)
+
+- **Built & hardened (VERIFIED Linux only — Windows rebuild pending)**:
+  - `scripts/build_c2c_ue59_hud_and_systems.py`: added `_resolve_default_pawn_class()` preferring `unreal.DefaultPawn.static_class()` (proper UE 5.9 `UClass`) with wrapper fallback; synced module docstring line 16.
+  - `scripts/build_c2c_ue59_all.py`: logs the exact resolved `BP_C2C_GameMode.default_pawn_class` name inside `[C2C Audit]`.
+  - `scripts/c2c_ue59_runtime.py`: added `get_next_goal(state)` returning a crisp actionable step from T1 through Victory, exposed as `next_goal` in `format_hud_snapshot()`.
+  - `scripts/c2c_ue59_hud_menu.py`: displays `Next Goal:` in `format_status_report()`, added `action_focus_diorama_camera()`, registered **Focus Diorama Camera** under **Play Active Map (PIE)** in the **Couch to Cartel** top menu bar, and added `Next Goal:` assertion in `--selftest`.
+  - `scripts/c2c_ue59_helpers.py` & `scripts/build_c2c_ue59_tier{2,3,4,5}_*.py`: added `ensure_ambient_sky()` (matching Stage 1's `set_editor_property("intensity", ...)` + `unreal.Color`) for soft readable shadows across Tiers 2–5 while keeping `DirectionalLight` count strictly `1`.
+- **Validation (Linux container)**: `py_compile` passed on all 10 modified scripts; `c2c_ue59_systems_data.py`, `c2c_ue59_runtime.py --selftest`, `c2c_ue59_hud_menu.py`, `c2c_ue59_layout_math.py`, and stubbed-`unreal` dry run (`static_class()`, `SkyLight` `unreal.Color`, `C2C_FocusCam` menu entry, `CAM_SNAP`, `0` audit issues) passed; `scripts/__pycache__` removed. Windows re-run confirmation pending.
+- **Git / Delivery status**: No `.git` remote in Linux container; `v1.6.398`–`v1.6.418` remain pending sync to `C:\PanelForge`. No dependency changes; `C:\Gina_AI` and `server/services/jinky-unreal-mcp.ts` untouched.
+- **Exact next action**: User syncs `v1.6.417`–`v1.6.418` into `C:\PanelForge`, closes UE 5.9, runs **Build Full Project** → **Approve & Build All**, reopens `CouchToCartel59.uproject`, presses **Play** (`WASD` + `Q/E` + mouse), and uses **Couch to Cartel** menu next to `Help` (including **Focus Diorama Camera** and **Show Status / HUD Snapshot**).
+
 ## 125. Fix UE59-006 (Play under floor) & UE59-007 (white couch glare) + Windows confirmations — 2026-12-25 (v1.6.417)
 
 - **Windows screenshot evidence (`image_ceb55c3a.png` & `image_9a4fd887.png`)**:

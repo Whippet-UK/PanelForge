@@ -1,3 +1,11 @@
+## 2026-12-25 — v1.6.419 Generic Game Builder panel & collapsible UE/Blender/MCP UI
+
+- Consolidated Build Full Project, UE 5.9 Bridge, Blender settings/presets, MCP Adapter, and External Tools into one collapsible `JinkyGameBuilderPanel`, added generic project/recipe selectors + **Build UE 5.9 Only** + `/api/jinky/game-builder/pipeline/*` routes, and replaced C2C-hardcoded UI buttons with reusable project-generic labels.
+
+## 2026-12-25 — v1.6.418 Harden DefaultPawn UClass, Next Goal, Focus Diorama Camera & Tier 2–5 ambient SkyLight
+
+- Hardened `BP_C2C_GameMode.default_pawn_class` via `DefaultPawn.static_class()`, logged resolved class in `[C2C Audit]`, added `get_next_goal()` and **Focus Diorama Camera** menu action, and added ambient `SkyLight` (`0.30`–`0.38`, `unreal.Color`) to Tiers 2–5.
+
 ## 2026-12-25 — v1.6.417 Fix UE59-006 (Play under floor) & UE59-007 (white couch glare)
 
 - Switched `BP_C2C_GameMode.default_pawn_class` to `unreal.DefaultPawn` (fixes Play spawning at `(0,0,0)` under floor), removed ineffective `CameraActor.auto_possess_player`, added fresh `M_C2C_SofaOlive*` / `M_C2C_SofaPillow*` overrides on `SM_C2C_FriendsCouch`, lowered Stage 1 lamp (`420 → 55`), and confirmed `UE59-002`/`003`/`005` + live **Couch to Cartel** menu on Windows.

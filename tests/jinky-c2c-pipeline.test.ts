@@ -275,3 +275,37 @@ test('fix_ue59_layout reports honest manualFallbackPath without killing already-
     await fs.rm(tempBase, { recursive: true, force: true });
   }
 });
+
+test('game-builder pipeline discovers multiple .uproject files and honors selectedProjectPath', async () => {
+  const tempBase = await fs.mkdtemp(path.join(os.tmpdir(), 'gb-generic-'));
+  try {
+    const projectsDir = path.join(tempBase, 'projects');
+    const customDir = path.join(projectsDir, 'future-space-sim');
+    const c2cDir = path.join(projectsDir, 'CouchToCartel59');
+    await fs.mkdir(customDir, { recursive: true });
+    await fs.mkdir(c2cDir, { recursive: true });
+    const customUproject = path.join(customDir, 'FutureSpaceSim.uproject');
+    const c2cUproject = path.join(c2cDir, 'CouchToCartel59.uproject');
+    await fs.writeFile(customUproject, '{}', 'utf8');
+    await fs.writeFile(c2cUproject, '{}', 'utf8');
+
+    const status = await getC2cPipelineStatus({
+      repoRoot: process.cwd(),
+      storageDir: path.join(tempBase, 'storage'),
+      projectsBaseDir: projectsDir,
+      blenderHost: '127.0.0.1',
+      blenderPort: 1,
+      unrealEndpoint: 'http://127.0.0.1:1/mcp',
+      selectedProjectPath: customUproject,
+      getToolStatus: async (t) => fakeTool(t, true, false, t === 'blender' ? 'C:\\Blender\\blender.exe' : 'D:\\UE_5.9\\UnrealEditor.exe'),
+    });
+
+    assert.equal(status.project.uprojectPath, customUproject);
+    assert.ok((status.project.availableProjects?.length ?? 0) >= 2);
+    assert.ok(status.project.availableProjects?.some((p) => p.name === 'FutureSpaceSim'));
+    assert.ok(status.recipe?.available.length === 1);
+  } finally {
+    await fs.rm(tempBase, { recursive: true, force: true });
+  }
+});
+

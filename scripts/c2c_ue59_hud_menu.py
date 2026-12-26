@@ -84,6 +84,8 @@ def format_status_report(state: Dict[str, Any]) -> str:
     ]
     if snap["victory"]:
         lines.append("STATUS: VICTORY — You control the entire city!")
+    if snap.get("next_goal"):
+        lines.append(f"Next Goal: {snap['next_goal']}")
     if snap["last_event"]:
         lines.append("")
         lines.append(f"Last Event: {snap['last_event']}")
@@ -197,6 +199,33 @@ def action_refresh_props() -> None:
     _notify("3D Props Refreshed", f"Synced slot visibility & stack scaling for {rt.get_active_property(state)['display_name']}.")
 
 
+def action_focus_diorama_camera() -> None:
+    """Snap the Editor viewport straight back to the active level's framed 3/4 CameraActor (or PlayerStart)."""
+    import unreal  # type: ignore
+
+    actor_sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    actors = actor_sub.get_all_level_actors()
+    target = next(
+        (a for a in actors if a.get_class() and a.get_class().get_name() == "CameraActor"),
+        None,
+    )
+    if target is None:
+        target = next(
+            (a for a in actors if a.get_class() and a.get_class().get_name() == "PlayerStart"),
+            None,
+        )
+    if target is None:
+        _notify("Focus Diorama Camera", "No CameraActor or PlayerStart found on the current map.", is_error=True)
+        return
+    try:
+        loc = target.get_actor_location()
+        rot = target.get_actor_rotation()
+        unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(loc, rot)
+        unreal.log(f"[C2C] Snapped viewport camera to {target.get_actor_label()} at ({loc.x:.0f}, {loc.y:.0f}, {loc.z:.0f}).")
+    except Exception as exc:
+        _notify("Focus Diorama Camera", f"Could not move viewport camera: {exc}", is_error=True)
+
+
 def _add_command_entry(menu, section: str, name: str, label: str, tooltip: str, py_cmd: str) -> None:
     import unreal  # type: ignore
 
@@ -236,6 +265,7 @@ def register_c2c_editor_menu() -> bool:
         # Core play loop
         _add_command_entry(c2c_menu, "Play", "C2C_Status", "Show Status / HUD Snapshot", "Show cash, heat, crew, stash, vehicles, and victory progress.", "action_show_status()")
         _add_command_entry(c2c_menu, "Play", "C2C_PlayPIE", "Play Active Map (PIE)", "Launch Play Mode straight onto the active diorama camera.", "action_play_active_map()")
+        _add_command_entry(c2c_menu, "Play", "C2C_FocusCam", "Focus Diorama Camera", "Snap the viewport straight back to the framed 3/4 diorama view.", "action_focus_diorama_camera()")
         _add_command_entry(c2c_menu, "Play", "C2C_NextDay", "Next Day (Tick Economy)", "Advance one day: produce stash, launder cash, pay wages, update heat & raids.", "action_next_day()")
         _add_command_entry(c2c_menu, "Play", "C2C_RefreshProps", "Refresh 3D Props", "Show/hide and scale cash, crates, grow racks, weapons, van, and crew.", "action_refresh_props()")
         _add_command_entry(c2c_menu, "Play", "C2C_NewGame", "New Game (Reset Save)", "Reset Saved/C2C/save_state.json back to Day 1 at Friend's Couch.", "action_new_game()")
@@ -321,6 +351,7 @@ def _run_selftest() -> None:
     assert "CLEAN CASH: $1,500" in text
     assert "HEAT: [" in text
     assert "Marcus Koval" in text
+    assert "Next Goal:" in text
     print("OK c2c_ue59_hud_menu selftest:\n" + text)
 
 

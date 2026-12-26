@@ -158,6 +158,30 @@ def check_victory(state: Dict[str, Any]) -> bool:
     return bool(owns_mansion and all_rivals_down)
 
 
+def get_next_goal(state: Dict[str, Any]) -> str:
+    """Return a single concise actionable next step guiding the player from T1 to Victory."""
+    if check_victory(state):
+        return "VICTORY! All 5 tiers owned and all 4 rival syndicates defeated. Start a New Game anytime."
+    owned = set(state.get("owned_property_ids", []))
+    defeated = set(state.get("defeated_rival_ids", []))
+    if "downtown_laundromat" not in owned:
+        return "Run Street route + Next Day to save $14,000 clean cash, then buy T2 Downtown Laundromat."
+    if not state.get("owns_boat"):
+        return "Launder cash to save $12,000 clean cash, then buy a Boat (Black Market) for Sea routes."
+    if "suburban_grow_house" not in owned:
+        return "Grow cash and buy T3 Suburban Grow House ($18,000 dirty + $22,000 clean)."
+    if "distribution_warehouse" not in owned:
+        return "Run Sea routes and buy T4 Distribution Warehouse ($30,000 dirty + $35,000 clean)."
+    if not state.get("owns_plane"):
+        return "Save $85,000 clean cash and buy a Plane (Black Market) to unlock the Air corridor."
+    if "fortified_hillside_mansion" not in owned:
+        return "Run Air routes and buy T5 Fortified Hillside Mansion ($65,000 dirty + $95,000 clean)."
+    remaining = [r["syndicate_name"] for r in sys_data.RIVALS if r["id"] not in defeated]
+    if remaining:
+        return f"Hire crew & buy weapons, then defeat remaining rival(s) ({len(remaining)} left): {', '.join(remaining)}."
+    return "Expand your empire and defend your turf."
+
+
 def advance_day(state: Dict[str, Any]) -> Dict[str, Any]:
     nxt = copy.deepcopy(state)
     pmap = _prop_map()
@@ -384,6 +408,7 @@ def format_hud_snapshot(state: Dict[str, Any]) -> Dict[str, Any]:
         "owned_property_ids": list(state.get("owned_property_ids", [])),
         "defeated_rival_ids": list(state.get("defeated_rival_ids", [])),
         "victory": bool(state.get("victory", check_victory(state))),
+        "next_goal": get_next_goal(state),
         "last_event": state.get("last_event", ""),
     }
 

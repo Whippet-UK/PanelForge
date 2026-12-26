@@ -7,6 +7,25 @@
 
 ---
 
+## v1.6.419 — 2026-12-25 — Generic Game Builder panel & collapsible UE/Blender/MCP UI
+
+- **Project-generic pipeline backend (`server/services/jinky-c2c-pipeline.ts`)**: Added `listAvailableUnrealProjects()` scanning `storage/jinky-projects/*/*.uproject`, `BUILTIN_GAME_BUILDER_RECIPES`, safe `selectedProjectPath` override, and generic `/api/jinky/game-builder/pipeline/{status,run}` aliases while preserving `/api/jinky/c2c/pipeline/*` compatibility.
+- **Unified collapsible Game Builder UI (`src/components/jinky/JinkyGameBuilderPanel.tsx`)**: Consolidated **Build Full Project**, **UE 5.9 Bridge & Project Settings**, **Blender Settings & Asset Presets**, **MCP Servers & Tool Adapter**, and **Local Creative Tools** into one panel with independent collapsible sections, `Expand all` / `Collapse all`, and `localStorage` persistence.
+- **Generic buttons & workflow (`src/components/jinky/JinkyC2cPipelineCard.tsx`, `src/components/jinky/JinkyUnrealMcpPanel.tsx`)**: Added **Target UE 5.9 Project** + **Build Recipe** selectors, **Build UE 5.9 Only** button (reuses exported GLBs without Blender open), editable **New Project Folder Slug**, and renamed buttons generically (**Build Full Project**, **Create UE 5.9 Project**, **Rebuild Starter Map & Layout**, **Rebuild 3D Assets Only**, **Approve & Run**).
+- **Wired across workspace (`src/components/jinky/JinkyProjectManager.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`)**: Replaced separate stacked panels with a single `<JinkyGameBuilderPanel />` and removed unused `mcpRefreshTick` state in `JinkyProjectManager.tsx`.
+- Files: `server/services/jinky-c2c-pipeline.ts`, `src/components/jinky/JinkyGameBuilderPanel.tsx`, `src/components/jinky/JinkyC2cPipelineCard.tsx`, `src/components/jinky/JinkyUnrealMcpPanel.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `tests/jinky-c2c-pipeline.test.ts`, `docs/project/C2C_UE59_BUILD_STATUS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: `16/16` targeted Node tests passed, `compile_applet` succeeded, and `lint_applet` (`tsc --noEmit`) passed in Linux; Windows sync/check pending.
+- Dependencies: none.
+
+## v1.6.418 — 2026-12-25 — Harden DefaultPawn UClass, add Next Goal, Focus Diorama Camera & Tier 2–5 ambient SkyLight
+
+- **DefaultPawn UClass hardening (`scripts/build_c2c_ue59_hud_and_systems.py`, `scripts/build_c2c_ue59_all.py`)**: Added `_resolve_default_pawn_class()` preferring `unreal.DefaultPawn.static_class()` (with wrapper fallback), synced docstring, and logged the exact resolved class name in `[C2C Audit]`.
+- **Player guidance & camera snap (`scripts/c2c_ue59_runtime.py`, `scripts/c2c_ue59_hud_menu.py`)**: Added `get_next_goal(state)` (exposed in `format_hud_snapshot()` and **Show Status / HUD Snapshot**), added `action_focus_diorama_camera()`, and registered **Focus Diorama Camera** in the **Couch to Cartel** top menu bar.
+- **Tier 2–5 ambient fill (`scripts/c2c_ue59_helpers.py`, `scripts/build_c2c_ue59_tier{2,3,4,5}_*.py`)**: Added `ensure_ambient_sky()` using Stage 1's `set_editor_property("intensity", ...)` + `unreal.Color` pattern (`0.30`–`0.38`) so shadowed undersides stay readable while keeping `DirectionalLight` count strictly `1`.
+- Files: `scripts/build_c2c_ue59_hud_and_systems.py`, `scripts/build_c2c_ue59_all.py`, `scripts/c2c_ue59_runtime.py`, `scripts/c2c_ue59_hud_menu.py`, `scripts/c2c_ue59_helpers.py`, `scripts/build_c2c_ue59_tier2_laundromat.py`, `scripts/build_c2c_ue59_tier3_grow_house.py`, `scripts/build_c2c_ue59_tier4_warehouse.py`, `scripts/build_c2c_ue59_tier5_mansion.py`, `docs/project/C2C_UE59_BUILD_STATUS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- Validation: Linux `py_compile` (10 scripts), `c2c_ue59_systems_data.py`, `c2c_ue59_runtime.py --selftest`, `c2c_ue59_hud_menu.py`, `c2c_ue59_layout_math.py`, and stubbed-`unreal` dry run (`static_class()`, `SkyLight` `unreal.Color`, `C2C_FocusCam`, `0` audit issues) passed; Windows re-run confirmation pending.
+- Dependencies: none.
+
 ## v1.6.417 — 2026-12-25 — Fix UE59-006 (Play under floor) & UE59-007 (white couch glare)
 
 - **Windows confirmations (`image_ceb55c3a.png`)**: Live **Couch to Cartel** top menu bar, `UE59-002` (flat props), `UE59-003` (no DataTable popup), and `UE59-005` (no competing lights / red-`X` icons) confirmed on Windows.

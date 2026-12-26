@@ -62,10 +62,14 @@ def audit_built_project() -> list:
     if gm_bp is not None:
         try:
             gm_cdo = unreal.get_default_object(gm_bp.generated_class())
-            if gm_cdo.get_editor_property("default_pawn_class") is None:
+            pawn_cls = gm_cdo.get_editor_property("default_pawn_class")
+            if pawn_cls is None:
                 issues.append("BP_C2C_GameMode.default_pawn_class is None (Play would spawn under floor at 0,0,0)")
-        except Exception:
-            pass
+            else:
+                pawn_name = pawn_cls.get_name() if hasattr(pawn_cls, "get_name") else str(pawn_cls)
+                unreal.log(f"[C2C Audit] BP_C2C_GameMode.default_pawn_class = {pawn_name}")
+        except Exception as exc:
+            unreal.log_warning(f"[C2C Audit] Could not inspect default_pawn_class: {exc}")
 
     for rel_path in (
         "Config/DefaultEngine.ini",

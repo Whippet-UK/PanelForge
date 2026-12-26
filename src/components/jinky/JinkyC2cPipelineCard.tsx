@@ -11,14 +11,14 @@ import {
 } from 'lucide-react';
 import { InfoTooltip } from '../help/InfoTooltip';
 
-type C2cPipelineMode =
+type PipelineMode =
   | 'build_full_project'
   | 'full'
   | 'blender_only'
   | 'ue59_only'
   | 'fix_ue59_layout';
 
-interface C2cPipelineStepResult {
+interface PipelineStepResult {
   id: string;
   label: string;
   status: 'ok' | 'skipped' | 'error';
@@ -27,10 +27,29 @@ interface C2cPipelineStepResult {
   detail?: string;
 }
 
-interface C2cPipelineStatus {
+interface ProjectOption {
+  name: string;
+  slug: string;
+  uprojectPath: string;
+}
+
+interface RecipeOption {
+  id: string;
+  label: string;
+  description: string;
+  blenderPackCount: number;
+  glbCount: number;
+}
+
+interface PipelineStatus {
   project: {
     uprojectPath: string | null;
     exists: boolean;
+    availableProjects?: ProjectOption[];
+  };
+  recipe?: {
+    activeId: string;
+    available: RecipeOption[];
   };
   blender: {
     host: string;
@@ -66,12 +85,12 @@ interface C2cPipelineStatus {
   };
 }
 
-interface C2cPipelineRunResult {
+interface PipelineRunResult {
   ok: boolean;
-  mode: C2cPipelineMode;
+  mode: PipelineMode;
   totalDurationMs: number;
   uprojectPath: string | null;
-  steps: C2cPipelineStepResult[];
+  steps: PipelineStepResult[];
   manualFallbackPath: string | null;
   error?: string;
 }
@@ -86,21 +105,23 @@ interface LiveFeedEntry {
   detail?: string;
 }
 
-const MODE_LABELS: Record<C2cPipelineMode, string> = {
+const MODE_LABELS: Record<PipelineMode, string> = {
   build_full_project: 'Build Full Project',
   full: 'Build Full Project',
-  blender_only: 'Rebuild Blender Only',
+  blender_only: 'Rebuild 3D Assets Only',
   ue59_only: 'Build UE 5.9 Only',
-  fix_ue59_layout: 'Fix Couch & Table in UE 5.9',
+  fix_ue59_layout: 'Rebuild Starter Map & Layout',
 };
 
 export const JinkyC2cPipelineCard: React.FC<{
   onActivity?: (message: string, detail?: string, tone?: 'normal' | 'error') => void;
 }> = ({ onActivity }) => {
-  const [status, setStatus] = useState<C2cPipelineStatus | null>(null);
+  const [status, setStatus] = useState<PipelineStatus | null>(null);
+  const [selectedProjectPath, setSelectedProjectPath] = useState<string>('');
+  const [selectedRecipeId, setSelectedRecipeId] = useState<string>('');
   const [checking, setChecking] = useState(false);
-  const [pendingMode, setPendingMode] = useState<C2cPipelineMode | null>(null);
-  const [runningMode, setRunningMode] = useState<C2cPipelineMode | null>(null);
+  const [pendingMode, setPendingMode] = useState<PipelineMode | null>(null);
+  const [runningMode, setRunningMode] = useState<PipelineMode | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [manualFallbackPath, setManualFallbackPath] = useState<string | null>(null);
   const [copiedPath, setCopiedPath] = useState(false);
@@ -120,18 +141,26 @@ export const JinkyC2cPipelineCard: React.FC<{
     ].slice(0, 60));
   }, []);
 
-  const refreshStatus = useCallback(async (logIt: boolean = false) => {
+  const refreshStatus = useCallback(async (logIt: boolean = false, projectOverride?: string) => {
     setChecking(true);
     try {
-      const response = await fetch('/api/jinky/c2c/pipeline/status', { cache: 'no-store' });
-      const data = (await response.json()) as C2cPipelineStatus & { error?: string };
-      if (!response.ok) throw new Error(data.error || 'Could not inspect Build Full Project readiness.');
+      const targetProj = projectOverride ?? selectedProjectPath;
+      const qs = targetProj ? `?projectPath=${encodeURIComponent(targetProj)}` : '';
+      const response = await fetch(`/api/jinky/game-builder/pipeline/status${qs}`, { cache: 'no-store' });
+      const data = (await response.json()) as PipelineStatus & { error?: string };
+      if (!response.ok) throw new Error(data.error || 'Could not inspect build pipeline readiness.');
       setStatus(data);
+      if (!targetProj && data.project.uprojectPath) {
+        setSelectedProjectPath(data.project.uprojectPath);
+      }
+      if (data.recipe?.activeId && !selectedRecipeId) {
+        setSelectedRecipeId(data.recipe.activeId);
+      }
       if (logIt) {
         const bMode = data.blender.reachable ? 'MCP online' : data.blender.cliAvailable ? 'headless CLI ready' : 'missing';
         const uMode = data.unreal.reachable ? 'MCP online' : data.unreal.cliAvailable ? (data.unreal.running ? 'running' : 'auto-launch ready') : 'missing';
         pushLog({
-          label: 'Checked project readiness',
+          label: 'Checked pipeline readiness',
           status: (data.blender.reachable || data.blender.cliAvailable) && data.unreal.cliAvailable ? 'ok' : 'info',
           summary: `Blender: ${bMode} · UE 5.9: ${uMode} · ${data.glbs.readyCount}/${data.glbs.totalCount} GLBs`,
         });
@@ -142,11 +171,12 @@ export const JinkyC2cPipelineCard: React.FC<{
     } finally {
       setChecking(false);
     }
-  }, [pushLog]);
+  }, [pushLog, selectedProjectPath, selectedRecipeId]);
 
   useEffect(() => {
     void refreshStatus(false);
-  }, [refreshStatus]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!runningMode) {
@@ -158,23 +188,27 @@ export const JinkyC2cPipelineCard: React.FC<{
     return () => window.clearInterval(id);
   }, [runningMode]);
 
-  const executePipeline = async (mode: C2cPipelineMode) => {
+  const executePipeline = async (mode: PipelineMode) => {
     setPendingMode(null);
     setRunningMode(mode);
     setManualFallbackPath(null);
     pushLog({
       label: MODE_LABELS[mode],
       status: 'info',
-      summary: 'Jinky is running the full build pipeline automatically…',
+      summary: 'Running the game build pipeline automatically…',
     });
 
     try {
-      const response = await fetch('/api/jinky/c2c/pipeline/run', {
+      const response = await fetch('/api/jinky/game-builder/pipeline/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirmed: true, mode }),
+        body: JSON.stringify({
+          confirmed: true,
+          mode,
+          ...(selectedProjectPath ? { projectPath: selectedProjectPath } : {}),
+        }),
       });
-      const data = (await response.json()) as C2cPipelineRunResult;
+      const data = (await response.json()) as PipelineRunResult;
       if (response.status >= 400 && !Array.isArray(data.steps)) {
         throw new Error(data.error || 'Build pipeline failed to start.');
       }
@@ -194,7 +228,7 @@ export const JinkyC2cPipelineCard: React.FC<{
         `${data.totalDurationMs} ms`,
         data.ok ? 'normal' : 'error',
       );
-      await refreshStatus(false);
+      await refreshStatus(false, selectedProjectPath);
     } catch (cause) {
       const msg = cause instanceof Error ? cause.message : 'Pipeline execution failed.';
       pushLog({ label: MODE_LABELS[mode], status: 'error', summary: msg });
@@ -223,15 +257,19 @@ export const JinkyC2cPipelineCard: React.FC<{
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const availableProjects = status?.project.availableProjects ?? [];
+  const availableRecipes = status?.recipe?.available ?? [];
+  const activeRecipe = availableRecipes.find((r) => r.id === selectedRecipeId) ?? availableRecipes[0];
+
   return (
     <div className="space-y-2 rounded-md border border-violet-500/40 bg-[#0D1017] p-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-violet-100">
           <Rocket className="h-3.5 w-3.5 text-violet-400" />
-          <span>Jinky Build Full Project (Blender + UE 5.9 in 1 Go)</span>
+          <span>Build Pipeline (Blender + UE 5.9)</span>
           <InfoTooltip
             label="Build Full Project"
-            description="One-button automation: Jinky finds or creates your UE 5.9 .uproject, builds and exports all 6 Blender packs (Stage 1 + Shared + Tiers 2–5 = 28 GLBs, live MCP or headless CLI), and opens UE 5.9 once to build all 5 maps, WBP_C2C_HUD, BP_C2C_GameMode, and synced world_seed.json with verified coordinates and flat grounding."
+            description="Reusable one-button automation: checks or creates your target UE 5.9 .uproject, exports the selected recipe's 3D .glb packs (via live Blender MCP or headless CLI when closed), and launches UE 5.9 once to assemble levels, HUD, GameMode, and starter data."
           />
         </div>
         <button
@@ -245,8 +283,54 @@ export const JinkyC2cPipelineCard: React.FC<{
       </div>
 
       <p className="text-[10px] text-slate-400">
-        Pull updates and press <strong>Build Full Project</strong> — Jinky handles the project check, Blender props (live or headless), and UE 5.9 room build + upright couch/table fix automatically.
+        Choose your target UE 5.9 project and build recipe below. Once <code>.glb</code> assets are exported, Blender does not need to stay open — use <strong>Build UE 5.9 Only</strong> to skip re-exporting.
       </p>
+
+      {/* Project & Recipe selectors */}
+      <div className="grid gap-1.5 sm:grid-cols-2">
+        <label className="space-y-0.5 text-[10px] text-slate-400">
+          <span>Target UE 5.9 Project</span>
+          {availableProjects.length > 0 ? (
+            <select
+              value={selectedProjectPath}
+              onChange={(e) => {
+                const next = e.target.value;
+                setSelectedProjectPath(next);
+                void refreshStatus(false, next);
+              }}
+              className="w-full rounded border border-slate-700 bg-[#0A0D12] px-2 py-1 text-[10px] font-mono text-slate-100"
+            >
+              {availableProjects.map((proj) => (
+                <option key={proj.uprojectPath} value={proj.uprojectPath}>
+                  {proj.name} ({proj.slug})
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="rounded border border-slate-800 bg-[#0A0D12] px-2 py-1 text-[10px] font-mono text-slate-500">
+              {status?.project.uprojectPath || 'Auto-created on first build'}
+            </div>
+          )}
+        </label>
+        <label className="space-y-0.5 text-[10px] text-slate-400">
+          <span>Build Recipe</span>
+          <select
+            value={selectedRecipeId || activeRecipe?.id || ''}
+            onChange={(e) => setSelectedRecipeId(e.target.value)}
+            className="w-full rounded border border-slate-700 bg-[#0A0D12] px-2 py-1 text-[10px] text-slate-100"
+          >
+            {availableRecipes.length > 0 ? (
+              availableRecipes.map((rec) => (
+                <option key={rec.id} value={rec.id}>
+                  {rec.label}
+                </option>
+              ))
+            ) : (
+              <option value="default">Default Recipe</option>
+            )}
+          </select>
+        </label>
+      </div>
 
       {status && (
         <div className="flex flex-wrap items-center gap-1.5 text-[9px] uppercase">
@@ -294,10 +378,18 @@ export const JinkyC2cPipelineCard: React.FC<{
         <button
           type="button"
           disabled={runningMode !== null}
+          onClick={() => setPendingMode('ue59_only')}
+          className="inline-flex items-center gap-1 rounded border border-sky-500/50 bg-sky-500/15 px-2.5 py-1 text-[10px] font-semibold text-sky-100 hover:bg-sky-500/25 disabled:opacity-40"
+        >
+          Build UE 5.9 Only
+        </button>
+        <button
+          type="button"
+          disabled={runningMode !== null}
           onClick={() => setPendingMode('fix_ue59_layout')}
           className="inline-flex items-center gap-1 rounded border border-amber-500/50 bg-amber-500/15 px-2.5 py-1 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/25 disabled:opacity-40"
         >
-          <Wrench className="h-3 w-3" /> Fix Couch &amp; Table in UE 5.9
+          <Wrench className="h-3 w-3" /> Rebuild Starter Map &amp; Layout
         </button>
         <button
           type="button"
@@ -305,19 +397,21 @@ export const JinkyC2cPipelineCard: React.FC<{
           onClick={() => setPendingMode('blender_only')}
           className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900/60 px-2 py-1 text-[10px] text-slate-200 hover:bg-slate-800 disabled:opacity-40"
         >
-          Rebuild Blender Only
+          Rebuild 3D Assets Only
         </button>
       </div>
 
       {pendingMode && (
-        <div role="region" aria-label="Confirm Build Full Project" className="flex flex-wrap items-center justify-between gap-2 rounded border border-violet-500/50 bg-violet-950/35 px-2.5 py-1.5 text-[10px] text-violet-100">
+        <div role="region" aria-label="Confirm Build Action" className="flex flex-wrap items-center justify-between gap-2 rounded border border-violet-500/50 bg-violet-950/35 px-2.5 py-1.5 text-[10px] text-violet-100">
           <span>
             Approve <strong>{MODE_LABELS[pendingMode]}</strong>?{' '}
             {pendingMode === 'fix_ue59_layout'
-              ? 'Reuses your exported .glb props and runs the fixed Rotator/grounding script in UE 5.9.'
-              : pendingMode === 'blender_only'
-                ? 'Rebuilds & exports all 6 registered Blender .glb packs (28 GLBs total, no duplicates).'
-                : 'Runs project check → all 6 Blender packs (28 GLBs) → single UE 5.9 launch building all 5 tiers + WBP_C2C_HUD + synced world_seed.json.'}
+              ? 'Reuses your exported .glb assets and rebuilds the primary starter map with flat grounding.'
+              : pendingMode === 'ue59_only'
+                ? 'Skips Blender and opens UE 5.9 once to rebuild all recipe maps, HUD, GameMode, and starter data using your existing .glb assets.'
+                : pendingMode === 'blender_only'
+                  ? `Rebuilds & exports all ${activeRecipe ? `${activeRecipe.blenderPackCount} Blender packs (${activeRecipe.glbCount} GLBs)` : 'registered Blender packs'} with no duplicates.`
+                  : `Runs project check → ${activeRecipe ? `${activeRecipe.blenderPackCount} Blender packs (${activeRecipe.glbCount} GLBs)` : '3D asset packs'} → single UE 5.9 build of all maps, HUD, and GameMode.`}
           </span>
           <div className="flex items-center gap-1.5">
             <button
@@ -325,7 +419,7 @@ export const JinkyC2cPipelineCard: React.FC<{
               onClick={() => void executePipeline(pendingMode)}
               className="rounded border border-emerald-500/50 bg-emerald-600/35 px-2.5 py-0.5 font-semibold text-emerald-100 hover:bg-emerald-600/50"
             >
-              Approve &amp; Build All
+              Approve &amp; Run
             </button>
             <button
               type="button"
@@ -347,7 +441,7 @@ export const JinkyC2cPipelineCard: React.FC<{
       {manualFallbackPath && (
         <div role="alert" className="space-y-1 rounded border border-amber-500/45 bg-amber-950/25 px-2.5 py-1.5 text-[10px] text-amber-100">
           <p>
-            Tip: close UE 5.9 and press <strong>Build Full Project</strong> again so Jinky can auto-launch and build it with zero clicks — or run it inside UE 5.9 via <strong>Tools → Execute Python Script…</strong>:
+            Tip: close UE 5.9 and run the build again so Jinky can auto-launch and execute it automatically — or run it inside UE 5.9 via <strong>Tools → Execute Python Script…</strong>:
           </p>
           <div className="flex items-center gap-1.5">
             <code className="min-w-0 flex-1 truncate rounded bg-[#07090D] px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
@@ -390,7 +484,7 @@ export const JinkyC2cPipelineCard: React.FC<{
           <div className="max-h-48 overflow-y-auto divide-y divide-slate-800/70">
             {feed.length === 0 ? (
               <p className="px-2 py-2 text-[10px] text-slate-500">
-                No builds run yet. Click <strong>Build Full Project</strong> to run everything in one go.
+                No builds run yet. Click <strong>Build Full Project</strong> or <strong>Build UE 5.9 Only</strong> to start.
               </p>
             ) : (
               feed.map((entry) => {

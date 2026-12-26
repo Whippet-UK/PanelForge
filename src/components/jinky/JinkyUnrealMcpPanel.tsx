@@ -47,10 +47,13 @@ interface UnrealStatusResponse {
 export const JinkyUnrealMcpPanel: React.FC<{
   onActivity?: (message: string, detail?: string, tone?: 'normal' | 'error') => void;
   onMcpRegistered?: () => void;
-}> = ({ onActivity, onMcpRegistered }) => {
+  hidePipelineCard?: boolean;
+  defaultProjectSlug?: string;
+}> = ({ onActivity, onMcpRegistered, hidePipelineCard = false, defaultProjectSlug = 'couch-to-cartel-ue59' }) => {
   const [unrealDir, setUnrealDir] = useState('D:\\Epic Games\\UE_5.9');
   const [mcpEndpoint, setMcpEndpoint] = useState('http://127.0.0.1:8000/mcp');
   const [projectPath, setProjectPath] = useState('');
+  const [projectSlug, setProjectSlug] = useState(defaultProjectSlug);
   const [editor, setEditor] = useState<UnrealEditorStatus | null>(null);
   const [mcp, setMcp] = useState<UnrealMcpProbeResult | null>(null);
   const [prompts, setPrompts] = useState<UnrealMcpStarterStep[]>([]);
@@ -129,10 +132,11 @@ export const JinkyUnrealMcpPanel: React.FC<{
     setError('');
     setNotice('');
     try {
+      const slug = projectSlug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'my-ue59-game';
       const response = await fetch('/api/jinky/unreal/scaffold', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug: 'couch-to-cartel-ue59' }),
+        body: JSON.stringify({ slug }),
       });
       const data = (await response.json()) as {
         uprojectPath?: string;
@@ -141,8 +145,8 @@ export const JinkyUnrealMcpPanel: React.FC<{
       };
       if (!response.ok || !data.uprojectPath) throw new Error(data.error || 'Could not create UE 5.9 project.');
       setProjectPath(data.uprojectPath);
-      setNotice(`Created ${data.uprojectPath} with ModelContextProtocol enabled + world_seed.json + local prompt playbook.`);
-      onActivity?.('Created C2C UE 5.9 project', data.uprojectPath);
+      setNotice(`Created ${data.uprojectPath} with ModelContextProtocol enabled + local starter files.`);
+      onActivity?.('Created UE 5.9 project', data.uprojectPath);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create UE 5.9 project.');
     } finally {
@@ -218,7 +222,7 @@ export const JinkyUnrealMcpPanel: React.FC<{
           <span>Unreal Engine 5.9 MCP Bridge (100% Free &amp; Local)</span>
           <InfoTooltip
             label="Unreal Engine 5.9 MCP Bridge"
-            description="Lets Jinky launch your local Unreal Engine 5.9 install, scaffold a Couch to Cartel .uproject with the ModelContextProtocol plugin enabled, and register http://127.0.0.1:8000/mcp in the Local MCP Server Adapter so Jinky can search free Fab assets and edit scenes live."
+            description="Lets Jinky launch your local Unreal Engine 5.9 install, create a new .uproject with the ModelContextProtocol plugin enabled for any game, and register http://127.0.0.1:8000/mcp in the Local MCP Server Adapter so Jinky can edit scenes live."
           />
         </div>
         <div className="flex items-center gap-1.5 text-[9px] uppercase">
@@ -276,16 +280,28 @@ export const JinkyUnrealMcpPanel: React.FC<{
         </label>
       </div>
 
-      <label className="block space-y-0.5 text-[10px] text-slate-400">
-        <span>Project `.uproject` Path (optional — auto-filled when created below)</span>
-        <input
-          value={projectPath}
-          maxLength={360}
-          onChange={(e) => setProjectPath(e.target.value)}
-          placeholder="Click 'Create C2C UE 5.9 Project' or paste your .uproject path"
-          className="w-full rounded border border-slate-700 bg-[#0D1016] px-2 py-1 text-[10px] font-mono text-slate-100"
-        />
-      </label>
+      <div className="grid gap-1.5 sm:grid-cols-2">
+        <label className="block space-y-0.5 text-[10px] text-slate-400">
+          <span>Project `.uproject` Path (optional — auto-filled when created below)</span>
+          <input
+            value={projectPath}
+            maxLength={360}
+            onChange={(e) => setProjectPath(e.target.value)}
+            placeholder="Click 'Create UE 5.9 Project' or paste your .uproject path"
+            className="w-full rounded border border-slate-700 bg-[#0D1016] px-2 py-1 text-[10px] font-mono text-slate-100"
+          />
+        </label>
+        <label className="block space-y-0.5 text-[10px] text-slate-400">
+          <span>New Project Folder Slug (for Create UE 5.9 Project)</span>
+          <input
+            value={projectSlug}
+            maxLength={64}
+            onChange={(e) => setProjectSlug(e.target.value)}
+            placeholder="my-ue59-game"
+            className="w-full rounded border border-slate-700 bg-[#0D1016] px-2 py-1 text-[10px] font-mono text-slate-100"
+          />
+        </label>
+      </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
         <button
@@ -310,7 +326,7 @@ export const JinkyUnrealMcpPanel: React.FC<{
           onClick={() => void scaffoldProject()}
           className="inline-flex items-center gap-1 rounded border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-[10px] font-semibold text-indigo-100 hover:bg-indigo-500/25 disabled:opacity-40"
         >
-          <FolderPlus className="h-3 w-3" /> Create C2C UE 5.9 Project
+          <FolderPlus className="h-3 w-3" /> Create UE 5.9 Project
         </button>
         <button
           type="button"
@@ -337,7 +353,7 @@ export const JinkyUnrealMcpPanel: React.FC<{
         <p className="text-[10px] text-amber-300/90">{editor.reason}</p>
       )}
 
-      <JinkyC2cPipelineCard onActivity={onActivity} />
+      {!hidePipelineCard && <JinkyC2cPipelineCard onActivity={onActivity} />}
 
       {prompts.length > 0 && (
         <div className="space-y-1 border-t border-slate-800 pt-2">

@@ -1,9 +1,6 @@
 import { JinkyActionFeed } from './JinkyActionFeed.tsx';
-import { JinkyBlenderPreset } from './JinkyBlenderPreset.tsx';
-import { JinkyExternalToolsPanel } from './JinkyExternalToolsPanel.tsx';
+import { JinkyGameBuilderPanel } from './JinkyGameBuilderPanel.tsx';
 import { JinkyGodotPipelinePanel } from './JinkyGodotPipelinePanel.tsx';
-import { JinkyUnrealMcpPanel } from './JinkyUnrealMcpPanel.tsx';
-import { JinkyMcpAdapterPanel } from './JinkyMcpAdapterPanel.tsx';
 import { JinkyGameStarter } from './JinkyGameStarter.tsx';
 import { JinkyWorkspaceBrowser } from './JinkyWorkspaceBrowser.tsx';
 import { JinkyGitRepositoryPanel } from './JinkyGitRepositoryPanel.tsx';
@@ -109,7 +106,6 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
   const [libraryAssets, setLibraryAssets] = useState<JinkyProjectAsset[]>([]);
   const [selectedLibraryAsset, setSelectedLibraryAsset] = useState('');
   const [assetBusy, setAssetBusy] = useState(false);
-  const [mcpRefreshTick, setMcpRefreshTick] = useState(0);
   const [activeSessionId, setActiveSessionId] = useState('');
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [newName, setNewName] = useState('');
@@ -689,11 +685,14 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
             <button type="button" onClick={() => void refreshLibraryAssets().catch(cause => setError(cause instanceof Error ? cause.message : 'Shared asset library refresh failed.'))} disabled={assetBusy} className="rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-400 hover:text-white disabled:opacity-40">Refresh library</button>
           </div>
           <JinkyActionFeed key={activeProject.id + '@' + activeSessionId} projectId={activeProject.id} sessionId={activeSessionId} loadHistory={loadHistory} />
-          <JinkyBlenderPreset key={activeProject.id} projectId={activeProject.id} record={async (type, data) => { await refreshAssets(activeProject.id); await recordAssetHistory(type, data); }} />
-          <JinkyExternalToolsPanel key={activeProject.id + '-tools'} record={recordAssetHistory} />
+          <JinkyGameBuilderPanel
+            key={activeProject.id + '-game-builder'}
+            projectId={activeProject.id}
+            projectName={activeProject.name}
+            onBlenderRecord={async (type, data) => { await refreshAssets(activeProject.id); await recordAssetHistory(type, data); }}
+            onToolsRecord={recordAssetHistory}
+          />
           <JinkyGodotPipelinePanel key={activeProject.id + '-godot-pipeline'} projectId={activeProject.id} record={recordAssetHistory} />
-          <JinkyUnrealMcpPanel key={activeProject.id + '-unreal-mcp'} onMcpRegistered={() => setMcpRefreshTick((n) => n + 1)} />
-          <JinkyMcpAdapterPanel key={activeProject.id + '-mcp-adapter'} refreshTrigger={mcpRefreshTick} />
           <JinkyGameStarter key={activeProject.id + '@' + activeSessionId} projectId={activeProject.id} sessionId={activeSessionId} assets={assets} loadHistory={loadHistory} record={recordAssetHistory} />
           <JinkyWorkspaceBrowser key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyGitRepositoryPanel key={activeProject.id + '-git'} projectId={activeProject.id} record={recordAssetHistory} />

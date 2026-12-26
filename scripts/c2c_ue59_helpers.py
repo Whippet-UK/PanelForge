@@ -317,3 +317,15 @@ def set_forward_shading_priority(dir_light_actor, priority: int = 1) -> None:
     except Exception:
         pass
 
+
+def ensure_ambient_sky(folder: str, label: str = "SkyLight_Ambient", intensity: float = 0.35) -> None:
+    """Add a gentle ambient SkyLight so shadow undersides stay readable (keeps DirectionalLight count at 1)."""
+    try:
+        sky = get_actor_subsystem().spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0.0, 0.0, 420.0), rot_yaw(0.0))
+        sky.set_actor_label(label)
+        sky.set_folder_path(folder)
+        sky.light_component.set_editor_property("intensity", float(intensity))
+        sky.light_component.set_editor_property("light_color", unreal.Color(218, 232, 255, 255))
+    except Exception as exc:
+        log("Lighting", f"Skipped ambient SkyLight ({label}): {exc}")
+

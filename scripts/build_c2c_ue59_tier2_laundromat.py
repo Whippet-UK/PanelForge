@@ -75,6 +75,8 @@ def build_level() -> None:
     fill.point_light_component.set_light_color(unreal.LinearColor(1.0, 0.94, 0.84, 1.0))
     fill.point_light_component.set_attenuation_radius(680.0)
 
+    h.ensure_ambient_sky(f"{FOLDER}/Lighting", "SkyLight_Tier2", 0.35)
+
     pp = actor_sub.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0.0, 0.0, 0.0), h.rot_yaw(0.0))
     pp.set_actor_label("PostProcess_Tier2")
     pp.set_folder_path(f"{FOLDER}/Lighting")
